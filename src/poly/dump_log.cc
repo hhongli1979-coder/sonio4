@@ -36,7 +36,7 @@ void DumpSchTreeToFile(std::FILE *fp, const isl::schedule &sch) {
 
   CHECK(sch.get());
 
-  printer = isl_printer_to_file(isl_schedule_ctx(sch.get()), fp);
+  printer = isl_printer_to_file(isl_schedule_get_ctx(sch.get()), fp);
   printer = isl_printer_set_yaml_style(printer, ISL_YAML_STYLE_BLOCK);
   printer = isl_printer_print_schedule(printer, sch.get());
 
