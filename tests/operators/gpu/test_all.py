@@ -360,7 +360,7 @@ def fused_bn_reduce(poly_sch, fuzz_shape=None, mind_trick_str=''):
 
 
 def fused_bn_update(poly_sch, fuzz_shape=None, mind_trick_str=''):
-    test_fused_bn_update((2048,), poly_sch=poly_sch)
+    test_fused_bn_update((2048,), poly_sch=poly_sch, mind_trick=mind_trick_str)
 
 
 def fused_bn_follow_relu(poly_sch, fuzz_shape=None, mind_trick_str=''):
@@ -394,7 +394,7 @@ def fused_relu_grad_bn_double_reduce_grad(poly_sch, fuzz_shape=None, mind_trick_
 
 
 def fused_l2loss_grad(poly_sch, fuzz_shape=None, mind_trick_str=''):
-    test_fused_l2loss_grad((1, 1, 256, 1024), layout='NHWC', poly_sch=poly_sch)
+    test_fused_l2loss_grad((1, 1, 256, 1024), layout='NHWC', poly_sch=poly_sch, mind_trick=mind_trick_str)
 
 
 def fused_is_finite(poly_sch, fuzz_shape=None, mind_trick_str=''):
@@ -412,7 +412,7 @@ def fused_relu_grad_bn_double_update_grad(poly_sch, fuzz_shape=None, mind_trick_
 
 
 def fused_relu_grad(poly_sch, fuzz_shape=None, mind_trick_str=''):
-    test_fused_relu_grad((256, 56, 56, 256), poly_sch=poly_sch)
+    test_fused_relu_grad((256, 56, 56, 256), poly_sch=poly_sch, mind_trick=mind_trick_str)
 
 
 def fused_bn_update_grad(poly_sch, fuzz_shape=None, mind_trick_str=''):
