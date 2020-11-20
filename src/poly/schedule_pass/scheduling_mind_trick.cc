@@ -907,23 +907,6 @@ isl::schedule SchedulingMindTrick::GetSchedule(void) const {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Matching
-////////////////////////////////////////////////////////////////////////////////
-
-bool SchedulingMindTrick::Matches(const isl::schedule &sch) const {
-  if (operator_ == scop_info_.user_config_.GetKernelName()) {
-    Info("operator name matches!");
-    return true;
-  } else if (operator_ == "") {
-    Warn("mind_trick without operator name... (are you sure?)");
-    return true;
-  } else {
-    Info("schedule does not match!");
-    return false;
-  }
-}
-
-////////////////////////////////////////////////////////////////////////////////
 // Loggging
 ////////////////////////////////////////////////////////////////////////////////
 
