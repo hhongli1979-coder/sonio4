@@ -206,6 +206,7 @@ bool ConstrainSchedule::IsEnabled(void) {
 isl::schedule ConstrainSchedule::Run(isl::schedule sch) {
   if (!IsEnabled()) return sch;
 
+  const std::string &target = scop_info_.user_config_.GetTarget();
   const std::string &kernel_name = scop_info_.user_config_.GetKernelName();
 
   // We will want to restore the original value
@@ -234,6 +235,9 @@ isl::schedule ConstrainSchedule::Run(isl::schedule sch) {
   Info(log::Verbosity::low, summary);
 
   CreateMindTrickTemplate(sch);
+  if (target == TARGET_CUDA) {
+    GpuCompilerFlagsTempfileRemove();
+  }
 
   size_t current = 0;
   for (std::shared_ptr<SchedulingMindTrick> &mind_trick : mind_tricks_) {
@@ -272,6 +276,9 @@ isl::schedule ConstrainSchedule::Run(isl::schedule sch) {
       result = candidate;
       ExtractMindTrickInfo(mind_trick);
       LogMindTrick(mind_trick);
+      if (target == TARGET_CUDA) {
+        GpuCompilerFlagsTempfileCreate(mind_trick);
+      }
       break;
     } else {
       Info(log::Verbosity::high, text_dim text_yellow + mind_trick->str());
@@ -360,6 +367,36 @@ void ConstrainSchedule::InitVerbosityLevel(void) {
     const int attrs_verbosity = scop_info_.user_config_.GetConstrainScheduleVerbosity();
     if (attrs_verbosity >= 0) verbosity_ = attrs_verbosity;
   }
+}
+////////////////////////////////////////////////////////////////////////////////
+// GPU Compiler flags
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ConstrainSchedule::GpuCompilerFlagsTempfileName(void) const {
+  std::stringstream filename_stream;
+  filename_stream << ".akg_gpu_compiler_flags_" << getpid();
+
+  const std::string &filename = filename_stream.str();
+  return filename;
+}
+
+void ConstrainSchedule::GpuCompilerFlagsTempfileRemove(void) {
+  const std::string &filename = GpuCompilerFlagsTempfileName();
+  std::remove(filename.c_str());
+}
+
+void ConstrainSchedule::GpuCompilerFlagsTempfileCreate(const std::shared_ptr<SchedulingMindTrick> &mind_trick) {
+  const std::vector<std::string> &flags = mind_trick->GetGpuCompilerFlags();
+  if (flags.empty()) {
+    return;
+  }
+
+  const std::string &filename = GpuCompilerFlagsTempfileName();
+  std::ofstream tempfile(filename);
+  for (const std::string &flag : flags) {
+    tempfile << flag << std::endl;
+  }
+  tempfile.close();
 }
 
 ////////////////////////////////////////////////////////////////////////////////

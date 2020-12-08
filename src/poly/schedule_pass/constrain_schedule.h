@@ -59,6 +59,10 @@ class ConstrainSchedule : public SchedulePass {
 
   void InitVerbosityLevel(void);
 
+  std::string GpuCompilerFlagsTempfileName(void) const;
+  void GpuCompilerFlagsTempfileRemove(void);
+  void GpuCompilerFlagsTempfileCreate(const std::shared_ptr<SchedulingMindTrick> &mind_trick);
+
   PassInfo &pass_info_;
   ScopInfo &scop_info_;
   std::vector<std::shared_ptr<SchedulingMindTrick>> mind_tricks_;
