@@ -219,6 +219,12 @@ class SchedulingMindTrick {
   void BuildInfluenceList(std::vector<single_data> singles);
   void BuildInfluenceEqualList(std::map<std::string, std::vector<single_data>> linked);
 
+  void BuildInfluencedSchedule(void);
+  void IslInfluenceToggle(bool toggle);
+
+  __isl_give isl_schedule *AdjustSchedule(__isl_take isl_schedule *schedule, const std::vector<div_mod_data> &modulos,
+                                          const std::vector<div_mod_data> &divisions);
+
   // Misc helpers
   std::vector<std::string> split_string(std::string str, std::string delim);
 
@@ -249,7 +255,8 @@ class SchedulingMindTrick {
   std::vector<div_mod_data> divisions_;
   isl_influence_list *influence_list_{nullptr};
   isl_influence_equal_list *influence_equal_list_{nullptr};
-  std::string soft_constraints_str_{""};
+  std::string parse_soft_constraints_log_str_{""};
+  isl_schedule *influenced_schedule_{nullptr};
 
   bool check_schedule_{true};
 

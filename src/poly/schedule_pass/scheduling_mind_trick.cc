@@ -87,6 +87,9 @@ SchedulingMindTrick::~SchedulingMindTrick() {
     isl_influence_equal_list_free(influence_equal_list_);
     influence_equal_list_ = nullptr;
   }
+  if (influenced_schedule_) {
+    influenced_schedule_ = isl_schedule_free(influenced_schedule_);
+  }
 }
 
 void SchedulingMindTrick::Load(const std::string &filename) {
@@ -400,6 +403,14 @@ void SchedulingMindTrick::ParseVerbosity(const picojson::value &node) {
   }
 }
 
+void SchedulingMindTrick::IslInfluenceToggle(bool toggle) {
+  isl_ctx *const ctx = scop_info_.ctx_.get();
+  if (toggle)
+    akg_isl_influence_enable(ctx);
+  else
+    akg_isl_influence_disable(ctx);
+}
+
 void SchedulingMindTrick::CollectSoftConstraintsData(std::string stmt_name, unsigned int sched_dim, int coeff_dim,
                                                      isl_influence_coeff_type coeff_type, std::string coeff_vec_i) {
   // Cases of x
@@ -518,12 +529,14 @@ void SchedulingMindTrick::BuildInfluenceList(std::vector<single_data> singles) {
     pinf->type = std::get<3>(data);
     pinf->val = std::get<4>(data);
 
-    soft_constraints_str_ += "S [" + std::string(pinf->statement_name) + "] : dim=" + std::to_string(pinf->sched_dim);
-    soft_constraints_str_ += ", coeff val " + std::to_string(pinf->val) + ", coeff type " + std::to_string(pinf->type);
+    parse_soft_constraints_log_str_ +=
+      "S [" + std::string(pinf->statement_name) + "] : dim=" + std::to_string(pinf->sched_dim);
+    parse_soft_constraints_log_str_ +=
+      ", coeff val " + std::to_string(pinf->val) + ", coeff type " + std::to_string(pinf->type);
     if (pinf->coef_dim >= 0) {
-      soft_constraints_str_ += ", coeff dim " + std::to_string(pinf->coef_dim) + "\n";
+      parse_soft_constraints_log_str_ += ", coeff dim " + std::to_string(pinf->coef_dim) + "\n";
     } else {
-      soft_constraints_str_ += " (no coeff dim because coeff type is isl_cst)\n";
+      parse_soft_constraints_log_str_ += " (no coeff dim because coeff type is isl_cst)\n";
     }
   }
 }
@@ -576,20 +589,20 @@ void SchedulingMindTrick::BuildInfluenceEqualList(std::map<std::string, std::vec
       current->coef_dim2 = coef_dim2;
       current->type = type;
 
-      soft_constraints_str_ += "L [" + std::string(statement_1) + "] : dim1 " + std::to_string(sched_dim1);
-      soft_constraints_str_ += ", ceoff type " + std::to_string(type);
+      parse_soft_constraints_log_str_ += "L [" + std::string(statement_1) + "] : dim1 " + std::to_string(sched_dim1);
+      parse_soft_constraints_log_str_ += ", ceoff type " + std::to_string(type);
       if (coef_dim1 >= 0 && coef_dim2 >= 0) {
-        soft_constraints_str_ += ", coeff dim1 " + std::to_string(coef_dim1);
+        parse_soft_constraints_log_str_ += ", coeff dim1 " + std::to_string(coef_dim1);
       } else {
-        soft_constraints_str_ += " (no coeff dim because coeff type is isl_cst)";
+        parse_soft_constraints_log_str_ += " (no coeff dim because coeff type is isl_cst)";
       }
 
-      soft_constraints_str_ += "; [" + std::string(statement_2) + "] : dim2 " + std::to_string(sched_dim2);
-      soft_constraints_str_ += ", coeff type " + std::to_string(type);
+      parse_soft_constraints_log_str_ += "; [" + std::string(statement_2) + "] : dim2 " + std::to_string(sched_dim2);
+      parse_soft_constraints_log_str_ += ", coeff type " + std::to_string(type);
       if (coef_dim1 >= 0 && coef_dim2 >= 0) {
-        soft_constraints_str_ += ", coeff dim2 " + std::to_string(coef_dim2) + "\n";
+        parse_soft_constraints_log_str_ += ", coeff dim2 " + std::to_string(coef_dim2) + "\n";
       } else {
-        soft_constraints_str_ += " (no coeff dim because coeff type is isl_cst)\n";
+        parse_soft_constraints_log_str_ += " (no coeff dim because coeff type is isl_cst)\n";
       }
 
       counter++;
@@ -603,7 +616,77 @@ void SchedulingMindTrick::BuildSoftConstraints(void) {
 
   Info(log::Verbosity::high,
        text_blue "Memo: S=Single constraint, L=Linked constraint, type 0=isl_cst, type 1=isl_param, type 2=isl_var");
-  Info(log::Verbosity::high, text_blue "Constraints\n" + soft_constraints_str_);
+  Info(log::Verbosity::high, text_blue "Constraints\n" + parse_soft_constraints_log_str_);
+}
+
+__isl_give isl_schedule *SchedulingMindTrick::AdjustSchedule(__isl_take isl_schedule *schedule,
+                                                             const std::vector<div_mod_data> &modulos,
+                                                             const std::vector<div_mod_data> &divisions) {
+  // We assume the root's child is a schedule_node_band that contains all target dimensions.
+  isl_schedule_node *const root = isl_schedule_get_root(schedule);
+  isl_schedule_node *band = isl_schedule_node_get_child(root, 0);
+
+  for (auto adjustment : modulos) {
+    const std::string &statement = std::get<0>(adjustment);
+    const char *const name = statement.c_str();
+    const int dimension = std::get<1>(adjustment);
+    const int value = std::get<2>(adjustment);
+    band = isl_schedule_node_band_fine_mod(band, name, dimension, value);
+  }
+  for (auto adjustment : divisions) {
+    const std::string &statement = std::get<0>(adjustment);
+    const char *const name = statement.c_str();
+    const int dimension = std::get<1>(adjustment);
+    const int value = std::get<2>(adjustment);
+    band = isl_schedule_node_band_fine_scale_down(band, name, dimension, value);
+  }
+
+  isl_schedule *const result = isl_schedule_node_get_schedule(band);
+
+  isl_schedule_free(schedule);
+  isl_schedule_node_free(band);
+  isl_schedule_node_free(root);
+
+  return result;
+}
+
+void SchedulingMindTrick::BuildInfluencedSchedule(void) {
+  if (!influence_list_ || !influence_equal_list_) return;
+
+  IslInfluenceToggle(true);
+  isl_schedule_constraints *const constraints = isl_schedule_constraints_copy(pass_info_.constraints_.get());
+  isl_schedule *result =
+    akg_isl_schedule_constraints_compute_schedule_influence(constraints, influence_list_, influence_equal_list_);
+  IslInfluenceToggle(false);
+
+  if (!result) {
+    Warn("Could not influence schedule!");
+    return;
+  }
+
+  Info(log::Verbosity::low, text_bright_blue "Influenced schedule:\n" + to_block_string(result));
+  Info(log::Verbosity::medium, text_cyan "Loop nest:\n" + to_c_code_string(result));
+
+  result = AdjustSchedule(result, modulos_, divisions_);
+
+  Info(log::Verbosity::medium, text_bright_blue "Adjusted schedule:\n" + to_block_string(result));
+  Info(log::Verbosity::high, text_cyan "Loop nest:\n" + to_c_code_string(result));
+
+  const std::string &target = scop_info_.user_config_.GetTarget();
+  if (target == TARGET_CUDA) {
+    // For now, we use another GpuConfig, we do not wish to use the influenced schedule yet.
+    result = PrepareMappingOuterBand(result, gpu_info_);
+    if (type_ != MindTrickType::manual && (!gpu_info_.block_sizes_.empty() || !gpu_info_.thread_sizes_.empty())) {
+      disabled_passes_.insert("GpuDmaAnalysis");
+      disabled_passes_.insert("TileOuterBand");
+    }
+
+    Info(log::Verbosity::low,
+         text_bright_blue "Prepared schedule (PrepareMappingOuterBand):\n" + to_block_string(result));
+    Info(log::Verbosity::high, text_cyan "Loop nest:\n" + to_c_code_string(result));
+  }
+
+  influenced_schedule_ = result;
 }
 
 void SchedulingMindTrick::BuildSuggestedSchedule(void) {
@@ -764,36 +847,45 @@ __isl_give isl_schedule *SchedulingMindTrick::PrepareMappingOuterBand(__isl_take
 ////////////////////////////////////////////////////////////////////////////////
 
 isl::schedule SchedulingMindTrick::Apply(const isl::schedule &sch) {
+  // 1. Attempt to influence a schedule.
+  // 2. Attempt to build a suggested schedule.
+  // 3. See if there is an explicit tree.
+
+  // Attempt to influence a schedule
   if (singles_.empty() && linked_.empty()) {
     Warn(name_ + ": no soft constraints");
   } else {
     Info(log::Verbosity::medium, ": Building soft constraints");
     BuildSoftConstraints();
+    BuildInfluencedSchedule();
   }
-
-  if (!explicit_tree_) {
+  // Only attempt to build the full suggestion if the influence failed.
+  if (!influenced_schedule_) {
     if (suggested_schedule_string_ == "" && !domain_) {
-      Warn("cannot apply mind trick");
-      return sch;
+      Warn(name_ + ": cannot build suggested schedule");
+    } else {
+      BuildSuggestedSchedule();
     }
-
-    BuildSuggestedSchedule();
   }
+  // Could neither build an influenced nor a suggested schedule and no
+  // explicit tree is available...
   if (!HasSchedule()) {
-    Warn("no schedule");
+    Warn(name_ + ": cannot apply mind trick (no schedule!)");
     return sch;
   }
 
+  // At this point, we know we have a schedule
   GuessGpuConfig();
-
-  isl::schedule result = GetSchedule();
+  const isl::schedule &result = GetSchedule();
 
   return result;
 }
 
 SchedulingMindTrick::operator bool() const { return correctly_parsed_; }
 
-bool SchedulingMindTrick::HasSchedule(void) const { return explicit_tree_ || suggested_schedule_; }
+bool SchedulingMindTrick::HasSchedule(void) const {
+  return explicit_tree_ || suggested_schedule_ || influenced_schedule_;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // I/O
@@ -894,6 +986,14 @@ std::string SchedulingMindTrick::str(void) const {
     stream << "\"" << isl::manage_copy(suggested_schedule_) << "\"" << sep << std::endl;
     stream << indent(1) << key_name("suggested schedule (loop nest)") << "\"" << std::endl;
     stream << to_c_code_string(suggested_schedule_);
+    stream << indent(1) << "\"" << sep << std::endl;
+  }
+
+  if (influenced_schedule_) {
+    stream << indent(1) << key_name("influenced schedule (built)");
+    stream << "\"" << isl::manage_copy(influenced_schedule_) << "\"" << sep << std::endl;
+    stream << indent(1) << key_name("  influenced schedule (loop nest)") << "\"" << std::endl;
+    stream << to_c_code_string(influenced_schedule_);
     stream << indent(1) << "\"" << sep << std::endl;
   }
 
@@ -1064,8 +1164,11 @@ void SchedulingMindTrick::GuessGpuConfig(void) {
     Warn(name_ + ": guessing GPU config for target \'" + target + "\'?!");
   }
 
-  isl::schedule wrapped_schedule = GetSchedule();
+  const int saved_verbosity_ = verbosity_;
+  verbosity_ = 0;
+  const isl::schedule &wrapped_schedule = GetSchedule();
   isl_schedule *const schedule = wrapped_schedule.get();
+  verbosity_ = saved_verbosity_;
 
   // See if blocks/threads information is already available in the schedule
   // tree (usually, an explicit schedule tree).
@@ -1137,11 +1240,29 @@ const std::set<std::string> &SchedulingMindTrick::GetDisabledPasses(void) const 
 ////////////////////////////////////////////////////////////////////////////////
 
 isl::schedule SchedulingMindTrick::GetSchedule(void) const {
-  if (explicit_tree_) {
-    return isl::manage_copy(explicit_tree_);
-  } else {
-    return isl::manage_copy(suggested_schedule_);
-  }
+// We assume the caller has first checked the result of HasSchedule()!
+
+// Return `target` and log `message` if the target schedule is available
+#define select_schedule(target, message)             \
+  do {                                               \
+    if (target) {                                    \
+      Info(log::Verbosity::low, text_green message); \
+      return isl::manage_copy(target);               \
+    }                                                \
+  } while (0)
+
+  // Priority ordered (although tricks should contain only one kind of schedule):
+  select_schedule(explicit_tree_, "using explicit tree");
+  select_schedule(suggested_schedule_, "using suggested schedule");
+  select_schedule(influenced_schedule_, "using influenced schedule");
+
+#undef select_schedule
+
+  // We should not reach here!
+  Error("GetSchedule() was probably called without checking the result of HasSchedule()!");
+  isl_ctx *const ctx = scop_info_.GetCtx().get();
+  isl_schedule *const dummy_schedule = isl_schedule_read_from_str(ctx, "domain: \"{ S[i]: 0 <= i < 1024 }\"");
+  return isl::manage(dummy_schedule);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
