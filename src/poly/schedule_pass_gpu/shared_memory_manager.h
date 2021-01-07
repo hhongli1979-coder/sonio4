@@ -102,6 +102,7 @@ class SharedMemoryManager : public SchedulePass {
   std::string tensor_c_;
   std::string tensor_a_;
   std::string tensor_b_;
+  bool shared_inversed_thread_map_{false};
 };
 
 }  // namespace poly

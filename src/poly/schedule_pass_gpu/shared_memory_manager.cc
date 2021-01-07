@@ -39,6 +39,7 @@ isl::schedule SharedMemoryManager::Run(isl::schedule sch) {
   }
   CHECK_GE(depth_, 0) << "shared depth should be greater than or equal with zero!";
   bank_conflict_ = scop_info_.user_config_.GetEnableBankConflict();
+  shared_inversed_thread_map_ = scop_info_.user_config_.GetSharedInversedThreadMap();
 
   // collect all bands at the given depth in the schedule tree
   size_t remain_memory = share_memory_size_;
@@ -169,6 +170,31 @@ isl::schedule_node SharedMemoryManager::MapCopiesToThreads(isl::schedule_node &r
       band_node = band_node.as<isl::schedule_node_band>().split(mem_size - thread_cfg->bound);
       band_node = band_node.child(0);
       has_split = true;
+    }
+
+    if (shared_inversed_thread_map_) {
+      // Pretille - To make a vectorize loop more apparent with only the information of the mapping
+      const auto &domain =  band_node.as<isl::schedule_node_band>().get_partial_schedule().domain();
+      const isl::id &current_computing_id_shared = domain.unwrap().range().set_list().get_at(0).get_tuple_id();
+
+      std::vector<size_t> tensor_size;
+      for (BufferDefInfo &buffer_info : scop_info_.analysis_result_.buffer_def_infos_) {
+        if (current_computing_id_shared == buffer_info.dst_tensor_id) {
+          tensor_size = buffer_info.sizes;
+        }
+      }
+      // Reverse because thread is innermost map
+      std::reverse(tensor_size.begin(),tensor_size.end());
+
+      auto ctx = band_node.ctx();
+      const auto &space = band_node.as<isl::schedule_node_band>().get_space();
+      const auto n_member = band_node.as<isl::schedule_node_band>().n_member();
+      isl::multi_val tile_size = isl::multi_val::zero(space);
+      for (size_t i = 0; i < n_member; ++i) {
+        const size_t size = tensor_size[i]/thread_cfg->GetAt(i).second;
+        tile_size = tile_size.set_val(n_member-1 - i, isl::val(ctx, size!=0?size:1));
+      }
+      band_node = TileBand(band_node, tile_size);
     }
 
     auto mapping_cfg = thread_cfg;
