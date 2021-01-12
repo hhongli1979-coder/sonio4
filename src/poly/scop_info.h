@@ -242,6 +242,7 @@ class UserConfig {
       ParseBoolAttr(attrs, "enable_bank_conflict_opt", &enable_bank_conflict_);
       ParseBoolAttr(attrs, "enable_one_dim_thread", &enable_one_dim_thread_);
       ParseBoolAttr(attrs, "shared_inversed_thread_map", &shared_inversed_thread_map_);
+      ParseIntAttr(attrs, "shared_vector_align", &shared_vector_align_);
       ParseIntAttr(attrs, "register_memory_depth", &register_depth_);
       ParseIntAttr(attrs, "shared_memory_depth", &shared_depth_);
       ParseStringAttr(attrs, "shared_memory_tensors", &shared_tensors_);
@@ -423,6 +424,8 @@ class UserConfig {
     shared_inversed_thread_map_ = shared_inversed_thread_map;
   }
   bool GetSharedInversedThreadMap() { return shared_inversed_thread_map_; }
+  void SetSharedVectorAlign(int shared_vector_align) { shared_vector_align_ = shared_vector_align; }
+  int GetSharedVectorAlign() { return shared_vector_align_; }
 
  private:
   // tools for parsing user config
@@ -582,6 +585,7 @@ class UserConfig {
   bool unroll_shared_{false};
   bool enable_bank_conflict_{false};
   bool shared_inversed_thread_map_{false};
+  int shared_vector_align_{0};
 
   // schedule tree transform config
   bool remove_self_dependence_{true};
