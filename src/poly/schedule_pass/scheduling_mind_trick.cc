@@ -18,6 +18,7 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <string.h>
 
 // TVM
 #include <tvm/ir.h>
@@ -77,6 +78,14 @@ SchedulingMindTrick::~SchedulingMindTrick() {
   }
   if (suggested_schedule_) {
     suggested_schedule_ = isl_schedule_free(suggested_schedule_);
+  }
+  if (influence_list_) {
+    isl_influence_list_free(influence_list_);
+    influence_list_ = nullptr;
+  }
+  if (influence_equal_list_) {
+    isl_influence_equal_list_free(influence_equal_list_);
+    influence_equal_list_ = nullptr;
   }
 }
 
@@ -186,6 +195,20 @@ std::vector<std::string> SchedulingMindTrick::to_string_vector(const picojson::a
   return values;
 }
 
+std::vector<std::string> SchedulingMindTrick::split_string(std::string str, std::string delim) {
+  std::vector<std::string> results;
+  std::size_t current, previous = 0;
+  current = str.find(delim);
+  while (current != std::string::npos) {
+    results.push_back(str.substr(previous, current - previous));
+    previous = current + 1;
+    current = str.find(delim, previous);
+  }
+  results.push_back(str.substr(previous, current - previous));
+
+  return results;
+}
+
 void SchedulingMindTrick::Parse(const picojson::value &root) {
   if (root.is<picojson::null>()) {
     Error("cannot parse input JSON (null)");
@@ -209,6 +232,7 @@ void SchedulingMindTrick::Parse(const picojson::value &root) {
   ParseCheckSchedule(maybe(root, "check schedule"));
   ParseAttrs(maybe(root, "attrs"));
   ParseVerbosity(maybe(root, "verbosity"));
+  ParseSoftConstraints(maybe(root, "soft constraints"));
 }
 
 void SchedulingMindTrick::ParseName(const picojson::value &node) {
@@ -376,6 +400,212 @@ void SchedulingMindTrick::ParseVerbosity(const picojson::value &node) {
   }
 }
 
+void SchedulingMindTrick::CollectSoftConstraintsData(std::string stmt_name, unsigned int sched_dim, int coeff_dim,
+                                                     isl_influence_coeff_type coeff_type, std::string coeff_vec_i) {
+  // Cases of x
+  if (std::regex_match(coeff_vec_i, std::regex("(-)?[0-9]+"))) {
+    singles_.push_back(std::make_tuple(stmt_name, sched_dim, coeff_dim, coeff_type, std::stoi(coeff_vec_i)));
+  } else if (std::regex_match(coeff_vec_i, std::regex("\\?[0-9]+"))) {  // Case of ?x
+    std::string key = coeff_vec_i;
+
+    linked_[key].push_back(std::make_tuple(stmt_name, sched_dim, coeff_dim, coeff_type, 0));
+  } else {  // Case of ? or any other thing
+    Warn(log::Verbosity::medium, name_ + ": ignoring free or ill-formed coefficient " + coeff_vec_i);
+  }
+}
+
+void SchedulingMindTrick::ParseSoftConstraints(const picojson::value &node) {
+  if (!node.is<picojson::array>()) {
+    return;
+  }
+
+  unsigned int nb_stmt = node.get<picojson::array>().size();
+
+  for (unsigned int stmt_num = 0; stmt_num < nb_stmt; ++stmt_num) {
+    auto stmt = node.get<picojson::array>()[stmt_num];
+
+    const picojson::value &statement = maybe(stmt, "statement");
+    const picojson::value &meta = maybe(stmt, "meta");
+    const picojson::value &coefficients = maybe(stmt, "coefficients");
+
+    if (!statement.is<std::string>() || !meta.is<picojson::array>() || !coefficients.is<picojson::array>()) {
+      return;
+    }
+
+    std::vector<std::string> coefficients_ = to_string_vector(coefficients);
+
+    std::vector<int> meta_ = to_int_vector(meta);
+    unsigned int nb_vars = meta_[0];
+    unsigned int nb_params = meta_[1];
+    unsigned int nb_dims = coefficients_.size();
+    std::string stmt_name = statement.get<std::string>();
+
+    for (unsigned int dim = 0; dim < nb_dims; ++dim) {
+      // Remove whitespaces, '[', ']', '(' and ')'
+      std::string str_ = std::regex_replace(coefficients_[dim], std::regex("\\[|\\]|\\(|\\)|[\\s]+"), "");
+
+      if (str_.find("%") != std::string::npos && str_.find("/") != std::string::npos) {
+        Error(name_ + ": cannot have a / and a % on the same scheduling dimension");
+        return;
+      }
+
+      if (str_.find("%") != std::string::npos) {
+        auto tmp = split_string(str_, "%");
+        int mod_value = std::stoi(tmp[1]);
+        modulos_.push_back(std::make_tuple(stmt_name, dim, mod_value));
+        str_ = tmp[0];
+
+        Info(log::Verbosity::high, text_blue + name_ + ": collected modulo " + tmp[1] + " at " + stmt_name +
+                                     " sched dim " + std::to_string(dim));
+      }
+
+      if (str_.find("/") != std::string::npos) {
+        auto tmp = split_string(str_, "/");
+        int divisor = std::stoi(tmp[1]);
+        divisions_.push_back(std::make_tuple(stmt_name, dim, divisor));
+        str_ = tmp[0];
+
+        Info(log::Verbosity::high, text_blue + name_ + ": collected divisor " + tmp[1] + " at " + stmt_name +
+                                     " sched dim " + std::to_string(dim));
+      }
+
+      std::vector<std::string> coeff_vec = split_string(str_, ",");
+
+      if (coeff_vec.size() != (nb_vars + nb_params + 1)) {
+        Error(name_ + ": at " + stmt_name + ",  nb vars + nb params + 1 is different from size of coefficient vector");
+        return;
+      }
+
+      unsigned int i, j;
+      for (i = 0; i < nb_vars; ++i) {
+        CollectSoftConstraintsData(stmt_name, dim, i, isl_var, coeff_vec[i]);
+      }
+
+      for (j = i; j < i + nb_params; ++j) {
+        CollectSoftConstraintsData(stmt_name, dim, j - i, isl_param, coeff_vec[j]);
+      }
+
+      CollectSoftConstraintsData(stmt_name, dim, -1, isl_cst, coeff_vec[j]);
+    }
+  }
+
+  return;
+}
+
+void SchedulingMindTrick::BuildInfluenceList(std::vector<single_data> singles) {
+  isl_ctx *const ctx = scop_info_.GetCtx().get();
+  influence_list_ = isl_calloc_type(ctx, struct isl_influence_list);
+
+  if (influence_list_ == NULL) {
+    return;
+  }
+
+  influence_list_->data = isl_calloc_array(ctx, struct isl_influence, singles.size());
+  if (influence_list_->data == NULL) {
+    return;
+  }
+
+  influence_list_->size = singles.size();
+  influence_list_->mem = singles.size();
+
+  for (unsigned i = 0; i < singles.size(); ++i) {
+    isl_influence *pinf = &influence_list_->data[i];
+    single_data data = singles[i];
+
+    pinf->statement_name = strdup(std::get<0>(data).c_str());
+    pinf->sched_dim = std::get<1>(data);
+    pinf->coef_dim = std::get<2>(data);
+    pinf->type = std::get<3>(data);
+    pinf->val = std::get<4>(data);
+
+    soft_constraints_str_ += "S [" + std::string(pinf->statement_name) + "] : dim=" + std::to_string(pinf->sched_dim);
+    soft_constraints_str_ += ", coeff val " + std::to_string(pinf->val) + ", coeff type " + std::to_string(pinf->type);
+    if (pinf->coef_dim >= 0) {
+      soft_constraints_str_ += ", coeff dim " + std::to_string(pinf->coef_dim) + "\n";
+    } else {
+      soft_constraints_str_ += " (no coeff dim because coeff type is isl_cst)\n";
+    }
+  }
+}
+
+void SchedulingMindTrick::BuildInfluenceEqualList(std::map<std::string, std::vector<single_data>> linked) {
+  isl_ctx *const ctx = scop_info_.GetCtx().get();
+
+  struct isl_influence_equal_list *const list = isl_calloc_type(ctx, struct isl_influence_equal_list);
+  if (!list) {
+    return;
+  }
+
+  std::size_t list_size = 0;
+  for (auto l : linked) {
+    list_size += l.second.size() - 1;
+  }
+
+  struct isl_influence_equal *const data = isl_calloc_array(ctx, struct isl_influence_equal, list_size);
+  if (!data) {
+    free(list);
+    return;
+  }
+
+  influence_equal_list_ = list;
+  list->mem = list_size;
+  list->size = list_size;
+  list->data = data;
+
+  int counter = 0;
+  for (auto l : linked) {
+    const std::vector<single_data> &links = l.second;
+    const unsigned count = links.size() - 1;
+    for (unsigned i = 0; i < count; ++i) {
+      const single_data this_ = links[i];
+      const single_data next_ = links[i + 1];
+      char *const statement_1 = strdup(std::get<0>(this_).c_str());
+      char *const statement_2 = strdup(std::get<0>(next_).c_str());
+      const int sched_dim1 = std::get<1>(this_);
+      const int sched_dim2 = std::get<1>(next_);
+      const int coef_dim1 = std::get<2>(this_);
+      const int coef_dim2 = std::get<2>(next_);
+      const isl_influence_coeff_type type = std::get<3>(this_);
+
+      isl_influence_equal *const current = data + counter;
+      current->statement1 = statement_1;
+      current->statement2 = statement_2;
+      current->sched_dim1 = sched_dim1;
+      current->coef_dim1 = coef_dim1;
+      current->sched_dim2 = sched_dim2;
+      current->coef_dim2 = coef_dim2;
+      current->type = type;
+
+      soft_constraints_str_ += "L [" + std::string(statement_1) + "] : dim1 " + std::to_string(sched_dim1);
+      soft_constraints_str_ += ", ceoff type " + std::to_string(type);
+      if (coef_dim1 >= 0 && coef_dim2 >= 0) {
+        soft_constraints_str_ += ", coeff dim1 " + std::to_string(coef_dim1);
+      } else {
+        soft_constraints_str_ += " (no coeff dim because coeff type is isl_cst)";
+      }
+
+      soft_constraints_str_ += "; [" + std::string(statement_2) + "] : dim2 " + std::to_string(sched_dim2);
+      soft_constraints_str_ += ", coeff type " + std::to_string(type);
+      if (coef_dim1 >= 0 && coef_dim2 >= 0) {
+        soft_constraints_str_ += ", coeff dim2 " + std::to_string(coef_dim2) + "\n";
+      } else {
+        soft_constraints_str_ += " (no coeff dim because coeff type is isl_cst)\n";
+      }
+
+      counter++;
+    }
+  }
+}
+
+void SchedulingMindTrick::BuildSoftConstraints(void) {
+  BuildInfluenceList(singles_);
+  BuildInfluenceEqualList(linked_);
+
+  Info(log::Verbosity::high,
+       text_blue "Memo: S=Single constraint, L=Linked constraint, type 0=isl_cst, type 1=isl_param, type 2=isl_var");
+  Info(log::Verbosity::high, text_blue "Constraints\n" + soft_constraints_str_);
+}
+
 void SchedulingMindTrick::BuildSuggestedSchedule(void) {
   if (suggested_schedule_string_ == "" && suggested_schedule_vector_.empty()) {
     Info("will not build a suggested schedule (no suggestion available)");
@@ -534,6 +764,13 @@ __isl_give isl_schedule *SchedulingMindTrick::PrepareMappingOuterBand(__isl_take
 ////////////////////////////////////////////////////////////////////////////////
 
 isl::schedule SchedulingMindTrick::Apply(const isl::schedule &sch) {
+  if (singles_.empty() && linked_.empty()) {
+    Warn(name_ + ": no soft constraints");
+  } else {
+    Info(log::Verbosity::medium, ": Building soft constraints");
+    BuildSoftConstraints();
+  }
+
   if (!explicit_tree_) {
     if (suggested_schedule_string_ == "" && !domain_) {
       Warn("cannot apply mind trick");
@@ -550,6 +787,7 @@ isl::schedule SchedulingMindTrick::Apply(const isl::schedule &sch) {
   GuessGpuConfig();
 
   isl::schedule result = GetSchedule();
+
   return result;
 }
 

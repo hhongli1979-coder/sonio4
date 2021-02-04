@@ -19,6 +19,7 @@
 // STL includes
 #include <ostream>
 #include <fstream>
+#include <regex>
 
 // External libraries
 #include <picojson.h>
@@ -34,6 +35,7 @@
 #include "poly/schedule_pass.h"
 #include "poly/pass_info.h"
 #include "poly/scop_info.h"
+#include "poly/isl_influence.h"
 
 namespace akg {
 namespace ir {
@@ -48,6 +50,17 @@ namespace poly {
 //    Hence, we directly manage the isl objects. To avoid further complications
 //    with copy-constructors, move-constructors, isl_*_free(), isl_*_copy(),
 //    etc., the class is non copyable.
+
+// data_value: tuple of <scheduling dim, coeff dim, coeff type, list of stmt name>
+// using data_value = std::tuple<int, int, isl_influence_coeff_type, std::vector<std::string>>;
+
+// single_data: tuple of <stmt name, scheduling dim, coeff dim, coeff type, value>
+using single_data = std::tuple<std::string, int, int, isl_influence_coeff_type, int>;
+
+// div_mod_data
+// * if division: tuple of <stmt name, scheduling dim, divisor>
+// * if modulo: tuple of <stmt name, scheduling dim,  modulo value>
+using div_mod_data = std::tuple<std::string, int, int>;
 
 class GpuConfig {
  public:
@@ -178,6 +191,7 @@ class SchedulingMindTrick {
   void ParseCheckSchedule(const picojson::value &node);
   void ParseAttrs(const picojson::value &node);
   void ParseVerbosity(const picojson::value &node);
+  void ParseSoftConstraints(const picojson::value &node);
 
   ///////////////////////////////////////////////////////////////////////////
   // Schedule
@@ -194,6 +208,19 @@ class SchedulingMindTrick {
   // Various helpers to build the suggested schedule
   __isl_give isl_schedule *ComputeScheduleSuggestion(void);
   __isl_give isl_schedule *PrepareMappingOuterBand(__isl_take isl_schedule *schedule, GpuConfig &info);
+
+  ///////////////////////////////////////////////////////////////////////////
+  // Soft constraints
+  ///////////////////////////////////////////////////////////////////////////
+
+  void CollectSoftConstraintsData(std::string stmt_name, unsigned int sched_dim, int coeff_dim,
+                                  isl_influence_coeff_type coeff_type, std::string coeff_vec_i);
+  void BuildSoftConstraints();
+  void BuildInfluenceList(std::vector<single_data> singles);
+  void BuildInfluenceEqualList(std::map<std::string, std::vector<single_data>> linked);
+
+  // Misc helpers
+  std::vector<std::string> split_string(std::string str, std::string delim);
 
   ///////////////////////////////////////////////////////////////////////////
   // Internal data
@@ -213,6 +240,16 @@ class SchedulingMindTrick {
   isl_schedule *suggested_schedule_{nullptr};
   std::string suggested_schedule_string_{""};
   std::vector<std::string> suggested_schedule_vector_;
+
+  std::vector<std::tuple<std::string, std::vector<int>>> post_transformations_;
+
+  std::vector<single_data> singles_;
+  std::map<std::string, std::vector<single_data>> linked_;
+  std::vector<div_mod_data> modulos_;
+  std::vector<div_mod_data> divisions_;
+  isl_influence_list *influence_list_{nullptr};
+  isl_influence_equal_list *influence_equal_list_{nullptr};
+  std::string soft_constraints_str_{""};
 
   bool check_schedule_{true};
 
