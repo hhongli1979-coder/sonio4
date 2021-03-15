@@ -86,6 +86,15 @@ Stmt InjectDoubleBufferScopeOnGpu(Stmt stmt);
  * \return The statement after transformed.
  */
 Stmt InjectTransferBufferScope(Stmt stmt);
+
+/*!
+ * \brief  Rearrange the buffer of shared memory to eliminate the bank conflict.
+ *
+ * \param expr The statement to be rearranged.
+ * \return The statement after rearranged.
+ */
+Stmt ReconstructLayout(const Stmt &stmt);
+
 /*!
  * \brief Simplify expr using custom cce simplifiers.
  *
@@ -203,6 +212,7 @@ Stmt SubstituteDivVar(Stmt stmt);
 Stmt UnrollNonConstantExtent(Stmt s);
 
 Stmt ValueNumbering(Stmt stmt);
+
 }  // namespace ir
 }  // namespace akg
 

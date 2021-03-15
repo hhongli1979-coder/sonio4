@@ -304,7 +304,7 @@ class GemmStrategy : public TilingStrategy {
   std::pair<int64_t, int64_t> GetDivisibleFactorForMN(int64_t shape_m, int64_t shape_n, int64_t total_factor);
 
   std::string interested_attr_key = AT_GEMM;
-  Mma mma_{Mma(16, 16, 4)};
+  Mma mma_{Mma(16, 16, 8)};
   int w0_for_m_{1};
   int w1_for_n_{1};
   TileAxis *m_axis_{nullptr};

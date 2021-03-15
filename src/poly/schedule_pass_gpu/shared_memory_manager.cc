@@ -437,9 +437,6 @@ void SharedMemoryManager::GatherBufferFootprintDefInfo(const isl::schedule_node 
     return;
   }
   sizes = fp_cluster->GetFixedBoxSizes();
-  if (scop_info_.user_config_.GetEnableMatmul() && sizes.back() % 2 == 0) {
-    sizes.back() += 16;
-  }
 
   if (bank_conflict_) {
     sizes = OptimizeBankConflict(sizes);
@@ -669,9 +666,7 @@ size_t SharedMemoryManager::Bytes(const isl::id tensor_id) {
 std::vector<size_t> SharedMemoryManager::OptimizeBankConflict(std::vector<size_t> sizes) {
   std::vector<size_t> res = sizes;
   if (res.back() % 2 == 0) {
-    if (scop_info_.user_config_.GetEnableMatmul()) {
-      res.back() += 16;
-    } else if (bank_conflict_ && res.back() < 32) {
+    if (bank_conflict_ && res.back() < 32) {
       res.back() = 33;
     } else {
       res.back() += 1;

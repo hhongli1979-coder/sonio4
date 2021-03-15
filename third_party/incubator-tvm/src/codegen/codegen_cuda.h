@@ -42,6 +42,11 @@
  *     wmma_scope.
  */
 
+/*
+ * 2021.3.22
+ *   Refactor the function Simplify_name.
+ */
+
 #ifndef TVM_CODEGEN_CODEGEN_CUDA_H_
 #define TVM_CODEGEN_CODEGEN_CUDA_H_
 
@@ -65,7 +70,6 @@ constexpr auto PARIS_REDUCE_LIB = "paris";
 class CodeGenCUDA final : public CodeGenC {
  public:
   CodeGenCUDA();
-  std::string Simplify_name(std::string input);
   void Init(bool output_ssa);
   void AddFunction(LoweredFunc f);
   std::string Finish();
