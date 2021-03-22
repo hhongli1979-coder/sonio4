@@ -65,7 +65,7 @@ isl::map SyncManager::GetExtensionSpace(const isl::schedule_node &node, SyncLeve
   return extension_space;
 }
 
-isl::schedule_node SyncManager::InsertPromotionSync(const isl::schedule_node &tree) {
+isl::schedule_node SyncManager::InsertPromotionSync(const isl::schedule_node &tree, const bool enable_matmul) {
   if (!tree.has_parent() || !tree.parent().has_parent()) {
     return tree;
   }
@@ -111,6 +111,11 @@ isl::schedule_node SyncManager::InsertPromotionSync(const isl::schedule_node &tr
     if ((cur_filter_name == READ_ID_NAME && next_filter_name == WRITE_ID_NAME) ||
         (cur_filter_name == WRITE_ID_NAME && next_filter_name == READ_ID_NAME)) {
       continue;
+    }
+
+    if (enable_matmul && next_filter_name == WRITE_ID_NAME) {
+      seq_node = InsertExtensionNode(filter_node.child(0), SyncLevel::BLOCK, true).child(0);
+      filter_node = seq_node.child(i).as<isl::schedule_node_filter>();
     }
 
     // Insert sync after the filter node

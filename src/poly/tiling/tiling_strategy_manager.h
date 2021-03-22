@@ -284,8 +284,37 @@ class GemmStrategy : public TilingStrategy {
   ~GemmStrategy() {}
   void AddNpuConstraint();
   void AddGpuConstraint();
+  struct Mma {
+    Mma(int64_t m, int64_t n, int64_t k) : m(m), n(n), k(k) {}
+    int64_t m;
+    int64_t n;
+    int64_t k;
+  };
+
+  // gpu tensor core strategy steps
+  Mma *InitGemmShape();
+  std::pair<int64_t, int64_t> CalculateNumOfWarps(const Mma &macro_mma, int64_t min_blocks);
+  Mma CalculateMacroMma(Mma middle_band, int possible_thread_tiles);
+  void SetFinalConfig(Mma macro_mma);
+
+  // common utils
+  int EstimateSharedSize(Mma alloc, int dtype);
+  int EstimateRegisterSize(Mma alloc, int dtype);
+  // Return a combination of total factor that can be divisible by shape_m and shape_n.
+  std::pair<int64_t, int64_t> GetDivisibleFactorForMN(int64_t shape_m, int64_t shape_n, int64_t total_factor);
 
   std::string interested_attr_key = AT_GEMM;
+  Mma mma_{Mma(16, 16, 4)};
+  int w0_for_m_{1};
+  int w1_for_n_{1};
+  TileAxis *m_axis_{nullptr};
+  TileAxis *n_axis_{nullptr};
+  TileAxis *k_axis_{nullptr};
+  int sm_bytes_{1};
+  int reg_bytes_{1};
+  int64_t min_blocks_{1};
+  int64_t num_sm_{80};
+  int64_t default_k_loop_ = 64;  // make use of float4 and avoid bank conflict
 };
 
 class GpuStrategy : public TilingStrategy {
@@ -306,6 +335,8 @@ class GpuStrategy : public TilingStrategy {
   };
   void AddNpuConstraint();
   void AddGpuConstraint();
+  std::vector<TileAxis::MappingConstraint> thread_binding_spaces_;  // [thread.x, thread.y, thread.z]
+  std::vector<TileAxis::MappingConstraint> block_binding_spaces_;  // [block.x, block.y, block.z]
 
  private:
   void DetermineTemplate();
@@ -325,6 +356,8 @@ class GpuStrategy : public TilingStrategy {
 
   // Step 1. Collect axes and sort them from inner to outer
   void BuildAxesQueue();
+
+  void ApplyCustomConstraint();
 
   /*
    * Step 2. Tile inner axes first and map them to threads, and then tile outer axis and map the rest of them to blocks.
@@ -356,7 +389,7 @@ class GpuStrategy : public TilingStrategy {
   int64_t elem_per_thread_[3]{SpItemPerThread::AUTO};
   int64_t min_elem_for_io_bound_ = 2;
   size_t depth_{0};
-  bool need_reverse_{false};
+  bool reverse_binding_{false};
   int64_t fused_size_{1};
   std::unordered_map<int, std::string> template_map_ = {{0, "DEFAULT"},   {1, "PURE_ELEM"},    {2, "BROADCAST_OP"},
                                                         {3, "REDUCTION"}, {4, "ALL_REDUCE"},   {5, "BITWISE_REDUCTION"},

@@ -146,7 +146,7 @@ class SyncManager {
   ~SyncManager() {}
 
   isl::schedule_node InsertExtensionNode(const isl::schedule_node &node, SyncLevel level, bool after);
-  isl::schedule_node InsertPromotionSync(const isl::schedule_node &tree);
+  isl::schedule_node InsertPromotionSync(const isl::schedule_node &tree, const bool enable_matmul);
 
  private:
   isl::ctx ctx_;

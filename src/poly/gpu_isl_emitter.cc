@@ -1132,6 +1132,14 @@ bool GpuIslEmitter::CheckTileValid(Tile tile) {
     tensor_core_info_.wmma_scope_ = "akg";
     return true;
   }
+  if (tile.m == 16 && tile.n == 16 && tile.k == 8) {
+    tensor_core_info_.wmma_scope_ = "akg";
+    return true;
+  }
+  if (tile.m == 32 && tile.n == 32 && tile.k == 4) {
+    tensor_core_info_.wmma_scope_ = "akg";
+    return true;
+  }
   if (tile.m == 16 && tile.n == 16 && tile.k == 16) {
     tensor_core_info_.wmma_scope_ = "nvcuda";
     return true;
@@ -1254,6 +1262,13 @@ Stmt GpuIslEmitter::EmitMark(const isl::ast_node_mark &node) {
 
   // add for tensor core
   if ((mark == MATRIX_A) || (mark == MATRIX_B) || (mark == MATRIX_C) || (mark == WARP_MARKER)) {
+    if (!info_.user_config_.GetEnableEmitCore()) {
+      Stmt stmt = EmitAst(node.get_node());
+      if (!stmt.defined()) {
+        return Stmt();
+      }
+      return AttrStmt::make(Expr("INFO"), mark, StringImm::make(mark), stmt);
+    }
     if (!tensor_core_info_.data_is_set_) {
       PrepareDataForTensorCore();
       tensor_core_info_.data_is_set_ = true;
@@ -1283,6 +1298,13 @@ Stmt GpuIslEmitter::EmitMark(const isl::ast_node_mark &node) {
   }
 
   if ((mark == FRAGMENT_A) || (mark == FRAGMENT_B)) {
+    if (!info_.user_config_.GetEnableEmitCore()) {
+      Stmt stmt = EmitAst(node.get_node());
+      if (!stmt.defined()) {
+        return Stmt();
+      }
+      return AttrStmt::make(Expr("INFO"), mark, StringImm::make(mark), stmt);
+    }
     tensor_core_info_.fragment_axis_begin_ = true;
     if (mark == FRAGMENT_A) {
       tensor_core_info_.is_fragment_m_ = true;

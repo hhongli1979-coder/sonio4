@@ -121,6 +121,16 @@ isl::schedule_node UnrollByMarkOptions(isl::schedule_node &node, uint64_t unroll
 isl::map GetExtensionSpace(const isl::schedule_node &node, const isl::id &id);
 isl::schedule_node InsertExtensionNodeBeforeOrAfter(const isl::schedule_node &node, const isl::id &id, bool before);
 
+isl::union_set GatherMappingsTo(const isl::schedule_node &root, MappingCfg *cfg);
+
+bool ReuseTensorCluster(const TensorFootprintCluster &cluster, const isl::multi_union_pw_aff &outer_pw_aff);
+
+isl::schedule_node CollectMarkNodeOnPromotion(isl::schedule_node root, const std::string mark);
+
+std::unordered_map<std::string, std::string> GetMatmulTensorsName(ScopInfo &scop_info);
+
+bool IsTensorAB(const std::string &item, ScopInfo &scop_info);
+
 }  // namespace poly
 }  // namespace ir
 }  // namespace akg

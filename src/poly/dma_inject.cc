@@ -1371,13 +1371,19 @@ isl::schedule_node InsertExtensionBeforeOrAfter(ScopInfo &scop_info, isl::schedu
       if (!tree.has_parent()) {
         return InsertExtensionSimple(tree, graft, before, index);
       }
+      int sync_number = SYNC_NUMBER_BEFORE_GMWRITE;
       auto gm_node = tree.parent();
-      bool is_wrong_order = gm_node.has_previous_sibling() && gm_node.previous_sibling().has_previous_sibling() &&
-                            IsComputePromotion(gm_node.previous_sibling());
+      auto temp_gm_node = gm_node;
+      while (sync_number != 0 && gm_node.has_previous_sibling()) {
+        temp_gm_node = temp_gm_node.previous_sibling();
+        --sync_number;
+      }
+      bool is_wrong_order = !sync_number && IsComputePromotion(gm_node.previous_sibling());
+
       if (!is_wrong_order) {
         return InsertExtensionSimple(tree, graft, before, index);
       }
-      gm_node = gm_node.previous_sibling().previous_sibling().child(0);
+      gm_node = temp_gm_node.child(0);
       tree = gm_node;
     }
     return InsertExtensionSimple(tree, graft, before, index);

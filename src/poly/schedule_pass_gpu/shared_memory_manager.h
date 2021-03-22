@@ -46,8 +46,6 @@ class SharedMemoryManager : public SchedulePass {
 
   isl::schedule_node HoistSharedMemoryOnDepth(const isl::schedule_node &root, size_t &remain_memory, size_t depth);
 
-  isl::union_set GatherMappingsTo(MappingCfg *cfg);
-
   isl::schedule_node MapCopiesToThreads(isl::schedule_node &root, bool unroll);
 
   MappingCfg *GetCurrentConfig(isl::schedule_node &node);
@@ -64,8 +62,6 @@ class SharedMemoryManager : public SchedulePass {
 
   isl::schedule_node HoistToBlockThreadMemory(isl::schedule_node &tree, GpuMemType type, const isl::id &tensor_id,
                                               TensorFootprintCluster &cluster, bool force_last_extension_odd);
-
-  bool ReuseTensorCluster(const TensorFootprintCluster &cluster, const isl::multi_union_pw_aff &outer_pw_aff);
 
   bool CoalescingAccessWay(const isl::schedule_node &root, const isl::schedule_node &node,
                            const TensorFootprintCluster &cluster);
@@ -84,7 +80,6 @@ class SharedMemoryManager : public SchedulePass {
   std::set<std::string> AnalysisReduceTensors();
 
   size_t Bytes(const isl::id tensor_id);
-  isl::schedule_node CollectMarkNode(isl::schedule_node root, const std::string mark);
 
   isl::schedule_node HoistSharedMemoryOnMark(const isl::schedule_node &root, size_t &remain_memory, size_t depth);
 
@@ -99,9 +94,7 @@ class SharedMemoryManager : public SchedulePass {
   bool unroll_copies_;
   bool bank_conflict_{false};
   bool hoist_tensor_c_ = true;
-  std::string tensor_c_;
-  std::string tensor_a_;
-  std::string tensor_b_;
+  const size_t UPDATE_SHARE_MEMORY_SIZE{61440};
 };
 
 }  // namespace poly

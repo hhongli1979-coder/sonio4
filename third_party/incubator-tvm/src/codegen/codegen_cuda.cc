@@ -124,7 +124,7 @@ std::string CodeGenCUDA::Finish() {
 
   if (need_mma_h_) {
     if (wmma_scope == "akg") {
-      decl_stream << "#include \"akg_mma_lib/m16n16k4.hpp\"\n";
+      decl_stream << "#include \"akg_mma_lib/wmma.hpp\"\n";
     } else{
       decl_stream << "#include <mma.h>\n";
     }

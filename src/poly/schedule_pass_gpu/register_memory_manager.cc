@@ -20,74 +20,33 @@
 
 #include "poly/scop.h"
 #include "poly/dma_inject.h"
-#include "poly/schedule_tree_util.h"
 #include "poly/poly_util.h"
 
 namespace akg {
 namespace ir {
 namespace poly {
 
-isl::union_set RegisterMemoryManager::GatherMappingsTo(MappingCfg *cfg) {
-  isl::schedule_node root = schedule_.get_root();
-  auto domain_node = root.as<isl::schedule_node_domain>();
-  auto domain = domain_node.domain();
-  auto mapping_filters = CollectNode<isl::schedule_node_filter>(schedule_);
-
-  std::vector<isl::id> filters;
-  for (size_t idx = 0; idx < cfg->bound; ++idx) {
-    auto value = cfg->GetAt(idx);
-    auto id = isl::id(root.ctx(), value.first);
-    filters.push_back(id);
-  }
-  mapping_filters = FilterNode(mapping_filters, filters);
-
-  auto mapping = isl::union_set::empty(domain.ctx());
-  for (auto item : mapping_filters) {
-    if (item.isa<isl::schedule_node_filter>()) {
-      auto filter = item.as<isl::schedule_node_filter>();
-      if (filter.has_parent() && !filter.parent().isa<isl::schedule_node_mark>()) {
-        continue;
-      }
-
-      isl::union_set uset = filter.get_filter();
-      std::vector<isl::set> vset;
-      uset.foreach_set([&vset](isl::set s) { vset.push_back(s); });
-      if (!vset.empty()) {
-        auto filter_name = vset[0].get_tuple_name();
-        if (filter_name == READ_ID_NAME || filter_name == WRITE_ID_NAME) {
-          continue;
-        }
-      }
-
-      mapping = mapping.unite(filter.filter());
-    }
-  }
-  return mapping;
-}
-
-void RegisterMemoryManager::SharedTensors() {
+void RegisterMemoryManager::GetActualPromotedSharedTensors() {
   for (const auto &buffer : scop_info_.analysis_result_.active_buffer_footprints_) {
     auto cluster_id = buffer.second.cluster_id;
-    auto buf_def = scop_info_.analysis_result_.GetBufferDefInfo(cluster_id);
-    shared_tensors_ += buf_def.tensor_id.name() + " ";
+    shared_tensors_ += cluster_id.name() + " ";
   }
 }
 
 isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnDepth(isl::schedule_node &node, size_t depth) {
   auto block_cfg = scop_info_.user_config_.GetBlockConfig();
   auto res_node = node;
-  auto block_mapping = GatherMappingsTo(block_cfg);
+  isl::schedule_node root_node = node.get_schedule().get_root();
+  auto block_mapping = GatherMappingsTo(root_node, block_cfg);
   auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
-  auto mapping = GatherMappingsTo(thread_cfg).intersect(block_mapping);
+  auto mapping = GatherMappingsTo(root_node, thread_cfg).intersect(block_mapping);
 
   auto partial_sched = LocalSchedule(node);
   auto tmp_sched = partial_sched.intersect_domain(mapping);
-  if (scop_info_.user_config_.GetEnableMatmul() && scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
+  if (scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
     tmp_sched = partial_sched;
   }
   CreateTensorCluster(node, tmp_sched);
-
-  isl::schedule_node root_node = node.get_schedule().get_root();
 
   isl::schedule sch = schedule_;
   if (memory_exceeding_) {
@@ -115,11 +74,11 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnDepth(isl::schedule_no
 
       if (scop_info_.user_config_.GetEnableMatmul() && !hoist_tensor_all_) {
         if (!hoist_compute_local_tensor_) {
-          if (buffer_info.dst_tensor_id.get_name() == local_tensor_c_ + LOCAL_SUFFIX) {
+          if (!IsTensorAB(buffer_info.dst_tensor_id.get_name(), scop_info_)) {
             continue;
           }
         } else {
-          if (buffer_info.dst_tensor_id.get_name() != local_tensor_c_ + LOCAL_SUFFIX) {
+          if (IsTensorAB(buffer_info.dst_tensor_id.get_name(), scop_info_)) {
             continue;
           }
         }
@@ -185,18 +144,6 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnDepth(isl::schedule_no
   }
 }
 
-bool RegisterMemoryManager::UnrolledLoop(const TensorFootprintCluster &fp_cluster) {
-  auto box_sizes = fp_cluster.GetFixedBoxSizes();
-  size_t tmp_size = 1;
-  for (auto size : box_sizes) {
-    tmp_size = tmp_size * size;
-  }
-  if (tmp_size != 1) {
-    return true;
-  }
-  return false;
-}
-
 /*Check if the given "group" can be promoted to registers for the given
  * mapping to thread identifiers and within the given outer schedule */
 bool RegisterMemoryManager::IsPromote(const TensorFootprintCluster &fp_cluster,
@@ -209,15 +156,6 @@ bool RegisterMemoryManager::IsPromote(const TensorFootprintCluster &fp_cluster,
   /* check that whether the mapping relation between single thread
    * and outer schedule points and group elements pair is injective. */
   return thread_schedule_mapping.is_injective();
-}
-
-/* Check that whether the mapping relation between instance statement
- * and outer schedule points and tensor elements pair is reusable. */
-bool RegisterMemoryManager::ReuseTensorCluster(const TensorFootprintCluster &cluster,
-                                               const isl::multi_union_pw_aff &outer_pw_aff) {
-  /* compute the mapping relation between statement instance and outer schedule space and tensor elements pair */
-  isl::union_map state_schedule_mapping = ScheduleTensorMapping(outer_pw_aff, cluster.OrigianlAccessRelations());
-  return !state_schedule_mapping.is_injective();
 }
 
 void RegisterMemoryManager::CreateTensorCluster(const isl::schedule_node &node, const isl::union_map &outer_sch) {
@@ -271,23 +209,14 @@ void RegisterMemoryManager::CreateTensorCluster(const isl::schedule_node &node, 
 
   std::vector<BufferDefInfo> promoted_infos;
 
-  if (scop_info_.user_config_.GetEnableMatmul()) {
-    std::unordered_map<std::string, std::string> matmul_map = scop_info_.analysis_result_.GetMatrixMatmulMap();
-    for (auto i : matmul_map) {
-      if (i.second == MATRIX_C) {
-        local_tensor_c_ = i.first;
-      }
-    }
-  }
-
   for (const auto &item : tensor_list) {
     if (scop_info_.user_config_.GetEnableMatmul() && !hoist_tensor_all_) {
       if (!hoist_compute_local_tensor_) {
-        if (item.get_name() == local_tensor_c_) {
+        if (!IsTensorAB(item.get_name(), scop_info_)) {
           continue;
         }
       } else {
-        if (item.get_name() != local_tensor_c_) {
+        if (IsTensorAB(item.get_name(), scop_info_)) {
           continue;
         }
       }
@@ -354,6 +283,10 @@ void RegisterMemoryManager::IsOutofMemory(std::vector<BufferDefInfo> promoted_in
     auto box_sizes = promoted_info.footprints_cluster->GetFixedBoxSizes();
     if (!box_sizes.empty()) {
       auto tensor_size = std::accumulate(box_sizes.begin(), box_sizes.end(), 1, std::multiplies<size_t>());
+      if (scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
+        tensor_size = (promoted_info.tensor_id.get_name() == local_tensor_c_) ? (tensor_size / alloc_threads)
+                                                                              : (tensor_size * 2 / alloc_threads);
+      }
       auto data_bytes = scop_info_.user_config_.GetDataType(promoted_info.tensor_id.get_name());
       total_alloc_size += tensor_size * std::max<int>(1, data_bytes / BYTES_PER_REGISTER);
       if (total_alloc_size * alloc_threads > MAX_REGISTER_PER_THREAD_BLOCK * REGISTER_ALLOC_RATIO) {
@@ -459,7 +392,8 @@ bool RegisterMemoryManager::IsReadOrWriteBand(isl::schedule_node node) {
 isl::schedule_node RegisterMemoryManager::GetRegisterPromotedNode(isl::schedule_node &root) {
   isl::schedule_node hoist_register_node = root;
   root.foreach_descendant_top_down([&hoist_register_node](const isl::schedule_node &node) -> bool {
-    if (auto sequence_node = node.as<isl::schedule_node_sequence>()) {
+    if (node.isa<isl::schedule_node_sequence>()) {
+      auto sequence_node = node.as<isl::schedule_node_sequence>();
       if (sequence_node.parent().isa<isl::schedule_node_extension>() &&
           sequence_node.parent().parent().isa<isl::schedule_node_band>()) {
         hoist_register_node = sequence_node.parent().parent();
@@ -469,7 +403,8 @@ isl::schedule_node RegisterMemoryManager::GetRegisterPromotedNode(isl::schedule_
         return false;
       }
     }
-    if (auto mark_node = node.as<isl::schedule_node_mark>()) {
+    if (node.isa<isl::schedule_node_mark>()) {
+      auto mark_node = node.as<isl::schedule_node_mark>();
       if (mark_node.get_id().get_name() == THREAD_MARKER && mark_node.parent().isa<isl::schedule_node_band>()) {
         hoist_register_node = mark_node.parent();
         return false;
@@ -480,22 +415,6 @@ isl::schedule_node RegisterMemoryManager::GetRegisterPromotedNode(isl::schedule_
   return hoist_register_node;
 }
 
-isl::schedule_node RegisterMemoryManager::CollectMarkNode(isl::schedule_node root,
-                                                          const std::string local_position_mark) {
-  isl::schedule_node hoist_node;
-  root.foreach_descendant_top_down([&hoist_node, &local_position_mark](const isl::schedule_node &node) -> bool {
-    if (auto mark_node = node.as<isl::schedule_node_mark>()) {
-      // ignore nested mark nodes
-      if (mark_node.get_id().get_name() == local_position_mark) {
-        hoist_node = mark_node;
-        return false;
-      }
-    }
-    return true;
-  });
-  return hoist_node;
-}
-
 isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnMark(isl::schedule_node root) {
   std::string config_shared_tensors = scop_info_.user_config_.GetSharedTensors();
   auto c_mark = PROMOTE_GLOBAL_TO_REGISTER_C;
@@ -503,7 +422,7 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnMark(isl::schedule_nod
     c_mark = PROMOTE_GLOBAL_TO_SHARED_C;
   }
 
-  auto mark_node = CollectMarkNode(root, c_mark);
+  auto mark_node = CollectMarkNodeOnPromotion(root, c_mark);
   auto tmp_hoist_node = mark_node.parent();
 
   while (!tmp_hoist_node.isa<isl::schedule_node_band>()) {
@@ -527,8 +446,8 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnMark(isl::schedule_nod
   auto sch = HoistRegisterMemoryOnDepth(hoist_compute_node, depth);
 
   auto hoist_ab_root = sch.get_root();
-  auto ab_mark = PROMOTE_SHARED_TO_REGISTER;
-  auto mark_ab_node = CollectMarkNode(hoist_ab_root, ab_mark);
+  auto ab_mark = PROMOTE_SHARED_TO_REGISTER_AB;
+  auto mark_ab_node = CollectMarkNodeOnPromotion(hoist_ab_root, ab_mark);
   auto hoist_ab_node = mark_ab_node.del().parent();
   auto hoist_ab_depth = hoist_ab_node.schedule_depth();
   hoist_compute_local_tensor_ = false;
@@ -560,7 +479,7 @@ isl::schedule_node RegisterMemoryManager::MapPromotionTensorToWarps(isl::schedul
     std::string id_name = GetPromotionTensorName(band_node, scop_info_.analysis_result_.buffer_def_infos_);
     if (id_name.empty() || !scop_info_.analysis_result_.GetMatrixMatmulMap().count(id_name) ||
         !scop_info_.analysis_result_.GetMatrixMatmulMajor().count(id_name)) {
-      return band_node;
+      return node;
     }
 
     // split member that does not involved in thread mapping
@@ -696,22 +615,24 @@ isl::schedule RegisterMemoryManager::Run(isl::schedule sch) {
   schedule_ = sch;
   auto root = sch.get_root();
 
+  if (scop_info_.user_config_.GetEnableMatmul()) {
+    GetActualPromotedSharedTensors();
+    sch = HoistRegisterMemoryOnMark(root);
+    if (scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
+      root = sch.get_root();
+      sch = MapPromotionTensorToWarps(root).get_schedule();
+    }
+    sch = sch.get_root().map_descendant_bottom_up(GetGMWriteFilter).get_schedule();
+    return sch;
+  }
+
   auto res_node = GetRegisterPromotedNode(root);
   if (res_node.isa<isl::schedule_node_band>()) {
     auto depth = UpdateDepth(res_node);
     if (scop_info_.user_config_.GetRegisterDepth() >= 0) {
       depth = scop_info_.user_config_.GetRegisterDepth();
     }
-    if (scop_info_.user_config_.GetEnableMatmul()) {
-      sch = HoistRegisterMemoryOnMark(root);
-      if (scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
-        root = sch.get_root();
-        sch = MapPromotionTensorToWarps(root).get_schedule();
-      }
-      sch = sch.get_root().map_descendant_bottom_up(GetGMWriteFilter).get_schedule();
-    } else {
-      sch = HoistRegisterMemory(root, depth);
-    }
+    sch = HoistRegisterMemory(root, depth);
   }
 
   return sch;

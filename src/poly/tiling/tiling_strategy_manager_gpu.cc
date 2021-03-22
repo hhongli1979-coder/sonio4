@@ -18,6 +18,7 @@
 #include <numeric>
 
 #include "tiling_analyzer.h"
+#include "poly/schedule_pass_gpu/register_memory_manager.h"
 
 namespace akg {
 namespace ir {
@@ -31,24 +32,240 @@ void GpuDmaAnalysisStrategy::AddGpuConstraint() {
 void CastStrategy::AddGpuConstraint() { MarkDataSize(); }
 
 void GemmStrategy::AddGpuConstraint() {
-  if (!analyzer_->scop_info_.user_config_.GetEnableTensorCore()) {
+  if (!analyzer_->scop_info_.user_config_.GetEnableTensorCore() ||
+      analyzer_->scop_info_.analysis_result_.GetIsGpuDmaAnalysed()) {
     return;
   }
-  auto interested_info = GetInterestedInfo(interested_attr_key);
-  for (auto it : interested_info) {
-    TileAxis *axis = it.first;
-    axis->TileRestrainToSingleValue(CastIntToExpr(64), TileLevel::CACHE1);
-    axis->TileRestrainToSingleValue(CastIntToExpr(16), TileLevel::CACHE0);
-    for (const auto &attr : it.second) {
-      if (attr.attr_value == "mi") {
-        axis->thread_constraints.map_min_ = warp_sizes_;
-        axis->thread_constraints.map_extent_ = warp_sizes_;
-      } else if (attr.attr_value == "ni") {
-        axis->thread_constraints.map_min_ = 4;
-        axis->thread_constraints.map_extent_ = 4;
+
+  // Step 1. Collect M, N, K axis info.
+  auto shape = InitGemmShape();
+  if (shape == nullptr) {
+    return;
+  }
+  auto middle_band = Mma(shape->m / mma_.m, shape->n / mma_.n, shape->k / mma_.k);
+  std::stringstream ss;
+  ss << "[Gemm] M = " << shape->m << " N = " << shape->n << " K = " << shape->k << ", middle band = [" << middle_band.m
+     << ", " << middle_band.n << ", " << middle_band.k << "]";
+  analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+
+  GpuInfo &gpu_info = GpuInfo::GetInstance();
+  sm_bytes_ = gpu_info.GetMemoryLimitInScope(MEM_SCOPE_SHARED);
+  sm_bytes_ = sm_bytes_ / 3 * 4;
+  reg_bytes_ = MAX_REGISTER_PER_THREAD_BLOCK * REGISTER_ALLOC_RATIO;
+  min_blocks_ = 2 * num_sm_;
+  auto b_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_GEMM, "bi"});
+  for (auto bo : analyzer_->GetAxesOfAttr(AttrInfo{AT_GEMM, "bo"})) {
+    b_axes.push_back(bo);
+  }
+  for (auto b_axis : b_axes) {
+    CHECK(b_axis->range_extent.as<IntImm>()) << "Dynamic shape is not supported in tensor core for now.";
+    b_axis->TileRestrainToSingleValue(CastIntToExpr(MIN_TILE), CACHE1);
+    b_axis->TileRestrainToSingleValue(CastIntToExpr(MIN_TILE), CACHE0);
+    b_axis->thread_constraints.map_min_ = MIN_TILE;
+    b_axis->thread_constraints.map_extent_ = MIN_TILE;
+    min_blocks_ /= b_axis->range_extent.as<IntImm>()->value;
+    ss << "Map batch axis " << b_axis->range_extent.as<IntImm>()->value << " to block.";
+    analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+  }
+  min_blocks_ = std::max<int>(1, min_blocks_);
+
+  // Step 2. Calculate possible number of warps.
+  auto warp_sizes = CalculateNumOfWarps(middle_band, min_blocks_);
+  while (warp_sizes.first * warp_sizes.second == 1 && min_blocks_ > num_sm_ / 2) {
+    min_blocks_ /= 2;
+    warp_sizes = CalculateNumOfWarps(middle_band, min_blocks_);
+  }
+  std::tie(w0_for_m_, w1_for_n_) = warp_sizes;
+  middle_band.m /= w0_for_m_;
+  middle_band.n /= w1_for_n_;
+  std::string warp_cfg = std::to_string(w0_for_m_) + " " + std::to_string(w1_for_n_);
+  analyzer_->scop_info_.user_config_.RecordReplaceConfig(WARP_COMPUTE, warp_cfg, MappingType::REPLACE_THREADS);
+
+  // Step 3. Calculate thread tile.
+  auto possible_thread_tiles = ceil(static_cast<float>(middle_band.m * middle_band.n) / min_blocks_);
+  ss << "[Thread tile] middle band = [" << middle_band.m << ", " << middle_band.n << ", " << middle_band.k
+     << "] possible_thread_tiles = " << possible_thread_tiles;
+  analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+  auto macro_mma = CalculateMacroMma(middle_band, possible_thread_tiles);
+
+  // Step 4. Set mapping and tiling config.
+  SetFinalConfig(macro_mma);
+}
+
+std::pair<int64_t, int64_t> GemmStrategy::CalculateNumOfWarps(const Mma &middle_band, int64_t min_blocks_) {
+  int w0 = 1;
+  int w1 = 1;
+  std::vector<int> warp_size_candidate = {16, 8, 4};
+  auto possible_num_warps = middle_band.m * middle_band.n / min_blocks_;
+  if (possible_num_warps >= warp_sizes_ * 2) {
+    std::reverse(warp_size_candidate.begin(), warp_size_candidate.end());
+  } else {
+    min_blocks_ = std::max<int>(1, min_blocks_ / 2);
+    possible_num_warps = middle_band.m * middle_band.n / min_blocks_;
+  }
+
+  std::stringstream ss;
+  ss << "[Gemm] min_blocks " << min_blocks_ << ", possible_num_warps " << possible_num_warps;
+  analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+  for (auto cand : warp_size_candidate) {
+    if (w0 == 1 && w1 == 1 && possible_num_warps >= cand) {
+      std::tie(w0, w1) = GetDivisibleFactorForMN(middle_band.m, middle_band.n, cand);
+      ss << "try warp cand " << cand << " -> " << w0 << " * " << w1;
+      analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+    }
+  }
+  return std::make_pair(w0, w1);
+}
+
+GemmStrategy::Mma *GemmStrategy::InitGemmShape() {
+  auto m_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_GEMM, "mi"});
+  auto n_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_GEMM, "ni"});
+  auto k_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_GEMM, "ki"});
+  if (m_axes.size() != 1U || n_axes.size() != 1U || k_axes.size() != 1U) {
+    return nullptr;
+  }
+
+  m_axis_ = m_axes[0];
+  n_axis_ = n_axes[0];
+  k_axis_ = k_axes[0];
+  if (m_axis_->range_extent.as<IntImm>() == nullptr || n_axis_->range_extent.as<IntImm>() == nullptr ||
+      k_axis_->range_extent.as<IntImm>() == nullptr) {
+    return nullptr;
+  }
+  auto shape_m = m_axis_->range_extent.as<IntImm>()->value;
+  auto shape_n = n_axis_->range_extent.as<IntImm>()->value;
+  auto shape_k = k_axis_->range_extent.as<IntImm>()->value;
+  CHECK_EQ(shape_m % mma_.m, 0) << "Shape m " << shape_m << " should be multiples of mma.m " << mma_.m
+                                << " to enable tensor core.";
+  CHECK_EQ(shape_n % mma_.n, 0) << "Shape n " << shape_n << " should be multiples of mma.n " << mma_.n
+                                << " to enable tensor core.";
+  CHECK_EQ(shape_k % mma_.k, 0) << "Shape k " << shape_k << " should be multiples of mma.k " << mma_.k
+                                << " to enable tensor core.";
+
+  return new Mma(shape_m, shape_n, shape_k);
+}
+
+int GemmStrategy::EstimateSharedSize(Mma alloc, int dtype) {
+  std::string a_major = ROW_MAJOR;
+  std::string b_major = ROW_MAJOR;
+  auto major_map = analyzer_->scop_info_.analysis_result_.GetMatrixMatmulMajor();
+  auto matmul_map = analyzer_->scop_info_.analysis_result_.GetMatrixMatmulMap();
+  for (auto i : matmul_map) {
+    if (i.second == MATRIX_A) {
+      CHECK(major_map.find(i.first) != major_map.end());
+      a_major = major_map[i.first];
+    } else if (i.second == MATRIX_B) {
+      CHECK(major_map.find(i.first) != major_map.end());
+      b_major = major_map[i.first];
+    }
+  }
+
+  // bank conflit avoid strategy
+  auto matrix_a_size = a_major == ROW_MAJOR ? (alloc.m * (alloc.k + 16)) : ((alloc.m + 16) * alloc.k);
+  auto matrix_b_size = b_major == COL_MAJOR ? (alloc.n * (alloc.k + 16)) : ((alloc.n + 16) * alloc.k);
+  auto matrix_c_size = alloc.m * alloc.n;
+  auto alloc_shared = (matrix_a_size + matrix_b_size) * dtype;  // single op does not alloc shared for matrix_c
+  std::stringstream ss;
+  ss << "[Shared] A(" << a_major << "), B(" << b_major << "); This config results matrix_a_size = " << matrix_a_size
+     << " matrix_b_size = " << matrix_b_size << " matrix_c_size = " << matrix_c_size
+     << " --> alloc shared = " << alloc_shared;
+  analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+  return alloc_shared;
+}
+
+int GemmStrategy::EstimateRegisterSize(Mma alloc, int dtype) {
+  auto alloc_reg_unit = std::max<int>(1, dtype / BYTES_PER_REGISTER);
+  auto matrix_a_size = alloc.m * alloc.k * 2;
+  auto matrix_b_size = alloc.n * alloc.k * 2;
+  auto matrix_c_size = alloc.m * alloc.n;
+  auto alloc_reg = (matrix_a_size + matrix_b_size + matrix_c_size) * alloc_reg_unit;
+  std::stringstream ss;
+  ss << "[Reg] This config results matrix_a_size = " << matrix_a_size << " matrix_b_size = " << matrix_b_size
+     << " matrix_c_size = " << matrix_c_size << " --> alloc reg = " << alloc_reg;
+  analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+
+  return alloc_reg;
+}
+
+GemmStrategy::Mma GemmStrategy::CalculateMacroMma(Mma middle_band, int possible_thread_tiles) {
+  std::stringstream ss;
+  auto macro_mma = Mma(w0_for_m_ * mma_.m, w1_for_n_ * mma_.n, std::min<int>(middle_band.k, default_k_loop_));
+  ss << "[Init macro mma]: [" << macro_mma.m << ", " << macro_mma.n << ", " << macro_mma.k << "]";
+  analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+
+  int thread_tile_candidate[4] = {64, 16, 8, 4};
+  auto dtype = GetMinBytes(m_axis_->data_size);
+  for (auto cand : thread_tile_candidate) {
+    if (possible_thread_tiles >= cand) {
+      auto thread_tiles = GetDivisibleFactorForMN(middle_band.m, middle_band.n, cand);
+      ss << "try thread tile cand " << cand << " -> " << thread_tiles.first << " * " << thread_tiles.second;
+      analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+      auto cur_config = Mma(macro_mma.m * thread_tiles.first, macro_mma.n * thread_tiles.second, macro_mma.k);
+      auto alloc_shared = EstimateSharedSize(cur_config, dtype);
+      auto alloc_reg = EstimateRegisterSize(cur_config, dtype);
+      if (alloc_shared <= sm_bytes_ && alloc_reg <= reg_bytes_) {
+        macro_mma.m *= thread_tiles.first;
+        macro_mma.n *= thread_tiles.second;
+        auto coef = (middle_band.m * middle_band.n) / (macro_mma.m * macro_mma.n) / min_blocks_;
+        if (coef >= 4) {
+          auto inc = GetDivisibleFactorForMN(middle_band.m / macro_mma.m, middle_band.n / macro_mma.n, 4);
+          auto new_config = Mma(cur_config.m * inc.first, cur_config.n * inc.second, cur_config.k);
+          if (EstimateSharedSize(new_config, dtype) <= sm_bytes_ &&
+              EstimateRegisterSize(new_config, dtype) <= reg_bytes_) {
+            macro_mma.m *= inc.first;
+            macro_mma.n *= inc.second;
+          }
+        }
+        break;
       }
     }
   }
+  return macro_mma;
+}
+
+void GemmStrategy::SetFinalConfig(Mma macro_mma) {
+  std::stringstream ss;
+  m_axis_->TileRestrainToSingleValue(CastIntToExpr(macro_mma.m), CACHE1);
+  m_axis_->thread_constraints.map_min_ = w0_for_m_ * w1_for_n_;
+  m_axis_->thread_constraints.map_extent_ = w0_for_m_ * w1_for_n_;
+  m_axis_->TileRestrainToSingleValue(CastIntToExpr(mma_.m), CACHE0);
+
+  n_axis_->TileRestrainToSingleValue(CastIntToExpr(macro_mma.n), CACHE1);
+  n_axis_->thread_constraints.map_min_ = warp_sizes_;
+  n_axis_->thread_constraints.map_extent_ = warp_sizes_;
+  n_axis_->TileRestrainToSingleValue(CastIntToExpr(mma_.n), CACHE0);
+
+  k_axis_->TileRestrainToSingleValue(CastIntToExpr(macro_mma.k), CACHE1);
+  k_axis_->thread_constraints.map_min_ = MIN_TILE;
+  k_axis_->thread_constraints.map_extent_ = MIN_TILE;
+  k_axis_->TileRestrainToSingleValue(CastIntToExpr(mma_.k), CACHE0);
+  ss << "[Final config] : L1(M, N, K) = " << macro_mma.m << ", " << macro_mma.n << ", " << macro_mma.k;
+  ss << "; L0(M, N, K) = " << mma_.m << ", " << mma_.n << ", " << mma_.k;
+  ss << "; Thread(W0, W1, TX) = " << w0_for_m_ << ", " << w1_for_n_ << ", " << warp_sizes_;
+  analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+}
+
+std::pair<int64_t, int64_t> GemmStrategy::GetDivisibleFactorForMN(int64_t shape_m, int64_t shape_n,
+                                                                  int64_t total_factor) {
+  auto TryCombination = [&shape_m, &shape_n](int64_t factor1, int64_t factor2) -> bool {
+    return (shape_m % factor1 == 0 && shape_n % factor2 == 0);
+  };
+  auto sq = std::sqrt(total_factor);
+  if (sq * sq == total_factor) {
+    if (TryCombination(sq, sq)) {
+      return std::make_pair(sq, sq);
+    }
+  }
+  auto coef = 2;
+  while (coef < total_factor) {
+    if (total_factor % coef == 0 && total_factor / coef != 0) {
+      if (TryCombination(coef, total_factor / coef)) {
+        return std::make_pair(coef, total_factor / coef);
+      }
+    }
+    coef += 1;
+  }
+  return std::make_pair(1, 1);
 }
 
 void ReduceStrategy::AddGpuConstraint() {
@@ -377,13 +594,129 @@ void ReduceStrategy::DealWithPostReduceTensors() {
   }
 }
 
+void GpuStrategy::ApplyCustomConstraint() {
+  auto ParseBindingConstraint = [](const std::string constraint, size_t max_size) {
+    std::vector<std::string> sp = akg::common::Split(constraint, ",");
+    std::vector<int64_t> ret;
+    for (auto val : sp) {
+      if (ret.size() == max_size) {
+        break;
+      }
+      CHECK(!val.empty());
+      ret.emplace_back(static_cast<int>(std::strtol(val.c_str(), nullptr, 10)));
+    }
+    return ret;
+  };
+
+  // init binding space through template-determined limit
+  thread_binding_spaces_.clear();
+  block_binding_spaces_.clear();
+  for (size_t i = 0; i < thread_limit_.size(); ++i) {
+    TileAxis::MappingConstraint elem;
+    elem.map_extent_ = thread_limit_[i];
+    thread_binding_spaces_.emplace_back(elem);
+  }
+  for (size_t i = 0; i < std::min(depth_, block_limit_.size()); ++i) {
+    TileAxis::MappingConstraint elem;
+    elem.map_extent_ = block_limit_[i];
+    block_binding_spaces_.emplace_back(elem);
+  }
+
+  // add constraints to binding space according to custom tiling
+  std::unordered_set<std::string> thread_keys = {AT_THREAD_MIN, AT_THREAD_MAX, AT_THREAD_MOD};
+  std::unordered_set<std::string> block_keys = {AT_BLOCK_MIN, AT_BLOCK_MAX, AT_BLOCK_MOD};
+  for (const auto attr : analyzer_->RootAxis()->attrs) {
+    std::vector<int64_t> constraint;
+    std::vector<TileAxis::MappingConstraint> target;
+    if (thread_keys.find(attr.attr_key) != thread_keys.end()) {
+      constraint = ParseBindingConstraint(attr.attr_value, thread_binding_spaces_.size());
+      target = thread_binding_spaces_;
+    } else if (block_keys.find(attr.attr_key) != block_keys.end()) {
+      constraint = ParseBindingConstraint(attr.attr_value, block_binding_spaces_.size());
+      target = block_binding_spaces_;
+    }
+    if (constraint.empty()) {
+      continue;
+    }
+
+    for (size_t i = 0; i < constraint.size(); ++i) {
+      if (attr.attr_key.find("MIN") != std::string::npos) {
+        target[i].map_min_ = std::max<int64_t>(target[i].map_min_, constraint[i]);
+      } else if (attr.attr_key.find("MAX") != std::string::npos && constraint[i] > 0) {
+        target[i].map_extent_ = std::min<int64_t>(target[i].map_extent_, constraint[i]);
+      } else if (attr.attr_key.find("MOD") != std::string::npos) {
+        target[i].map_mod_ = std::max<int64_t>(1, constraint[i]);
+      }
+    }
+
+    if (thread_keys.find(attr.attr_key) != thread_keys.end()) {
+      thread_binding_spaces_ = target;
+    } else if (block_keys.find(attr.attr_key) != block_keys.end()) {
+      block_binding_spaces_ = target;
+    }
+  }
+
+  // apply custom constraint to corresponding axis and modify binding space according to tile range of axis
+  size_t cur_depth = 0;
+  analyzer_->ForEachAxisTopDown([this, &cur_depth](TileAxis *axis) {
+    if (axis == analyzer_->RootAxis()) {
+      return;
+    }
+    auto cons = axis->GetConstConstraint(CACHE1);
+    auto range_extent = axis->GetConstExtent();
+    int tile_min = cons.tile_min_.as<IntImm>()->value;
+    int tile_extent = cons.tile_extent_.as<IntImm>()->value;
+    auto idx = reverse_binding_ ? cur_depth : depth_ - 1 - cur_depth;
+
+    auto thread_extent = tile_extent;
+    if (idx < thread_binding_spaces_.size()) {
+      thread_extent = std::min<int64_t>(thread_extent, thread_binding_spaces_[idx].map_extent_);
+      thread_binding_spaces_[idx].map_extent_ = thread_extent;
+    }
+
+    auto block_extent = range_extent / tile_min;
+    if (idx < block_binding_spaces_.size()) {
+      block_extent = std::min<int64_t>(block_extent, block_binding_spaces_[idx].map_extent_);
+      block_binding_spaces_[idx].map_extent_ = block_extent;
+    }
+
+    auto block_min = block_extent / std::max<int64_t>(1, thread_extent);
+    if (idx < block_binding_spaces_.size()) {
+      block_min = std::max<int64_t>(block_min, block_binding_spaces_[idx].map_min_);
+      block_binding_spaces_[idx].map_min_ = block_min;
+    }
+
+    axis->thread_constraints.map_extent_ = thread_extent;
+    axis->block_constraints.map_extent_ = block_extent;
+    axis->block_constraints.map_min_ = block_min;
+    if (idx < thread_binding_spaces_.size()) {
+      axis->thread_constraints.map_mod_ = thread_binding_spaces_[idx].map_mod_;
+    }
+    if (idx < block_binding_spaces_.size()) {
+      axis->block_constraints.map_mod_ = block_binding_spaces_[idx].map_mod_;
+    }
+    ++cur_depth;
+  });
+}
+
 void GpuStrategy::AddGpuConstraint() {
   InitMappingLimit();
-  if (template_ == Template::BROADCAST_OP || template_ == Template::CUSTOM_CONFIG) {
+  if (!analyzer_->scop_info_.user_config_.GetIsTuning() &&
+      (template_ == Template::BROADCAST_OP || template_ == Template::CUSTOM_CONFIG)) {
     BroadcastSpeedup();
   }
   BuildAxesQueue();
   if (analyzer_->scop_info_.user_config_.GetIsTuning()) {
+    ApplyCustomConstraint();
+    for (size_t i = 0; i < max_dim_; ++i) {
+      TileAxis::MappingConstraint pad;
+      if (i >= thread_binding_spaces_.size()) {
+        thread_binding_spaces_.emplace_back(pad);
+      }
+      if (i >= block_binding_spaces_.size()) {
+        block_binding_spaces_.emplace_back(pad);
+      }
+    }
     return;
   }
   InnerThreadOuterBlock();
@@ -391,19 +724,27 @@ void GpuStrategy::AddGpuConstraint() {
     InjectiveSpeedup();
   }
   SetMappingConfig();
+  if (template_ != Template::MATMUL || !analyzer_->scop_info_.user_config_.GetEnableTensorCore()) {
+    analyzer_->ForEachAxisTopDown([this](TileAxis *axis) {
+      if (axis == analyzer_->RootAxis()) {
+        return;
+      }
+      axis->TileRestrainToSingleValue(axis->c1_constraints.tile_min_, TileLevel::CACHE0);
+    });
+  }
 }
 
 void GpuStrategy::InitMappingLimit() {
   max_num_threads_ = analyzer_->scop_info_.user_config_.GetMaxElemPerThread();
   DetermineTemplate();
   std::stringstream ss;
-  need_reverse_ = analyzer_->scop_info_.user_config_.GetEnableAkgReduceLib() &&
-                  analyzer_->scop_info_.analysis_result_.GetReduceDirection() == Y_DIRECTION;
+  reverse_binding_ = analyzer_->scop_info_.user_config_.GetEnableAkgReduceLib() &&
+                     analyzer_->scop_info_.analysis_result_.GetReduceDirection() == Y_DIRECTION;
 
   if (template_ == Template::CUSTOM_CONFIG) {
     auto thread_config = analyzer_->scop_info_.user_config_.GetThreadConfig();
     for (size_t i = 0; i < thread_config->bound; ++i) {
-      auto idx = need_reverse_ ? thread_config->bound - 1 - i : i;
+      auto idx = reverse_binding_ ? thread_config->bound - 1 - i : i;
       if (idx >= depth_) {
         continue;
       }
@@ -427,12 +768,16 @@ void GpuStrategy::InitMappingLimit() {
   } else if (template_ == Template::MATMUL) {
     // This is a naive tiling strategy used in gpu when thread and block configs are already set.
     // This strategy will tile up to three inner-most axes to 32 (for thread binding).
-    thread_limit_ = {32, 8};
+    if (analyzer_->scop_info_.user_config_.GetEnableTensorCore()) {
+      thread_limit_ = {warp_sizes_, 16};
+    } else {
+      thread_limit_ = {warp_sizes_, 8};
+    }
   } else {
     thread_limit_ = {max_x_y_dim_thread_, max_x_y_dim_thread_, max_z_dim_thread_};
   }
 
-  if (template_ != Template::CUSTOM_CONFIG) {
+  if (template_ != Template::CUSTOM_CONFIG && !analyzer_->scop_info_.user_config_.GetEnableTensorCore()) {
     AdjustThreadMappingLimit();
   }
 
@@ -505,13 +850,21 @@ void GpuStrategy::InnerThreadOuterBlock() {
       tile = tile == SpItemPerThread::AUTO   ? std::min(axis->thread_constraints.item_process_, max_elem_per_thread_)
              : tile == SpItemPerThread::FULL ? std::min(shape, max_elem_per_thread_)
                                              : 1;
-      if (axis->block_constraints.map_extent_ > 1) {
-        tile =
-          std::max(tile, std::max<int64_t>(ceil(static_cast<float>(shape) / axis->block_constraints.map_extent_), 1));
-        pending_axes_.push_back(std::make_pair(axis, std::max<int64_t>(ceil(static_cast<float>(shape) / tile), 1)));
-        ss << ", map to block.";
+      auto tile_min = axis->c1_constraints.tile_min_.as<IntImm>()->value;
+      auto tile_extent = axis->c1_constraints.tile_extent_.as<IntImm>()->value;
+      if (tile_min == tile_extent && tile_extent != MIN_TILE) {
+        ss << "tile extent is already determined = " << tile_extent;
+        analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+        tile = tile_min;
       } else {
-        tile = std::min(tile, shape);
+        if (axis->block_constraints.map_extent_ > 1) {
+          tile =
+            std::max(tile, std::max<int64_t>(ceil(static_cast<float>(shape) / axis->block_constraints.map_extent_), 1));
+          pending_axes_.push_back(std::make_pair(axis, std::max<int64_t>(ceil(static_cast<float>(shape) / tile), 1)));
+          ss << ", map to block.";
+        } else {
+          tile = std::min(tile, shape);
+        }
       }
       axis->TileRestrainLower(tile, TileLevel::CACHE1);
       ss << ", tile = " << tile;
@@ -594,7 +947,7 @@ void GpuStrategy::InnerThreadOuterBlock() {
     int64_t shape;
     std::tie(axis, shape) = pending_axes_[i];
     auto idx = pending_axes_.size() - 1 - i;
-    idx = need_reverse_ ? block_limit_.size() - 1 - idx : idx;
+    idx = reverse_binding_ ? block_limit_.size() - 1 - idx : idx;
     auto rest_blocks = std::min(max_num_blocks_ / activated_blocks, block_limit_[idx]);
     rest_blocks = std::min(rest_blocks, axis->block_constraints.map_extent_);
     ss << "axis " << axis->index << "_" << axis->dim_axis << " shape = " << shape << ", rest blocks = " << rest_blocks;
@@ -635,11 +988,9 @@ void GpuStrategy::SetMappingConfig() {
   if (block_cfg_.empty()) {
     block_cfg_.emplace_back(1);
   }
-  bool reverse_binding = (analyzer_->scop_info_.user_config_.GetEnableAkgReduceLib() &&
-                          analyzer_->scop_info_.analysis_result_.GetReduceDirection() == Y_DIRECTION);
   std::string block_str = "";
   std::string thread_str = "";
-  if (reverse_binding) {
+  if (reverse_binding_) {
     for (int i = 0; i < static_cast<int>(block_cfg_.size()); ++i) {
       if (i >= block_count_) {
         continue;
@@ -753,7 +1104,7 @@ int64_t GpuStrategy::TileAfterThreadMapping(TileAxis *axis, size_t inner_dim, in
       tile = thread_size;
       ss << "tile = thread size, ";
     } else {
-      auto block_dim = need_reverse_ ? inner_dim : block_limit_.size() - 1 - inner_dim;
+      auto block_dim = reverse_binding_ ? inner_dim : block_limit_.size() - 1 - inner_dim;
       int64_t least_blocks;
       if (block_dim >= 0 && block_dim < block_limit_.size()) {
         least_blocks = block_limit_[block_dim];
@@ -1139,11 +1490,69 @@ void GpuStrategy::GpuVectorBroadcastStrategy() {
   }
 }
 
+void CustomTilingStrategy::AddGpuConstraint() {
+  auto interested_info = GetInterestedInfo(interested_attr_key, false);
+  for (auto it : interested_info) {
+    TileAxis *axis = it.first;
+    for (auto attr : it.second) {
+      std::vector<std::string> modes = akg::common::Split(attr.attr_key, ":");
+      CHECK_EQ(modes.size(), 2U);
+      std::string constraint_str = attr.attr_value;
+      if (constraint_str.find("->") != std::string::npos) {
+        std::vector<std::string> res = akg::common::Split(constraint_str, "->");
+        constraint_str = res[1];
+      }
+      std::vector<std::string> constraints = akg::common::Split(constraint_str, "_");
+      CHECK_GE(constraints.size(), 1U);
+      std::vector<std::string> level = akg::common::Split(constraints[0], ":");
+      CHECK(level.size() == 2U && level[0] == "LEVEL");
+      CHECK(level[1] == "C1" || level[1] == "C0");
+      TileLevel lv = level[1] == "C1" ? CACHE1 : CACHE0;
+      constraints.erase(constraints.begin());
+      for (const auto &con : constraints) {
+        std::vector<std::string> items = akg::common::Split(con, ":");
+        CHECK_EQ(items.size(), 2U);
+        CHECK_NE(items[0], "");
+        CHECK_NE(items[1], "");
+        if (items[0] == "MIN") {
+          if (items[1] == "MIN") {
+            if (lv == CACHE1) {
+              axis->c1_constraints.tile_extent_ = axis->c1_constraints.tile_min_;
+            } else if (lv == CACHE0) {
+              axis->c0_constraints.tile_extent_ = axis->c0_constraints.tile_min_;
+            }
+          } else {
+            if (lv == CACHE1) {
+              axis->c1_constraints.tile_min_ = CastToExpr(items[1]);
+            } else if (lv == CACHE0) {
+              axis->c0_constraints.tile_min_ = CastToExpr(items[1]);
+            }
+          }
+        } else if (items[0] == "FACTOR") {
+          axis->TileRestrainToSingleValue(CastToExpr(items[1]), lv);
+        } else if (items[0] == "FORBIDISO") {
+          axis->forbid_iso = true;
+        } else if (items[0] == "MAX") {
+          if (items[1] == "FULL") {
+            axis->TileRestrainEntire(lv);
+          } else {
+            if (lv == CACHE1) {
+              axis->c1_constraints.tile_extent_ = CastToExpr(items[1]);
+            } else if (lv == CACHE0) {
+              axis->c0_constraints.tile_extent_ = CastToExpr(items[1]);
+            }
+          }
+        } else if (items[0] == AT_MOD) {
+          axis->TileRestrainMod(CastToExpr(items[1]), lv);
+        }
+      }
+    }
+  }
+}
+
 // No constraint found in cuda
 
 void ModStrategy::AddGpuConstraint() {}
-
-void CustomTilingStrategy::AddGpuConstraint() {}
 
 void ConflictTreeRangeStrategy::AddGpuConstraint() {}
 

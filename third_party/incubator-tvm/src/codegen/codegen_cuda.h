@@ -130,7 +130,7 @@ class CodeGenCUDA final : public CodeGenC {
   Expr matrix_b_major = StringImm::make("col_major");
   std::unordered_map<std::string, std::string> matrix_abc;
   // indicate which TensorCore interface
-  std::string wmma_scope;
+  std::string wmma_scope = "nvcuda";
 
   std::unordered_map<const Variable*, int> sm_offsets;
   std::unordered_map<const Variable*, std::string> fragment_shapes;

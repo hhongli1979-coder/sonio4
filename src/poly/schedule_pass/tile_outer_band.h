@@ -86,9 +86,11 @@ class TileOuterBand : public SchedulePass {
   void ComputeWInfo(int &w_base, bool &head, bool &tail, int &w_head, int &w_tail, int &win_w, int &win_cut_w);
   bool NeedIsolate();
   bool BoolNot(bool b) { return !b; }
-  isl::schedule_node SplitBmmStatement(const isl::schedule_node &node);
+  isl::schedule_node SplitMatmulStatement(const isl::schedule_node &node);
   isl::schedule_node SetTileSizeAndTile(const isl::schedule_node &node, const std::string &tile_level,
                                         const int count_coincident = -1);
+  bool IsMatrixCPromoteToShared();
+  isl::schedule_node MatmulTile(const isl::schedule_node &node);
 
  private:
   PassInfo &pass_info_;

@@ -734,6 +734,100 @@ isl::schedule_node InsertExtensionNodeBeforeOrAfter(const isl::schedule_node &no
   return extension_node;
 }
 
+isl::union_set GatherMappingsTo(const isl::schedule_node &root, MappingCfg *cfg) {
+  auto domain_node = root.as<isl::schedule_node_domain>();
+  auto domain = domain_node.domain();
+  auto sch = root.get_schedule();
+  auto mapping_filters = CollectNode<isl::schedule_node_filter>(sch);
+
+  std::vector<isl::id> filters;
+  for (size_t idx = 0; idx < cfg->bound; ++idx) {
+    auto value = cfg->GetAt(idx);
+    auto id = isl::id(root.ctx(), value.first);
+    filters.push_back(id);
+  }
+  mapping_filters = FilterNode(mapping_filters, filters);
+
+  auto mapping = isl::union_set::empty(domain.ctx());
+  for (auto item : mapping_filters) {
+    if (item.isa<isl::schedule_node_filter>()) {
+      auto filter = item.as<isl::schedule_node_filter>();
+      if (filter.has_parent() && !filter.parent().isa<isl::schedule_node_mark>()) {
+        continue;
+      }
+
+      isl::union_set uset = filter.get_filter();
+      std::vector<isl::set> vset;
+      uset.foreach_set([&vset](isl::set s) { vset.push_back(s); });
+      if (!vset.empty()) {
+        auto filter_name = vset[0].get_tuple_name();
+        if (filter_name == READ_ID_NAME || filter_name == WRITE_ID_NAME) {
+          continue;
+        }
+      }
+
+      mapping = mapping.unite(filter.filter());
+    }
+  }
+  return mapping;
+}
+
+/* Check that whether the mapping relation between instance statement
+ * and outer schedule points and tensor elements pair is reusable. */
+bool ReuseTensorCluster(const TensorFootprintCluster &cluster, const isl::multi_union_pw_aff &outer_pw_aff) {
+  /* compute the mapping relation between statement instance and outer schedule space and tensor elements pair */
+  /* Here we use the property of bijective to decide whether promote this tensor to shared.
+   * For element wise operator, S -> tensor_schedule is bijective.
+   * It should not be promoted to shared/local memory.
+   * For reduced operator, S -> tensor_schedule is not bijective.
+   * It should be promoted to shared/local memory.
+   * For stencil operator in sciencetific computing, S -> tensor_schedule is not bijective.
+   * It should be promoted to shared/local memory.
+   * *******************************************************************************************/
+  isl::union_map state_schedule_mapping = ScheduleTensorMapping(outer_pw_aff, cluster.OrigianlAccessRelations());
+  return !state_schedule_mapping.is_injective();
+}
+
+isl::schedule_node CollectMarkNodeOnPromotion(isl::schedule_node root, const std::string mark) {
+  isl::schedule_node hoist_node;
+  root.foreach_descendant_top_down([&hoist_node, &mark](const isl::schedule_node &node) -> bool {
+    if (auto mark_node = node.as<isl::schedule_node_mark>()) {
+      // ignore nested mark nodes
+      if (mark_node.get_id().get_name() == mark) {
+        hoist_node = mark_node;
+        return false;
+      }
+    }
+    return true;
+  });
+  return hoist_node;
+}
+
+std::unordered_map<std::string, std::string> GetMatmulTensorsName(ScopInfo &scop_info) {
+  std::unordered_map<std::string, std::string> tensors;
+  if (scop_info.user_config_.GetEnableMatmul()) {
+    std::unordered_map<std::string, std::string> matmul_map = scop_info.analysis_result_.GetMatrixMatmulMap();
+    for (auto i : matmul_map) {
+      if (i.second == MATRIX_C) {
+        tensors.emplace(MATRIX_C, i.first);
+      } else if (i.second == MATRIX_A) {
+        tensors.emplace(MATRIX_A, i.first);
+      } else if (i.second == MATRIX_B) {
+        tensors.emplace(MATRIX_B, i.first);
+      }
+    }
+  }
+  return tensors;
+}
+
+bool IsTensorAB(const std::string &item, ScopInfo &scop_info) {
+  auto tensors = GetMatmulTensorsName(scop_info);
+  if (item.find(tensors[MATRIX_A]) == std::string::npos && item.find(tensors[MATRIX_B]) == std::string::npos) {
+    return false;
+  }
+  return true;
+}
+
 }  // namespace poly
 }  // namespace ir
 }  // namespace akg

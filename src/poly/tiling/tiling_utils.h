@@ -144,6 +144,8 @@ std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatrices(std:
 
 VarNames VisitVarNames(const air::Expr &arg, VarNames var_names, bool add_num = true);
 
+bool IsNum(const std::string &name);
+
 /* Data format definition */
 const VarNames DsaNCHW = {"N", "C", "H", "W", "C0"};
 const VarNames DsaNHWCC0 = {"N", "H", "W", "C", "C0"};
