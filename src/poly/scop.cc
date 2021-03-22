@@ -20,7 +20,9 @@
 #include "poly/scop_builder.h"
 #include "poly/poly_util.h"
 #include "poly/npu_isl_emitter.h"
-#include "poly/gpu_isl_emitter.h"
+#include "poly/gpu_emit/gpu_isl_emitter.h"
+#include "poly/gpu_emit/gpu_isl_emitter_reduce.h"
+#include "poly/gpu_emit/gpu_isl_emitter_tensor_core.h"
 #include "poly/dsa_mgr_strategy.h"
 #include "poly/gpu_mgr_strategy.h"
 #include "poly/schedule_pass_mgr.h"
@@ -270,7 +272,13 @@ Stmt GenHalide(ScopInfo &info, const isl::schedule &sch, bool used_for_tile_out_
         stmt = NPUIslEmitter(info, node_info_repo, iters).Emit(ast_node);
       } else if (info.user_config_.GetTarget() == TARGET_CUDA) {
         PrintHeader("GpuIslEmitter");
-        stmt = GpuIslEmitter(info, node_info_repo, iters).Emit(ast_node);
+        if (info.user_config_.GetEnableAkgReduceLib()) {
+          stmt = GpuIslEmitterReduce(info, node_info_repo, iters).Emit(ast_node);
+        } else if (info.user_config_.GetEnableTensorCore()) {
+          stmt = GpuIslEmitterTensorCore(info, node_info_repo, iters).Emit(ast_node);
+        } else {
+          stmt = GpuIslEmitter(info, node_info_repo, iters).Emit(ast_node);
+        }
       }
     } else {
       PrintHeader("IslEmitter");
@@ -280,7 +288,13 @@ Stmt GenHalide(ScopInfo &info, const isl::schedule &sch, bool used_for_tile_out_
     if (info.user_config_.GetTarget() == TARGET_CCE) {
       stmt = NPUIslEmitter(info, node_info_repo, iters).Emit(ast_node);
     } else if (info.user_config_.GetTarget() == TARGET_CUDA) {
-      stmt = GpuIslEmitter(info, node_info_repo, iters).Emit(ast_node);
+      if (info.user_config_.GetEnableAkgReduceLib()) {
+        stmt = GpuIslEmitterReduce(info, node_info_repo, iters).Emit(ast_node);
+      } else if (info.user_config_.GetEnableTensorCore()) {
+        stmt = GpuIslEmitterTensorCore(info, node_info_repo, iters).Emit(ast_node);
+      } else {
+        stmt = GpuIslEmitter(info, node_info_repo, iters).Emit(ast_node);
+      }
     }
   }
 

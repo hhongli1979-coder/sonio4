@@ -52,7 +52,7 @@ def test_fused_relu_grad_bn_update_grad(shape, out_shape, dtype="float16", layou
             op_attrs=op_attrs,
             kernel_name="fused_relu_grad_bn_update_grad",
             attrs={
-                "target": "cuda"})
+                "target": "cuda", "enable_akg_reduce_lib": True, "enable_atomic_add": True})
  
     head, data_sum, in_bn, in_active, output, expect = gen_data(shape, out_shape, dtype, out_dtype, layout)
     outputs = [output, output]

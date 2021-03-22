@@ -380,7 +380,8 @@ class UserConfig {
   std::string GetIterPrefix(bool is_spec_gemm = false) const {
     return is_spec_gemm ? kGemmIterNamePrefix : kIterNamePrefix;
   }
-  int GetDataType(const std::string &name) const;
+  int GetDataBytes(const std::string &name) const;
+  Type GetDataType(const std::string &name) const;
 
   // dump all info
   void DumpScopDataScheduleAttrs(std::ofstream &of);
@@ -1049,6 +1050,8 @@ class ScopInfo {
   static bool IsRealize(const isl::id &id) { return IsStartsWith(id.get_name(), "REALIZE"); }
   static bool IsReduceInit(const isl::id &id) { return IsStartsWith(id.get_name(), "red_init"); }
   static bool IsReduceUpdate(const isl::id &id) { return IsStartsWith(id.get_name(), "red_update"); }
+  static bool IsReduceInit(const std::string &name) { return IsStartsWith(name, "red_init"); }
+  static bool IsReduceUpdate(const std::string &name) { return IsStartsWith(name, "red_update"); }
 
  public:
   isl::ctx ctx_;

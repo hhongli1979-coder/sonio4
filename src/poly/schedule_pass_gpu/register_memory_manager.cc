@@ -287,7 +287,7 @@ void RegisterMemoryManager::IsOutofMemory(std::vector<BufferDefInfo> promoted_in
         tensor_size = (promoted_info.tensor_id.get_name() == local_tensor_c_) ? (tensor_size / alloc_threads)
                                                                               : (tensor_size * 2 / alloc_threads);
       }
-      auto data_bytes = scop_info_.user_config_.GetDataType(promoted_info.tensor_id.get_name());
+      auto data_bytes = scop_info_.user_config_.GetDataBytes(promoted_info.tensor_id.get_name());
       total_alloc_size += tensor_size * std::max<int>(1, data_bytes / BYTES_PER_REGISTER);
       if (total_alloc_size * alloc_threads > MAX_REGISTER_PER_THREAD_BLOCK * REGISTER_ALLOC_RATIO) {
         memory_exceeding_ = true;
