@@ -395,12 +395,21 @@ class UserConfig {
   bool GetEnableMatmul() { return enable_matmul_; }
   void SetEnableMatmul(bool enable_matmul) { enable_matmul_ = enable_matmul; }
 
-  bool GetEnableTensorCore() { return enable_tensor_core_; }
-  void SetEnableTensorCore(bool use_tensor_core) { enable_tensor_core_ = use_tensor_core; }
+  bool GetEnableTensorCore() {
+    SetEnableTensorCore(enable_tensor_core_);
+    return enable_tensor_core_;
+  }
+  void SetEnableTensorCore(bool enable_tensor_core) { enable_tensor_core_ = enable_matmul_ && enable_tensor_core; }
 
-  bool GetEnableTensorCoreUsePoly() { return enable_tensor_core_use_poly_; }
+  bool GetEnableEmitCore() { return pragma_enable_emit_core_; }
+  void SetEnableEmitCore(bool pragma_enable_emit_core) { pragma_enable_emit_core_ = pragma_enable_emit_core; }
+
+  bool GetEnableTensorCoreUsePoly() {
+    SetEnableTensorCoreUsePoly(enable_tensor_core_use_poly_);
+    return enable_tensor_core_use_poly_;
+  }
   void SetEnableTensorCoreUsePoly(bool enable_tensor_core_use_poly) {
-    enable_tensor_core_use_poly_ = enable_tensor_core_use_poly;
+    enable_tensor_core_use_poly_ = enable_tensor_core_ && enable_tensor_core_use_poly;
   }
 
   bool GetEnableOneDimThread() { return enable_one_dim_thread_; }
@@ -538,6 +547,7 @@ class UserConfig {
   bool enable_matmul_{false};
   bool enable_tensor_core_{false};
   bool enable_tensor_core_use_poly_{false};
+  bool pragma_enable_emit_core_{true};
   // lib config
   bool enable_akg_reduce_lib_{true};
   // memory config
@@ -787,6 +797,16 @@ class AnalysisResult {
   }
   void ClearNotReduceAttrs() { not_reduce_attrs_.clear(); }
 
+  void RecordReduceAxisForMatmul(const std::vector<const Variable *> &reduce_axis) {
+    reduce_axis_ = std::move(reduce_axis);
+  }
+  std::vector<const Variable *> GetReduceAxisForMatmul() const { return reduce_axis_; }
+
+  void RecordNotReduceAxisForMatmul(const std::vector<Var> &not_reduce_axis) {
+    not_reduce_axis_ = std::move(not_reduce_axis);
+  }
+  std::vector<Var> GetNotReduceAxisForMatmul() const { return not_reduce_axis_; }
+
   void RecordReduceDirection(const std::string reduce_direction) { reduce_direction_ = reduce_direction; }
   std::string GetReduceDirection() const { return reduce_direction_; }
 
@@ -823,9 +843,11 @@ class AnalysisResult {
   ReduceMap reduces_;
   ReduceTensorInfoMap reduce_tensor_info_;
   std::string reduce_direction_;
+  std::vector<isl::id> reduce_init_ids_;
   std::unordered_set<std::string> reduce_attrs_;
   std::unordered_set<std::string> not_reduce_attrs_;
-  std::vector<isl::id> reduce_init_ids_;
+  std::vector<const Variable *> reduce_axis_;
+  std::vector<Var> not_reduce_axis_;
 
   isl::union_map reads_;
   isl::union_map writes_;

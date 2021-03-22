@@ -44,7 +44,7 @@ isl::schedule SharedMemoryManager::Run(isl::schedule sch) {
   size_t remain_memory = share_memory_size_;
 
   if (scop_info_.user_config_.GetEnableMatmul()) {
-    remain_memory = tensor_core_share_memory_size_;
+    remain_memory = UPDATE_SHARE_MEMORY_SIZE;
     root = HoistSharedMemoryOnMark(root, remain_memory, depth_);
   } else {
     root = HoistSharedMemoryOnDepth(root, remain_memory, depth_);
@@ -63,29 +63,15 @@ isl::schedule SharedMemoryManager::Run(isl::schedule sch) {
   return schedule_;
 }
 
-isl::schedule_node SharedMemoryManager::CollectMarkNode(isl::schedule_node root, const std::string mark) {
-  isl::schedule_node hoist_node;
-  root.foreach_descendant_top_down([&hoist_node, &mark](const isl::schedule_node &node) -> bool {
-    if (auto mark_node = node.as<isl::schedule_node_mark>()) {
-      // ignore nested mark nodes
-      if (mark_node.get_id().get_name() == mark) {
-        hoist_node = mark_node;
-        return false;
-      }
-    }
-    return true;
-  });
-  return hoist_node;
-}
-
 isl::schedule_node SharedMemoryManager::HoistSharedMemoryOnMark(const isl::schedule_node &root, size_t &remain_memory,
                                                                 size_t depth) {
-  auto ab_mark_node = CollectMarkNode(root, PROMOTE_GLOBAL_TO_SHARED_AB);
+  auto ab_mark_node = CollectMarkNodeOnPromotion(root, PROMOTE_GLOBAL_TO_SHARED_AB);
   auto ab_promote_node = ab_mark_node.parent();
   hoist_tensor_c_ = false;
   auto ab_res_node = ManageToShareBelow(this->schedule_, ab_promote_node, remain_memory);
-  if (find(configed_tensors_.begin(), configed_tensors_.end(), tensor_c_) != configed_tensors_.end()) {
-    auto c_mark_node = CollectMarkNode(ab_res_node.get_schedule().get_root(), PROMOTE_GLOBAL_TO_SHARED_C);
+  auto tensor_c_name = GetMatmulTensorsName(scop_info_)[MATRIX_C];
+  if (find(configed_tensors_.begin(), configed_tensors_.end(), tensor_c_name) != configed_tensors_.end()) {
+    auto c_mark_node = CollectMarkNodeOnPromotion(ab_res_node.get_schedule().get_root(), PROMOTE_GLOBAL_TO_SHARED_C);
     auto c_promote_node = c_mark_node.parent();
     hoist_tensor_c_ = true;
     auto c_res_node = ManageToShareBelow(c_promote_node.get_schedule(), c_promote_node, remain_memory);
@@ -121,31 +107,6 @@ isl::schedule_node SharedMemoryManager::HoistSharedMemoryOnDepth(const isl::sche
   }
 
   return MapDescendantTopDown(root, fn);
-}
-
-isl::union_set SharedMemoryManager::GatherMappingsTo(MappingCfg *cfg) {
-  isl::schedule_node root = schedule_.get_root();
-  auto domain_node = root.as<isl::schedule_node_domain>();
-  auto domain = domain_node.domain();
-  auto mapping_filters = CollectNode<isl::schedule_node_filter>(schedule_);
-
-  std::vector<isl::id> filters;
-  for (size_t idx = 0; idx < cfg->bound; ++idx) {
-    auto value = cfg->GetAt(idx);
-    auto id = isl::id(root.ctx(), value.first);
-    filters.push_back(id);
-  }
-  mapping_filters = FilterNode(mapping_filters, filters);
-
-  auto mapping = isl::union_set::empty(domain.ctx());
-  for (auto item : mapping_filters) {
-    if (item.isa<isl::schedule_node_filter>()) {
-      auto filter = item.as<isl::schedule_node_filter>();
-      auto filter_domain = filter.filter().intersect(CollectDomain(item));
-      mapping = mapping.unite(filter.filter());
-    }
-  }
-  return mapping;
 }
 
 isl::schedule_node SharedMemoryManager::MapCopiesToThreads(isl::schedule_node &root, bool unroll) {
@@ -246,6 +207,20 @@ MappingCfg *SharedMemoryManager::GetCurrentConfig(isl::schedule_node &node) {
   int vectorization_loop = 0;
   if (enable_vectorization) {
     vectorization_loop = vector_load_type / shares_tensor_bits_map[id_name];
+
+    isl::multi_val tile_size;
+    auto ctx = node.ctx();
+    auto space = node.as<isl::schedule_node_band>().get_space();
+    tile_size = isl::multi_val::zero(space);
+
+    auto n_member = node.as<isl::schedule_node_band>().n_member();
+    for (size_t i = 0; i < n_member - 1; ++i) {
+      tile_size = tile_size.set_val(i, isl::val(ctx, 1));
+    }
+    tile_size = tile_size.set_val(n_member - 1, isl::val(ctx, vectorization_loop));
+
+    node = TileBand(node, tile_size).child(0);
+    node = node.insert_mark(PROMOTE_VECTORIZATION).parent();
   }
 
   auto replace_cfg_map = scop_info_.user_config_.GetReplaceConfig();
@@ -271,9 +246,6 @@ MappingCfg *SharedMemoryManager::GetCurrentConfig(isl::schedule_node &node) {
         break;
       }
 
-      if (i == 0 && enable_vectorization) {
-        extend /= vectorization_loop;
-      }
       total_thread /= extend;
       new_cfg += (std::to_string(extend) + " ");
     }
@@ -285,21 +257,6 @@ MappingCfg *SharedMemoryManager::GetCurrentConfig(isl::schedule_node &node) {
   }
   auto mapping_cfg = scop_info_.user_config_.GetReplaceConfig()[id_name];
 
-  if (enable_vectorization) {
-    isl::multi_val tile_size;
-    auto ctx = node.ctx();
-    auto space = node.as<isl::schedule_node_band>().get_space();
-    tile_size = isl::multi_val::zero(space);
-
-    auto n_member = node.as<isl::schedule_node_band>().n_member();
-    for (size_t i = 0; i < n_member - 1; ++i) {
-      tile_size = tile_size.set_val(i, isl::val(ctx, 1));
-    }
-    tile_size = tile_size.set_val(n_member - 1, isl::val(ctx, vectorization_loop));
-
-    node = TileBand(node, tile_size).child(0);
-    node = node.insert_mark(PROMOTE_VECTORIZATION).parent();
-  }
   return mapping_cfg;
 }
 
@@ -318,21 +275,21 @@ isl::schedule_node SharedMemoryManager::ManageToShareBelow(const isl::schedule &
     auto cfg = it.second;
     if (cfg->type == MappingType::REPLACE_BLOCKS) {
       if (mapping.is_null()) {
-        mapping = GatherMappingsTo(cfg);
+        mapping = GatherMappingsTo(root_node, cfg);
       } else {
-        mapping = mapping.intersect(GatherMappingsTo(cfg));
+        mapping = mapping.intersect(GatherMappingsTo(root_node, cfg));
       }
     }
   }
   if (mapping.is_null()) {
-    mapping = GatherMappingsTo(cfg);
+    mapping = GatherMappingsTo(root_node, cfg);
   }
 
   auto out_sched = partial_sched.intersect_domain(mapping);
   CreateClusterList(node, out_sched);
   auto new_node = HoistClusters(root_node, node, remaining_memory);
   auto sync_manager = scop_info_.sync_manager_;
-  return sync_manager.InsertPromotionSync(new_node);
+  return sync_manager.InsertPromotionSync(new_node, scop_info_.user_config_.GetEnableMatmul());
 }
 
 std::set<std::string> SharedMemoryManager::AnalysisReduceTensors() {
@@ -419,21 +376,12 @@ void SharedMemoryManager::CreateClusterList(const isl::schedule_node &node, cons
   }
 
   if (scop_info_.user_config_.GetEnableMatmul()) {
-    std::unordered_map<std::string, std::string> matmul_map = scop_info_.analysis_result_.GetMatrixMatmulMap();
-    for (auto i : matmul_map) {
-      if (i.second == MATRIX_C) {
-        tensor_c_ = i.first;
-      } else if (i.second == MATRIX_A) {
-        tensor_a_ = i.first;
-      } else if (i.second == MATRIX_B) {
-        tensor_b_ = i.first;
-      }
+    auto tensors = GetMatmulTensorsName(scop_info_);
+    if (id_sets.count(tensors[MATRIX_A]) == 0) {
+      id_sets.emplace(tensors[MATRIX_A]);
     }
-    if (id_sets.count(tensor_a_) == 0) {
-      id_sets.emplace(tensor_a_);
-    }
-    if (id_sets.count(tensor_b_) == 0) {
-      id_sets.emplace(tensor_b_);
+    if (id_sets.count(tensors[MATRIX_B]) == 0) {
+      id_sets.emplace(tensors[MATRIX_B]);
     }
   }
 
@@ -444,13 +392,11 @@ void SharedMemoryManager::CreateClusterList(const isl::schedule_node &node, cons
   for (const auto &item : tensor_list) {
     if (scop_info_.user_config_.GetEnableMatmul()) {
       if (!hoist_tensor_c_) {
-        if (item.get_name().find(tensor_a_) == std::string::npos &&
-            item.get_name().find(tensor_b_) == std::string::npos) {
+        if (!IsTensorAB(item.get_name(), scop_info_)) {
           continue;
         }
       } else {
-        if (item.get_name().find(tensor_a_) != std::string::npos ||
-            item.get_name().find(tensor_b_) != std::string::npos) {
+        if (IsTensorAB(item.get_name(), scop_info_)) {
           continue;
         }
       }
@@ -537,11 +483,11 @@ isl::schedule_node SharedMemoryManager::HoistClusters(const isl::schedule_node &
 
     if (scop_info_.user_config_.GetEnableMatmul()) {
       if (!hoist_tensor_c_) {
-        if (id.get_name().find(tensor_a_) == std::string::npos && id.get_name().find(tensor_b_) == std::string::npos) {
+        if (!IsTensorAB(id.get_name(), scop_info_)) {
           continue;
         }
       } else {
-        if (id.get_name().find(tensor_a_) != std::string::npos || id.get_name().find(tensor_b_) != std::string::npos) {
+        if (IsTensorAB(id.get_name(), scop_info_)) {
           continue;
         }
       }
@@ -602,20 +548,6 @@ isl::schedule_node SharedMemoryManager::HoistToBlockThreadMemory(isl::schedule_n
   auto res_node = PlaceOuterDataCopyBelow(scop_info_, tree, cluster, tensor_id, dst_tensor_id, out_schedule,
                                           schedule_.get_domain().get_space());
   return res_node;
-}
-
-bool SharedMemoryManager::ReuseTensorCluster(const TensorFootprintCluster &cluster,
-                                             const isl::multi_union_pw_aff &outer_pw_aff) {
-  isl::union_map state_schedule_mapping = ScheduleTensorMapping(outer_pw_aff, cluster.OrigianlAccessRelations());
-  /* Here we use the property of bijective to decide whether promote this tensor to shared.
-   * For element wise operator, S -> tensor_schedule is bijective.
-   * It should not be promoted to shared memory.
-   * For reduced operator, S -> tensor_schedule is not bijective.
-   * It should be promoted to shared memory.
-   * For stencil operator in sciencetific computing, S -> tensor_schedule is not bijective.
-   * It should be promoted to shared memory.
-   * *******************************************************************************************/
-  return !(state_schedule_mapping.is_bijective());
 }
 
 bool SharedMemoryManager::CoalescingAccessWay(const isl::schedule_node &root, const isl::schedule_node &node,

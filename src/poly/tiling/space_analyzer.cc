@@ -360,6 +360,9 @@ void SpaceAnalyzer::MarkGemmAxes(const ProvideEntry &pe) {
   auto EmplaceVarsInTensor = [](Tensor tensor, VarNames &var_list) -> void {
     for (const auto &vars_i : tensor.var_names) {
       for (const auto &name : vars_i) {
+        if (IsNum(name)) {
+          continue;
+        }
         var_list.emplace_back(name);
       }
     }
@@ -916,8 +919,29 @@ void SpaceAnalyzer::IdentifyCustomTiling() {
       const auto mode = ctn->tile_mode.as<StringImm>();
       CHECK(mode) << "Custom tiling mode must be set as string";
       if (mode->value == "COMMON") {
-        if (ctn->mem_ratio != -1) {
-          analyzer_->RootAxis()->MarkWithAttr(AttrInfo{AT_MEM_RATIO, std::to_string(ctn->mem_ratio)});
+        if (analyzer_->scop_info_.user_config_.GetTarget() == TARGET_CUDA) {
+          if (!ctn->thread_min.empty()) {
+            analyzer_->RootAxis()->MarkWithAttr(AttrInfo{AT_THREAD_MIN, ParseArrayExpr(ctn->thread_min)});
+          }
+          if (!ctn->thread_max.empty()) {
+            analyzer_->RootAxis()->MarkWithAttr(AttrInfo{AT_THREAD_MAX, ParseArrayExpr(ctn->thread_max)});
+          }
+          if (!ctn->thread_mod.empty()) {
+            analyzer_->RootAxis()->MarkWithAttr(AttrInfo{AT_THREAD_MOD, ParseArrayExpr(ctn->thread_mod)});
+          }
+          if (!ctn->block_min.empty()) {
+            analyzer_->RootAxis()->MarkWithAttr(AttrInfo{AT_BLOCK_MIN, ParseArrayExpr(ctn->block_min)});
+          }
+          if (!ctn->block_max.empty()) {
+            analyzer_->RootAxis()->MarkWithAttr(AttrInfo{AT_BLOCK_MAX, ParseArrayExpr(ctn->block_max)});
+          }
+          if (!ctn->block_mod.empty()) {
+            analyzer_->RootAxis()->MarkWithAttr(AttrInfo{AT_BLOCK_MOD, ParseArrayExpr(ctn->block_mod)});
+          }
+        } else {
+          if (ctn->mem_ratio != -1) {
+            analyzer_->RootAxis()->MarkWithAttr(AttrInfo{AT_MEM_RATIO, std::to_string(ctn->mem_ratio)});
+          }
         }
       } else {
         std::string attr_value = "";
@@ -1001,6 +1025,15 @@ std::string SpaceAnalyzer::ParseAllTypeExpr(const Expr constraint) {
   } else {
     return "";
   }
+}
+
+std::string SpaceAnalyzer::ParseArrayExpr(const Array<Expr> constraint) {
+  std::stringstream ss;
+  for (auto val : constraint) {
+    ss << val;
+    ss << ",";
+  }
+  return ss.str();
 }
 
 bool IsNameMatch(const std::string &match_from, const std::string &match_to) {

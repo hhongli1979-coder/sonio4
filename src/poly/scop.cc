@@ -137,12 +137,20 @@ isl::schedule Scop::Transform(const isl::schedule &input_schedule) {
     }
   }
   if (info_.user_config_.GetTarget() == TARGET_CUDA) {
-    auto reduce_st_map = info_.analysis_result_.GetReduceTensorInfoMap();
-    info_.user_config_.SetEnableAkgReduceLib((!reduce_st_map.empty()) && (!info_.user_config_.GetEnableMatmul()));
+    auto reduce_tensor_info = info_.analysis_result_.GetReduceTensorInfoMap();
+    bool is_reduce = !reduce_tensor_info.empty() && !info_.user_config_.GetEnableMatmul() &&
+                     info_.user_config_.GetEnableAkgReduceLib();
+    bool is_matmul = !reduce_tensor_info.empty() && !info_.user_config_.GetEnableAkgReduceLib() &&
+                     info_.user_config_.GetEnableMatmul();
+    bool is_tensor_core = !reduce_tensor_info.empty() && !info_.user_config_.GetEnableAkgReduceLib() &&
+                          info_.user_config_.GetEnableTensorCore();
+    info_.user_config_.SetEnableAkgReduceLib(is_reduce);
+    info_.user_config_.SetEnableMatmul(is_matmul);
+    info_.user_config_.SetEnableTensorCore(is_tensor_core);
     if (info_.user_config_.GetEnableAkgReduceLib()) {
       bool has_supported_op = false;
       LOG(INFO) << "====== Reduce op type ========";
-      for (auto it : reduce_st_map) {
+      for (auto it : reduce_tensor_info) {
         LOG(INFO) << it.first << " -> " << info_.analysis_result_.GetReduceOpType(it.first);
         auto type = info_.analysis_result_.GetReduceOpType(it.first);
         if (type == AKG_REDUCE_UNSUPPORTED) {

@@ -64,7 +64,7 @@ inline int64_t GetAlignBytes(const int64_t dtype) {
   return (ALIGN_BYTES + dtype - 1) / dtype;
 }
 
-inline int64_t GetMaxAlignBytes(std::unordered_map<std::string, std::vector<int>> dtypes) {
+inline int64_t GetMinBytes(std::unordered_map<std::string, std::vector<int>> dtypes) {
   int64_t min_byte = -1;
   for (const auto &it : dtypes) {
     if (it.second.empty()) {
@@ -75,7 +75,11 @@ inline int64_t GetMaxAlignBytes(std::unordered_map<std::string, std::vector<int>
       min_byte = min_elem;
     }
   }
-  return GetAlignBytes(min_byte);
+  return min_byte;
+}
+
+inline int64_t GetMaxAlignBytes(std::unordered_map<std::string, std::vector<int>> dtypes) {
+  return GetAlignBytes(GetMinBytes(dtypes));
 }
 
 inline Expr CastToExpr(const std::string &value) {
@@ -134,6 +138,12 @@ constexpr auto AT_DYNAMIC_BOUND = "DYNAMIC_BOUND";
 constexpr auto AT_MOD = "MOD";
 constexpr auto AT_CAST = "CAST";
 constexpr auto AT_MEM_RATIO = "MEM_RATIO";
+constexpr auto AT_THREAD_MIN = "THREAD_MIN";
+constexpr auto AT_THREAD_MAX = "THREAD_MAX";
+constexpr auto AT_THREAD_MOD = "THREAD_MOD";
+constexpr auto AT_BLOCK_MIN = "BLOCK_MIN";
+constexpr auto AT_BLOCK_MAX = "BLOCK_MAX";
+constexpr auto AT_BLOCK_MOD = "BLOCK_MOD";
 
 class TilingAnalyzer;
 
@@ -288,6 +298,7 @@ class TilingAnalyzer {
   void DumpBufferInfo();
   void DumpBufferUsageTimeable();
   static int64_t FindDivisibleTilingFactor(int64_t limit, int64_t range);
+  void UpdateBindingSpace(TileAxis::MappingConstraint constraint) { binding_spaces_.emplace_back(constraint); }
   TileLogger &GetTileLogger() const {
     CHECK(logger_);
     return *(logger_.get());
@@ -306,7 +317,7 @@ class TilingAnalyzer {
 
   std::unordered_map<TilingAnalyzer::BufferEntry *, std::pair<int, int>> buffer_usage_timetable_;
   std::unordered_map<std::string, std::shared_ptr<BufferEntry>> buf_info_;
-
+  std::vector<TileAxis::MappingConstraint> binding_spaces_;  // [thread.x[min, max, mod], thread.y, thread.z, block.x, block.y, block.z]
   bool is_retry_{false};
 
  private:

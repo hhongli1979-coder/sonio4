@@ -198,7 +198,7 @@ isl::schedule MappingOuterBand::DoThreadMapping(const isl::schedule &sch) {
     }
 
     if (scop_info_.user_config_.GetEnableTensorCoreUsePoly() && node.get_tree_depth() >= 2 &&
-        !GetMarkerName(node.ancestor(2), PROMOTE_SHARED_TO_REGISTER).empty()) {
+        !GetMarkerName(node.ancestor(2), PROMOTE_SHARED_TO_REGISTER_AB).empty()) {
       return node;
     }
 
@@ -466,7 +466,7 @@ size_t MappingOuterBand::MapThreadHelper(isl::schedule_node &thread_root) {
 
   bool is_bmm_statement = false;
   if (scop_info_.user_config_.GetEnableTensorCoreUsePoly() && thread_root.has_parent() &&
-      !GetMarkerName(thread_root.parent(), PROMOTE_SHARED_TO_REGISTER).empty()) {
+      !GetMarkerName(thread_root.parent(), PROMOTE_SHARED_TO_REGISTER_AB).empty()) {
     auto warp_cfg = scop_info_.user_config_.GetReplaceConfig()[WARP_COMPUTE];
     CHECK(warp_cfg != nullptr) << "warp config is null";
     thread_cfg = warp_cfg;

@@ -923,12 +923,17 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCuda(isl::schedule_node nod
   }
 
   // tile matmul operator
-  if (!scop_info_.user_config_.GetEnableMatmul()) {
-    return node;
+  if (scop_info_.user_config_.GetEnableMatmul()) {
+    node = MatmulTile(node);
   }
-  size_t start_depth = node.get_tree_depth();
+  return node;
+}
 
-  isl::schedule_node_band band_node = node.as<isl::schedule_node_band>();
+isl::schedule_node TileOuterBand::MatmulTile(const isl::schedule_node &node) {
+  auto tile_node = node;
+  size_t start_depth = tile_node.get_tree_depth();
+
+  isl::schedule_node_band band_node = tile_node.as<isl::schedule_node_band>();
   size_t count_coincident = 0;
   for (size_t i = 0; i < band_node.n_member(); ++i) {
     if (!band_node.member_get_coincident(i)) {
@@ -938,16 +943,34 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCuda(isl::schedule_node nod
   }
 
   // split the k axis
-  node = band_node.split(count_coincident);
-  std::string shared_tensors = scop_info_.user_config_.GetSharedTensors();
-  auto insert_marker = PROMOTE_GLOBAL_TO_REGISTER_C;
-  if (shared_tensors.find(COMPUTE) != std::string::npos) {
-    insert_marker = PROMOTE_GLOBAL_TO_SHARED_C;
+  tile_node = band_node.split(count_coincident);
+
+  // split fusion operator
+  auto sqlit_node = SplitMatmulStatement(tile_node.child(0));
+  bool is_sqlit = !sqlit_node.is_equal(tile_node.child(0));
+  tile_node = is_sqlit ? sqlit_node.child(0) : sqlit_node;
+
+  bool is_matrixc_promote_shared = IsMatrixCPromoteToShared();
+
+  // Add different promotion marks in different positions.
+  if (is_matrixc_promote_shared && is_sqlit) {
+    tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_C));
+    int mark_depth = 0;
+    while (tile_node.has_parent() && !tile_node.isa<isl::schedule_node_sequence>()) {
+      tile_node = tile_node.parent();
+      ++mark_depth;
+    }
+    tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_GLOBAL_TO_SHARED_C));
+    for (int i = 0; i <= mark_depth + 1; ++i) {
+      tile_node = tile_node.child(0);
+    }
+  } else if (is_matrixc_promote_shared && !is_sqlit) {
+    tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_GLOBAL_TO_SHARED_C)).child(0);
+  } else {
+    tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_GLOBAL_TO_REGISTER_C)).child(0);
   }
-  node = node.child(0).insert_mark(isl::id(node.ctx(), insert_marker));
-  auto sqlit_node = SplitBmmStatement(node.child(0));
-  node = sqlit_node.is_equal(node.child(0)) ? sqlit_node : sqlit_node.child(0);
-  node = node.child(0).insert_mark(isl::id(node.ctx(), PROMOTE_GLOBAL_TO_SHARED_AB));
+
+  tile_node = tile_node.child(0).insert_mark(isl::id(tile_node.ctx(), PROMOTE_GLOBAL_TO_SHARED_AB));
 
   if (scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
     // The second tile of tensor_core for mapping to warp.
@@ -967,21 +990,42 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCuda(isl::schedule_node nod
       scop_info_.user_config_.RecordReplaceConfig(WARP_COMPUTE, new_warp_cfg, MappingType::REPLACE_THREADS);
     }
 
-    node = SetTileSizeAndTile(node.child(0), TILE_WITH_C0_C1, count_coincident);
+    tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_C0_C1, count_coincident);
   }
 
   // the last tile of tensor_core
-  node = SetTileSizeAndTile(node.child(0), TILE_WITH_C0);
+  tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_C0);
   if (!scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
-    node = node.child(0);
+    tile_node = tile_node.child(0);
   }
-  node = node.insert_mark(isl::id(node.ctx(), PROMOTE_SHARED_TO_REGISTER));
-  node = node.ancestor(node.get_tree_depth() - start_depth);
+  tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_AB));
+  tile_node = tile_node.ancestor(tile_node.get_tree_depth() - start_depth);
 
-  return node;
+  return tile_node;
 }
 
-isl::schedule_node TileOuterBand::SplitBmmStatement(const isl::schedule_node &node) {
+bool TileOuterBand::IsMatrixCPromoteToShared() {
+  std::string shared_tensors = scop_info_.user_config_.GetSharedTensors();
+  if (shared_tensors.empty()) {
+    return false;
+  }
+
+  shared_tensors += " ";
+  auto pos = shared_tensors.find(" ");
+  while (pos != std::string::npos) {
+    std::string tensor = shared_tensors.substr(0, pos);
+    auto matmul_map = scop_info_.analysis_result_.GetMatrixMatmulMap();
+    if (matmul_map.count(tensor) && matmul_map[tensor] == MATRIX_C) {
+      return true;
+    }
+    shared_tensors = shared_tensors.substr(pos + 1, shared_tensors.size());
+    pos = shared_tensors.find(" ");
+  }
+
+  return false;
+}
+
+isl::schedule_node TileOuterBand::SplitMatmulStatement(const isl::schedule_node &node) {
   isl::schedule_node tile_node = node;
   auto all_reduce_map = scop_info_.analysis_result_.GetReduceTensorInfoMap();
   ReduceManager reduce_manager;

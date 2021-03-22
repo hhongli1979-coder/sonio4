@@ -221,6 +221,15 @@ VarNames VisitVarNames(const air::Expr &arg, VarNames var_names, bool add_num) {
   return var_names;
 }
 
+bool IsNum(const std::string &name) {
+  for (auto c : name) {
+    if (c > '9' || c < '0') {
+      return false;
+    }
+  }
+  return true;
+};
+
 }  // namespace poly
 }  // namespace ir
 }  // namespace akg
