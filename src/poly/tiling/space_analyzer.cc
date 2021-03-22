@@ -136,7 +136,7 @@ class SpaceVisitor : public IRVisitor {
     dst_tensor = MatchLoopByName(dst_tensor);
     dst_tensor.args = op->args;
     dst_tensor.band_index = band_count_;
-    dst_tensor.type_byte = analyzer_->scop_info_.user_config_.GetDataType(dst_tensor.name);
+    dst_tensor.type_byte = analyzer_->scop_info_.user_config_.GetDataBytes(dst_tensor.name);
     prov.basic_op_type = basic_op_type.empty() ? GetBasicOpType(dst_tensor, src_tensor) : basic_op_type;
     prov.flow = GetFlowFromBasicOpType(prov.basic_op_type);
     prov.band_index = band_count_;

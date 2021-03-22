@@ -71,7 +71,7 @@ def test_fused_relu_grad_bn_double_update_grad(shape_f16, shape_f32, layout='NHW
 
     if poly_sch:
         mod = utils.op_build(fused_relu_grad_bn_double_update_grad, shape_list, dtype_list, op_attrs=[layout],
-                             kernel_name="fused_relu_grad_bn_double_update_grad", attrs={"target": "cuda"})
+                             kernel_name="fused_relu_grad_bn_double_update_grad", attrs={"target": "cuda", "enable_akg_reduce_lib": True, "enable_atomic_add": True})
 
     output = utils.mod_launch(mod, (data_1, data_2, data_3, data_4, data_5, data_6, data_7, *output),
                               outputs=tuple(range(-len(output), 0)), expect=expect)

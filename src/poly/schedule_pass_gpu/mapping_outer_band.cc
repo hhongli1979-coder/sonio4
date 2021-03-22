@@ -443,6 +443,7 @@ isl::schedule_node MappingOuterBand::InsertReduceExtension(const isl::schedule_n
 
   insert_node = InsertExtensionNodeBeforeOrAfter(insert_node, reduction_id, true);
   insert_node = InsertExtensionNodeBeforeOrAfter(insert_node, sync_id, false).parent();
+  insert_node = insert_node.parent().insert_mark(REDUCE_AREA_FLAG);
 
   return insert_node;
 }
