@@ -608,6 +608,37 @@ MMA_M16N16_F16_F16(row, row, 8);
 
 MMA_M32N32K4_F32_F32(col, row);
 
+template <class D, class S, int size>
+__device__ inline void fragment_add(__frag_base<D, size> &c, const __frag_base<D, size> &a, const __frag_base<D, size> &b) {
+  #pragma unroll
+  for (unsigned i = 0; i < c.num_elements; i++) {
+    c.x[i] = a.x[i] + b.x[i];
+  }
+}
+
+template <class D, class S, int size>
+__device__ inline void fragment_sub(__frag_base<D, size> &c, const __frag_base<D, size> &a, const __frag_base<D, size> &b) {
+  #pragma unroll
+  for (unsigned i = 0; i < c.num_elements; i++) {
+    c.x[i] = a.x[i] - b.x[i];
+  }
+}
+
+template <class D, class S, int size>
+__device__ inline void fragment_mul(__frag_base<D, size> &c, const __frag_base<D, size> &a, const __frag_base<D, size> &b) {
+  #pragma unroll
+  for (unsigned i = 0; i < c.num_elements; i++) {
+    c.x[i] = a.x[i] * b.x[i];
+  }
+}
+
+template <class D, class S, int size>
+__device__ inline void fragment_div(__frag_base<D, size> &c, const __frag_base<D, size> &a, const __frag_base<D, size> &b) {
+  #pragma unroll
+  for (unsigned i = 0; i < c.num_elements; i++) {
+    c.x[i] = a.x[i] / b.x[i];
+  }
+}
 }  // namespace wmma
 }  // namespace akg
 
