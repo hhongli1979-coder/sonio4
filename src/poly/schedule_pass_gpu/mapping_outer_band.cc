@@ -74,18 +74,6 @@ size_t MappingOuterBand::GetReduceId() const {
   return reduce_count++;
 }
 
-std::string MappingOuterBand::GetMarkerName(const isl::schedule_node &node, std::string find_name) {
-  std::string reduce_marker_name = "";
-  if (node.isa<isl::schedule_node_mark>()) {
-    reduce_marker_name = node.as<isl::schedule_node_mark>().get_id().get_name();
-    if (reduce_marker_name.find(find_name) != std::string::npos) {
-      return reduce_marker_name;
-    }
-    reduce_marker_name = "";
-  }
-  return reduce_marker_name;
-}
-
 size_t MappingOuterBand::CountConsecutiveCoincident(const isl::schedule_node_band &band_node) {
   size_t count = 0;
   while (count < band_node.n_member()) {

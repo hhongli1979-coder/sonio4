@@ -456,13 +456,54 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnMark(isl::schedule_nod
   return sch;
 }
 
+isl::schedule_node RegisterMemoryManager::UpdateWarpMappingConfig(const isl::schedule_node &orig_node,
+                                                                  const std::string id_name) {
+  auto node = orig_node;
+  auto matrix_name = scop_info_.analysis_result_.GetMatrixMatmulMap()[id_name];
+  auto matrix_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[id_name];
+
+  isl::multi_val tile_size_val = GetRealTileSizeVal(node, matrix_name, matrix_major);
+  node = TileBand(node, tile_size_val);
+
+  CHECK(scop_info_.user_config_.GetReplaceConfig().count(WARP_COMPUTE)) << "Cannot map to warp.";
+  auto mapping_cfg = scop_info_.user_config_.GetReplaceConfig()[WARP_COMPUTE];
+  auto original_x = mapping_cfg->GetX().second;
+  auto original_y = mapping_cfg->GetY().second;
+  // In order to ensure that the data when promotion and calculation are consistent, map the m axis of MATRIX_A to
+  // w0, and map the n axis of MATRIX_B to w1.
+  bool need_coalesce = false;
+  if (matrix_name == MATRIX_A) {
+    need_coalesce = matrix_major == ROW_MAJOR ? true : false;
+    mapping_cfg->ModifySize(N_POSITION, MAPPING_INVALID_WARP);
+  } else if (matrix_name == MATRIX_B) {
+    need_coalesce = matrix_major == COL_MAJOR ? false : true;
+    mapping_cfg->ModifySize(M_POSITION, MAPPING_INVALID_WARP);
+  } else {
+    need_coalesce = true;
+  }
+
+  Mapping mapping;
+  auto after_map_pair = MapInnerDimToThreads(node, true, mapping_cfg, mapping, need_coalesce);
+  node = after_map_pair.first;
+
+  if (matrix_name == MATRIX_A) {
+    mapping_cfg->ModifySize(N_POSITION, original_y);
+  } else if (matrix_name == MATRIX_B) {
+    mapping_cfg->ModifySize(M_POSITION, original_x);
+  }
+  return node;
+}
+
 isl::schedule_node RegisterMemoryManager::MapPromotionTensorToWarps(isl::schedule_node &root) {
+  CHECK(scop_info_.user_config_.GetReplaceConfig().count(WARP_COMPUTE)) << "Cannot map to warp.";
+  auto mapping_cfg = scop_info_.user_config_.GetReplaceConfig()[WARP_COMPUTE];
+
   std::string write_name = WRITE_ID_NAME;
   std::string shared_tensors = shared_tensors_;
   if (shared_tensors.find(local_tensor_c_) != std::string::npos) {
     write_name = SHARED_WRITE_ID_NAME;
   }
-  auto CollectReadWriteFilter = [this, write_name](isl::schedule_node node) -> isl::schedule_node {
+  auto CollectReadWriteFilter = [this, write_name, mapping_cfg](isl::schedule_node node) -> isl::schedule_node {
     if (!node.isa<isl::schedule_node_filter>()) {
       return node;
     }
@@ -470,75 +511,37 @@ isl::schedule_node RegisterMemoryManager::MapPromotionTensorToWarps(isl::schedul
     if (!is_all_sets_read_or_write) {
       return node;
     }
-    auto band_node = GetCanMappingNode(node);
-    CHECK(scop_info_.user_config_.GetReplaceConfig().count(WARP_COMPUTE)) << "Cannot map to warp.";
-    auto mapping_cfg = scop_info_.user_config_.GetReplaceConfig()[WARP_COMPUTE];
-    auto original_x = mapping_cfg->GetX().second;
-    auto original_y = mapping_cfg->GetY().second;
+    auto start_depth = node.get_tree_depth();
 
+    auto band_node = GetCanMappingNode(node);
     std::string id_name = GetPromotionTensorName(band_node, scop_info_.analysis_result_.buffer_def_infos_);
+    std::string matrix_name = scop_info_.analysis_result_.GetMatrixMatmulMap()[id_name];
     if (id_name.empty() || !scop_info_.analysis_result_.GetMatrixMatmulMap().count(id_name) ||
         !scop_info_.analysis_result_.GetMatrixMatmulMajor().count(id_name)) {
       return node;
     }
 
     // split member that does not involved in thread mapping
-    bool has_split = false;
     auto mem_size = band_node.as<isl::schedule_node_band>().n_member();
     if (mem_size > mapping_cfg->bound) {
       band_node = band_node.as<isl::schedule_node_band>().split(mem_size - mapping_cfg->bound);
       band_node = band_node.child(0);
-      has_split = true;
     }
 
-    auto matrix_name = scop_info_.analysis_result_.GetMatrixMatmulMap()[id_name];
-    auto matrix_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[id_name];
-    isl::multi_val tile_size_val = GetRealTileSizeVal(band_node, matrix_name, matrix_major);
-    band_node = TileBand(band_node, tile_size_val);
-
-    // In order to ensure that the data when promotion and calculation are consistent, map the m axis of MATRIX_A to
-    // w0, and map the n axis of MATRIX_B to w1.
-    bool need_coalesce = false;
-    if (matrix_name == MATRIX_A) {
-      need_coalesce = (matrix_major == ROW_MAJOR) ? true : false;
-      mapping_cfg->ModifySize(N_POSITION, MAPPING_INVALID_WARP);
-    } else if (matrix_name == MATRIX_B) {
-      need_coalesce = (matrix_major == ROW_MAJOR) ? true : false;
-      mapping_cfg->ModifySize(M_POSITION, MAPPING_INVALID_WARP);
-    } else {
-      need_coalesce = true;
-    }
-
-    Mapping mapping;
-    auto after_map_pair = MapInnerDimToThreads(band_node, true, mapping_cfg, mapping, need_coalesce);
-    band_node = after_map_pair.first;
-
-    if (matrix_name == MATRIX_A) {
-      need_coalesce = true;
-      mapping_cfg->ModifySize(N_POSITION, original_y);
-    } else if (matrix_name == MATRIX_B) {
-      mapping_cfg->ModifySize(M_POSITION, original_x);
-    }
-
-    bool locate_is_child = false;
-    if (band_node.child(0).as<isl::schedule_node_mark>()) {
-      band_node = band_node.child(0);
-      locate_is_child = true;
-    }
-    if (band_node.as<isl::schedule_node_mark>()) {
-      auto marker_name = band_node.as<isl::schedule_node_mark>().get_id().get_name();
-      if (marker_name.find(THREAD_MARKER) != std::string::npos) {
-        band_node = band_node.del().insert_mark(isl::id(band_node.ctx(), matrix_name));
-      }
-    }
-    band_node = locate_is_child ? band_node.parent() : band_node;
+    // insert fragment marker
     std::string fragment_mark = FRAGMENT;
     fragment_mark += matrix_name.at(matrix_name.size() - 1);
-    band_node = band_node.insert_mark(fragment_mark);
+    band_node = band_node.insert_mark(fragment_mark).child(0);
 
-    band_node = has_split ? band_node.parent() : band_node;
+    band_node = UpdateWarpMappingConfig(band_node, id_name);
 
-    node = band_node.parent();
+    // insert matrix marker
+    while (GetMarkerName(band_node, THREAD_MARKER).empty()) {
+      band_node = band_node.child(0);
+    }
+    band_node = band_node.insert_mark(isl::id(band_node.ctx(), matrix_name));
+
+    node = band_node.ancestor(band_node.get_tree_depth() - start_depth);
     return node;
   };
 

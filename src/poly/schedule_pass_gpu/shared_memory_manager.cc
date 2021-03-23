@@ -122,15 +122,7 @@ isl::schedule_node SharedMemoryManager::MapCopiesToThreads(isl::schedule_node &r
 
     auto band_node = GetCanMappingNode(node);
     std::string atomic_type = InAtomicTensors(node);
-    // split member that does not involved in thread mapping
-    bool has_split = false;
     auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
-    auto mem_size = band_node.as<isl::schedule_node_band>().n_member();
-    if (mem_size > thread_cfg->bound) {
-      band_node = band_node.as<isl::schedule_node_band>().split(mem_size - thread_cfg->bound);
-      band_node = band_node.child(0);
-      has_split = true;
-    }
 
     auto mapping_cfg = thread_cfg;
     if (scop_info_.user_config_.GetVectorLoadType() || scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
@@ -154,6 +146,16 @@ isl::schedule_node SharedMemoryManager::MapCopiesToThreads(isl::schedule_node &r
         mapping_cfg = thread_cfg;
       }
     }
+
+    // split member that does not involved in mapping_cfg
+    bool has_split = false;
+    auto mem_size = band_node.as<isl::schedule_node_band>().n_member();
+    if (mem_size > mapping_cfg->bound) {
+      band_node = band_node.as<isl::schedule_node_band>().split(mem_size - mapping_cfg->bound);
+      band_node = band_node.child(0);
+      has_split = true;
+    }
+
     Mapping mapping;
     auto after_map_pair = MapInnerDimToThreads(band_node, true, mapping_cfg, mapping, false);
     band_node = after_map_pair.first;
@@ -238,10 +240,10 @@ MappingCfg *SharedMemoryManager::GetCurrentConfig(isl::schedule_node &node) {
     }
 
     std::string new_cfg = "";
-    int mapping_dim = std::min(static_cast<int>(upa_list.size()), static_cast<int>(thread_cfg->MaxDim()));
+    int mapping_dim = static_cast<int>(upa_list.size());
     for (int i = 0; i < mapping_dim; ++i) {
       auto extend = upa_list.get_at(i).max_val().get_num_si() + 1;
-      if (extend > total_thread || (i == mapping_dim - 1 && extend < total_thread)) {
+      if (extend >= total_thread || (i == mapping_dim - 1 && extend < total_thread)) {
         new_cfg += (std::to_string(total_thread) + " ");
         break;
       }
@@ -253,7 +255,7 @@ MappingCfg *SharedMemoryManager::GetCurrentConfig(isl::schedule_node &node) {
     if (new_cfg.empty()) {
       return nullptr;
     }
-    scop_info_.user_config_.RecordReplaceConfig(id_name, new_cfg, MappingType::REPLACE_THREADS);
+    scop_info_.user_config_.RecordReplaceConfig(id_name, new_cfg, MappingType::REPLACE_THREADS, false);
   }
   auto mapping_cfg = scop_info_.user_config_.GetReplaceConfig()[id_name];
 

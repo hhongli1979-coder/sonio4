@@ -229,6 +229,18 @@ std::vector<isl::schedule_node> BandsSplitAfterDepth(const std::vector<isl::sche
   return MapWithFunc(split_at_depth, bands);
 }
 
+std::string GetMarkerName(const isl::schedule_node &node, std::string find_name) {
+  std::string reduce_marker_name = "";
+  if (node.isa<isl::schedule_node_mark>()) {
+    reduce_marker_name = node.as<isl::schedule_node_mark>().get_id().get_name();
+    if (reduce_marker_name.find(find_name) != std::string::npos) {
+      return reduce_marker_name;
+    }
+    reduce_marker_name = "";
+  }
+  return reduce_marker_name;
+}
+
 isl::union_pw_aff_list GetUPAList(const isl::schedule_node &node, isl::multi_union_pw_aff &partial_schedule,
                                   const bool is_promotion, bool need_coalesce) {
   if (is_promotion) {
