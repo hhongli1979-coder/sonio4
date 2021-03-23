@@ -541,6 +541,7 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
       global_attrs.Set(kEnablePolySch, air::make_const(Int(32), false));
     }
     // Phase 1
+    stmt = NEXT_PASS(ReconstructLayout, stmt);
     stmt = NEXT_PASS(RemoveFakeOp, stmt);
     stmt = NEXT_PASS(RewriteForTensorCore, stmt, new_sch, *binds_0);
     stmt = NEXT_PASS(StorageFlatten, stmt, *binds_0, 64, config->instrument_bound_checkers);

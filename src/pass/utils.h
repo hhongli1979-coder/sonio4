@@ -17,6 +17,7 @@
 
 #ifndef PASS_UTILS_H_
 #define PASS_UTILS_H_
+#include <dmlc/common.h>
 #include <tvm.h>
 #include <tvm/ir.h>
 #include <tvm/ir_visitor.h>
@@ -39,6 +40,13 @@ using air::ir::substitute;
 
 static const float HALF_MIN = 5.960464e-08;  // minimum number of float16
 static const float HALF_MAX = 65504.0;       // maximum number of float16
+
+struct  PairHash {
+  template <typename T>
+  size_t operator()(const std::pair<T, T> &a) const {
+    return dmlc::HashCombine(std::hash<T>()(a.first), std::hash<T>()(a.second));
+  }
+};
 
 using UnorderSet = std::unordered_set<Var, NodeHash, NodeEqual>;
 bool IsCover(const Array<Expr> &big, const Array<Expr> &small);

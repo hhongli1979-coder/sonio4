@@ -54,12 +54,21 @@
  *     Print offset shared memory when use total shared_memory of VisitStmt_(const Allocate* op)
  */
 
+/*
+ * 2021.3.22
+ *   Refactor the function Simplify_name.
+ */
+
+#include "codegen_cuda.h"
+
 #include <tvm/base.h>
 #include <tvm/runtime/registry.h>
 #include <tvm/packed_func_ext.h>
 #include <cmath>
 #include <vector>
 #include <string>
+
+#include "common/common_util.h"
 #include "literal/cuda_half_t.h"
 #include "codegen_cuda.h"
 
@@ -68,14 +77,6 @@ namespace codegen {
 
 CodeGenCUDA::CodeGenCUDA() {
   restrict_keyword_ = "__restrict__";
-}
-
-std::string CodeGenCUDA::Simplify_name(std::string input) {
-  auto pos = input.find("_local");
-  if (pos != std::string::npos) {
-    return input.substr(0, pos);
-  }
-  return input;
 }
 
 void CodeGenCUDA::Init(bool output_ssa) {
@@ -387,7 +388,7 @@ void CodeGenCUDA::VisitExpr_(const Call *op, std::ostream& os) {
     Expr new_args = op->args[4];
     Expr warp_tile;
     auto var_node = op->args[0].as<Variable>();
-    auto it_matrix = matrix_abc.find(Simplify_name(var_node->name_hint));
+    auto it_matrix = matrix_abc.find(akg::common::GetGlobalName(var_node->name_hint));
     if (it_matrix != matrix_abc.end()) {
       if (it_matrix->second == "matrix_a") {
         if (op->args[7].as<StringImm>()->value == "row_major") {
@@ -587,7 +588,7 @@ void CodeGenCUDA::VisitStmt_(const Allocate* op) {
       if (pos != std::string::npos) {
         matrix_scope = matrix_scope.substr(pos + 1);
       }
-      matrix_abc.insert(std::make_pair(Simplify_name(vid), matrix_scope));
+      matrix_abc.insert(std::make_pair(akg::common::GetGlobalName(vid), matrix_scope));
       if (scope == "wmma.matrix_a" || scope == "wmma.matrix_b") {
         CHECK(op->type == Float(16) || op->type == Int(8) || op->type == UInt(8))
           << "Matrix_a and matrix_b only support half or char or unsigned char type for now";

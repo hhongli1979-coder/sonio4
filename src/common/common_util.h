@@ -64,6 +64,18 @@ inline int GetIntegerEnv(const char *env_name) {
   return !str_ret.empty() ? static_cast<int>(std::strtol(str_ret.c_str(), nullptr, 10)) : 0;
 }
 
+inline std::string GetGlobalName(std::string input) {
+  auto pos_shared = input.find("_shared");
+  if (pos_shared != std::string::npos) {
+    return input.substr(0, pos_shared);
+  }
+  auto pos_local = input.find("_local");
+  if (pos_local != std::string::npos) {
+    return input.substr(0, pos_local);
+  }
+  return input;
+}
+
 inline air::Expr SplitCast(const air::Expr &input, const air::Type &target_type) {
   auto cast = input.as<Cast>();
   if (cast == nullptr) {
