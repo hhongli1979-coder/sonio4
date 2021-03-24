@@ -121,6 +121,7 @@ isl::schedule_node UnrollByMarkOptions(isl::schedule_node &node, uint64_t unroll
 isl::map GetExtensionSpace(const isl::schedule_node &node, const isl::id &id);
 isl::schedule_node InsertExtensionNodeBeforeOrAfter(const isl::schedule_node &node, const isl::id &id, bool before);
 
+std::string GetMarkerName(const isl::schedule_node &node, std::string find_name);
 isl::union_set GatherMappingsTo(const isl::schedule_node &root, MappingCfg *cfg);
 
 bool ReuseTensorCluster(const TensorFootprintCluster &cluster, const isl::multi_union_pw_aff &outer_pw_aff);

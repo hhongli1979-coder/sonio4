@@ -70,7 +70,6 @@ class MappingOuterBand : public SchedulePass {
   int GetBestSyncStartPoint(bool is_outer);
 
   size_t GetReduceId() const;
-  std::string GetMarkerName(const isl::schedule_node &node, std::string find_name);
   isl::schedule DetectAndMarkReduce(const isl::schedule &sch);
   isl::schedule InsertReduceMarker(const isl::schedule &sch);
   isl::schedule_node InsertReduceExtension(const isl::schedule_node &node);

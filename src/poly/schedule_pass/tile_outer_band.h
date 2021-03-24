@@ -90,6 +90,8 @@ class TileOuterBand : public SchedulePass {
   isl::schedule_node SetTileSizeAndTile(const isl::schedule_node &node, const std::string &tile_level,
                                         const int count_coincident = -1);
   bool IsMatrixCPromoteToShared();
+  isl::schedule_node InsertPromoteMarker(const isl::schedule_node node);
+  void ResetWarpMappingConfig();
   isl::schedule_node MatmulTile(const isl::schedule_node &node);
 
  private:

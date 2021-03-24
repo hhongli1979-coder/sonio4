@@ -944,7 +944,45 @@ isl::schedule_node TileOuterBand::MatmulTile(const isl::schedule_node &node) {
 
   // split the k axis
   tile_node = band_node.split(count_coincident);
+  tile_node = InsertPromoteMarker(tile_node);
 
+  if (scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
+    auto replace_cfg_map = scop_info_.user_config_.GetReplaceConfig();
+    if (replace_cfg_map.count(WARP_COMPUTE) == 0) {
+      ResetWarpMappingConfig();
+    }
+    // The second tile of tensor_core for mapping to warp.
+    tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_C0_C1, count_coincident);
+  }
+
+  // the last tile of tensor_core
+  tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_C0);
+  if (!scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
+    tile_node = tile_node.child(0);
+  }
+  tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_AB));
+  tile_node = tile_node.ancestor(tile_node.get_tree_depth() - start_depth);
+
+  return tile_node;
+}
+
+void TileOuterBand::ResetWarpMappingConfig() {
+  auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
+  CHECK(thread_cfg != nullptr) << "thread config is null";
+
+  int total_warp = 1;
+  for (size_t j = 0; j < thread_cfg->bound; ++j) {
+    total_warp *= thread_cfg->GetAt(j).second;
+  }
+  total_warp = std::ceil(total_warp / WARP_SIZE);
+  size_t warp_dim_x = std::sqrt(total_warp);
+  size_t warp_dim_y = total_warp / warp_dim_x;
+  std::string new_warp_cfg = std::to_string(warp_dim_x) + " " + std::to_string(warp_dim_y);
+  scop_info_.user_config_.RecordReplaceConfig(WARP_COMPUTE, new_warp_cfg, MappingType::REPLACE_THREADS);
+}
+
+isl::schedule_node TileOuterBand::InsertPromoteMarker(const isl::schedule_node node) {
+  isl::schedule_node tile_node = node;
   // split fusion operator
   auto sqlit_node = SplitMatmulStatement(tile_node.child(0));
   bool is_sqlit = !sqlit_node.is_equal(tile_node.child(0));
@@ -971,36 +1009,6 @@ isl::schedule_node TileOuterBand::MatmulTile(const isl::schedule_node &node) {
   }
 
   tile_node = tile_node.child(0).insert_mark(isl::id(tile_node.ctx(), PROMOTE_GLOBAL_TO_SHARED_AB));
-
-  if (scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
-    // The second tile of tensor_core for mapping to warp.
-    auto replace_cfg_map = scop_info_.user_config_.GetReplaceConfig();
-    if (replace_cfg_map.count(WARP_COMPUTE) == 0) {
-      auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
-      CHECK(thread_cfg != nullptr) << "thread config is null";
-
-      int total_warp = 1;
-      for (size_t j = 0; j < thread_cfg->bound; ++j) {
-        total_warp *= thread_cfg->GetAt(j).second;
-      }
-      total_warp = std::ceil(total_warp / WARP_SIZE);
-      size_t warp_dim_x = std::sqrt(total_warp);
-      size_t warp_dim_y = total_warp / warp_dim_x;
-      std::string new_warp_cfg = std::to_string(warp_dim_x) + " " + std::to_string(warp_dim_y);
-      scop_info_.user_config_.RecordReplaceConfig(WARP_COMPUTE, new_warp_cfg, MappingType::REPLACE_THREADS);
-    }
-
-    tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_C0_C1, count_coincident);
-  }
-
-  // the last tile of tensor_core
-  tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_C0);
-  if (!scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
-    tile_node = tile_node.child(0);
-  }
-  tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_AB));
-  tile_node = tile_node.ancestor(tile_node.get_tree_depth() - start_depth);
-
   return tile_node;
 }
 
@@ -1021,7 +1029,6 @@ bool TileOuterBand::IsMatrixCPromoteToShared() {
     shared_tensors = shared_tensors.substr(pos + 1, shared_tensors.size());
     pos = shared_tensors.find(" ");
   }
-
   return false;
 }
 

@@ -53,11 +53,12 @@ struct MappingCfg {
   std::pair<std::string, int> x;
   std::pair<std::string, int> y;
   std::pair<std::string, int> z;
+  std::vector<std::pair<std::string, int>> dim;
 
  public:
   MappingType type{NONE};
   size_t bound{0};
-  size_t MaxDim() { return 3; }
+  size_t MaxDim() { return std::max(dim.size(), static_cast<size_t>(3)); }
   std::string GetPrefix(MappingType type) {
     CHECK_NE(type, MappingType::NONE);
     if (type == MappingType::BLOCKS || type == MappingType::REPLACE_BLOCKS) {
@@ -66,17 +67,21 @@ struct MappingCfg {
       return "t";
     }
   }
-  void BindFromStr(const std::string &cfg, const std::string &id_name = "") {
+  void BindFromStr(const std::string &cfg, const std::string &id_name = "", const bool enable_max_dim = true) {
     std::vector<std::string> res = common::Split(cfg, " ");
-    CHECK_LE(res.size(), MaxDim());
+    if (enable_max_dim) {
+      CHECK_LE(res.size(), MaxDim());
+    }
     for (size_t i = 0; i < res.size(); ++i) {
       CHECK(!res[i].empty());
       auto size = static_cast<int>(std::strtol(res[i].c_str(), nullptr, 10));
-      BindAt(i, size, id_name);
+      BindAt(i, size, id_name, enable_max_dim);
     }
   }
-  void BindAt(size_t pos, int size, const std::string &id_name = "") {
-    CHECK_LT(pos, MaxDim());
+  void BindAt(size_t pos, int size, const std::string &id_name = "", const bool enable_max_dim = true) {
+    if (enable_max_dim) {
+      CHECK_LT(pos, MaxDim());
+    }
     bound = std::max(bound, pos + 1);
     std::string id = "";
     if (!id_name.empty()) {
@@ -89,18 +94,27 @@ struct MappingCfg {
     } else if (pos == 1) {
       y.first = id;
       y.second = size;
-    } else {
+    } else if (pos == 2) {
       z.first = id;
       z.second = size;
     }
+    std::pair<std::string, int> dim_pos;
+    dim_pos.first = id;
+    dim_pos.second = size;
+    dim.push_back(dim_pos);
   }
   std::pair<std::string, int> GetAt(size_t pos) {
     if (pos == 0) {
       return GetX();
     } else if (pos == 1) {
       return GetY();
-    } else {
+    } else if (pos == 2) {
       return GetZ();
+    } else {
+      CHECK_LT(pos, dim.size());
+      auto res = dim[pos];
+      res.second = res.second == 0 ? 1 : res.second;
+      return res;
     }
   }
   std::pair<std::string, int> GetX() {
@@ -123,6 +137,7 @@ struct MappingCfg {
     x.second = 0;
     y.second = 0;
     z.second = 0;
+    dim.clear();
   }
   void SwapConfig(size_t pos1, size_t pos2) {
     auto cfg1 = GetAt(pos1);
@@ -278,11 +293,12 @@ class UserConfig {
     this->block_cfg_.BindFromStr(block_cfg);
   }
   void SetThreadConfig(const std::string &thread_cfg);
-  void RecordReplaceConfig(const std::string id, const std::string replace_cfg_str, const MappingType mapping_type) {
+  void RecordReplaceConfig(const std::string id, const std::string replace_cfg_str, const MappingType mapping_type,
+                           const bool enable_max_dim = true) {
     MappingCfg *replace_cfg(new (std::nothrow) MappingCfg());
     CHECK(replace_cfg) << "memory alloc fail.";
     replace_cfg->type = mapping_type;
-    replace_cfg->BindFromStr(replace_cfg_str, id);
+    replace_cfg->BindFromStr(replace_cfg_str, id, enable_max_dim);
     this->replace_cfg_[id] = replace_cfg;
   }
   void SetC0BlockSize(const std::vector<int> c0_block_size) { c0_block_size_ = c0_block_size; }
@@ -708,7 +724,7 @@ class AnalysisResult {
   }
   std::unordered_map<std::string, int> GetSharedTensorBitsMap() const { return shared_tensor_bits_map_; }
   void RecoreMatrixMatmulMajor(const std::string matrix_name, const std::string matrix_major) {
-    matrix_matmul_major_.emplace(matrix_name, matrix_major);
+    matrix_matmul_major_[matrix_name] = matrix_major;
   }
   std::unordered_map<std::string, std::string> GetMatrixMatmulMap() const { return matrix_matmul_map_; }
   std::unordered_map<std::string, std::string> GetMatrixMatmulMajor() const { return matrix_matmul_major_; }
@@ -717,8 +733,6 @@ class AnalysisResult {
   std::vector<AtomicInfo> GetAtomicTensors() { return atomic_tensors_; }
   std::unordered_set<std::string> GetReduceOutTensors() { return reduce_out_tensors_; }
   isl::union_map GetReads() const { return reads_; }
-  std::unordered_set<std::string> GetReduceAttrs() const { return reduce_attrs_; }
-  std::unordered_set<std::string> GetNotReduceAttrs() const { return not_reduce_attrs_; }
   isl::union_map &GetWrites() { return writes_; }
   isl::union_map GetWrites() const { return writes_; }
   isl::union_map &GetCopyin() { return copyin_; }
@@ -791,11 +805,13 @@ class AnalysisResult {
   void RecordReduceAttrs(const std::unordered_set<std::string> &reduce_attrs) {
     reduce_attrs_ = std::move(reduce_attrs);
   }
+  std::unordered_set<std::string> GetReduceAttrs() const { return reduce_attrs_; }
   void ClearReduceAttrs() { reduce_attrs_.clear(); }
 
   void RecordNotReduceAttrs(const std::unordered_set<std::string> &not_reduce_attrs) {
     not_reduce_attrs_ = std::move(not_reduce_attrs);
   }
+  std::unordered_set<std::string> GetNotReduceAttrs() const { return not_reduce_attrs_; }
   void ClearNotReduceAttrs() { not_reduce_attrs_.clear(); }
 
   void RecordReduceAxisForMatmul(const std::vector<const Variable *> &reduce_axis) {
