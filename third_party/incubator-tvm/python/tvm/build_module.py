@@ -134,9 +134,9 @@ class BuildConfig(NodeBase):
     """
 
     _node_defaults = {
-        "auto_unroll_max_step": 0,
+        "auto_unroll_max_step": 3,
         "auto_unroll_max_depth": 8,
-        "auto_unroll_max_extent": 0,
+        "auto_unroll_max_extent": 16,
         "unroll_explicit": False,
         "detect_global_barrier": False,
         "partition_const_loop": False,
