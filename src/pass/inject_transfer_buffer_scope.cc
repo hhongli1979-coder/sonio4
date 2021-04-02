@@ -60,11 +60,11 @@ class PrefetchScopeInjector : public IRMutator {
   Stmt Mutate_(const AttrStmt *op, const Stmt &s) final {
     if (op->attr_key == air::ir::attr::storage_scope && op->value.as<StringImm>()->value == "shared") {
       touched_.insert(op->node.as<Variable>());
-    }
-    if (op->attr_key ==  "shared_mem_promoted_complete") {
+    } else if (op->attr_key ==  "shared_mem_promoted_complete") {
       if_shared_promoted_ = true;
-    }
-    if (op->attr_key == "promote_vectorization") {
+    } else if (op->attr_key ==  "promote_local_to_global") {
+      if_shared_finished_ = true;
+    } else if (op->attr_key == "promote_vectorization") {
       is_vectorize_ = true;
       auto res = IRMutator::Mutate_(op, s);
       if (need_prefetch_) {
@@ -80,15 +80,29 @@ class PrefetchScopeInjector : public IRMutator {
 
   Stmt Mutate_(const Evaluate *op, const Stmt &s) final {
     if (is_const(op->value)) return IRMutator::Mutate_(op, s);
-    const Call *call = op->value.as<Call>();
-    if (call) {
+    if (const auto call = op->value.as<Call>()) {
       if (call->is_intrinsic(air::ir::intrinsic::tvm_storage_sync)) {
         if (if_prefetch_injected_ && (!if_shared_promoted_)) {
-          return AttrStmt::make(Var(""), "delete_this_sync", Expr("delete_this_sync"), s);
+          return AttrStmt::make(Var(""), "delete_this_sync", 1, s);
+        } else if (if_shared_promoted_ && (!if_shared_finished_)) {
+          return AttrStmt::make(Var(""), "delete_this_sync_for_db", 1, s);
         }
       }
     }
     return IRMutator::Mutate_(op, s);
+  }
+
+  Stmt Mutate_(const IfThenElse *op, const Stmt &s) final {
+    Stmt stmt = IRMutator::Mutate_(op, s);
+    op = stmt.as<IfThenElse>();
+    if (auto attr = op->then_case.as<AttrStmt>()) {
+      if (attr->attr_key == PREFETCH_SCOPE) {
+        Stmt rotated_stmt = IfThenElse::make(op->condition, attr->body, op->else_case);
+        rotated_stmt = AttrStmt::make(attr->node, attr->attr_key, attr->value, rotated_stmt);
+        return rotated_stmt;
+      }
+    }
+    return stmt;
   }
 
   bool IsPrefetchBlock(const Stmt &s) {
@@ -148,6 +162,7 @@ class PrefetchScopeInjector : public IRMutator {
   bool is_vectorize_{false};
   bool if_prefetch_injected_{false};
   bool if_shared_promoted_{false};
+  bool if_shared_finished_{false};
   int prefetch_outer_loop_;
 };
 
