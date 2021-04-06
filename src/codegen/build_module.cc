@@ -562,7 +562,7 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
       stmt = NEXT_PASS(InjectTransferBufferScope, stmt);
     }
     stmt = NEXT_PASS(InjectDoubleBuffer, stmt, config->double_buffer_split_loop, 
-      global_attrs.GetBoolAttr(kEnableTransferBuffer, false));
+      global_attrs.GetBoolAttr(kEnableDoubleBuffer, false));
     stmt = NEXT_PASS(StorageRewrite, stmt);
     stmt = NEXT_PASS(UnrollLoop, stmt, config->auto_unroll_max_step, config->auto_unroll_max_depth,
                      config->auto_unroll_max_extent, config->unroll_explicit);
