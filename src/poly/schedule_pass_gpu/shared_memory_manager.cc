@@ -74,6 +74,7 @@ isl::schedule_node SharedMemoryManager::HoistSharedMemoryOnMark(const isl::sched
     auto c_mark_node = CollectMarkNodeOnPromotion(ab_res_node.get_schedule().get_root(), PROMOTE_GLOBAL_TO_SHARED_C);
     auto c_promote_node = c_mark_node.parent();
     hoist_tensor_c_ = true;
+    remain_memory = UPDATE_SHARE_MEMORY_SIZE;
     auto c_res_node = ManageToShareBelow(c_promote_node.get_schedule(), c_promote_node, remain_memory);
     return c_res_node;
   }
@@ -440,11 +441,18 @@ void SharedMemoryManager::GatherBufferFootprintDefInfo(const isl::schedule_node 
   }
   sizes = fp_cluster->GetFixedBoxSizes();
 
+  isl::id tensor_id = tensor_info.tensor_id;
+
+  if (scop_info_.user_config_.GetEnableMatmul() &&
+      tensor_id.get_name() == GetMatmulTensorsName(scop_info_)[MATRIX_C]) {
+    sizes.back() += 8;
+  }
+
   if (bank_conflict_) {
     sizes = OptimizeBankConflict(sizes);
   }
 
-  isl::id tensor_id = tensor_info.tensor_id;
+  
   isl::id cluster_id = tensor_info.dst_tensor_id;
 
   // build a Halide Node for cluster_id

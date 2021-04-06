@@ -1004,6 +1004,8 @@ isl::schedule_node TileOuterBand::InsertPromoteMarker(const isl::schedule_node n
     }
   } else if (is_matrixc_promote_shared && !is_sqlit) {
     tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_GLOBAL_TO_SHARED_C)).child(0);
+    tile_node = InsertEmptyPermutableBand(tile_node).child(0);
+    tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_C)).child(0);
   } else {
     tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_GLOBAL_TO_REGISTER_C)).child(0);
   }

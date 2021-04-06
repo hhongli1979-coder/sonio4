@@ -85,6 +85,10 @@ def bmm(poly_sch, fuzz_shape=None):
                 shape_bias=(1, ), add_bias=False, tensor_core=False, poly_sch=poly_sch)
 
     # Test for FP16 MatMul (Enable TensorCore)
+    test_ms_bmm((768, 768), (768, 768), 'float16', 'float16', layout1='NHDT', layout2='NHTD', layout_out='NHDT',
+                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch,
+                attrs={"dim": "0 0 128 16 0 1 128 16 0 2 32 8", "bind_block": "6 6", "bind_thread": "128 1", 
+                "shared_memory_tensors": "input_1 input_2 compute", "enable_double_buffer": True, "enable_thread_group": False})
     test_ms_bmm((768, 768), (768, 768), 'float16', 'float32', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
                 shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch,
                 attrs={"dim": "0 0 128 16 0 1 128 16 0 2 32 8", "bind_block": "6 6", "bind_thread": "128 1"})

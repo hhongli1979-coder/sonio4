@@ -88,6 +88,14 @@ Stmt InjectDoubleBufferScopeOnGpu(Stmt stmt);
 Stmt InjectTransferBufferScope(Stmt stmt);
 
 /*!
+ * \brief  Merging shared memory of the same life cycle.
+ *
+ * \param expr The statement to be merged.
+ * \return The statement after merged.
+ */
+Stmt MergeSharedMem(const Stmt &stmt);
+
+/*!
  * \brief  Rearrange the buffer of shared memory to eliminate the bank conflict.
  *
  * \param expr The statement to be rearranged.
