@@ -419,7 +419,7 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnMark(isl::schedule_nod
   std::string config_shared_tensors = scop_info_.user_config_.GetSharedTensors();
   auto c_mark = PROMOTE_GLOBAL_TO_REGISTER_C;
   if (config_shared_tensors.find(local_tensor_c_) != std::string::npos) {
-    c_mark = PROMOTE_GLOBAL_TO_SHARED_C;
+    c_mark = PROMOTE_SHARED_TO_REGISTER_C;
   }
 
   auto mark_node = CollectMarkNodeOnPromotion(root, c_mark);
