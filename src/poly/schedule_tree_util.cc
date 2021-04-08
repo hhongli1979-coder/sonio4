@@ -229,6 +229,28 @@ std::vector<isl::schedule_node> BandsSplitAfterDepth(const std::vector<isl::sche
   return MapWithFunc(split_at_depth, bands);
 }
 
+isl::schedule InsertMarkerForThreadGroup(const isl::schedule sch, const std::string write_name,
+                                         const std::string marker_name) {
+  auto GetPromotedWriteFilter = [write_name, marker_name](isl::schedule_node node) -> isl::schedule_node {
+    if (!node.isa<isl::schedule_node_filter>()) {
+      return node;
+    }
+    isl::union_set uset = node.as<isl::schedule_node_filter>().get_filter();
+    bool is_gm_write = false;
+    uset.foreach_set([&is_gm_write, write_name](isl::set s) {
+      if (s.get_tuple_name() == write_name) {
+        is_gm_write = true;
+      }
+    });
+    if (is_gm_write && node.has_parent() && node.parent().isa<isl::schedule_node_sequence>()) {
+      node = node.child(0).insert_mark(marker_name);
+      node = node.parent();
+    }
+    return node;
+  };
+  auto final_sch = sch.get_root().map_descendant_bottom_up(GetPromotedWriteFilter).schedule();
+  return final_sch;
+}
 std::string GetMarkerName(const isl::schedule_node &node, std::string find_name) {
   std::string reduce_marker_name = "";
   if (node.isa<isl::schedule_node_mark>()) {

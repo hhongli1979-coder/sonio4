@@ -368,7 +368,8 @@ Stmt GpuIslEmitter::EmitMark(const isl::ast_node_mark &node) {
 
   Stmt stmt;
 
-  if ((mark == PROMOTE_VECTORIZATION) || (mark == PROMOTE_LOCAL_TO_GLOBAL)) {
+  if ((mark == PROMOTE_VECTORIZATION) || (mark == PROMOTE_REGISTER_TO_GLOBAL) || (mark == PROMOTE_REGISTER_TO_SHARED) ||
+      (mark == PROMOTE_SHARED_TO_GLOBAL)) {
     stmt = EmitAst(node.get_node());
     if (!stmt.defined()) {
       return Stmt();

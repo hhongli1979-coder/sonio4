@@ -494,15 +494,19 @@ isl::schedule_node RegisterMemoryManager::UpdateWarpMappingConfig(const isl::sch
   return node;
 }
 
-isl::schedule_node RegisterMemoryManager::MapPromotionTensorToWarps(isl::schedule_node &root) {
-  CHECK(scop_info_.user_config_.GetReplaceConfig().count(WARP_COMPUTE)) << "Cannot map to warp.";
-  auto mapping_cfg = scop_info_.user_config_.GetReplaceConfig()[WARP_COMPUTE];
-
+std::string RegisterMemoryManager::GetPromotedWriteName() {
   std::string write_name = WRITE_ID_NAME;
   std::string shared_tensors = shared_tensors_;
   if (shared_tensors.find(local_tensor_c_) != std::string::npos) {
     write_name = SHARED_WRITE_ID_NAME;
   }
+  return write_name;
+}
+
+isl::schedule_node RegisterMemoryManager::MapPromotedTensorToWarps(isl::schedule_node &root) {
+  CHECK(scop_info_.user_config_.GetReplaceConfig().count(WARP_COMPUTE)) << "Cannot map to warp.";
+  auto mapping_cfg = scop_info_.user_config_.GetReplaceConfig()[WARP_COMPUTE];
+  std::string write_name = GetPromotedWriteName();
   auto CollectReadWriteFilter = [this, write_name, mapping_cfg](isl::schedule_node node) -> isl::schedule_node {
     if (!node.isa<isl::schedule_node_filter>()) {
       return node;
@@ -586,24 +590,6 @@ isl::multi_val RegisterMemoryManager::GetRealTileSizeVal(const isl::schedule_nod
 }
 
 isl::schedule RegisterMemoryManager::Run(isl::schedule sch) {
-  auto GetGMWriteFilter = [this](isl::schedule_node node) -> isl::schedule_node {
-    if (!node.isa<isl::schedule_node_filter>()) {
-      return node;
-    }
-    isl::union_set uset = node.as<isl::schedule_node_filter>().get_filter();
-    bool is_gm_write = false;
-    uset.foreach_set([&is_gm_write](isl::set s) {
-      if (s.get_tuple_name() == WRITE_ID_NAME) {
-        is_gm_write = true;
-      }
-    });
-    if (is_gm_write && node.has_parent() && node.parent().isa<isl::schedule_node_sequence>()) {
-      node = node.child(0).insert_mark(PROMOTE_LOCAL_TO_GLOBAL);
-      node = node.parent();
-    }
-    return node;
-  };
-
   auto node = sch.root().child(0);
   if (node.isa<isl::schedule_node_context>()) {
     node = node.del();
@@ -623,9 +609,14 @@ isl::schedule RegisterMemoryManager::Run(isl::schedule sch) {
     sch = HoistRegisterMemoryOnMark(root);
     if (scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
       root = sch.get_root();
-      sch = MapPromotionTensorToWarps(root).get_schedule();
+      sch = MapPromotedTensorToWarps(root).get_schedule();
     }
-    sch = sch.get_root().map_descendant_bottom_up(GetGMWriteFilter).get_schedule();
+    std::string write_name = GetPromotedWriteName();
+    std::string marker_name = PROMOTE_REGISTER_TO_GLOBAL;
+    if (write_name == SHARED_WRITE_ID_NAME) {
+      marker_name = PROMOTE_REGISTER_TO_SHARED;
+    }
+    sch = InsertMarkerForThreadGroup(sch, write_name, marker_name);
     return sch;
   }
 

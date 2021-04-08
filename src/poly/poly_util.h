@@ -368,12 +368,17 @@ constexpr auto CALL_IM2COL_UB = "cce_img2col_ub";
 constexpr auto ATTR_IM2COL_KEY = "im2colKey";
 
 constexpr auto MAPPING_INVALID_WARP = INT_MAX;
+// promote marker for poly
 constexpr auto PROMOTE_GLOBAL_TO_SHARED_AB = "promote_global_to_shared_ab";
 constexpr auto PROMOTE_GLOBAL_TO_SHARED_C = "promote_global_to_shared_c";
 constexpr auto PROMOTE_SHARED_TO_REGISTER_AB = "promote_shared_to_register_ab";
 constexpr auto PROMOTE_SHARED_TO_REGISTER_C = "promote_shared_to_register_c";
 constexpr auto PROMOTE_GLOBAL_TO_REGISTER_C = "promote_global_to_register_c";
-constexpr auto PROMOTE_LOCAL_TO_GLOBAL = "promote_local_to_global";
+// promote marker for thread group
+constexpr auto PROMOTE_REGISTER_TO_GLOBAL = "promote_register_to_global";
+constexpr auto PROMOTE_REGISTER_TO_SHARED = "promote_register_to_shared";
+constexpr auto PROMOTE_SHARED_TO_GLOBAL = "promote_shared_to_global";
+
 constexpr auto PROMOTE_VECTORIZATION = "promote_vectorization";
 constexpr auto THREAD_MARKER = "thread_marker";
 constexpr auto BLOCK_MARKER = "block_marker";

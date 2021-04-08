@@ -72,9 +72,10 @@ class RegisterMemoryManager : public SchedulePass {
   isl::schedule HoistRegisterMemoryOnMark(isl::schedule_node root);
 
   isl::schedule_node UpdateWarpMappingConfig(const isl::schedule_node &orig_node, const std::string id_name);
-  isl::schedule_node MapPromotionTensorToWarps(isl::schedule_node &root);
+  isl::schedule_node MapPromotedTensorToWarps(isl::schedule_node &root);
   isl::multi_val GetRealTileSizeVal(const isl::schedule_node &node, const std::string &matrix_name,
                                     const std::string &matrix_major);
+  std::string GetPromotedWriteName();
 
   void GetActualPromotedSharedTensors();
 
