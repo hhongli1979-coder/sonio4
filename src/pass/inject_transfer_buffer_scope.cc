@@ -28,9 +28,8 @@ constexpr auto PREFETCH_SCOPE = "double_buffer_scope";
 constexpr auto THREAD_GROUP_OFFSET = "thread_group_offset";
 constexpr auto WMMA_FACTOR_AB = 16;
 constexpr auto WMMA_FACTOR_C = 32;
-constexpr auto BITS_PER_BYTE = 8;
 constexpr int REGISTER_FILE_SIZE_PER_SM = 256 * 1024;
-constexpr int MAX_SHARED_USAGE = 48 * 1024;
+constexpr int MAX_SHARED_USAGE = 64 * 1024;
 constexpr int TOTAL_THREAD_NUM_PER_BLOCK = 1024;
 constexpr int MIN_OUTER_LOOP = 2;
 constexpr int MAX_OUTER_LOOP = 64;
@@ -62,7 +61,7 @@ class PrefetchScopeInjector : public IRMutator {
       touched_.insert(op->node.as<Variable>());
     } else if (op->attr_key ==  "shared_mem_promoted_complete") {
       if_shared_promoted_ = true;
-    } else if (op->attr_key ==  "promote_local_to_global") {
+    } else if (op->attr_key ==  "promote_register_to_global" || op->attr_key == "promote_register_to_shared") {
       if_shared_finished_ = true;
     } else if (op->attr_key == "promote_vectorization") {
       is_vectorize_ = true;
@@ -94,12 +93,13 @@ class PrefetchScopeInjector : public IRMutator {
 
   Stmt Mutate_(const IfThenElse *op, const Stmt &s) final {
     Stmt stmt = IRMutator::Mutate_(op, s);
-    op = stmt.as<IfThenElse>();
-    if (auto attr = op->then_case.as<AttrStmt>()) {
-      if (attr->attr_key == PREFETCH_SCOPE) {
-        Stmt rotated_stmt = IfThenElse::make(op->condition, attr->body, op->else_case);
-        rotated_stmt = AttrStmt::make(attr->node, attr->attr_key, attr->value, rotated_stmt);
-        return rotated_stmt;
+    if (const auto ifthenelse = stmt.as<IfThenElse>()) {
+      if (auto attr = ifthenelse->then_case.as<AttrStmt>()) {
+        if (attr->attr_key == PREFETCH_SCOPE) {
+          Stmt rotated_stmt = IfThenElse::make(ifthenelse->condition, attr->body, ifthenelse->else_case);
+          rotated_stmt = AttrStmt::make(attr->node, attr->attr_key, attr->value, rotated_stmt);
+          return rotated_stmt;
+        }
       }
     }
     return stmt;
@@ -184,26 +184,26 @@ class IfResouceIsEnough : public IRVisitor {
       }
       return IRVisitor::Visit_(op);
     } else if (op->attr_key == air::ir::attr::storage_scope) {
-      auto alloc = op->body.as<Allocate>();
-      if (!promote_local_usage_.defined()) {
-        promote_local_usage_ = make_const(alloc->extents[0].type(), 0);
-      }
-      Expr dtype_factor = alloc->type.bits() / BITS_PER_BYTE;
-      if (op->value.as<StringImm>()->value == "shared") {
-        if (!shared_usage_.defined()) {
-          shared_usage_ = make_const(alloc->extents[0].type(), 0);
+      if (auto alloc = op->body.as<Allocate>()) {
+        if (!promote_local_usage_.defined()) {
+          promote_local_usage_ = make_const(alloc->extents[0].type(), 0);
         }
-        shared_usage_ += air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() * dtype_factor;
-      } else if (op->value.as<StringImm>()->value == "local") {
-        promote_local_usage_ +=
-          air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() * dtype_factor;
-      } else if (op->value.as<StringImm>()->value == "wmma.accumulator") {
-        promote_local_usage_ += air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() /
-                                Expr(WMMA_FACTOR_C) * dtype_factor;
-      } else if (op->value.as<StringImm>()->value == "wmma.matrix_b" ||
-                 op->value.as<StringImm>()->value == "wmma.matrix_a") {
-        promote_local_usage_ += air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() /
-                                Expr(WMMA_FACTOR_AB) * dtype_factor;
+        if (op->value.as<StringImm>()->value == "shared") {
+          if (!shared_usage_.defined()) {
+            shared_usage_ = make_const(alloc->extents[0].type(), 0);
+          }
+          shared_usage_ += air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() * alloc->type.bytes();
+        } else if (op->value.as<StringImm>()->value == "local") {
+          promote_local_usage_ +=
+            air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() * alloc->type.bytes();
+        } else if (op->value.as<StringImm>()->value == "wmma.accumulator") {
+          promote_local_usage_ += air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() /
+                                  Expr(WMMA_FACTOR_C) * alloc->type.bytes();
+        } else if (op->value.as<StringImm>()->value == "wmma.matrix_b" ||
+                  op->value.as<StringImm>()->value == "wmma.matrix_a") {
+          promote_local_usage_ += air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() /
+                                  Expr(WMMA_FACTOR_AB) * alloc->type.bytes();
+        }
       }
       return IRVisitor::Visit_(op);
     } else if (op->attr_key == PREFETCH_SCOPE) {
@@ -216,8 +216,7 @@ class IfResouceIsEnough : public IRVisitor {
       for (unsigned i = 0; i < transfer_loop_nest_.size(); i++) {
         current_local_usage *= transfer_loop_nest_[i]->extent - transfer_loop_nest_[i]->min;
       }
-      Expr dtype_factor = prefetch_data_type_.bits() / BITS_PER_BYTE;
-      prefetch_local_usage_ += current_local_usage * dtype_factor;
+      prefetch_local_usage_ += current_local_usage * prefetch_data_type_.bytes();
       transfer_loop_nest_.clear();
       in_prefetch_buffer_scope_ = false;
     } else {
@@ -231,7 +230,11 @@ class IfResouceIsEnough : public IRVisitor {
   }
 
   void Visit_(const Store *op) {
-    if (in_prefetch_buffer_scope_) prefetch_data_type_ = op->value.as<Load>()->type;
+    if (in_prefetch_buffer_scope_) {
+      if (const auto load = op->value.as<Load>()) {
+        prefetch_data_type_ = load->type;
+      }
+    }
     return IRVisitor::Visit_(op);
   }
 
@@ -287,7 +290,8 @@ class ThreadGroupScopeInjector : public IRMutator {
       Stmt body = Mutate(op->body);
       return AttrStmt::make(op->node, op->attr_key, op->value,
                             AttrStmt::make(thread_var_, THREAD_GROUP_OFFSET, thread_offset_, body));
-    } else if (op->attr_key == "promote_local_to_global" || op->attr_key == "shared_mem_promoted_complete") {
+    } else if (op->attr_key == "promote_register_to_shared" || op->attr_key == "promote_shared_to_global"
+    || op->attr_key == "promote_register_to_global" || op->attr_key == "shared_mem_promoted_complete") {
       Stmt body = Mutate(op->body);
       return AttrStmt::make(
         op->node, op->attr_key, op->value,
