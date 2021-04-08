@@ -121,6 +121,8 @@ isl::schedule_node UnrollByMarkOptions(isl::schedule_node &node, uint64_t unroll
 isl::map GetExtensionSpace(const isl::schedule_node &node, const isl::id &id);
 isl::schedule_node InsertExtensionNodeBeforeOrAfter(const isl::schedule_node &node, const isl::id &id, bool before);
 
+isl::schedule InsertMarkerForThreadGroup(const isl::schedule sch, const std::string write_name,
+                                         const std::string marker_name);
 std::string GetMarkerName(const isl::schedule_node &node, std::string find_name);
 isl::union_set GatherMappingsTo(const isl::schedule_node &root, MappingCfg *cfg);
 

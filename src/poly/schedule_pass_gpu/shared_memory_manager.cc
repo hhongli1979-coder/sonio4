@@ -52,6 +52,9 @@ isl::schedule SharedMemoryManager::Run(isl::schedule sch) {
   bool unroll_shared = scop_info_.user_config_.GetUnrollShared();
   root = MapCopiesToThreads(root, unroll_shared);
   schedule_ = root.get_schedule();
+  if (scop_info_.user_config_.GetEnableMatmul()) {
+    schedule_ = InsertMarkerForThreadGroup(schedule_, WRITE_ID_NAME, PROMOTE_SHARED_TO_GLOBAL);
+  }
 
   auto node = schedule_.root().child(0);
   if (node.as<isl::schedule_node_context>()) {
@@ -443,8 +446,7 @@ void SharedMemoryManager::GatherBufferFootprintDefInfo(const isl::schedule_node 
 
   isl::id tensor_id = tensor_info.tensor_id;
 
-  if (scop_info_.user_config_.GetEnableMatmul() &&
-      tensor_id.get_name() == GetMatmulTensorsName(scop_info_)[MATRIX_C]) {
+  if (scop_info_.user_config_.GetEnableMatmul() && tensor_id.get_name() == GetMatmulTensorsName(scop_info_)[MATRIX_C]) {
     sizes.back() += 8;
   }
 
@@ -452,7 +454,6 @@ void SharedMemoryManager::GatherBufferFootprintDefInfo(const isl::schedule_node 
     sizes = OptimizeBankConflict(sizes);
   }
 
-  
   isl::id cluster_id = tensor_info.dst_tensor_id;
 
   // build a Halide Node for cluster_id
