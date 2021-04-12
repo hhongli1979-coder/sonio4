@@ -243,12 +243,12 @@ class TilingAnalyzer {
         sch_(sch),
         scop_info_(scop_info),
         is_retry_(!global_attrs.GetStringAttr(kErrorInfo, "").empty()) {
-    if (scop_info.mmu_info_.IsGemm()) {
-      op_type_ = GEMM_OP;
-    } else if (scop_info.mmu_info_.IsConv()) {
-      op_type_ = CONV_OP;
-    } else {
-      op_type_ = VECTOR_OP;
+          if (scop_info.mmu_info_.IsGemm()) {
+            op_type_ = GEMM_OP;
+          } else if (scop_info.mmu_info_.IsConv()) {
+            op_type_ = CONV_OP;
+          } else {
+            op_type_ = VECTOR_OP;
     }
   }
 
@@ -303,7 +303,6 @@ class TilingAnalyzer {
     CHECK(logger_);
     return *(logger_.get());
   }
-
   Stmt body_;
   Binds &binds_;
   isl::schedule sch_;
@@ -317,9 +316,8 @@ class TilingAnalyzer {
 
   std::unordered_map<TilingAnalyzer::BufferEntry *, std::pair<int, int>> buffer_usage_timetable_;
   std::unordered_map<std::string, std::shared_ptr<BufferEntry>> buf_info_;
-  std::vector<TileAxis::MappingConstraint> binding_spaces_;  // [thread.x[min, max, mod], thread.y, thread.z, block.x, block.y, block.z]
   bool is_retry_{false};
-
+  std::vector<TileAxis::MappingConstraint> binding_spaces_;  // [thread.x[min, max, mod], thread.y, thread.z, block.x, block.y, block.z]
  private:
   void AddTilingConstraints();
   void AddPostTilingConstraints();
