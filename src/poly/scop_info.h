@@ -174,6 +174,7 @@ class UserConfig {
 
   void SetAttrs(const Map<std::string, NodeRef> &attrs) {
     if (attrs.empty()) return;
+    mod_schedule_shift_ = target_ == TARGET_CUDA;
     ParseDynamicShapeAttr(attrs, "dynamic_shape", &dynamic_shape_);
     ParseIntAttr(attrs, "dynamic_shape_bound", &dynamic_shape_bound_);
     ParseBoolAttr(attrs, "pragma_tilesize_is_var", &tile_size_is_var_);

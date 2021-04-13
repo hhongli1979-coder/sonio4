@@ -29,6 +29,32 @@ void GpuDmaAnalysisStrategy::AddGpuConstraint() {
 
 void CastStrategy::AddGpuConstraint() { MarkDataSize(); }
 
+void ModShiftAxisStrategy::AddGpuConstraint() {
+  auto interested_info = GetInterestedInfo(interested_attr_key);
+  for (auto it : interested_info) {
+    TileAxis *axis = it.first;
+    int64_t const_extent = axis->GetConstExtent();
+    if (const_extent == -1) {
+      continue;
+    }
+    for (const auto &attr : it.second) {
+      axis->forbid_iso = true;
+      if (!attr.attr_value.empty()) {
+        auto share_time = static_cast<int>(std::strtol(attr.attr_value.c_str(), nullptr, 10));
+        auto whole_extent = const_extent * (share_time + 1);
+        axis->TileRestrainToSingleValue(CastInt64ToExpr(whole_extent), CACHE1);
+        axis->thread_constraints.map_min_ = 1;
+        axis->thread_constraints.map_extent_ = 1;
+        std::stringstream ss;
+        ss << "[MODSHIFT] axis " << axis->dim_axis << " tile: " << whole_extent
+           << ", map :" << axis->thread_constraints.map_extent_;
+        analyzer_->logger_->AppendLog(GPU_MAPPING, ss);
+      }
+      break;
+    }
+  }
+}
+
 void GemmStrategy::AddGpuConstraint() {
   if (!analyzer_->scop_info_.user_config_.GetEnableTensorCore()) {
     return;
@@ -1394,8 +1420,6 @@ void DynamicShapeLimitStrategy::AddGpuConstraint() {}
 void DynamicBoundStrategy::AddGpuConstraint() {}
 
 void ShiftAxisStrategy::AddGpuConstraint() {}
-
-void ModShiftAxisStrategy::AddGpuConstraint() {}
 
 void ConvStrategy::AddGpuConstraint() {}
 
