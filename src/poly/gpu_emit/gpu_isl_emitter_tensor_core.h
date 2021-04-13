@@ -44,6 +44,10 @@ constexpr auto TENSOR_CORE_MODE_ONE = "1";
 constexpr auto TENSOR_CORE_MODE_TWO = "2";
 constexpr auto WARP_MARKER = "warp_marker";
 
+constexpr auto DATA_LOAD_STORE_FOR_DEPTH = 2;
+constexpr auto DATA_COMPUTE_FOR_DEPTH = 3;
+constexpr auto CONV_OUTPUT_DIMENSION = 4;
+
 struct Tile {
   int m{-1};
   int n{-1};
@@ -52,33 +56,15 @@ struct Tile {
 
 class TensorCoreInfo {
  public:
-  bool in_matrix_a_{false};
-  bool in_matrix_b_{false};
-  bool in_matrix_c_{false};
-  bool in_matrix_sync_{false};
-
-  bool core_area_{false};
-  bool fragment_axis_begin_{false};
-  bool is_fragment_m_{false};
-  bool is_fragment_n_{false};
-  Expr fragment_m_;
-  Expr fragment_n_;
-  int warp_threads_y_{-1};
-  int warp_threads_x_{-1};
   Tile warp_tile_;
-  Tile thread_tile_;
 
   std::unordered_map<std::string, std::string> matrix_major_;
   std::unordered_map<std::string, std::string> matrix_abc_;
   std::unordered_map<air::ir::TensorKey, Region> bounds_;
   std::unordered_map<std::string, Array<Expr>> strides_;
-  bool data_is_set_{false};
   std::set<std::string> frag_reg_;
-  bool for_mod_pos_found_{false};
   std::unordered_set<std::string> cast_tensors_;
-  std::unordered_map<Var, Expr, ExprHash, ExprEqual> core_area_for_extent_;
   std::unordered_map<std::string, Array<Expr>> min_bounds_;
-
   std::string wmma_scope_;
 };
 

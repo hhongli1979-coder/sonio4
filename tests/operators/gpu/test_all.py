@@ -87,8 +87,8 @@ def bmm(poly_sch, fuzz_shape=None):
     # Test for FP16 MatMul (Enable TensorCore)
     test_ms_bmm((768, 768), (768, 768), 'float16', 'float16', layout1='NHDT', layout2='NHTD', layout_out='NHDT',
                 shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch,
-                attrs={"dim": "0 0 128 16 0 1 128 16 0 2 32 8", "bind_block": "6 6", "bind_thread": "128 1", 
-                "shared_memory_tensors": "input_1 input_2 compute", "enable_double_buffer": True, "enable_thread_group": False})
+                attrs={"dim": "0 0 128 16 0 1 128 16 0 2 32 8", "bind_block": "6 6", "bind_thread": "128 1",
+                       "shared_memory_tensors": "input_1 input_2 compute", "enable_double_buffer": True, "enable_thread_group": False})
     test_ms_bmm((768, 768), (768, 768), 'float16', 'float32', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
                 shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch,
                 attrs={"dim": "0 0 128 16 0 1 128 16 0 2 32 8", "bind_block": "6 6", "bind_thread": "128 1"})
@@ -230,6 +230,7 @@ def bmm(poly_sch, fuzz_shape=None):
                 shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
                 attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"24 32", "bind_thread":"128 1"})
      """
+
 
 def cast(poly_sch, fuzz_shape=None):
     test_ms_cast((32, 32, 14, 14, 16), "float16", "float32", poly_sch=poly_sch)
@@ -547,7 +548,7 @@ if __name__ == '__main__':
               "fused_bn_double_follow_relu": fused_bn_double_follow_relu,
               "fused_bn_reduce_grad": fused_bn_reduce_grad,
               "fused_relu_grad_bn_reduce_grad": fused_relu_grad_bn_reduce_grad,
-              #"fused_relu_grad_bn_double_reduce_grad": fused_relu_grad_bn_double_reduce_grad,
+              # "fused_relu_grad_bn_double_reduce_grad": fused_relu_grad_bn_double_reduce_grad,
               "fused_l2loss_grad": fused_l2loss_grad,
               "fused_is_finite": fused_is_finite,
               "fused_relu_grad_bn_update_grad": fused_relu_grad_bn_update_grad,

@@ -951,16 +951,18 @@ isl::schedule_node TileOuterBand::MatmulTile(const isl::schedule_node &node) {
     if (replace_cfg_map.count(WARP_COMPUTE) == 0) {
       ResetWarpMappingConfig();
     }
-    // The second tile of tensor_core for mapping to warp.
+    // The second tiling of tensor_core is to split the k-axis.
     tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_C0_C1, count_coincident);
   }
 
-  // the last tile of tensor_core
-  tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_C0);
+  // The third tiling of tensor_core is to map to warp.
+  tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_WARP_C1, count_coincident);
   if (!scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
     tile_node = tile_node.child(0);
   }
-  tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_AB));
+  tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_AB)).child(0);
+  // The last tiling of tensor_core is to calculate the size of fragment.
+  tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_C0);
   tile_node = tile_node.ancestor(tile_node.get_tree_depth() - start_depth);
 
   return tile_node;
@@ -1064,7 +1066,25 @@ isl::schedule_node TileOuterBand::SetTileSizeAndTile(const isl::schedule_node &n
   const unsigned int n_member = node.as<isl::schedule_node_band>().n_member();
   auto title_size = static_cast<unsigned int>(tile_sizes_.size());
   unsigned int dim_num = (n_member <= title_size) ? n_member : title_size;
-  std::vector<int> tile_size = GetTileSizeOfLevel(n_member, dim_num, tile_level, tile_sizes_, count_coincident);
+  std::vector<int> tile_size;
+  auto replace_cfg_map = scop_info_.user_config_.GetReplaceConfig();
+  if (tile_level == TILE_WITH_WARP_C1 && replace_cfg_map.count(WARP_COMPUTE) != 0) {
+    std::vector<int> warp_list;
+    auto warp_cfg = replace_cfg_map[WARP_COMPUTE];
+    for (size_t i = 0, j = 0; i < n_member; ++i) {
+      auto c1 = static_cast<int>(tile_sizes_[i].c1_tiling_size);
+      auto c0 = static_cast<int>(tile_sizes_[i].c0_tiling_size);
+      c1 = (static_cast<int>(i) < count_coincident) ? c1 : c0;
+      if (c0 == scop_info_.analysis_result_.GetMmaMode().m && j < warp_cfg->bound) {
+        c1 = c1 / warp_cfg->GetAt(j).second;
+        ++j;
+      }
+      warp_list.push_back(c1);
+    }
+    tile_size = GetTileSizeOfLevel(n_member, dim_num, tile_level, tile_sizes_, count_coincident, warp_list);
+  } else {
+    tile_size = GetTileSizeOfLevel(n_member, dim_num, tile_level, tile_sizes_, count_coincident);
+  }
   isl::multi_val sizes = ComputeBandTilesSizes(node, &tile_size[0]);
   return TileBand(node, sizes);
 }

@@ -317,7 +317,8 @@ bool ReplaceScheduleTree(isl::schedule &schedule, ScopInfo &info) {
 }
 
 std::vector<int> GetTileSizeOfLevel(const int member_size, const int dim_size, const std::string &tile_level,
-                                    TileSizes tile_sizes, const int count_coincident) {
+                                    TileSizes tile_sizes, const int count_coincident,
+                                    const std::vector<int> warp_list) {
   std::vector<int> tile_size(member_size, 0);
   for (auto i = 0; i < member_size; ++i) {
     if (i >= dim_size) {
@@ -329,6 +330,8 @@ std::vector<int> GetTileSizeOfLevel(const int member_size, const int dim_size, c
       tile_size[i] = static_cast<int>(tile_sizes[i].c0_tiling_size);
     } else if (tile_level == TILE_WITH_C1) {
       tile_size[i] = static_cast<int>(tile_sizes[i].c1_tiling_size);
+    } else if (tile_level == TILE_WITH_WARP_C1) {
+      tile_size[i] = warp_list[i];
     } else {
       // The tiling size of n and m is warp_number times of c0_tiling_size, which is equivalent to extracting the for
       // loop generated during mapping.This avoids the if condition and facilitates isl_emitter.
@@ -347,10 +350,15 @@ std::string GetPromotionTensorName(const isl::schedule_node &node, const std::ve
   for (size_t i = 0; i < buffer_def_infos.size(); ++i) {
     auto tensor_id = buffer_def_infos[i].tensor_id;
     isl::union_set id_domain = node.as<isl::schedule_node_band>().get_partial_schedule().domain();
+    id_domain = id_domain.unwrap().range();
     id_domain.foreach_set([tensor_id, &id_name](const isl::set &s) -> void {
-      if (s.to_str().find(tensor_id.get_name()) != std::string::npos) {
-        id_name = tensor_id.get_name();
+      std::string node_tensor_name = s.get_tuple_name();
+      size_t pos = 0;
+      if ((pos = node_tensor_name.find(LOCAL_SUFFIX)) != std::string::npos ||
+          (pos = node_tensor_name.find(SHARE_SUFFIX)) != std::string::npos) {
+        node_tensor_name = node_tensor_name.erase(pos, node_tensor_name.size() - pos);
       }
+      id_name = (node_tensor_name == tensor_id.get_name()) ? node_tensor_name : id_name;
     });
 
     if (!id_name.empty()) {
