@@ -26,7 +26,7 @@ project(akg C CXX)
 set(AKG_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(TVM_DIR "${AKG_SOURCE_DIR}/third_party/incubator-tvm")
 
-if(NOT CMAKE_SYSTEM_NAME MATCHES "Windows" AND NOT USE_KC_AIR)
+if(NOT CMAKE_SYSTEM_NAME MATCHES "Windows" AND NOT USE_KC_AIR AND NOT USE_CCE_PROFILING)
   add_compile_definitions(_GLIBCXX_USE_CXX11_ABI=0)
 endif()
 
@@ -63,21 +63,36 @@ link_directories(${AKG_RPATH})
 # Search AKG_EXTEND by order
 set(AKG_EXTEND )
 if(NOT USE_CUDA)
-  set(AKG_EXTEND_FILE ${AKG_SOURCE_DIR}/libakg_ext.a)  # Search libakg_ext.a in directory akg
-  if(NOT EXISTS ${AKG_EXTEND_FILE})
-    set(AKG_EXTEND_FILE ${CMAKE_CURRENT_BINARY_DIR}/libakg_ext.a)  # Search libakg_ext.a in directory akg/build
-    if(NOT EXISTS ${AKG_EXTEND_FILE} AND NOT USE_KC_AIR)  # Download libakg_ext.a to directory akg/build
+  set(AKG_EXTEND_FILE )
+  set(LIB_PATH1 ${AKG_SOURCE_DIR}/libakg_ext.a)
+  set(LIB_PATH2 ${AKG_SOURCE_DIR}/build/libakg_ext.a)
+
+  if(EXISTS ${LIB_PATH1})  # Search libakg_ext.a in akg/
+    set(AKG_EXTEND_FILE ${LIB_PATH1})
+  else()
+    if(EXISTS ${LIB_PATH2})  # Search libakg_ext.a in akg/build/
+      set(AKG_EXTEND_FILE ${LIB_PATH2})
+    elseif(NOT USE_KC_AIR AND NOT USE_CCE_PROFILING)  # Download libakg_ext.a to akg/build/
       execute_process(COMMAND bash ${AKG_SOURCE_DIR}/build.sh -a
               WORKING_DIRECTORY ${AKG_SOURCE_DIR}
+              OUTPUT_VARIABLE OUTPUT_URL
               RESULT_VARIABLE RESULT)
-      if(RESULT EQUAL 0)
-        set(AKG_EXTEND_FILE ${CMAKE_CURRENT_BINARY_DIR}/libakg_ext.a)
+      if(RESULT EQUAL 0 AND OUTPUT_URL MATCHES "libakg_ext.a")
+        # Download library
+        string(STRIP ${OUTPUT_URL} LIB_URL)
+        message("-- Downloading ${LIB_URL} --> ${LIB_PATH2}")
+        file(DOWNLOAD ${LIB_URL} ${LIB_PATH2} STATUS DOWNLOAD_STATUS)
+        message("-- Download status: ${DOWNLOAD_STATUS}")
+        list(GET DOWNLOAD_STATUS 0 DOWNLOAD_CODE)
+        if(DOWNLOAD_CODE EQUAL 0)
+          set(AKG_EXTEND_FILE ${LIB_PATH2})
+        endif()
       endif()
     endif()
   endif()
 
+  message("-- AKG_EXTEND_FILE: ${AKG_EXTEND_FILE}")
   if(EXISTS ${AKG_EXTEND_FILE})
-    message("-- AKG_EXTEND_FILE: ${AKG_EXTEND_FILE}")
     file(COPY ${AKG_EXTEND_FILE} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/akg_extend)
     execute_process(COMMAND ar -x libakg_ext.a
             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/akg_extend)
@@ -207,10 +222,10 @@ file(
   ${TVM_DIR}/src/node/*.cc
   ${TVM_DIR}/src/schedule/*.cc
   ${TVM_DIR}/src/runtime/*.cc
-  ${TVM_DIR}/src/runtime/cce/*.cc
   ${TVM_DIR}/src/runtime/vm/*.cc
   ${TVM_DIR}/src/runtime/vm/profiler/*.cc
   ${TVM_DIR}/src/codegen/stackvm/*.cc
+  ${TVM_DIR}/src/runtime/cce/*.cc
   ${AKG_SOURCE_DIR}/src/poly/*.cc
   ${AKG_SOURCE_DIR}/src/poly/schedule_pass/*.cc
   ${AKG_SOURCE_DIR}/src/poly/schedule_pass_gpu/*.cc
@@ -228,6 +243,12 @@ file(
 file(GLOB RUNTIME_STUB_SRC ${AKG_SOURCE_DIR}/src/runtime/stub/*.cc)
 if(USE_CCE_RT OR USE_KC_AIR)
   list(REMOVE_ITEM COMPILER_SRCS ${RUNTIME_STUB_SRC})
+endif()
+
+if (USE_CCE_RT)
+  file(GLOB ASCEND_SRCS  ${AKG_SOURCE_DIR}/src/profiler/ascend/*.cc)
+  list(APPEND COMPILER_SRCS ${ASCEND_SRCS})
+  include_directories(AFTER "${AKG_SOURCE_DIR}/src/profiler/ascend")
 endif()
 
 
@@ -252,7 +273,7 @@ file(
 if(USE_CUDA)
   include(${TVM_DIR}/cmake/util/FindCUDA.cmake)
   include(${TVM_DIR}/cmake/modules/CUDA.cmake)
-  file(GLOB PROFILER_SRCS ${AKG_SOURCE_DIR}/src/profiler/*.cc)
+  file(GLOB PROFILER_SRCS ${AKG_SOURCE_DIR}/src/profiler/gpu/*.cc)
   list(APPEND COMPILER_SRCS ${PROFILER_SRCS})
 endif()
 
@@ -280,6 +301,13 @@ add_library(akg SHARED ${COMPILER_SRCS} ${RUNTIME_SRCS} ${TOPI_SRCS} ${AKG_EXTEN
 
 add_dependencies(akg akg::isl_fixed)
 target_link_libraries(akg ${TVM_LINKER_LIBS} ${TVM_RUNTIME_LINKER_LIBS} akg::isl_fixed ${GMP_LIBRARY} pthread)
+
+if(USE_CCE_RT)
+  find_library(profiler_acl msprofiler_fwkacl /usr/local/Ascend/fwkacllib/lib64)
+  find_library(profiler msprofiler_fwk /usr/local/Ascend/fwkacllib/lib64)
+  find_library(profiler_protobuf ascend_protobuf /usr/local/Ascend/fwkacllib/lib64)
+  target_link_libraries(akg ${profiler_acl} ${profiler} ${profiler_protobuf})
+endif()
 
 # Related headers
 target_include_directories(akg PRIVATE "${TVM_DIR}/topi/include")

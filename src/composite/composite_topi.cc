@@ -71,81 +71,6 @@ std::string GetString(const NodeRef &arg) {
   return val->value;
 }
 
-void CommonCompare(TVMArgs args, TVMRetValue *rv, const std::string &cmp) {
-  CHECK_GE(args.size(), 1);
-  auto inputs = args[0].operator Array<NodeRef>();
-  CHECK_GE(inputs.size(), 2);
-
-  std::string name = "T_" + cmp + "_";
-  Expr true_expr = make_const(Float(32), 1);
-  Expr false_expr = make_const(Float(32), 0);
-  air::FCompute fcompute;
-
-  if (inputs[0]->IsInstance<TensorNode>()) {
-    auto tensor0 = Downcast<Tensor>(inputs[0]);
-    true_expr = make_const(tensor0->dtype, 1);
-    false_expr = make_const(tensor0->dtype, 0);
-    if (inputs[1]->IsInstance<TensorNode>()) {
-      auto tensor1 = Downcast<Tensor>(inputs[1]);
-      (void)name.append(tensor0->op->name).append("_").append(tensor1->op->name);
-      if (cmp == "GreaterEqual") {
-        fcompute = [&](const Array<Var> &indices) {
-          return Select::make(tensor0(indices) >= tensor1(indices), true_expr, false_expr);
-        };
-      } else if (cmp == "LessEqual") {
-        fcompute = [&](const Array<Var> &indices) {
-          return Select::make(tensor0(indices) <= tensor1(indices), true_expr, false_expr);
-        };
-      }
-      *rv = compute(tensor0->shape, fcompute, name);
-    } else {
-      CHECK(inputs[1]->IsInstance<ExprNode>());
-      auto expr1 = Downcast<Expr>(inputs[1]);
-      (void)name.append(tensor0->op->name);
-      if (cmp == "GreaterEqual") {
-        fcompute = [&](const Array<Var> &indices) {
-          return Select::make(tensor0(indices) >= expr1, true_expr, false_expr);
-        };
-      } else if (cmp == "LessEqual") {
-        fcompute = [&](const Array<Var> &indices) {
-          return Select::make(tensor0(indices) <= expr1, true_expr, false_expr);
-        };
-      }
-      *rv = compute(tensor0->shape, fcompute, name);
-    }
-  } else if (inputs[1]->IsInstance<TensorNode>()) {
-    auto tensor1 = Downcast<Tensor>(inputs[1]);
-    true_expr = make_const(tensor1->dtype, 1);
-    false_expr = make_const(tensor1->dtype, 0);
-    CHECK(inputs[0]->IsInstance<ExprNode>());
-    auto expr0 = Downcast<Expr>(inputs[0]);
-    (void)name.append(tensor1->op->name);
-    if (cmp == "GreaterEqual") {
-      fcompute = [&](const Array<Var> &indices) {
-        return Select::make(expr0 >= tensor1(indices), true_expr, false_expr);
-      };
-    } else if (cmp == "LessEqual") {
-      fcompute = [&](const Array<Var> &indices) {
-        return Select::make(expr0 <= tensor1(indices), true_expr, false_expr);
-      };
-    }
-    *rv = compute(tensor1->shape, fcompute, name);
-  } else {
-    CHECK(inputs[0]->IsInstance<ExprNode>());
-    CHECK(inputs[1]->IsInstance<ExprNode>());
-    // scaler >= scaler
-    auto expr0 = Downcast<Expr>(inputs[0]);
-    auto expr1 = Downcast<Expr>(inputs[1]);
-    (void)name.append("scalar");
-    if (cmp == "GreaterEqual") {
-      fcompute = [&](const Array<Var> &indices) { return Select::make(expr0 >= expr1, true_expr, false_expr); };
-    } else if (cmp == "LessEqual") {
-      fcompute = [&](const Array<Var> &indices) { return Select::make(expr0 <= expr1, true_expr, false_expr); };
-    }
-    *rv = compute({Expr(1)}, fcompute, name);
-  }
-}
-
 void CommonSelect(NodeRef a, NodeRef b, NodeRef c, NodeRef d, TVMRetValue *rv, bool ge) {
   bool a_is_expr = a->IsInstance<ExprNode>();
   bool a_is_tensor = a->IsInstance<TensorNode>();
@@ -327,7 +252,7 @@ TVM_REGISTER_GLOBAL("Sqrt").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ON
 TVM_REGISTER_GLOBAL("ExpandDims").set_body([](TVMArgs args, TVMRetValue *rv) {
   auto ref = [](OpAttr attrs) -> int {
     CHECK(attrs.count("axis"));
-    auto axis = ir::GetInt32Const(Downcast<Expr>(attrs["axis"]));
+    auto axis = ir::GetInt32Const(Downcast<Array<Expr>>(attrs["axis"])[0]);
     return axis;
   };
 
@@ -493,12 +418,6 @@ TVM_REGISTER_GLOBAL("Reciprocal").set_body([](TVMArgs args, TVMRetValue *rv) {
   TOPI_ONE_INPUT_CALL(args, rv, call);
 });
 
-TVM_REGISTER_GLOBAL("GreaterEqual").set_body([](TVMArgs args, TVMRetValue *rv) {
-  CommonCompare(args, rv, "GreaterEqual");
-});
-
-TVM_REGISTER_GLOBAL("LessEqual").set_body([](TVMArgs args, TVMRetValue *rv) { CommonCompare(args, rv, "LessEqual"); });
-
 TVM_REGISTER_GLOBAL("ZerosLike").set_body([](TVMArgs args, TVMRetValue *rv) {
   CHECK_GE(args.size(), 1);
   auto inputs = args[0].operator Array<NodeRef>();
@@ -535,6 +454,16 @@ TVM_REGISTER_GLOBAL("Select").set_body([](TVMArgs args, TVMRetValue *rv) {
 
 TVM_REGISTER_GLOBAL("Greater").set_body([](TVMArgs args, TVMRetValue *rv) {
   TOPI_TWO_INPUTS_CALL(args, rv, topi::greater);
+});
+
+TVM_REGISTER_GLOBAL("Less").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_TWO_INPUTS_CALL(args, rv, topi::less); });
+
+TVM_REGISTER_GLOBAL("GreaterEqual").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::greater_equal);
+});
+
+TVM_REGISTER_GLOBAL("LessEqual").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::less_equal);
 });
 
 TVM_REGISTER_GLOBAL("SelectGE").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -672,93 +601,6 @@ TVM_REGISTER_GLOBAL("AddMinValue").set_body([](TVMArgs args, TVMRetValue *rv) {
     *rv = topi::add(tensor, min_value);
   } else {
     *rv = tensor;
-  }
-});
-
-TVM_REGISTER_GLOBAL("TransData").set_body([](TVMArgs args, TVMRetValue *rv) {
-  CHECK_GE(args.size(), 2);
-  auto inputs = args[0].operator Array<NodeRef>();
-  auto attrs = args[1].operator OpAttr();
-  CHECK_GE(inputs.size(), 1);
-  CHECK(inputs[0]->IsInstance<TensorNode>());
-  auto input_data = Downcast<Tensor>(inputs[0]);
-  CHECK(attrs.count("src_format"));
-  CHECK(attrs.count("dst_format"));
-  auto src_format = GetString(attrs["src_format"]);
-  auto dst_format = GetString(attrs["dst_format"]);
-  auto input_shape = input_data->shape;
-  auto cube_size = 16;
-  // FRACTAL_NZ: zN fractal format
-  if (src_format == "DefaultFormat" && dst_format == "FRACTAL_NZ") {
-    if (input_data->dtype != Float(16) && input_data->dtype != Float(32)) {
-      LOG(FATAL) << "dtype of input should be float16 or float32";
-    }
-    if (input_data->dtype == Float(32)) {
-      input_data = topi::cast(input_data, Float(16));
-    }
-    CHECK_GE(input_shape.size(), 2);
-    auto batch_dim = input_shape.size() - 2;
-    auto m = input_shape[batch_dim];
-    auto n = input_shape[batch_dim + 1];
-    Array<Expr> output_shape;
-    for (size_t i = 0; i < batch_dim; ++i) {
-      output_shape.push_back(input_shape[i]);
-    }
-    auto m1 = truncdiv(m + cube_size - 1, cube_size);
-    auto n1 = truncdiv(n + cube_size - 1, cube_size);
-    output_shape.push_back(n1);
-    output_shape.push_back(m1);
-    output_shape.push_back(cube_size);
-    output_shape.push_back(cube_size);
-    auto fcompute = [&input_data, &m, &n, &batch_dim, &cube_size](const Array<Var> &indices) {
-      Array<Expr> input_indice;
-      for (size_t i = 0; i < batch_dim; ++i) {
-        input_indice.push_back(indices[i]);
-      }
-      auto n1_indice = indices[batch_dim];
-      auto m1_indice = indices[batch_dim + 1];
-      auto m0_indice = indices[batch_dim + 2];
-      auto n0_indice = indices[batch_dim + 3];
-      auto m_indice = m1_indice * cube_size + m0_indice;
-      auto n_indice = n1_indice * cube_size + n0_indice;
-      input_indice.push_back(m_indice);
-      input_indice.push_back(n_indice);
-      auto res = if_then_else(m_indice >= m || n_indice >= n, make_zero(input_data->dtype), input_data(input_indice));
-      return res;
-    };
-    auto name = "T_transdata_" + input_data->op->name;
-    *rv = compute(output_shape, fcompute, name);
-  } else if (src_format == "FRACTAL_NZ" && dst_format == "DefaultFormat") {
-    if (input_data->dtype != Float(16) && input_data->dtype != Float(32)) {
-      LOG(FATAL) << "dtype of input should be float16 or float32";
-    }
-    CHECK_GE(input_shape.size(), 4);
-    auto batch_dim = input_shape.size() - 4;
-    CHECK(attrs.count("original_shape"));
-    auto original_shape = Downcast<Array<Expr>>(attrs["original_shape"]);
-    CHECK_EQ(original_shape.size(), batch_dim + 2);
-    auto output_shape = original_shape;
-    auto name = "T_transdata_" + input_data->op->name;
-    auto fcompute = [&input_data, &batch_dim, &cube_size](const Array<Var> &indices) {
-      Array<Expr> input_indice;
-      for (size_t i = 0; i < batch_dim; ++i) {
-        input_indice.push_back(indices[i]);
-      }
-      auto m_indice = indices[batch_dim];
-      auto n_indice = indices[batch_dim + 1];
-      auto m1_indice = truncdiv(m_indice, cube_size);
-      auto m0_indice = truncmod(m_indice, cube_size);
-      auto n1_indice = truncdiv(n_indice, cube_size);
-      auto n0_indice = truncmod(n_indice, cube_size);
-      input_indice.push_back(n1_indice);
-      input_indice.push_back(m1_indice);
-      input_indice.push_back(m0_indice);
-      input_indice.push_back(n0_indice);
-      return input_data(input_indice);
-    };
-    *rv = compute(output_shape, fcompute, name);
-  } else {
-    LOG(FATAL) << "TransData for src_format " << src_format << "and dst_format" << dst_format << " is not supported";
   }
 });
 
@@ -953,8 +795,8 @@ TVM_REGISTER_GLOBAL("aicore_MatMul").set_body([](TVMArgs args, TVMRetValue *rv) 
   IterVar reduce_ki = air::reduce_axis(Range(0, k[1]), "ki");
   Array<IterVar> reduces = {reduce_ko, reduce_ki};
 
-  auto fcompute = [&left_matrix, &right_matrix, &transpose_a, &transpose_b,
-                   &reduces, &output_shape, &Mmad](const Array<Var> &indices) {
+  auto fcompute = [&left_matrix, &right_matrix, &transpose_a, &transpose_b, &reduces, &output_shape,
+                   &Mmad](const Array<Var> &indices) {
     Array<Expr> left_indice = {reduces[0], indices[1], indices[2], reduces[1]};
     Array<Expr> right_indice = {indices[0], reduces[0], reduces[1], indices[3]};
     if (transpose_a) {
@@ -971,12 +813,15 @@ TVM_REGISTER_GLOBAL("aicore_MatMul").set_body([](TVMArgs args, TVMRetValue *rv) 
   auto name = "T_matmul_" + left_matrix->op->name + "_" + right_matrix->op->name;
 
   // set compute attrs
-  auto set_compute_attrs_zN = [&left_matrix, &right_matrix, &inputs, transpose_a, transpose_b]() {
+  auto set_compute_attrs_zN = [&left_matrix, &right_matrix, &inputs, transpose_a, transpose_b, attrs]() {
     Map<std::string, NodeRef> com_attrs;
 
     com_attrs.Set("pragma_gemm_data", Expr(left_matrix->op->name));
     com_attrs.Set("pragma_gemm_weight", Expr(right_matrix->op->name));
     com_attrs.Set("pragma_conv_bypass_l1", Expr(0));
+    if (attrs.count("bypass")) {
+      com_attrs.Set("pragma_conv_bypass_l1", Downcast<Expr>(attrs["bypass"]));
+    }
 
     std::string data_trans("Y");
     std::string data_trans_block("Y");

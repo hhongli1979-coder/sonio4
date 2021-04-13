@@ -33,7 +33,10 @@ constexpr auto SHARED = "shared";
 constexpr auto ALLOC = "ALLOC";
 constexpr auto MEM_LIMIT = 49152;
 static std::unordered_map<std::string, air::Type> type_mapping = {
-  {"float32", air::Float(32)}, {"float16", air::Float(16)}, {"int32", air::Int(32)}, {"bool", air::Bool()}};
+  {"float64", air::Float(64)}, {"float32", air::Float(32)}, {"float16", air::Float(16)}, {"bool", air::Bool()},
+  {"int64", air::Int(64)},     {"int32", air::Int(32)},     {"int16", air::Int(16)},     {"int8", air::Int(8)},
+  {"uint64", air::UInt(64)},   {"uint32", air::UInt(32)},   {"uint16", air::UInt(16)},   {"uint8", air::UInt(8)},
+};
 
 std::string GetProcess(const std::string &json_str);
 std::string GetSchedule(Array<Tensor> &outputs);
@@ -119,15 +122,25 @@ inline std::ostream &operator<<(std::ostream &os, const BuildOpt &x) {
 }
 
 struct BuildInfo {
-  Array<Tensor> tensors;         // topi's output tensor, which should be compute node
-  Array<NodeRef> args;           // the composite kernel's inputs and outputs
-  Map<Tensor, Buffer> in_binds;  // the tensors which should be in bind
-  std::string kernel_name;       // the composite kernel's name
+  std::vector<std::string> input_names;   // names of kernel's inputs
+  std::vector<std::string> output_names;  // names of kernel's outputs
+  Array<Tensor> tensors;                  // topi's output tensor, which should be compute node
+  Array<NodeRef> args;                    // the composite kernel's inputs and outputs
+  Map<Tensor, Buffer> in_binds;           // the tensors which should be in bind
+  std::string kernel_name;                // the composite kernel's name
   BuildOpt opt;
 };
 inline std::ostream &operator<<(std::ostream &os, const BuildInfo &x) {
   std::string indent = "  ";
   os << "[BuildInfo] : " << std::endl;
+  os << "- input names: " << std::endl;
+  for (const auto &in_name : x.input_names) {
+    os << indent << in_name << std::endl;
+  }
+  os << "- output names: " << std::endl;
+  for (const auto &out_name : x.output_names) {
+    os << indent << out_name << std::endl;
+  }
   os << "- tensors: " << std::endl;
   for (const auto &a : x.tensors) {
     os << indent << a->op->func_name() << std::endl;
@@ -155,7 +168,6 @@ struct TensorInfo {
 
 struct OpDesc {
   std::string op_name;
-  std::string fusion_op_name;
   Map<std::string, NodeRef> attrs;
   Array<NodeRef> input_descs;
   Array<NodeRef> output_descs;
