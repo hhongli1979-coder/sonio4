@@ -685,6 +685,12 @@ struct ReduceTensorInfo {
 
 using ReduceTensorInfoMap = std::unordered_map<isl::id, ReduceTensorInfo, isl::IslIdIslHash>;
 
+struct Mma {
+  int64_t m;
+  int64_t n;
+  int64_t k;
+};
+
 class AnalysisResult {
  public:
   AnalysisResult() = default;
@@ -726,8 +732,10 @@ class AnalysisResult {
   void RecoreMatrixMatmulMajor(const std::string matrix_name, const std::string matrix_major) {
     matrix_matmul_major_[matrix_name] = matrix_major;
   }
+  void SetMmaMode(Mma mma) { mma_ = mma; }
   std::unordered_map<std::string, std::string> GetMatrixMatmulMap() const { return matrix_matmul_map_; }
   std::unordered_map<std::string, std::string> GetMatrixMatmulMajor() const { return matrix_matmul_major_; }
+  Mma GetMmaMode() const { return mma_; }
   std::unordered_set<std::string> GetCastTensors() const { return cast_tensors_; }
   isl::set GetContextParams() { return context_params_; }
   std::vector<AtomicInfo> GetAtomicTensors() { return atomic_tensors_; }
@@ -900,6 +908,7 @@ class AnalysisResult {
   std::unordered_map<std::string, int> shared_tensor_bits_map_;
   TensorScheduleRepo tensor_schedule_repo_;
   std::unordered_map<std::string, std::string> matrix_matmul_major_;
+  Mma mma_;
 };
 
 class CubeInfo {

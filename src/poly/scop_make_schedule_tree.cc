@@ -469,6 +469,17 @@ class ScopMakeScheduleTree final : protected IRVisitor {
     scop_info_.analysis_result_.RecoreMatrixMatmulMap(tensor_c->name, MATRIX_C);
 
     GetRowColInfo(op);
+
+    auto matrix_a_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_a_name];
+    auto matrix_b_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_b_name];
+    Mma mma;
+    if (matrix_a_major == COL_MAJOR && matrix_b_major == ROW_MAJOR) {
+      mma = {32, 32, 4};
+    } else {
+      mma = {16, 16, 8};
+    }
+    scop_info_.analysis_result_.SetMmaMode(mma);
+    
     scop_info_.user_config_.SetEnableTensorCore(enable_tensor_core);
     scop_info_.user_config_.SetEnableMatmul(true);
     scop_info_.user_config_.SetEnableAkgReduceLib(false);
