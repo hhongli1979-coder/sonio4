@@ -286,18 +286,12 @@ class GemmStrategy : public TilingStrategy {
   ~GemmStrategy() {}
   void AddNpuConstraint();
   void AddGpuConstraint();
-  struct Mma {
-    Mma(int64_t m, int64_t n, int64_t k) : m(m), n(n), k(k) {}
-    int64_t m;
-    int64_t n;
-    int64_t k;
-  };
 
   // gpu tensor core strategy steps
-  Mma *InitGemmShape();
+  std::pair<Mma, bool> InitGemmShape(Mma mma);
   std::pair<int64_t, int64_t> CalculateNumOfWarps(const Mma &macro_mma, int64_t min_blocks);
-  Mma CalculateMacroMma(Mma middle_band, int possible_thread_tiles);
-  void SetFinalConfig(Mma macro_mma);
+  Mma CalculateMacroMma(Mma middle_band, int possible_thread_tiles, Mma mma);
+  void SetFinalConfig(Mma macro_mma, Mma mma);
 
   // common utils
   int EstimateSharedSize(Mma alloc, int dtype);
@@ -306,7 +300,6 @@ class GemmStrategy : public TilingStrategy {
   std::pair<int64_t, int64_t> GetDivisibleFactorForMN(int64_t shape_m, int64_t shape_n, int64_t total_factor);
 
   std::string interested_attr_key = AT_GEMM;
-  Mma mma_{Mma(16, 16, 8)};
   int w0_for_m_{1};
   int w1_for_n_{1};
   TileAxis *m_axis_{nullptr};

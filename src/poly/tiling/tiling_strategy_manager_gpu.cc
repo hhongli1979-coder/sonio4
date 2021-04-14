@@ -37,14 +37,18 @@ void GemmStrategy::AddGpuConstraint() {
     return;
   }
 
+  Mma mma = analyzer_->scop_info_.analysis_result_.GetMmaMode();
+
   // Step 1. Collect M, N, K axis info.
-  auto shape = InitGemmShape();
-  if (shape == nullptr) {
+  auto init_mma = InitGemmShape(mma);
+  if (init_mma.second == false) {
     return;
   }
-  auto middle_band = Mma(shape->m / mma_.m, shape->n / mma_.n, shape->k / mma_.k);
+  Mma shape = init_mma.first;
+  
+  Mma middle_band = {shape.m / mma.m, shape.n / mma.n, shape.k / mma.k};
   std::stringstream ss;
-  ss << "[Gemm] M = " << shape->m << " N = " << shape->n << " K = " << shape->k << ", middle band = [" << middle_band.m
+  ss << "[Gemm] M = " << shape.m << " N = " << shape.n << " K = " << shape.k << ", middle band = [" << middle_band.m
      << ", " << middle_band.n << ", " << middle_band.k << "]";
   analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
 
@@ -86,10 +90,10 @@ void GemmStrategy::AddGpuConstraint() {
   ss << "[Thread tile] middle band = [" << middle_band.m << ", " << middle_band.n << ", " << middle_band.k
      << "] possible_thread_tiles = " << possible_thread_tiles;
   analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
-  auto macro_mma = CalculateMacroMma(middle_band, possible_thread_tiles);
+  auto macro_mma = CalculateMacroMma(middle_band, possible_thread_tiles, mma);
 
   // Step 4. Set mapping and tiling config.
-  SetFinalConfig(macro_mma);
+  SetFinalConfig(macro_mma, mma);
 }
 
 std::pair<int64_t, int64_t> GemmStrategy::CalculateNumOfWarps(const Mma &middle_band, int64_t min_blocks_) {
@@ -117,12 +121,12 @@ std::pair<int64_t, int64_t> GemmStrategy::CalculateNumOfWarps(const Mma &middle_
   return std::make_pair(w0, w1);
 }
 
-GemmStrategy::Mma *GemmStrategy::InitGemmShape() {
+std::pair<Mma, bool> GemmStrategy::InitGemmShape(Mma mma) {
   auto m_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_GEMM, "mi"});
   auto n_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_GEMM, "ni"});
   auto k_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_GEMM, "ki"});
   if (m_axes.size() != 1U || n_axes.size() != 1U || k_axes.size() != 1U) {
-    return nullptr;
+    return std::make_pair(Mma{-1, -1, -1}, false);
   }
 
   m_axis_ = m_axes[0];
@@ -130,19 +134,19 @@ GemmStrategy::Mma *GemmStrategy::InitGemmShape() {
   k_axis_ = k_axes[0];
   if (m_axis_->range_extent.as<IntImm>() == nullptr || n_axis_->range_extent.as<IntImm>() == nullptr ||
       k_axis_->range_extent.as<IntImm>() == nullptr) {
-    return nullptr;
+    return std::make_pair(Mma{-1, -1, -1}, false);
   }
   auto shape_m = m_axis_->range_extent.as<IntImm>()->value;
   auto shape_n = n_axis_->range_extent.as<IntImm>()->value;
   auto shape_k = k_axis_->range_extent.as<IntImm>()->value;
-  CHECK_EQ(shape_m % mma_.m, 0) << "Shape m " << shape_m << " should be multiples of mma.m " << mma_.m
+  CHECK_EQ(shape_m % mma.m, 0) << "Shape m " << shape_m << " should be multiples of mma.m " << mma.m
                                 << " to enable tensor core.";
-  CHECK_EQ(shape_n % mma_.n, 0) << "Shape n " << shape_n << " should be multiples of mma.n " << mma_.n
+  CHECK_EQ(shape_n % mma.n, 0) << "Shape n " << shape_n << " should be multiples of mma.n " << mma.n
                                 << " to enable tensor core.";
-  CHECK_EQ(shape_k % mma_.k, 0) << "Shape k " << shape_k << " should be multiples of mma.k " << mma_.k
+  CHECK_EQ(shape_k % mma.k, 0) << "Shape k " << shape_k << " should be multiples of mma.k " << mma.k
                                 << " to enable tensor core.";
 
-  return new Mma(shape_m, shape_n, shape_k);
+  return std::make_pair(Mma{shape_m, shape_n, shape_k}, true);
 }
 
 int GemmStrategy::EstimateSharedSize(Mma alloc, int dtype) {
@@ -187,9 +191,9 @@ int GemmStrategy::EstimateRegisterSize(Mma alloc, int dtype) {
   return alloc_reg;
 }
 
-GemmStrategy::Mma GemmStrategy::CalculateMacroMma(Mma middle_band, int possible_thread_tiles) {
+Mma GemmStrategy::CalculateMacroMma(Mma middle_band, int possible_thread_tiles, Mma mma) {
   std::stringstream ss;
-  auto macro_mma = Mma(w0_for_m_ * mma_.m, w1_for_n_ * mma_.n, std::min<int>(middle_band.k, default_k_loop_));
+  Mma macro_mma = {w0_for_m_ * mma.m, w1_for_n_ * mma.n, std::min<int>(middle_band.k, default_k_loop_)};
   ss << "[Init macro mma]: [" << macro_mma.m << ", " << macro_mma.n << ", " << macro_mma.k << "]";
   analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
 
@@ -200,7 +204,7 @@ GemmStrategy::Mma GemmStrategy::CalculateMacroMma(Mma middle_band, int possible_
       auto thread_tiles = GetDivisibleFactorForMN(middle_band.m, middle_band.n, cand);
       ss << "try thread tile cand " << cand << " -> " << thread_tiles.first << " * " << thread_tiles.second;
       analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
-      auto cur_config = Mma(macro_mma.m * thread_tiles.first, macro_mma.n * thread_tiles.second, macro_mma.k);
+      Mma cur_config = {macro_mma.m * thread_tiles.first, macro_mma.n * thread_tiles.second, macro_mma.k};
       auto alloc_shared = EstimateSharedSize(cur_config, dtype);
       auto alloc_reg = EstimateRegisterSize(cur_config, dtype);
       if (alloc_shared <= sm_bytes_ && alloc_reg <= reg_bytes_) {
@@ -209,7 +213,7 @@ GemmStrategy::Mma GemmStrategy::CalculateMacroMma(Mma middle_band, int possible_
         auto coef = (middle_band.m * middle_band.n) / (macro_mma.m * macro_mma.n) / min_blocks_;
         if (coef >= 4) {
           auto inc = GetDivisibleFactorForMN(middle_band.m / macro_mma.m, middle_band.n / macro_mma.n, 4);
-          auto new_config = Mma(cur_config.m * inc.first, cur_config.n * inc.second, cur_config.k);
+          Mma new_config = {cur_config.m * inc.first, cur_config.n * inc.second, cur_config.k};
           if (EstimateSharedSize(new_config, dtype) <= sm_bytes_ &&
               EstimateRegisterSize(new_config, dtype) <= reg_bytes_) {
             macro_mma.m *= inc.first;
@@ -223,24 +227,24 @@ GemmStrategy::Mma GemmStrategy::CalculateMacroMma(Mma middle_band, int possible_
   return macro_mma;
 }
 
-void GemmStrategy::SetFinalConfig(Mma macro_mma) {
+void GemmStrategy::SetFinalConfig(Mma macro_mma, Mma mma) {
   std::stringstream ss;
   m_axis_->TileRestrainToSingleValue(CastIntToExpr(macro_mma.m), CACHE1);
   m_axis_->thread_constraints.map_min_ = w0_for_m_ * w1_for_n_;
   m_axis_->thread_constraints.map_extent_ = w0_for_m_ * w1_for_n_;
-  m_axis_->TileRestrainToSingleValue(CastIntToExpr(mma_.m), CACHE0);
+  m_axis_->TileRestrainToSingleValue(CastIntToExpr(mma.m), CACHE0);
 
   n_axis_->TileRestrainToSingleValue(CastIntToExpr(macro_mma.n), CACHE1);
   n_axis_->thread_constraints.map_min_ = warp_sizes_;
   n_axis_->thread_constraints.map_extent_ = warp_sizes_;
-  n_axis_->TileRestrainToSingleValue(CastIntToExpr(mma_.n), CACHE0);
+  n_axis_->TileRestrainToSingleValue(CastIntToExpr(mma.n), CACHE0);
 
   k_axis_->TileRestrainToSingleValue(CastIntToExpr(macro_mma.k), CACHE1);
   k_axis_->thread_constraints.map_min_ = MIN_TILE;
   k_axis_->thread_constraints.map_extent_ = MIN_TILE;
-  k_axis_->TileRestrainToSingleValue(CastIntToExpr(mma_.k), CACHE0);
+  k_axis_->TileRestrainToSingleValue(CastIntToExpr(mma.k), CACHE0);
   ss << "[Final config] : L1(M, N, K) = " << macro_mma.m << ", " << macro_mma.n << ", " << macro_mma.k;
-  ss << "; L0(M, N, K) = " << mma_.m << ", " << mma_.n << ", " << mma_.k;
+  ss << "; L0(M, N, K) = " << mma.m << ", " << mma.n << ", " << mma.k;
   ss << "; Thread(W0, W1, TX) = " << w0_for_m_ << ", " << w1_for_n_ << ", " << warp_sizes_;
   analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
 }
