@@ -327,16 +327,17 @@ class ScopMakeScheduleTree final : protected IRVisitor {
     scop_info_.analysis_result_.RecordReduceDirection(reduce_direction);
   }
 
-  void GetRowColInfo(const Provide *op) {
+  bool GetRowColInfo(const Provide *op) {
     auto axis = scop_info_.analysis_result_.GetNotReduceAxisForMatmul();
     auto reduce_axis = scop_info_.analysis_result_.GetReduceAxisForMatmul();
-    if (axis.size() < 2 || reduce_axis.size() < 1) return;
+    auto batch_num_axis = scop_info_.analysis_result_.GetBatchAxisNumForMatmul();
+    if (axis.size() < 2 || reduce_axis.size() < 1 || axis.size() <= batch_num_axis) return false;
 
     const Variable *axis_var[2];
     const Variable *reduce_axis_var;
-    axis_var[0] = axis[axis.size() - 2].as<Variable>();
-    axis_var[1] = axis[axis.size() - 1].as<Variable>();
-    reduce_axis_var = reduce_axis[0];
+    axis_var[0] = axis[batch_num_axis].as<Variable>();
+    axis_var[1] = axis.back().as<Variable>();
+    reduce_axis_var = reduce_axis.back();
 
     class CollectInfoOfBody : public IRVisitor {
      public:
@@ -355,19 +356,22 @@ class ScopMakeScheduleTree final : protected IRVisitor {
     } collect_info_of_body;
 
     auto right = op->value;
-    auto add = right.as<Add>();
-    CHECK(add);
-    auto mul = add->b.as<Mul>();
-    CHECK(mul);
+    auto add_op = right.as<Add>();
+    CHECK(add_op);
+    auto tensor_c = add_op->a.as<Call>();
+    if (tensor_c == nullptr) return false;
 
-    collect_info_of_body.Visit(add->b);
+    Type tensor_c_type;
+    if (!IsExistTensor(tensor_c->name, tensor_c_type)) return false;
+
+    collect_info_of_body.Visit(add_op->b);
 
     for (auto iter : collect_info_of_body.GetArgs()) {
       auto name = iter.first;
       auto args = iter.second;
       if (args.size() < 2) continue;
 
-      const Variable *var0 = args[args.size() - 2].as<Variable>();
+      const Variable *var0 = args[batch_num_axis].as<Variable>();
       const Variable *var1 = args[args.size() - 1].as<Variable>();
       if (var0 == nullptr || var1 == nullptr) continue;
 
@@ -380,10 +384,13 @@ class ScopMakeScheduleTree final : protected IRVisitor {
         major = ROW_MAJOR;
       } else if ((var0 == axis_var[1]) && (var1 == reduce_axis_var)) {
         major = COL_MAJOR;
+      } else {
+        return false;
       }
       scop_info_.analysis_result_.RecoreMatrixMatmulMajor(name, major);
     }
     scop_info_.analysis_result_.RecoreMatrixMatmulMajor(op->func->func_name(), ROW_MAJOR);
+    return true;
   }
 
   bool IsExistTensor(const std::string tensor_name, Type &tensor_type) {
@@ -468,7 +475,10 @@ class ScopMakeScheduleTree final : protected IRVisitor {
     scop_info_.analysis_result_.RecoreMatrixMatmulMap(tensor_b_name, MATRIX_B);
     scop_info_.analysis_result_.RecoreMatrixMatmulMap(tensor_c->name, MATRIX_C);
 
-    GetRowColInfo(op);
+    bool ret = GetRowColInfo(op);
+    if (!ret) {
+      return false;
+    }
 
     auto matrix_a_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_a_name];
     auto matrix_b_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_b_name];
@@ -740,14 +750,39 @@ class ScopMakeScheduleTree final : protected IRVisitor {
           void Visit_(const Variable *op) final {
             if (!extract_left_args.count(op->name_hint)) {
               extract_reduce_attrs.insert(op->name_hint);
+              for (auto &i : extract_reduce_axis) {
+                if (i == op) return;
+              }
               extract_reduce_axis.push_back(op);
             }
+          }
+
+          void Visit_(const Call *op) final {
+            if (visited_axis.size() == 0) {
+              batch_axis_num = op->args.size();
+              for (size_t i = 0; i < op->args.size(); i++) {
+                visited_axis.push_back(op->args[i]);
+              }
+            } else {
+              unsigned int same_axis_num = 0;
+              for (size_t i = 0; (i < op->args.size()) && (i < visited_axis.size()); i++) {
+                if (Equal(op->args[i], visited_axis[i])) {
+                  same_axis_num++;
+                } else {
+                  break;
+                }
+              }
+              if (batch_axis_num > same_axis_num) batch_axis_num = same_axis_num;
+            }
+            IRVisitor::Visit_(op);
           }
 
          public:
           std::unordered_set<std::string> extract_reduce_attrs;
           std::unordered_set<std::string> extract_left_args;
           std::vector<const Variable *> extract_reduce_axis;
+          std::vector<Expr> visited_axis;
+          unsigned int batch_axis_num;
         };
 
         const auto pro = op->body.as<Provide>();
@@ -776,6 +811,7 @@ class ScopMakeScheduleTree final : protected IRVisitor {
         if (scop_info_.user_config_.GetEnableMatmul()) {
           scop_info_.analysis_result_.RecordReduceAxisForMatmul(extract_reduce_attr.extract_reduce_axis);
           scop_info_.analysis_result_.RecordNotReduceAxisForMatmul(left_axis_for_matmul);
+          scop_info_.analysis_result_.RecordBatchAxisNumForMatmul(extract_reduce_attr.batch_axis_num);
         }
         sch = MakeScheduleTreeHelper(op->body, scop_info_, set, outer, macro_stmt);
         scop_info_.analysis_result_.ClearReduceAttrs();
