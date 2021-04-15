@@ -331,6 +331,7 @@ constexpr auto T2 = "t2";
 constexpr auto TILE_WITH_C1 = "C1";
 constexpr auto TILE_WITH_C0 = "C0";
 constexpr auto TILE_WITH_C0_C1 = "C0_C1";
+constexpr auto TILE_WITH_WARP_C1 = "WARP_C1";
 constexpr auto REPLACE = "replace_";
 constexpr auto COMPUTE = "compute";
 constexpr auto PROMOTE = "promote_";

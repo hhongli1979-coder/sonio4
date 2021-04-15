@@ -23,7 +23,7 @@ namespace poly {
 Stmt GpuIslEmitterTensorCore::Emit(const isl::ast_node &node) {
   Stmt stmt = GpuIslEmitter::Emit(node);
 
-  if (info_.user_config_.GetEnableTensorCoreUsePoly()) {
+  if (info_.user_config_.GetEnableTensorCoreUsePoly() && info_.user_config_.GetEnableEmitCore()) {
     stmt = EmitForTensorCore(stmt, tensor_core_info_, info_);
   } else {
     tensor_core_info_.cast_tensors_ = info_.analysis_result_.GetCastTensors();
@@ -36,8 +36,7 @@ Stmt GpuIslEmitterTensorCore::Emit(const isl::ast_node &node) {
 Stmt GpuIslEmitterTensorCore::EmitMark(const isl::ast_node_mark &node) {
   std::string mark = node.get_id().get_name();
   // add for tensor core
-  if ((mark == MATRIX_A) || (mark == MATRIX_B) || (mark == MATRIX_C) || (mark == WARP_MARKER) || (mark == FRAGMENT_A) ||
-      (mark == FRAGMENT_B) || (mark == FRAGMENT_C)) {
+  if (mark == WARP_MARKER) {
     Stmt stmt = EmitAst(node.get_node());
     if (!stmt.defined()) {
       return Stmt();

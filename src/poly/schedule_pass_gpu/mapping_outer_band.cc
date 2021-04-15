@@ -185,8 +185,8 @@ isl::schedule MappingOuterBand::DoThreadMapping(const isl::schedule &sch) {
       is_reduce_stmt = true;
     }
 
-    if (scop_info_.user_config_.GetEnableTensorCoreUsePoly() && node.get_tree_depth() >= 2 &&
-        !GetMarkerName(node.ancestor(2), PROMOTE_SHARED_TO_REGISTER_AB).empty()) {
+    if (scop_info_.user_config_.GetEnableTensorCoreUsePoly() && node.has_parent() &&
+        GetMarkerName(node.parent(), PROMOTE_SHARED_TO_REGISTER_AB).empty()) {
       return node;
     }
 

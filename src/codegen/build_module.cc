@@ -495,7 +495,7 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
   auto new_sch = sch.normalize();
   auto bounds = air::schedule::InferBound(new_sch);
   Stmt stmt = make_pass("schedule.ScheduleOps", new_sch, bounds, false);
- 
+
   stmt = NEXT_PASS(TensorAccessRewrite, stmt);
   if (target_platform->device_type == kDLGPU) {
     if (polyhedral) {
@@ -558,12 +558,12 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
       stmt = NEXT_PASS(VectorizeLoop, stmt);
     }
     stmt = NEXT_PASS(InjectVirtualThread, stmt);
-    if (polyhedral && (global_attrs.GetBoolAttr(kEnableDoubleBuffer, false) 
-      || global_attrs.GetBoolAttr(kEnableTransferBuffer, false))) {
+    if (polyhedral && (global_attrs.GetBoolAttr(kEnableDoubleBuffer, false) ||
+                       global_attrs.GetBoolAttr(kEnableTransferBuffer, false))) {
       stmt = NEXT_PASS(InjectTransferBufferScope, stmt);
     }
-    stmt = NEXT_PASS(InjectDoubleBuffer, stmt, config->double_buffer_split_loop, 
-      global_attrs.GetBoolAttr(kEnableDoubleBuffer, false));
+    stmt = NEXT_PASS(InjectDoubleBuffer, stmt, config->double_buffer_split_loop,
+                     global_attrs.GetBoolAttr(kEnableDoubleBuffer, false));
     stmt = NEXT_PASS(MergeSharedMem, stmt);
     stmt = NEXT_PASS(StorageRewrite, stmt);
     stmt = NEXT_PASS(UnrollLoop, stmt, config->auto_unroll_max_step, config->auto_unroll_max_depth,

@@ -249,6 +249,7 @@ class UserConfig {
     if (GetTarget() == TARGET_CUDA) {
       ParseBoolAttr(attrs, "enable_tile_c0", &enable_tile_c0_);
       ParseBoolAttr(attrs, "pragma_enable_tensor_core", &enable_tensor_core_);
+      ParseBoolAttr(attrs, "pragma_enable_emit_core", &pragma_enable_emit_core_);
       ParseBoolAttr(attrs, "pragma_enable_matmul", &enable_matmul_);
       ParseBoolAttr(attrs, "enable_tensor_core_use_poly", &enable_tensor_core_use_poly_);
       ParseBoolAttr(attrs, "enable_akg_reduce_lib", &enable_akg_reduce_lib_);
