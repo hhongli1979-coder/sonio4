@@ -1242,6 +1242,11 @@ Stmt EmitForTensorCore(Stmt stmt, TensorCoreInfo &info, ScopInfo &scop_info) {
   stmt = TensorCoreInterfaceEmit(info, scop_info, warp).Mutate(stmt);
   stmt = DeleteUselessAttr().Mutate(stmt);
 
+  if (scop_info.analysis_result_.GetBatchAxisNumForMatmul()) {
+    auto batch_axis_num = scop_info.analysis_result_.GetBatchAxisNumForMatmul();
+    stmt = AttrStmt::make(Expr(""), "batch_axis_num", make_const(Int(32), batch_axis_num), stmt);
+  }
+
   // add tensor core plan two attr
   if (scop_info.user_config_.GetEnableTensorCore()) {
     if (scop_info.user_config_.GetEnableTensorCoreUsePoly()) {

@@ -833,6 +833,11 @@ class AnalysisResult {
   }
   std::vector<Var> GetNotReduceAxisForMatmul() const { return not_reduce_axis_; }
 
+  void RecordBatchAxisNumForMatmul(const unsigned int &batch_axis_num) {
+    batch_axis_num_ = std::move(batch_axis_num);
+  }
+  unsigned int GetBatchAxisNumForMatmul() const { return batch_axis_num_; }
+
   void RecordReduceDirection(const std::string reduce_direction) { reduce_direction_ = reduce_direction; }
   std::string GetReduceDirection() const { return reduce_direction_; }
 
@@ -874,6 +879,7 @@ class AnalysisResult {
   std::unordered_set<std::string> not_reduce_attrs_;
   std::vector<const Variable *> reduce_axis_;
   std::vector<Var> not_reduce_axis_;
+  unsigned int batch_axis_num_;
 
   isl::union_map reads_;
   isl::union_map writes_;
