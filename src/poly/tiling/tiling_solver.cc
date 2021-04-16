@@ -852,7 +852,9 @@ TileCandidate *TraverseSolver::Solve() {
         std::unique_ptr<TileInfo> info(new (std::nothrow) TileInfo(axis, CACHE0, band));
         CHECK(info) << "memory alloc fail";
         if (IsTilable(info.get())) {
-          if (DoTiling(info.get())) break;
+          if (analyzer_.scop_info_.user_config_.GetEnableTensorCoreUsePoly() || DoTiling(info.get())) {
+            break;
+          }
         }
       }
     }
