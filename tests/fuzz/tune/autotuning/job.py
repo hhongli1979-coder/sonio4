@@ -147,7 +147,8 @@ def tune_json_file(input_path, input_file, iter_times, save_res, repo_path, all_
     # specialize tunning attrs for RealDiv
     for op_desc in json_content["op_desc"]:
         if op_desc["name"] == "RealDiv":
-            tuning_attrs.append('enable_rewrite_scalar_compute')
+            if 'enable_rewrite_scalar_compute' not in tuning_attrs:
+                tuning_attrs.append('enable_rewrite_scalar_compute')
             break
     
     for input_desc in json_content["input_desc"]:
