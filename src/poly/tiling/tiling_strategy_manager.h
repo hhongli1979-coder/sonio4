@@ -288,16 +288,16 @@ class GemmStrategy : public TilingStrategy {
   void AddGpuConstraint();
 
   // gpu tensor core strategy steps
-  std::pair<Mma, bool> InitGemmShape(Mma mma);
-  std::pair<int64_t, int64_t> CalculateNumOfWarps(const Mma &macro_mma, int64_t min_blocks);
-  Mma CalculateMacroMma(Mma middle_band, int possible_thread_tiles, Mma mma);
+  std::unique_ptr<Mma> InitGemmShape(Mma mma);
+  std::pair<int64_t, int64_t> CalculateNumOfWarps(int64_t use_blocks, Mma mma);
+  void CalculateMacroMma(Mma shape, Mma mma);
   void SetFinalConfig(Mma macro_mma, Mma mma);
 
   // common utils
   int EstimateSharedSize(Mma alloc, int dtype);
   int EstimateRegisterSize(Mma alloc, int dtype);
   // Return a combination of total factor that can be divisible by shape_m and shape_n.
-  std::pair<int64_t, int64_t> GetDivisibleFactorForMN(int64_t shape_m, int64_t shape_n, int64_t total_factor);
+  std::pair<int64_t, int64_t> GetDivisibleFactorForMN(int64_t shape_m, int64_t shape_n, int64_t total_factor, Mma mma);
 
   std::string interested_attr_key = AT_GEMM;
   int w0_for_m_{1};
@@ -307,9 +307,10 @@ class GemmStrategy : public TilingStrategy {
   TileAxis *k_axis_{nullptr};
   int sm_bytes_{1};
   int reg_bytes_{1};
-  int64_t min_blocks_{1};
   int64_t num_sm_{80};
-  int64_t default_k_loop_ = 64;  // make use of float4 and avoid bank conflict
+  int64_t min_blocks_{num_sm_ * 3};
+  int64_t default_num_warps_{1};
+  Mma macro_mma_{128, 128, 32};
 };
 
 class GpuStrategy : public TilingStrategy {
