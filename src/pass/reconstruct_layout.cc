@@ -130,28 +130,33 @@ class SharedReconstruction : public IRMutator {
     op = stmt.as<Provide>();
     auto it_matrix = wmma_matrix_.find(akg::common::GetGlobalName(op->func->func_name()));
     if (it_matrix != wmma_matrix_.end() && op->func->func_name().find("shared") != std::string::npos) {
-      Array<Expr> split_args;
-      Array<Expr> fuse_args;
       auto it_layout = wmma_layout_.find(it_matrix->second);
-      for (size_t it = 0; it < batch_axis_num_; ++it) {
-        fuse_args.push_back(op->args[it]);
-      }
       auto pair_name = std::pair<std::string, std::string>(it_layout->first, it_layout->second);
       auto it_tile = tile_size_.find(pair_name);
       auto it_bound = shared_bound_.find(akg::common::GetGlobalName(op->func->func_name()));
+      Array<Expr> fuse_args;
       if (it_tile != tile_size_.end() && it_bound != shared_bound_.end()) {
+        Array<Expr> split_args;
         split_args.push_back(Div::make(op->args[batch_axis_num_], it_tile->second[0]));
         split_args.push_back(Div::make(op->args[op->args.size() - 1], it_tile->second[1]));
         split_args.push_back(Mod::make(op->args[batch_axis_num_], it_tile->second[0]));
         split_args.push_back(Mod::make(op->args[op->args.size() - 1], it_tile->second[1]));
-        fuse_args.push_back(Add::make(Mul::make(split_args[0],
-          Div::make(it_bound->second.back(), it_tile->second[1])), split_args[1]));
-        for (size_t i = batch_axis_num_ + 1; i < op->args.size() - 1; i++) {
-          fuse_args.push_back(op->args[i]);
+        for (size_t i = 0; i < op->args.size(); i++) {
+          Expr new_arg = op->args[i];
+          if (i == batch_axis_num_) {
+            new_arg = split_args[0];
+          }
+          if (i == op->args.size() - 2) {
+            new_arg = Add::make(Mul::make(new_arg, 
+              Div::make(it_bound->second.back(), it_tile->second[1])), split_args[1]);
+          }
+          if (i == op->args.size() - 1) {
+            new_arg = Add::make(Mul::make(split_args[2], it_tile->second[1]), split_args[3]);
+          }
+          fuse_args.push_back(new_arg);
         }
-        fuse_args.push_back(Add::make(Mul::make(split_args[2], it_tile->second[1]), split_args[3]));
       } else {
-        for (size_t i = batch_axis_num_; i < op->args.size(); i++) {
+        for (size_t i = 0; i < op->args.size(); i++) {
           fuse_args.push_back(op->args[i]);
         }
       }
@@ -167,26 +172,23 @@ class SharedReconstruction : public IRMutator {
     if (wmma_op->is_intrinsic(air::ir::intrinsic::tvm_load_matrix_sync)) {
       auto it_matrix = wmma_matrix_.find(akg::common::GetGlobalName(wmma_op->args[0].as<Variable>()->name_hint));
       if (it_matrix != wmma_matrix_.end()) {
-        auto shared_op = wmma_op->args[5].as<Call>();
-        auto call_op = shared_op->args[0].as<Call>();
-        Array<Expr> split_args;
-        Array<Expr> fuse_args;
-        for (size_t i = 0; i < batch_axis_num_; ++i) {
-          fuse_args.push_back(call_op->args[i]);
-        }
         auto it_layout = wmma_layout_.find(it_matrix->second);
         auto it_bound = shared_bound_.find(akg::common::GetGlobalName(wmma_op->args[0].as<Variable>()->name_hint));
         if (it_bound == shared_bound_.end()) {
           LOG(FATAL) << "Insufficient arguments for shared memory tensor " << 
               akg::common::GetGlobalName(wmma_op->args[0].as<Variable>()->name_hint);
         }
+        Expr inner_bound = it_bound->second.back();
+        for (size_t i = 1; i < it_bound->second.size() - 1; i++) {
+          inner_bound = inner_bound * it_bound->second[i];
+        }
         if (wmma_op->args[1].as<IntImm>()->value == 16 && wmma_op->args[2].as<IntImm>()->value == 16 && 
             wmma_op->args[3].as<IntImm>()->value == 8) {
           if ((it_layout->first == "wmma.matrix_a" && it_layout->second == "row_major") ||
             (it_layout->first == "wmma.matrix_b" && it_layout->second == "col_major")) {
-            if (it_bound->second.back().as<IntImm>()->value <= 16) {
+            if (inner_bound.as<IntImm>()->value <= 16) {
               shared_offset_[akg::common::GetGlobalName(wmma_op->args[0].as<Variable>()->name_hint)] = IntImm::make(Int(32), 32);
-            } else if (it_bound->second.back().as<IntImm>()->value <= 40) {
+            } else if (inner_bound.as<IntImm>()->value <= 40) {
               shared_offset_[akg::common::GetGlobalName(wmma_op->args[0].as<Variable>()->name_hint)] = IntImm::make(Int(32), 16);
             } else {
               shared_offset_[akg::common::GetGlobalName(wmma_op->args[0].as<Variable>()->name_hint)] = IntImm::make(Int(32), 8);
@@ -194,7 +196,7 @@ class SharedReconstruction : public IRMutator {
             offset_expr_ = IntImm::make(Int(32), 8);
           } else if ((it_layout->first == "wmma.matrix_a" && it_layout->second == "col_major") ||
               (it_layout->first == "wmma.matrix_b" && it_layout->second == "row_major")) {
-            if (it_bound->second.back().as<IntImm>()->value <= 32) {
+            if (inner_bound.as<IntImm>()->value <= 32) {
               shared_offset_[akg::common::GetGlobalName(wmma_op->args[0].as<Variable>()->name_hint)] = IntImm::make(Int(32), 32);
             } else {
               shared_offset_[akg::common::GetGlobalName(wmma_op->args[0].as<Variable>()->name_hint)] = IntImm::make(Int(32), 16);
@@ -207,21 +209,33 @@ class SharedReconstruction : public IRMutator {
           shared_offset_[akg::common::GetGlobalName(wmma_op->args[0].as<Variable>()->name_hint)] = IntImm::make(Int(32), 16);
           offset_expr_ = IntImm::make(Int(32), wmma_op->args[6].as<IntImm>()->value + 16);
         }
+        auto shared_op = wmma_op->args[5].as<Call>();
+        auto call_op = shared_op->args[0].as<Call>();
+        Array<Expr> fuse_args;
         auto pair_name = std::pair<std::string, std::string>(it_layout->first, it_layout->second);
         auto it_tile = tile_size_.find(pair_name);
         if (it_tile != tile_size_.end() && it_bound != shared_bound_.end()) {
+          Array<Expr> split_args;
           split_args.push_back(Div::make(call_op->args[batch_axis_num_], it_tile->second[0]));
           split_args.push_back(Div::make(call_op->args[call_op->args.size() - 1], it_tile->second[1]));
           split_args.push_back(Mod::make(call_op->args[batch_axis_num_], it_tile->second[0]));
           split_args.push_back(Mod::make(call_op->args[call_op->args.size() - 1], it_tile->second[1]));
-          fuse_args.push_back(Add::make(Mul::make(split_args[0],
-            Div::make(it_bound->second.back(), it_tile->second[1])), split_args[1]));
-          for (size_t i = batch_axis_num_ + 1; i < call_op->args.size() - 1; i++) {
-            fuse_args.push_back(call_op->args[i]);
+          for (size_t i = 0; i < call_op->args.size(); i++) {
+            Expr new_arg = call_op->args[i];
+            if (i == batch_axis_num_) {
+              new_arg = split_args[0];
+            }
+            if (i == call_op->args.size() - 2) {
+              new_arg = Add::make(Mul::make(new_arg, 
+                Div::make(it_bound->second.back(), it_tile->second[1])), split_args[1]);
+            }
+            if (i == call_op->args.size() - 1) {
+              new_arg = Add::make(Mul::make(split_args[2], it_tile->second[1]), split_args[3]);
+            }
+            fuse_args.push_back(new_arg);
           }
-          fuse_args.push_back(Add::make(Mul::make(split_args[2], it_tile->second[1]), split_args[3]));
         } else {
-          for (size_t i = batch_axis_num_; i < call_op->args.size(); i++) {
+          for (size_t i = 0; i < call_op->args.size(); i++) {
             fuse_args.push_back(call_op->args[i]);
           }
         }
@@ -251,17 +265,19 @@ class SharedReconstruction : public IRMutator {
       auto it_tile = tile_size_.find(pair_name);
       if (it_tile != tile_size_.end()) {
         Region new_bounds;
-        for (size_t i = 0; i < batch_axis_num_; ++i) {
-          new_bounds.push_back(Range::make_by_min_extent(op->bounds[i]->min, op->bounds[i]->extent));
+        for (size_t i = 0; i < op->bounds.size(); i++) {
+          Expr new_extent = op->bounds[i]->extent;
+          if (i == batch_axis_num_) {
+            new_extent = new_extent / it_tile->second[0];
+          }
+          if (i == op->bounds.size() - 2) {
+            new_extent = new_extent * (op->bounds[op->bounds.size() - 1]->extent / it_tile->second[1]);
+          }
+          if (i == op->bounds.size() - 1) {
+            new_extent = offset->second + (it_tile->second[0] * it_tile->second[1]);
+          }
+          new_bounds.push_back(Range::make_by_min_extent(op->bounds[i]->min, new_extent));
         }
-        new_bounds.push_back(Range::make_by_min_extent(
-            op->bounds[batch_axis_num_]->min, (op->bounds[batch_axis_num_]->extent / it_tile->second[0]) *
-            (op->bounds[op->bounds.size() - 1]->extent / it_tile->second[1])));
-        for (size_t i = batch_axis_num_ + 1; i < op->bounds.size() - 1; i++) {
-          new_bounds.push_back(Range::make_by_min_extent(op->bounds[i]->min, op->bounds[i]->extent));
-        }
-        new_bounds.push_back(Range::make_by_min_extent(op->bounds[op->bounds.size() - 1]->min,
-            offset->second + (it_tile->second[0] * it_tile->second[1])));
         return Realize::make(op->func, op->value_index, op->type, new_bounds, op->condition, op->body);
       } else {
         Region new_bounds;
