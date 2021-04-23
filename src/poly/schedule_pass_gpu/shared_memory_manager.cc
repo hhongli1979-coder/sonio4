@@ -45,9 +45,9 @@ isl::schedule SharedMemoryManager::Run(isl::schedule sch) {
 
   if (scop_info_.user_config_.GetEnableMatmul()) {
     remain_memory = UPDATE_SHARE_MEMORY_SIZE;
-    root = HoistSharedMemoryOnMark(root, remain_memory, depth_);
+    root = HoistSharedMemoryOnMark(root, remain_memory, depth_).root();
   } else {
-    root = HoistSharedMemoryOnDepth(root, remain_memory, depth_);
+    root = HoistSharedMemoryOnDepth(root, remain_memory, depth_).root();
   }
   bool unroll_shared = scop_info_.user_config_.GetUnrollShared();
   root = MapCopiesToThreads(root, unroll_shared);
@@ -293,9 +293,7 @@ isl::schedule_node SharedMemoryManager::ManageToShareBelow(const isl::schedule &
 
   auto out_sched = partial_sched.intersect_domain(mapping);
   CreateClusterList(node, out_sched);
-  auto new_node = HoistClusters(root_node, node, remaining_memory);
-  auto sync_manager = scop_info_.sync_manager_;
-  return sync_manager.InsertPromotionSync(new_node, scop_info_.user_config_.GetEnableMatmul());
+  return HoistClusters(root_node, node, remaining_memory);
 }
 
 std::set<std::string> SharedMemoryManager::AnalysisReduceTensors() {
