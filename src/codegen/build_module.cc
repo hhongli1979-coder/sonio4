@@ -460,7 +460,7 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
                   const Map<std::string, NodeRef> &in_attrs, bool simple_mode, bool polyhedral, bool tuning,
                   const std::string &target, const BuildConfig &config, Array<NodeRef> *args,
                   Array<NodeRef> *arg_list_0, Map<Tensor, Buffer> *binds, Map<Tensor, Buffer> *binds_0,
-                  bool lower_list) {
+                  std::vector<size_t> *split_index, bool lower_list) {
   CHECK(sch.defined()) << "sch is not defined.";
   CHECK(!name.empty()) << "name is empty.";
   CHECK(find_if(name.begin(), name.end(), [](char c) { return !std::isalnum(c) && c != '_'; }) == name.end())
@@ -489,7 +489,7 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
     akg::schedule::AutoInline(sch, target_platform, global_attrs.GetBoolAttr(kEnableCSE, false));
   }
   if (target_platform->device_type == kDLGPU && polyhedral && global_attrs.GetBoolAttr(kEnableAutoFuse, true)) {
-    akg::schedule::AutoFuse(sch);
+    akg::schedule::AutoFuse(sch, global_attrs.GetStringAttr(kAutoFuseSplit, ""), *split_index);
   }
 
   auto new_sch = sch.normalize();
@@ -566,6 +566,13 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
                      global_attrs.GetBoolAttr(kEnableDoubleBuffer, false));
     stmt = NEXT_PASS(MergeSharedMem, stmt);
     stmt = NEXT_PASS(StorageRewrite, stmt);
+
+    if (target_platform->device_type == kDLGPU && polyhedral) {
+      if (global_attrs.GetBoolAttr(kEnableSwizzleGPU, true)) {
+        stmt = NEXT_PASS(SwizzleGPU, stmt, global_attrs);
+      }
+    }
+
     stmt = NEXT_PASS(UnrollLoop, stmt, config->auto_unroll_max_step, config->auto_unroll_max_depth,
                      config->auto_unroll_max_extent, config->unroll_explicit);
 
@@ -608,10 +615,12 @@ NodeRef Lower(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeRef> 
   Array<NodeRef> arg_list_0;
   Map<Tensor, Buffer> binds;
   Map<Tensor, Buffer> binds_0;
+  std::vector<size_t> split_index;
   NodeRef tmp = LowerStmt(sch, in_args, shape_vars, name, in_binds, in_attrs, simple_mode, polyhedral, tuning, target,
-                          config, &args, &arg_list_0, &binds, &binds_0);
+                          config, &args, &arg_list_0, &binds, &binds_0, &split_index);
 #ifdef USE_AKG_COMPILE_STUB
-  CHECK(target == "cuda") << "target should be cuda, while now is " << target;
+  CHECK(target != "cce") << "Can not enable target cce, please make sure akg/build/libakg_ext.a "
+                            "downloaded successfully, then recompile the source codes";
   if (tuning || global_attrs.GetIntAttr(kHelpTiling, -1) > help_tiling_level["None"]) {
     return tmp;
   }
@@ -731,10 +740,16 @@ void CreateCode(const std::string &code, const std::string &kernel_name, const s
   std::string file_path;
   std::string file_suffix;
   if (target_name.find("cce") != std::string::npos) {
-    file_path = std::string(kMsAscendKernelPath);
+    const auto *f = air::runtime::Registry::Get("get_ascend_meta_path");
+    CHECK(f != nullptr) << "Function get_ascend_meta_path is not registed";
+
+    file_path = (*f)().operator std::string();
     file_suffix = ".cce";
   } else if (target_name.find("cuda") != std::string::npos) {
-    file_path = std::string(kMsGpuKernelPath) + "_" + std::to_string(getpid()) + "/";
+    const auto *f = air::runtime::Registry::Get("get_cuda_meta_path");
+    CHECK(f != nullptr) << "Function get_cuda_meta_path is not registed";
+
+    file_path = (*f)().operator std::string();
     file_suffix = ".cu";
   }
 

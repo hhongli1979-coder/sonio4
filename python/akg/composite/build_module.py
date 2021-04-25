@@ -24,6 +24,7 @@ from akg import tvm
 from akg.tvm import _api_internal
 from akg.topi.cuda.injective_single_kernel import schedule_injective
 import topi
+from akg.global_configs import get_dump_ir_flag
 
 
 def should_enable_atomic_add(kernel_info):
@@ -52,6 +53,10 @@ class Liveness():
         self.start = -1
         self.end = -1
         self.is_reduce = False
+    def __str__(self):
+        return "live_" + str(self.start) + "_" + str(self.end) + "_" + str(self.is_reduce)
+    def __repr__(self):
+        return "live_" + str(self.start) + "_" + str(self.end) + "_" + str(self.is_reduce)
 
 
 def liveness_analysis(desc_d, req_map):
@@ -84,7 +89,7 @@ def liveness_analysis(desc_d, req_map):
 def is_reduce(tensor_name):
     return tensor_name.startswith('Reduce')
 
-def shared_memory_optimization(desc_d, req_map):
+def shared_memory_optimization(desc_d, req_map, outputs):
     sort_req_liveness = liveness_analysis(desc_d, req_map)
     sort_req_buf = list(sort_req_liveness.keys())
     alloc_map = dict()
@@ -102,7 +107,7 @@ def shared_memory_optimization(desc_d, req_map):
             # rule1: one buffer start larger equal to the reused buffer end.
             if sort_req_liveness[sort_req_buf[i]].start >= sort_req_liveness[sort_req_buf[j]].end:
                 # rule2: sizes are compatiable.
-                if req_map[sort_req_buf[i]] <= req_map[sort_req_buf[j]]:
+                if req_map[sort_req_buf[i]] <= req_map[sort_req_buf[j]] and sort_req_buf[j] not in outputs:
                     # rule3: make sure the candidate reused buffer is not using by other conflict variable.
                     for item in reverse_reuse_map.get(sort_req_buf[j], []):
                         if (sort_req_liveness[item].end >= sort_req_liveness[sort_req_buf[i]].end) or (sort_req_liveness[item].end >= sort_req_liveness[sort_req_buf[i]].start):
@@ -304,7 +309,6 @@ def stitch_json_split(desc_d):
                 extra_list.append(node)
                 cur_list.append(node)
         stitch_node.append(cur_list)
-    stitch_node = [[item] + extra_subgraph_output[item] for item in extra_subgraph_output]
     stitch_node_name = [node for stitchnode in stitch_node for node in stitchnode]
 
     # initialize req_map
@@ -331,7 +335,7 @@ def stitch_json_split(desc_d):
         sg.ops = list(reversed(sg.ops))
         sg.op_name = desc_d['op']
         stitch_json_str = sub_graph_info(sg, desc_d)
-        if (os.getenv('MS_AKG_DUMP_IR') == "on"):
+        if (os.getenv(get_dump_ir_flag()) == "on"):
             if not os.path.exists("stitch_info"):
                 try:
                     os.mkdir("stitch_info")
@@ -343,6 +347,8 @@ def stitch_json_split(desc_d):
                         raise err
             with open('stitch_info/' + sg.op_name + '_stitch_' + str(i + 1) + '.json', 'w+') as f:
                 f.write(stitch_json_str)
+            with open('stitch_info/' + sg.op_name + '_stitch.json', 'w+') as f:
+                f.write(json.dumps(desc_d))
         stitch_jsons.append(stitch_json_str)
     
     clean_op_list = [fake_op for fake_op in fake_output_list if fake_op in stitch_node_name]
@@ -350,7 +356,7 @@ def stitch_json_split(desc_d):
     output_tensor_name += clean_op_list
     # start node for dominance tree is final_output_list + final_output_within_graph.
     start_node = final_output_list + final_output_within_graph
-    alloc_map, reuse_map = shared_memory_optimization(desc_d, req_map)
+    alloc_map, reuse_map = shared_memory_optimization(desc_d, req_map, output_tensor_name)
     # remove fake output from alloc_map and store them into clean_op_map
     clean_op_map = dict()
     for fake_op in clean_op_list:
@@ -550,7 +556,8 @@ def _enable_auto_inline(kernel_info):
     for op in kernel_info["op_desc"]:
         # For the TransData op operator, if the inline is not performed,
         # the operator fusion scene is difficult to handle for the poly.
-        if op['name'] == "TransData":
+        # So are MatMul/BatchMatMul with bias.
+        if op['name'] in ["TransData", "MatMul", "BatchMatMul"]:
             return True
     # For the Ascend, turn 'enable_auto_inline' off for composite op by default.
     return False
@@ -596,6 +603,13 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
             tiling = get_repo([compute, shape, dtype, 'dim'])
             if tiling:
                 attr['dim'] = tiling
+            elif 'online_tuning' in attr:
+                from akg.auto_tune.composite_tuner import tune_composite
+                best_config = tune_composite(desc_s_in,
+                                             tune_level=attr["online_tuning"],
+                                             repo_path=_get_repository_file_path("repository.json"),
+                                             skip_exist=True)
+                attr.update(best_config)
         desc_d, desc_s = _set_compute_attrs(desc_d, attr)
 
     if 'parallel_fusion' in desc_d or 'buffer_stitch' in desc_d:
@@ -824,7 +838,7 @@ def build_cuda(outputs, args, sch_name, kernel_name, attrs = False, poly = False
         attrs_t = dict(attrs.items())
     else:
         attrs_t = None
-    dump_ir = os.getenv('MS_AKG_DUMP_IR') == "on"
+    dump_ir = os.getenv(get_dump_ir_flag()) == "on"
     with tvm.build_config(dump_pass_ir = dump_ir):
         mod = akg.build(s, list(args), "cuda", name = kernel_name, binds = binds, attrs = attrs_t, polyhedral=bool(poly))
         return mod

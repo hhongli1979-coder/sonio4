@@ -16,33 +16,10 @@
 #include "composite/stitch_fusion.h"
 #include "composite/util.h"
 #include "composite/dump.h"
+#include <ir_pass.h>
 #include <fstream>
 
 namespace akg {
-class GetLoopLen : public IRVisitor {
- public:
-  explicit GetLoopLen(const For *f) : f_(f) {}
-  void Visit_(const Mul *op) override {
-    CHECK(f_);
-    if (Equal(op->a, f_->loop_var)) {
-      len_ = op->b * f_->extent;
-    }
-  }
-  const For *f_{nullptr};
-  Expr len_;
-};
-
-class GetBlockExpr : public IRVisitor {
- public:
-  GetBlockExpr() = default;
-  void Visit_(const Variable *op) override {
-    if (op->name_hint.find(BLOCKIDX) != std::string::npos) {
-      blockexpr_ = Var(op->name_hint);
-    }
-  }
-  Expr blockexpr_{0};
-};
-
 Var GetReplaceVar(const Var &var, std::unordered_map<std::string, Var> &vars, const std::string &name,
                   const StitchBufferInfo &info) {
   Var replace;
@@ -56,63 +33,17 @@ Var GetReplaceVar(const Var &var, std::unordered_map<std::string, Var> &vars, co
   return replace;
 }
 
-struct StoreWithLoopVar {
-  Expr old_index;
-  std::vector<Var> loopvars;
-};
-
-class BroadcastSubstitute : public IRVisitor {
- public:
-  BroadcastSubstitute(
-    const std::vector<const For *> &loops, const std::unordered_map<std::string, Var> &vars,
-    const std::unordered_map<std::string, StitchBufferInfo> &stitch_buffer_map,
-    const std::unordered_map<Var, StoreWithLoopVar, air::NodeHash, air::NodeEqual> &store_with_loopvar)
-      : loops_(loops), vars_(vars), stitch_buffer_map_(stitch_buffer_map), store_with_loopvar_(store_with_loopvar) {}
-
-  void Visit_(const Load *op) final {
-    Var var = op->buffer_var;
-    auto name = var->name_hint;
-    for (auto &kv : stitch_buffer_map_) {
-      if (kv.second.name == name || kv.first == name) {
-        auto info = kv.second;
-        Var replace = GetReplaceVar(var, vars_, kv.first, info);
-        for (auto &kv2 : store_with_loopvar_) {
-          if (Equal(kv2.first, replace)) {
-            auto old_loopvars = kv2.second.loopvars;
-            std::unordered_map<const Variable *, Expr> varmap;
-            size_t i = 0;
-            for (auto &old_loopvar : old_loopvars) {
-              CHECK(loops_.size() > i);
-              varmap[old_loopvar.get()] = loops_[i]->loop_var;
-              i++;
-            }
-            substitute_[op->index] = Substitute(kv2.second.old_index, varmap);
-            return;
-          }
-        }
-      }
-    }
-  }
-
- public:
-  std::unordered_map<Expr, Expr, air::NodeHash, air::NodeEqual> substitute_;
-
- private:
-  std::vector<const For *> loops_;
-  std::unordered_map<std::string, Var> vars_;
-  std::unordered_map<std::string, StitchBufferInfo> stitch_buffer_map_;
-  std::unordered_map<Var, StoreWithLoopVar, air::NodeHash, air::NodeEqual> store_with_loopvar_;
-};
-
 class StitchMutate : public IRMutator {
  public:
   explicit StitchMutate(std::unordered_map<std::string, StitchBufferInfo> &stitch_buffer_map,
                         std::unordered_map<std::string, StitchBufferInfo> &buf_within_op_map,
-                        std::vector<std::string> &allocate_revoke, StitchAttrInfo &store_attr)
+                        std::vector<std::string> &allocate_revoke, StitchAttrInfo &store_attr,
+                        const std::unordered_map<std::string, NodeRef> &real_outputs)
       : stitch_buffer_map_(stitch_buffer_map),
         buf_within_op_map_(buf_within_op_map),
         allocate_revoke_(allocate_revoke),
-        store_attr_(store_attr) {}
+        store_attr_(store_attr),
+        real_outputs_(real_outputs) {}
 
   Stmt Run(Stmt &s) {
     stitch_type_ = store_attr_.type_array[phase];
@@ -195,50 +126,19 @@ class StitchMutate : public IRMutator {
     return IRMutator::Mutate_(op, s);
   }
 
-  void Mapping1Dto2D() {
-    if (stitch_type_ <= StitchOpType::Broadcast && broadcast_substitute_.empty()) {
-      substitute_[thread_idx_x.get()] = (thread_idx_y * blockdim_x) + thread_idx_x;
-    }
-  }
-
-  Stmt Mutate_(const For *op, const Stmt &s) final {
-    loops_.emplace_back(op);
-    if (!op->body.as<For>() && stitch_type_ == StitchOpType::Broadcast) {
-      auto f = BroadcastSubstitute(loops_, vars_, stitch_buffer_map_, store_with_loopvar_);
-      f.Visit(s);
-      broadcast_substitute_ = f.substitute_;
-    }
-    auto stmt = IRMutator::Mutate_(op, s);
-    loops_.pop_back();
-    return stmt;
-  }
-  Expr GetIndex(const Expr &index) {
-    if (stitch_type_ == StitchOpType::Broadcast && !broadcast_substitute_.empty()) {
-      auto f = GetBlockExpr();
-      f.Visit(index);
-      for (auto &kv : broadcast_substitute_) {
-        if (Equal(kv.first, index)) {
-          auto f2 = GetLoopLen(*loops_.begin());
-          f2.Visit(kv.second);
-          return kv.second + f.blockexpr_ * f2.len_;
-        }
+  bool IsOutput(const std::string &name) {
+    for (auto &kv : real_outputs_) {
+      if (name == kv.second.as<BufferNode>()->name) {
+        return true;
       }
     }
-    return index;
-  }
-  void CollectStoreWithLoopVar(Stmt &stmt) {
-    StoreWithLoopVar swlv;
-    swlv.old_index = stmt.as<Store>()->index;
-    for (auto &l : loops_) {
-      swlv.loopvars.emplace_back(l->loop_var);
-    }
-    store_with_loopvar_[stmt.as<Store>()->buffer_var] = swlv;
+    return false;
   }
   Stmt Mutate_(const Store *op, const Stmt &s) final {
     Var var = op->buffer_var;
     auto name = var->name_hint;
-    auto index = GetIndex(op->index);
-    if (stitch_buffer_map_.count(name)) {
+    auto index = op->index;
+    if (stitch_buffer_map_.count(name) && !IsOutput(name)) {
       auto info = stitch_buffer_map_[name];
       if (info.type == StorageType::Shared) {
         auto shared_name = info.buf_name;
@@ -249,9 +149,6 @@ class StitchMutate : public IRMutator {
         fix_producer_ = true;
         auto stmt = Store::make(shared, this->Mutate(op->value), this->Mutate(index), op->predicate);
         fix_producer_ = false;
-        if (!loops_.empty()) {
-          CollectStoreWithLoopVar(stmt);
-        }
         if (new_buffer) new_allocate_.insert(stmt.as<Store>());
         return stmt;
       } else {
@@ -260,22 +157,13 @@ class StitchMutate : public IRMutator {
     }
     if (stitch_type_ == StitchOpType::Broadcast)
       return Store::make(op->buffer_var, this->Mutate(op->value), this->Mutate(index), op->predicate);
-    auto stmt = IRMutator::Mutate_(op, s);
-    for (auto &kv : stitch_buffer_map_) {
-      if (kv.second.buf_name == name) {
-        if (!loops_.empty()) {
-          CollectStoreWithLoopVar(stmt);
-        }
-      }
-    }
-    Mapping1Dto2D();
-    return stmt;
+    return IRMutator::Mutate_(op, s);
   }
 
   Expr Mutate_(const Load *op, const Expr &e) final {
     Var var = op->buffer_var;
     auto name = var->name_hint;
-    auto index = GetIndex(op->index);
+    auto index = op->index;
     for (auto &kv : stitch_buffer_map_) {
       if (kv.second.name == name || kv.first == name) {
         auto info = kv.second;
@@ -298,12 +186,6 @@ class StitchMutate : public IRMutator {
     if (fix_producer_ || fix_consumer_) {
       if (IsBlockIdx(name)) return 0;
     }
-    if (IsBlockIdxX(name)) {
-      if (store_attr_.switch_x_2_y) {
-        return block_idx_y;
-      }
-      return block_idx_x;
-    }
     // substitute idx
     if (IsBlockIdxX(name)) return block_idx_x;
     if (IsBlockIdxY(name)) return block_idx_y;
@@ -317,7 +199,6 @@ class StitchMutate : public IRMutator {
  public:
   std::unordered_set<const Store *> new_allocate_;
   std::unordered_map<NodeRef, Expr, air::NodeHash, air::NodeEqual> itervars_;
-  std::unordered_map<const Variable *, Expr> substitute_;
   Expr condition;
   bool add_condition{false};
   size_t phase{0};
@@ -325,14 +206,12 @@ class StitchMutate : public IRMutator {
  private:
   bool fix_producer_{false};
   bool fix_consumer_{false};
-  std::unordered_map<Expr, Expr, air::NodeHash, air::NodeEqual> broadcast_substitute_;
   std::unordered_map<std::string, StitchBufferInfo> &stitch_buffer_map_;
   std::unordered_map<std::string, StitchBufferInfo> &buf_within_op_map_;
   std::vector<std::string> &allocate_revoke_;
-  std::vector<const For *> loops_;
-  std::unordered_map<Var, StoreWithLoopVar, air::NodeHash, air::NodeEqual> store_with_loopvar_;
   StitchAttrInfo &store_attr_;
   std::unordered_map<std::string, Var> vars_;
+  std::unordered_map<std::string, NodeRef> real_outputs_;
   Expr blockdim_x{0};
   Expr blockdim_y{1};
   Expr blockdim_z{1};
@@ -416,14 +295,7 @@ IrAttrInfo GetIRAttr(StitchOpType type, BufferStitchAttr &stitch_attr_info, std:
 
   switch (type) {
     case StitchOpType::Broadcast:
-      CHECK(stitch_attr_info.broadcast_size.defined());
-      ir_attr_info.broadcast_size = stitch_attr_info.broadcast_size;
-      ir_attr_info.dims.blockdim_x = dim_array[0].blockdim_x * dim_array[0].blockdim_y * dim_array[0].blockdim_z;
-      ir_attr_info.dims.griddim_x = grid_dims;
-      ir_attr_info.block_dims = ir_attr_info.dims.blockdim_x;
-      if (dim_array[0].griddim_x == 1 && dim_array[0].griddim_y > 1) {
-        ir_attr_info.switch_x_2_y = true;
-      }
+      ir_attr_info.dims = dim_array[0];
       break;
     case StitchOpType::All_Reduce:
       // If another reduce exists before all_reduce.
@@ -447,34 +319,15 @@ IrAttrInfo GetIRAttr(StitchOpType type, BufferStitchAttr &stitch_attr_info, std:
       break;
     case StitchOpType::Elem:
       ir_attr_info.block_dims = (stitch_attr_info.elemwise_size.as<IntImm>()->value - 1) / grid_dims + 1;
-      ir_attr_info.dims.blockdim_x = ir_attr_info.block_dims;
-      ir_attr_info.dims.griddim_x = grid_dims;
-      ir_attr_info.elemwise_size = stitch_attr_info.elemwise_size;
-      if (dim_array[0].griddim_x == 1 && dim_array[0].griddim_y > 1) {
-        ir_attr_info.switch_x_2_y = true;
-      }
+      ir_attr_info.dims = dim_array[0];
       break;
     default:
       auto dims = dim_array.back();
       ir_attr_info.dims = dims;
       ir_attr_info.block_dims = dims.blockdim_x * dims.blockdim_y * dims.blockdim_z;
   }
-  // special attr for softmax.
   if (AvgType(type_array) == static_cast<int>(StitchOpType::Reduce2D_X) &&
       static_cast<int>(type) <= static_cast<int>(StitchOpType::Broadcast)) {
-    // softmax case.
-    // compute dim attr.
-    auto elemwise_size = stitch_attr_info.elemwise_size;
-    auto l1_tile = elemwise_size.as<IntImm>()->value / grid_dims;
-    CHECK(!stitch_attr_info.loop_extent.empty()) << "No Loop Exists in IR";
-    CHECK_GT(stitch_attr_info.loop_extent[0].as<IntImm>()->value, 0) << "Loop Extent should be greater than zero!";
-    auto l0_tile = l1_tile / stitch_attr_info.loop_extent[0].as<IntImm>()->value;
-    std::string band_idx = "0";
-    std::string axis_idx = "0";
-
-    std::string dim_string = band_idx + " " + axis_idx + " " + std::to_string(l1_tile) + " " + std::to_string(l0_tile);
-
-    ir_attr_info.attrs.Set("dim", StringImm::make(dim_string));
     ir_attr_info.attrs.Set("use_shared_memory", Expr(0));
     ir_attr_info.attrs.Set("use_register_memory", Expr(0));
   }
@@ -484,10 +337,11 @@ IrAttrInfo GetIRAttr(StitchOpType type, BufferStitchAttr &stitch_attr_info, std:
 Stmt StitchFusionGpu(std::vector<Stmt> &stitch_irs, const std::string &kernel_name, StitchAttrInfo &store_attr,
                      std::unordered_map<std::string, StitchBufferInfo> &stitch_buffer_map,
                      std::unordered_map<std::string, StitchBufferInfo> &buf_within_op_map,
-                     std::vector<std::string> &allocate_revoke) {
+                     std::vector<std::string> &allocate_revoke,
+                     const std::unordered_map<std::string, NodeRef> &real_outputs) {
   DumpStitchInfo(kernel_name, store_attr, stitch_buffer_map, buf_within_op_map, allocate_revoke);
   DumpStmt2File("stitch_info/" + kernel_name + "_before_stitch.cc", Block::make(stitch_irs));
-  auto func = StitchMutate(stitch_buffer_map, buf_within_op_map, allocate_revoke, store_attr);
+  auto func = StitchMutate(stitch_buffer_map, buf_within_op_map, allocate_revoke, store_attr, real_outputs);
   CHECK(stitch_irs.size() > 1);
   size_t i = 0;
   for (auto &ir : stitch_irs) {
@@ -498,10 +352,6 @@ Stmt StitchFusionGpu(std::vector<Stmt> &stitch_irs, const std::string &kernel_na
     if (func.add_condition) {
       ir = AddCondition(func.condition).Run(ir);
       func.add_condition = false;
-    }
-    if (f.dims.blockdim_y == 1 && !func.substitute_.empty()) {
-      ir = Substitute(ir, func.substitute_);
-      func.substitute_.clear();
     }
     ++i;
     ir = Block::make(ir, Evaluate::make(Expr("=============split===============")));

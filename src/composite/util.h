@@ -19,8 +19,6 @@
 #include "picojson.h"
 
 namespace akg {
-constexpr auto kMsAscendKernelPath = "./kernel_meta/";
-constexpr auto kMsGpuKernelPath = "./cuda_meta";
 constexpr auto BLOCK_IDX_X = "blockIdx.x";
 constexpr auto BLOCK_IDX_Y = "blockIdx.y";
 constexpr auto BLOCK_IDX_Z = "blockIdx.z";
@@ -28,6 +26,7 @@ constexpr auto THREAD_IDX_X = "threadIdx.x";
 constexpr auto THREAD_IDX_Y = "threadIdx.y";
 constexpr auto THREAD_IDX_Z = "threadIdx.z";
 constexpr auto BLOCKIDX = "blockIdx.";
+constexpr auto THREADIDX = "threadIdx.";
 constexpr auto BLOCKIDX_LEN = 9;
 constexpr auto SHARED = "shared";
 constexpr auto ALLOC = "ALLOC";
@@ -44,6 +43,7 @@ bool IsBlockIdx(const std::string &name);
 bool IsBlockIdxX(const std::string &name);
 bool IsBlockIdxY(const std::string &name);
 bool IsBlockIdxZ(const std::string &name);
+bool IsThreadIdx(const std::string &name);
 bool IsThreadIdxX(const std::string &name);
 bool IsThreadIdxY(const std::string &name);
 bool IsThreadIdxZ(const std::string &name);
@@ -62,7 +62,7 @@ std::string CreateDataFormatKey(const std::string &tensor_name);
 using FuncRefList = std::vector<FunctionRef>;
 using FuncRefMap = std::unordered_map<FunctionRef, FunctionRef, NodeHash, NodeEqual>;
 using FuncRefSet = std::unordered_set<FunctionRef, NodeHash, NodeEqual>;
-using FuncRefGraph = std::unordered_map<FunctionRef, FuncRefSet, NodeHash, NodeEqual>;
+using FuncRefGraph = std::unordered_map<FunctionRef, FuncRefList, NodeHash, NodeEqual>;
 using FuncTensorMap = std::unordered_map<FunctionRef, Tensor, NodeHash, NodeEqual>;
 using FuncStmtMap = std::unordered_map<FunctionRef, const Provide *, NodeHash, NodeEqual>;
 using FuncShape = std::unordered_map<FunctionRef, Array<Expr>, NodeHash, NodeEqual>;
@@ -78,7 +78,7 @@ struct BuildOpt {
   bool stitch{false};
   size_t stitch_ir_idx_{0};
   bool fold_dim{true};
-  FuncRefSet input_funcs;
+  FuncRefList input_funcs;
   FuncRefList output_funcs;
 
   bool enable_dump{true};
@@ -179,7 +179,7 @@ struct Graph {
   FuncRefGraph pre_graph;
   FuncRefGraph post_graph;
   FuncStmtMap func_stmts;
-  FuncRefSet input_funcs;
+  FuncRefList input_funcs;
   FuncRefList output_funcs;
   FuncRefSet visited_funcs;
   FuncShape func_shape;
@@ -198,7 +198,7 @@ struct Graph {
 
 class StmtToGraph : public IRVisitor {
  public:
-  StmtToGraph(const FuncRefSet &input_funcs, const FuncRefList &output_funcs) {
+  StmtToGraph(const FuncRefList &input_funcs, const FuncRefList &output_funcs) {
     g_.input_funcs = input_funcs;
     g_.output_funcs = output_funcs;
   };
@@ -207,24 +207,24 @@ class StmtToGraph : public IRVisitor {
   void Visit_(const Provide *op) override {
     auto call = op->value.as<Call>();
     CHECK(call);
-    FuncRefSet inputs = GetInputsFunc(call->args);
+    FuncRefList inputs = GetInputsFunc(call->args);
     FunctionRef output = op->func;
     g_.pre_graph[output] = inputs;
     for (const auto &input : inputs) {
-      g_.post_graph[input].insert(output);
+      g_.post_graph[input].emplace_back(output);
     }
     g_.func_stmts[op->func] = op;
     g_.func_shape[op->func] = op->args;
   }
-  FuncRefSet GetInputsFunc(const Array<Expr> &inputs) {
-    FuncRefSet set;
+  FuncRefList GetInputsFunc(const Array<Expr> &inputs) {
+    FuncRefList list;
     for (const auto &item : inputs) {
       if (auto call = item.as<Call>()) {
-        set.insert(call->func);
+        list.emplace_back(call->func);
         g_.func_shape[call->func] = call->args;
       }
     }
-    return set;
+    return list;
   }
 
  public:
@@ -456,8 +456,17 @@ class GridBlockDimsAttr : public IRVisitor {
  public:
   GridBlockDims dims;
 };
+Map<std::string, NodeRef> SetAutoFuseAttr(const std::vector<size_t> &split_index,
+                                          const Map<std::string, NodeRef> &attrs);
 Map<std::string, NodeRef> BindBlockAndThread(GridBlockDims &dims, bool poly, const Map<std::string, NodeRef> &attrs);
 Stmt InsertSync(Stmt &s);
+
+inline std::string GetDumpIRFlag() {
+  const auto *f = air::runtime::Registry::Get("get_dump_ir_flag");
+  CHECK(f != nullptr) << "Function get_dump_ir_flag is not registed";
+
+  return (*f)().operator std::string();
+}
 }  // namespace akg
 
 #endif  // COMPOSITE_UTIL_H_
