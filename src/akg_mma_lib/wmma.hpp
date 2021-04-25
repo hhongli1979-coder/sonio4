@@ -146,11 +146,11 @@ class fragment<nvcuda::wmma::matrix_b, 32, 32, 4, half, nvcuda::wmma::row_major>
 template <>
 class fragment<nvcuda::wmma::accumulator, 32, 32, 4, float> : public __frag_base<float, 32> {};
 
-template <class D, class S, int size>
-__device__ inline void fill_fragment(__frag_base<D, size> &f, const S v) {
+template <class T, class S, int size>
+__device__ inline void fill_fragment(__frag_base<T, size> &f, const S v) {
   #pragma unroll
   for (unsigned i = 0; i < f.num_elements; i++) {
-    f.x[i] = cast<D>(v);
+    f.x[i] = cast<T>(v);
   }
 }
 
@@ -608,37 +608,70 @@ MMA_M16N16_F16_F16(row, row, 8);
 
 MMA_M32N32K4_F32_F32(col, row);
 
-template <class D, class S, int size>
-__device__ inline void fragment_add(__frag_base<D, size> &c, const __frag_base<D, size> &a, const __frag_base<D, size> &b) {
+template <class T, int size>
+__device__ inline void fragment_add(__frag_base<T, size> &c, const __frag_base<T, size> &a, const __frag_base<T, size> &b) {
   #pragma unroll
   for (unsigned i = 0; i < c.num_elements; i++) {
     c.x[i] = a.x[i] + b.x[i];
   }
 }
 
-template <class D, class S, int size>
-__device__ inline void fragment_sub(__frag_base<D, size> &c, const __frag_base<D, size> &a, const __frag_base<D, size> &b) {
+template <class T, int size>
+__device__ inline void fragment_sub(__frag_base<T, size> &c, const __frag_base<T, size> &a, const __frag_base<T, size> &b) {
   #pragma unroll
   for (unsigned i = 0; i < c.num_elements; i++) {
     c.x[i] = a.x[i] - b.x[i];
   }
 }
 
-template <class D, class S, int size>
-__device__ inline void fragment_mul(__frag_base<D, size> &c, const __frag_base<D, size> &a, const __frag_base<D, size> &b) {
+template <class T, int size>
+__device__ inline void fragment_mul(__frag_base<T, size> &c, const __frag_base<T, size> &a, const __frag_base<T, size> &b) {
   #pragma unroll
   for (unsigned i = 0; i < c.num_elements; i++) {
     c.x[i] = a.x[i] * b.x[i];
   }
 }
 
-template <class D, class S, int size>
-__device__ inline void fragment_div(__frag_base<D, size> &c, const __frag_base<D, size> &a, const __frag_base<D, size> &b) {
+template <class T, int size>
+__device__ inline void fragment_div(__frag_base<T, size> &c, const __frag_base<T, size> &a, const __frag_base<T, size> &b) {
   #pragma unroll
   for (unsigned i = 0; i < c.num_elements; i++) {
     c.x[i] = a.x[i] / b.x[i];
   }
 }
+
+template <class T, int size>
+__device__ inline void fragment_add(__frag_base<T, size> &c, const __frag_base<T, size> &a, const T b) {
+  #pragma unroll
+  for (unsigned i = 0; i < c.num_elements; i++) {
+    c.x[i] = a.x[i] + b;
+  }
+}
+
+template <class T, int size>
+__device__ inline void fragment_sub(__frag_base<T, size> &c, const __frag_base<T, size> &a, const T b) {
+  #pragma unroll
+  for (unsigned i = 0; i < c.num_elements; i++) {
+    c.x[i] = a.x[i] - b;
+  }
+}
+
+template <class T, int size>
+__device__ inline void fragment_mul(__frag_base<T, size> &c, const __frag_base<T, size> &a, const T b) {
+  #pragma unroll
+  for (unsigned i = 0; i < c.num_elements; i++) {
+    c.x[i] = a.x[i] * b;
+  }
+}
+
+template <class T, int size>
+__device__ inline void fragment_div(__frag_base<T, size> &c, const __frag_base<T, size> &a, const T b) {
+  #pragma unroll
+  for (unsigned i = 0; i < c.num_elements; i++) {
+    c.x[i] = a.x[i] / b;
+  }
+}
+
 }  // namespace wmma
 }  // namespace akg
 
