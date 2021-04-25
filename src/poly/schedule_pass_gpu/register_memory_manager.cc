@@ -573,7 +573,7 @@ isl::schedule RegisterMemoryManager::Run(isl::schedule sch) {
       marker_name = PROMOTE_REGISTER_TO_SHARED;
     }
     sch = InsertMarkerForThreadGroup(sch, write_name, marker_name);
-    return sch;
+    return scop_info_.sync_manager_.InsertPromotionSync(sch);
   }
 
   auto res_node = GetRegisterPromotedNode(root);
@@ -585,7 +585,8 @@ isl::schedule RegisterMemoryManager::Run(isl::schedule sch) {
     sch = HoistRegisterMemory(root, depth);
   }
 
-  return sch;
+  return scop_info_.sync_manager_.InsertPromotionSync(sch);
+  ;
 }
 
 }  // namespace poly

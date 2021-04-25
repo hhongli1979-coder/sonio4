@@ -1334,58 +1334,20 @@ isl::schedule_node InsertExtensionBeforeOrAfter(ScopInfo &scop_info, isl::schedu
     if (isl_bool_true == before) {
       tree = tree.ancestor(2).child(0).child(0);
     } else {
+      auto domain = schedule.domain();
+      bool is = false;
+      domain.foreach_set([&is](const isl::set &set) -> void {
+        if (set.get_tuple_name() == SHARED_WRITE_ID_NAME) {
+          is = true;
+        }
+      });
       int size = tree.ancestor(2).n_children();
-      tree = tree.ancestor(2).child(size - 1).child(0);
+      size = is ? size - 2 : size - 1;
+      tree = tree.ancestor(2).child(size).child(0);
     }
   }
 
   if (scop_info.user_config_.GetTarget() == TARGET_CUDA && USE_SIMPLE_EXTENSION) {
-    if (auto graft_band = graft.child(0).as<isl::schedule_node_band>()) {
-      auto graft_domain = graft_band.get_partial_schedule().domain();
-      bool is_compute_shared = false;
-      graft_domain.foreach_set([&is_compute_shared](isl::set s) {
-        if (s.get_tuple_name() == SHARED_WRITE_ID_NAME) {
-          is_compute_shared = true;
-        }
-      });
-
-      if (!is_compute_shared) {
-        return InsertExtensionSimple(tree, graft, before, index);
-      }
-
-      auto IsComputePromotion = [](const isl::schedule_node &node) -> bool {
-        if (!node.isa<isl::schedule_node_filter>()) {
-          return false;
-        }
-        auto filter_node = node.as<isl::schedule_node_filter>();
-        isl::union_set uset = filter_node.get_filter();
-        bool is_compute_gm = false;
-        uset.foreach_set([&is_compute_gm](isl::set s) {
-          if (s.get_tuple_name() == WRITE_ID_NAME) {
-            is_compute_gm = true;
-          }
-        });
-        return is_compute_gm;
-      };
-
-      if (!tree.has_parent()) {
-        return InsertExtensionSimple(tree, graft, before, index);
-      }
-      int sync_number = SYNC_NUMBER_BEFORE_GMWRITE;
-      auto gm_node = tree.parent();
-      auto temp_gm_node = gm_node;
-      while (sync_number != 0 && gm_node.has_previous_sibling()) {
-        temp_gm_node = temp_gm_node.previous_sibling();
-        --sync_number;
-      }
-      bool is_wrong_order = !sync_number && IsComputePromotion(gm_node.previous_sibling());
-
-      if (!is_wrong_order) {
-        return InsertExtensionSimple(tree, graft, before, index);
-      }
-      gm_node = temp_gm_node.child(0);
-      tree = gm_node;
-    }
     return InsertExtensionSimple(tree, graft, before, index);
   }
 

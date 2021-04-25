@@ -22,6 +22,7 @@
 #include <memory>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include <iostream>
 
 namespace akg {
@@ -49,7 +50,7 @@ struct Synchronization {
   bool IsEqual(const Synchronization &sync) { return (this->pos == sync.pos && this->level == sync.level); }
 };
 
-using SyncBetween = std::pair<SyncCandidate*, Synchronization>;
+using SyncBetween = std::pair<SyncCandidate *, Synchronization>;
 
 struct SyncCandidate {
   SyncCandidate(int i, int len) : idx(i), length(len){};
@@ -129,11 +130,13 @@ struct SyncCandidate {
       std::cout << std::endl;
       std::cout << "Block level sync count: " << std::endl;
       for (const auto &p : node->num_block_sync_to) {
-        std::cout << "[No." << node->idx << "]" << " -> [No." << p.first->idx << "] : #" << p.second << " sync." << std::endl;
+        std::cout << "[No." << node->idx << "]"
+                  << " -> [No." << p.first->idx << "] : #" << p.second << " sync." << std::endl;
       }
       std::cout << "Warp level sync count: " << std::endl;
       for (const auto &p : node->num_warp_sync_to) {
-        std::cout << "[No." << node->idx << "]" << " -> [No." << p.first->idx << "] : #" << p.second << " sync." << std::endl;
+        std::cout << "[No." << node->idx << "]"
+                  << " -> [No." << p.first->idx << "] : #" << p.second << " sync." << std::endl;
       }
       std::cout << "====================================================" << std::endl;
     });
@@ -146,7 +149,7 @@ class SyncManager {
   ~SyncManager() {}
 
   isl::schedule_node InsertExtensionNode(const isl::schedule_node &node, SyncLevel level, bool after);
-  isl::schedule_node InsertPromotionSync(const isl::schedule_node &tree, const bool enable_matmul);
+  isl::schedule InsertPromotionSync(const isl::schedule &sch);
 
  private:
   isl::ctx ctx_;
@@ -157,6 +160,10 @@ class SyncManager {
   isl::id GetWarpSyncId() const;
 
   isl::map GetExtensionSpace(const isl::schedule_node &node, SyncLevel level);
+
+  bool IsRepeatSync(const isl::schedule_node orig_node);
+  isl::schedule InsertSharedWriteTensorSync(const isl::schedule &sch,
+                                            const std::unordered_set<std::string> write_shared_tensor);
 };
 }  // namespace poly
 }  // namespace ir
