@@ -237,6 +237,9 @@ class FuseCheck {
   }
 
   bool NeedToFuse() {
+    if (HasReshape()) {
+      return false;
+    }
     if (has_matmul_ || has_extern_) {
       return false;
     }
@@ -299,6 +302,17 @@ class FuseCheck {
     if (has_broadcast) {
       is_broadcast_elemwise_ = true;
     }
+  }
+
+  bool HasReshape() {
+    for (const auto &s : sch_->stages) {
+      auto op = s->op;
+      CHECK(op.defined());
+      if (op->name.find("T_reshape") == 0) {
+        return true;
+      }
+    }
+    return false;
   }
 
   std::unordered_map<Operation, Operation> compute_at_pairs_;
