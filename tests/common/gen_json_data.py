@@ -17,6 +17,7 @@ import json
 import logging
 import inspect
 import numpy as np
+import subprocess
 from tests.common.gen_random import random_gaussian
 
 
@@ -204,6 +205,35 @@ def trans_data_dsl(inputs, output, attr):
     return get_trans_data_str(input_name, output_name, ori_shape, src_format, dst_format)
 
 
+def np_matmul_str(inputs, output, attr):
+    trans_a = get_attr(attr, "transpose_a")
+    trans_b = get_attr(attr, "transpose_b")
+    input_0 = inputs[0][0]
+    input_1 = inputs[1][0]
+    res = ""
+    if input_0['data_type'] == "float16":
+        tmp = "%s = %s.astype(np.float32)" % (get_input(input_0), get_input(input_0))
+        res = res + tmp + "\n"
+    if input_1['data_type'] == "float16":
+        tmp = "%s = %s.astype(np.float32)" % (get_input(input_1), get_input(input_1))
+        res = res + tmp + "\n"
+    
+    if trans_a and trans_b:
+        res += "%s = np.dot(np.swapaxes(%s, -1, -2), np.swapaxes(%s, -1, -2))" %\
+              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+    elif trans_a:
+        res += "%s = np.dot(np.swapaxes(%s, -1, -2), %s)" %\
+              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+    elif trans_b:
+        res += "%s = np.dot(%s, np.swapaxes(%s, -1, -2))" %\
+              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+    else:
+        res += "%s = np.dot(%s, %s)" %\
+              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+    if output[0]['data_type'] == "float16":
+        res += "\n" + "%s = %s.astype(np.float16)" % (output[0]['tensor_name'], output[0]['tensor_name'])
+    return res
+
 
 def batchmatmul_str(inputs, output, attr):
     trans_a = get_attr(attr, "transpose_a")
@@ -233,6 +263,8 @@ def matmul_str(inputs, output, attr):
 
     left_format = get_attr(attr, "left_format")
     right_format = get_attr(attr, "right_format")
+    trans_a = get_attr(attr, "transpose_a")
+    trans_b = get_attr(attr, "transpose_b")
     left_input = inputs[0][0]
     right_input = inputs[1][0]
     output_name = output[0]['tensor_name']
@@ -251,9 +283,17 @@ def matmul_str(inputs, output, attr):
         right_ori_shape = convert_fracal_shape(right_input['shape'], "zN")
         right_trans_str = get_trans_data_str(right_input_name, right_input_name, right_ori_shape, right_format, 'DefaultFormat')
         res = res + right_trans_str + "\n"
-    matmul_str = batchmatmul_str(inputs, output, attr)
+    matmul_str = np_matmul_str(inputs, output, attr)
     res = res + matmul_str + "\n"
 
+    has_bias = (len(inputs) > 2)
+    if has_bias:
+        bias=inputs[2][0]
+        bias_shape = right_ori_shape[-2] if trans_b else right_ori_shape[-1] 
+        if bias['shape'][0] != bias_shape:
+            res += "%s = random_gaussian([%s, ], miu=1, sigma=0.1).astype(np.%s) \n" % (get_input(bias), str(bias_shape), bias['data_type'])
+
+        res += "%s = np.add(%s, %s)\n" % (output_name, output_name, get_input(bias))
     if output_format != 'DefaultFormat':
         output_trans_str = get_trans_data_str(output_name, output_name, output_shape, 'DefaultFormat', output_format)
         res = res + output_trans_str + "\n"
@@ -302,7 +342,7 @@ op_dsl = {
         (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Cast": lambda inputs, output, attr: cast_str(inputs, output, attr),
     "Reshape": lambda inputs, output, attr: "%s = np.reshape(%s, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0]), attr[0]['value']),
+        (output[0]['tensor_name'], get_input(inputs[0][0]), get_attr(attr, "shape")),
     "OneHot": lambda inputs, output, attr: "%s = np.one_hot(%s, %s, %s, %s, %s, %s)" %
         (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]), get_input(inputs[2][0]),
         attr[0]['value'], attr[1]['value'], inputs[0][0]['data_type']),
@@ -313,7 +353,7 @@ op_dsl = {
                                            for i in range(0, len(inputs[0]))])),
     "Tile": lambda inputs, output, attr: "%s = np.tile(%s, %s)" %
         (output[0]['tensor_name'], get_input(
-        inputs[0][0]), attr[0]['value']),
+        inputs[0][0]), get_attr(attr, "multiples")),
     "Reciprocal": lambda inputs, output, attr: "%s = np.divide(1.0, %s)" %
         (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Equal": lambda inputs, output, attr: "%s = np.equal(%s, %s)" %
@@ -344,7 +384,7 @@ op_dsl = {
     "EquivFormat": lambda inputs, output, attr: "%s = %s" %
         (output[0]['tensor_name'], get_input(inputs[0][0])),
     "ExpandDims": lambda inputs, output, attr: "%s = np.expand_dims(%s, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0]), attr[0]['value']),
+        (output[0]['tensor_name'], get_input(inputs[0][0]), get_attr(attr, "axis")),
     "Transpose": lambda inputs, output, attr: transpose_str(inputs, output, attr),
     "TransData": trans_data_dsl,
     "BroadcastTo": lambda inputs, output, attr: broadcast_str(inputs, output, attr),
@@ -365,7 +405,15 @@ def gen_json_data(op_desc):
     output_indexes = []
     expect = []
 
-    p = CodePrinter('json_data.py')
+    op_name = desc.get("op")
+    if len(op_name.split("_")) > 0:
+        op_hash = op_name.split("_")[-1]
+    else:
+        import time
+        op_hash = str(time.time())
+
+    uni_file_name = "json_data_" + op_hash + ".py"
+    p = CodePrinter(uni_file_name)
     idx = 0
 
     # Collect input which should be processed by atomic clean.
@@ -495,8 +543,8 @@ def gen_json_data(op_desc):
 
     p.close()
 
-    with open("json_data.py", 'r') as f:
+    with open(uni_file_name, 'r') as f:
         sent = f.read()
     exec(sent)
-
+    subprocess.run("rm %s" % uni_file_name, shell=True)
     return input_for_mod, expect, output_indexes

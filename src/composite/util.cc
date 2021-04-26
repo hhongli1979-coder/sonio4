@@ -17,10 +17,11 @@
 #include <fstream>
 
 namespace akg {
-bool IsBlockIdx(const std::string &name) { return name.find("blockIdx") != std::string::npos; }
+bool IsBlockIdx(const std::string &name) { return name.find(BLOCKIDX) != std::string::npos; }
 bool IsBlockIdxX(const std::string &name) { return name == BLOCK_IDX_X; }
 bool IsBlockIdxY(const std::string &name) { return name == BLOCK_IDX_Y; }
 bool IsBlockIdxZ(const std::string &name) { return name == BLOCK_IDX_Z; }
+bool IsThreadIdx(const std::string &name) { return name.find(THREADIDX) != std::string::npos; }
 bool IsThreadIdxX(const std::string &name) { return name == THREAD_IDX_X; }
 bool IsThreadIdxY(const std::string &name) { return name == THREAD_IDX_Y; }
 bool IsThreadIdxZ(const std::string &name) { return name == THREAD_IDX_Z; }
@@ -90,6 +91,18 @@ std::string GetOpName(const Provide *p) {
 std::string CreateDataFormatKey(const std::string &tensor_name) {
   std::string key = tensor_name + "_format";
   return key;
+}
+
+Map<std::string, NodeRef> SetAutoFuseAttr(const std::vector<size_t> &split_index,
+                                          const Map<std::string, NodeRef> &attrs) {
+  Map<std::string, NodeRef> new_attrs;
+  if (attrs.defined()) new_attrs = attrs;
+  std::stringstream ss;
+  for (const auto &split : split_index) {
+    ss << split << " ";
+  }
+  new_attrs.Set("auto_fuse_split", Expr(ss.str()));
+  return new_attrs;
 }
 
 Map<std::string, NodeRef> BindBlockAndThread(GridBlockDims &dims, bool poly, const Map<std::string, NodeRef> &attrs) {

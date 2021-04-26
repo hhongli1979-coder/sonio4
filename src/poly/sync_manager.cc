@@ -92,6 +92,10 @@ isl::schedule SyncManager::InsertPromotionSync(const isl::schedule &sch) {
       return node;
     }
 
+    if (node.n_children() <= 1) {
+      return node;
+    }
+
     bool find_read_or_write = false;
     for (int i = node.n_children() - 1; i >= 0; --i) {
       auto filter_node = node.child(i).as<isl::schedule_node_filter>();
@@ -158,6 +162,10 @@ isl::schedule SyncManager::InsertSharedWriteTensorSync(const isl::schedule &sch,
   auto InsertSharedWriteTensorSyncForFilter = [this,
                                                write_shared_tensor](isl::schedule_node node) -> isl::schedule_node {
     if (!node.isa<isl::schedule_node_sequence>()) {
+      return node;
+    }
+
+    if (node.n_children() <= 1) {
       return node;
     }
 

@@ -87,5 +87,6 @@ REGISTER_PASS(ValueNumbering);
 REGISTER_PASS(TensorAccessRewrite);
 REGISTER_PASS(ReconstructLayout);
 REGISTER_PASS(MergeSharedMem);
+REGISTER_PASS(SwizzleGPU);
 }  // namespace ir
 }  // namespace akg
