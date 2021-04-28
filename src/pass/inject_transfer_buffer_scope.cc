@@ -21,6 +21,7 @@
 #include <arithmetic/compute_expr.h>
 #include <ir_pass.h>
 #include "build_module.h"
+#include "utils.h"
 
 namespace akg {
 namespace ir {
@@ -59,16 +60,19 @@ class PrefetchScopeInjector : public IRMutator {
   Stmt Mutate_(const AttrStmt *op, const Stmt &s) final {
     if (op->attr_key == air::ir::attr::storage_scope && op->value.as<StringImm>()->value == "shared") {
       touched_.insert(op->node.as<Variable>());
-    } else if (op->attr_key ==  "shared_mem_promoted_complete") {
+    } else if (op->attr_key == "shared_mem_promoted_complete") {
       if_shared_promoted_ = true;
-    } else if (op->attr_key ==  "promote_register_to_global" || op->attr_key == "promote_register_to_shared") {
+    } else if (op->attr_key == "promote_register_to_global" || op->attr_key == "promote_register_to_shared") {
       if_shared_finished_ = true;
     } else if (op->attr_key == "promote_vectorization") {
       is_vectorize_ = true;
       auto res = IRMutator::Mutate_(op, s);
       if (need_prefetch_) {
-        res = AttrStmt::make(prefetch_var_, PREFETCH_SCOPE, 1, res);
-        if_prefetch_injected_ = true;
+        if (HasOuterLoop()) {
+          prefetch_outer_loop_ = (loop_nest_.back()->extent).as<IntImm>()->value;
+          res = AttrStmt::make(prefetch_var_, PREFETCH_SCOPE, 1, res);
+          if_prefetch_injected_ = true;
+        }
         need_prefetch_ = false;
       }
       is_vectorize_ = false;
@@ -125,24 +129,33 @@ class PrefetchScopeInjector : public IRMutator {
   }
   bool HasOuterLoop() { return !loop_nest_.empty(); }
   Stmt Mutate_(const For *op, const Stmt &s) final {
-    if (IsPrefetchBlock(s) && HasOuterLoop()) {
-      prefetch_outer_loop_ = (loop_nest_.back()->extent).as<IntImm>()->value;
-      if (is_vectorize_) {
+    if (is_vectorize_) {
+      if (IsPrefetchBlock(s)) {
         need_prefetch_ = true;
         return s;
+      } else {
+        return IRMutator::Mutate_(op, s);
       }
-      if_prefetch_injected_ = true;
-      return AttrStmt::make(prefetch_var_, PREFETCH_SCOPE, 1, s);
     } else {
-      loop_nest_.push_back(op);
-      auto stmt = IRMutator::Mutate_(op, s);
-      loop_nest_.pop_back();
-      return stmt;
+      if (IsPrefetchBlock(s) && HasOuterLoop()) {
+        prefetch_outer_loop_ = (loop_nest_.back()->extent).as<IntImm>()->value;
+        if_prefetch_injected_ = true;
+        return AttrStmt::make(prefetch_var_, PREFETCH_SCOPE, 1, s);
+      } else {
+        loop_nest_.push_back(op);
+        auto stmt = IRMutator::Mutate_(op, s);
+        loop_nest_.pop_back();
+        return stmt;
+      }
     }
   }
 
   Stmt Mutate_(const Store *op, const Stmt &s) final {
-    if (IsPrefetchBlock(s) && HasOuterLoop()) {
+    if (is_vectorize_ && IsPrefetchBlock(s)) {
+      need_prefetch_ = true;
+      return s;
+    } else if (!is_vectorize_ && IsPrefetchBlock(s) && HasOuterLoop()) {
+      prefetch_outer_loop_ = (loop_nest_.back()->extent).as<IntImm>()->value;
       if_prefetch_injected_ = true;
       return AttrStmt::make(prefetch_var_, PREFETCH_SCOPE, 1, s);
     } else {
@@ -192,7 +205,8 @@ class IfResouceIsEnough : public IRVisitor {
           if (!shared_usage_.defined()) {
             shared_usage_ = make_const(alloc->extents[0].type(), 0);
           }
-          shared_usage_ += air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() * alloc->type.bytes();
+          shared_usage_ +=
+            air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() * alloc->type.bytes();
         } else if (op->value.as<StringImm>()->value == "local") {
           promote_local_usage_ +=
             air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() * alloc->type.bytes();
@@ -200,7 +214,7 @@ class IfResouceIsEnough : public IRVisitor {
           promote_local_usage_ += air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() /
                                   Expr(WMMA_FACTOR_C) * alloc->type.bytes();
         } else if (op->value.as<StringImm>()->value == "wmma.matrix_b" ||
-                  op->value.as<StringImm>()->value == "wmma.matrix_a") {
+                   op->value.as<StringImm>()->value == "wmma.matrix_a") {
           promote_local_usage_ += air::arith::ComputeReduce<Mul>(alloc->extents, Expr()) * alloc->type.lanes() /
                                   Expr(WMMA_FACTOR_AB) * alloc->type.bytes();
         }
@@ -290,8 +304,8 @@ class ThreadGroupScopeInjector : public IRMutator {
       Stmt body = Mutate(op->body);
       return AttrStmt::make(op->node, op->attr_key, op->value,
                             AttrStmt::make(thread_var_, THREAD_GROUP_OFFSET, thread_offset_, body));
-    } else if (op->attr_key == "promote_register_to_shared" || op->attr_key == "promote_shared_to_global"
-    || op->attr_key == "promote_register_to_global" || op->attr_key == "shared_mem_promoted_complete") {
+    } else if (op->attr_key == "promote_register_to_shared" || op->attr_key == "promote_shared_to_global" ||
+               op->attr_key == "promote_register_to_global" || op->attr_key == "shared_mem_promoted_complete") {
       Stmt body = Mutate(op->body);
       return AttrStmt::make(
         op->node, op->attr_key, op->value,
@@ -346,22 +360,34 @@ Stmt InjectTransferBufferScope(Stmt stmt) {
       }
     }
   }
-   if (enable_transfer_buffer || enable_double_buffer) {
-     if (enable_thread_group) {
+  // avoid enabling two modes
+  if (enable_double_buffer) {
+    enable_transfer_buffer = false;
+  }
+  Stmt stmt_after_prefetch = stmt;
+  if (enable_transfer_buffer || enable_double_buffer) {
+    if (enable_thread_group) {
       const Var thread_group_var = resource_calc.GetThreadGroupVar();
       const Expr thread_group_offset = resource_calc.GetThreadGoupOffset();
-      return ThreadGroupScopeInjector().Inject(new_stmt, thread_group, thread_group_var, thread_group_offset); 
-     } else {
-       return new_stmt;
-     }
-   } else {
-     return stmt;
-   }
+      stmt_after_prefetch =
+        ThreadGroupScopeInjector().Inject(new_stmt, thread_group, thread_group_var, thread_group_offset);
+    } else {
+      stmt_after_prefetch = new_stmt;
+    }
+  }
+  // add an attr of prefetch_mode
+  int prefetch_mode = static_cast<int>(PrefetchMode::DEFAULT);
+  if (enable_double_buffer && enable_thread_group) {
+    prefetch_mode = static_cast<int>(PrefetchMode::DOUBLEBUFFER_THREADGROUP);
+  } else if (enable_transfer_buffer && enable_thread_group) {
+    prefetch_mode = static_cast<int>(PrefetchMode::TRANSFERBUFFER_THREADGROUP);
+  } else if (enable_double_buffer) {
+    prefetch_mode = static_cast<int>(PrefetchMode::DOUBLEBUFFER);
+  } else if (enable_transfer_buffer) {
+    prefetch_mode = static_cast<int>(PrefetchMode::TRANSFERBUFFER);
+  }
+  return AttrStmt::make(Expr("INFO"), ATTR_PREFETCH_MODE, prefetch_mode, stmt_after_prefetch);
 }
 
 }  // namespace ir
 }  // namespace akg
-
-
-
-  

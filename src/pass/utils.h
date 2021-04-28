@@ -400,6 +400,11 @@ class AttrIRMutator : public IRMutator {
 Array<Expr> GetBinaryOpExprChildren(const Expr &e);
 
 Array<VarExpr> GetVarsInExpr(const Expr &expr, bool exclude_upper_case_vars = false);
+
+static constexpr auto ATTR_PREFETCH_MODE = "prefetch_mode";
+enum class PrefetchMode {
+  DEFAULT = 0, TRANSFERBUFFER, DOUBLEBUFFER, TRANSFERBUFFER_THREADGROUP, DOUBLEBUFFER_THREADGROUP
+};
 }  // namespace ir
 }  // namespace akg
 
