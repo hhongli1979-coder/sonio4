@@ -125,6 +125,9 @@ isl::schedule_node InsertExtensionNodeBeforeOrAfter(const isl::schedule_node &no
 isl::schedule InsertMarkerForThreadGroup(const isl::schedule sch, const std::string write_name,
                                          const std::string marker_name);
 std::string GetMarkerName(const isl::schedule_node &node, std::string find_name);
+
+isl::union_set GetBlockMappingFilterInfo(const isl::schedule_node node, MappingCfg *block_cfg,
+                                         std::unordered_map<std::string, MappingCfg *> replace_cfg);
 isl::union_set GatherMappingsTo(const isl::schedule_node &root, MappingCfg *cfg);
 
 bool ReuseTensorCluster(const TensorFootprintCluster &cluster, const isl::multi_union_pw_aff &outer_pw_aff);
@@ -134,6 +137,8 @@ isl::schedule_node CollectMarkNodeOnPromotion(isl::schedule_node root, const std
 std::unordered_map<std::string, std::string> GetMatmulTensorsName(ScopInfo &scop_info);
 
 bool IsTensorAB(const std::string &item, ScopInfo &scop_info);
+
+isl::schedule_node AdjustConvScheduleTreeStructure(const isl::schedule_node &orig_node, const bool is_promotion = true);
 
 }  // namespace poly
 }  // namespace ir

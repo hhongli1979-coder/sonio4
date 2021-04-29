@@ -142,6 +142,7 @@ isl::schedule_node RealizeManager::InsertRealize(const isl::schedule_node &root)
   while (!end) {
     res_root = BreadthFirstTopDown(res_root, end);
   }
+
   return res_root;
 }
 

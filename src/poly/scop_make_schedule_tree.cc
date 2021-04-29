@@ -480,21 +480,45 @@ class ScopMakeScheduleTree final : protected IRVisitor {
       return false;
     }
 
+    SetMmaModeForTensor(tensor_a_name, tensor_b_name);
+    scop_info_.user_config_.SetEnableTensorCore(enable_tensor_core);
+    scop_info_.user_config_.SetEnableMatmul(true);
+    scop_info_.user_config_.SetEnableAkgReduceLib(false);
+
+    return true;
+  }
+
+  void SetMmaModeForTensor(const std::string tensor_a_name, const std::string tensor_b_name) {
+    std::string custom_dim = scop_info_.user_config_.GetBDim();
+    if (!custom_dim.empty() && !scop_info_.user_config_.GetEnableConvTensorCore()) {
+      const int each_axis_size = 4;
+      const int m_axis_pos = 1;
+      const int n_axis_pos = 2;
+      const int k_axis_pos = 3;
+
+      Mma mma;
+      std::vector<std::string> dim_str = Split(custom_dim, " ");
+      int batch_number = static_cast<int>(scop_info_.analysis_result_.GetBatchAxisNumForMatmul()) > 0 ? 1 : 0;
+      int real_m_axis_pos = (m_axis_pos + batch_number) * each_axis_size - 1;
+      int real_n_axis_pos = (n_axis_pos + batch_number) * each_axis_size - 1;
+      int real_k_axis_pos = (k_axis_pos + batch_number) * each_axis_size - 1;
+      mma.m = static_cast<int>(WrappedStrtol(dim_str[real_m_axis_pos]));
+      mma.n = static_cast<int>(WrappedStrtol(dim_str[real_n_axis_pos]));
+      mma.k = static_cast<int>(WrappedStrtol(dim_str[real_k_axis_pos]));
+
+      scop_info_.analysis_result_.SetMmaMode(mma);
+      return;
+    }
+
+    Mma mma;
     auto matrix_a_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_a_name];
     auto matrix_b_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_b_name];
-    Mma mma;
     if (matrix_a_major == COL_MAJOR && matrix_b_major == ROW_MAJOR) {
       mma = {32, 32, 4};
     } else {
       mma = {16, 16, 8};
     }
     scop_info_.analysis_result_.SetMmaMode(mma);
-    
-    scop_info_.user_config_.SetEnableTensorCore(enable_tensor_core);
-    scop_info_.user_config_.SetEnableMatmul(true);
-    scop_info_.user_config_.SetEnableAkgReduceLib(false);
-
-    return true;
   }
 
   void Visit_(const Block *op) final {

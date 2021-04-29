@@ -47,6 +47,7 @@ constexpr auto WARP_MARKER = "warp_marker";
 constexpr auto DATA_LOAD_STORE_FOR_DEPTH = 2;
 constexpr auto DATA_COMPUTE_FOR_DEPTH = 3;
 constexpr auto CONV_OUTPUT_DIMENSION = 4;
+constexpr auto CONV_MATRIXA_DIMENSION = 4;
 
 struct Tile {
   int m{-1};
@@ -74,7 +75,6 @@ class GpuIslEmitterTensorCore : public GpuIslEmitter {
   ~GpuIslEmitterTensorCore() override = default;
 
   Stmt Emit(const isl::ast_node &node) final;
-  Expr AdaptPolyNewVar(std::string name);
 
  private:
   Stmt EmitMark(const isl::ast_node_mark &node_id) final;

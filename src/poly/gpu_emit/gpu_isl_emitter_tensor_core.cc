@@ -46,32 +46,6 @@ Stmt GpuIslEmitterTensorCore::EmitMark(const isl::ast_node_mark &node) {
   return GpuIslEmitter::EmitMark(node);
 }
 
-Expr GpuIslEmitterTensorCore::AdaptPolyNewVar(std::string name) {
-  Expr e;
-  std::string t0_string = T0;
-  int suffix_len = t0_string.size() + 1;
-  auto tensor_name = name.substr(0, name.size() - suffix_len);
-  if (!info_.user_config_.GetReplaceConfig().count(tensor_name)) {
-    return e;
-  }
-  auto mapping_cfg = (info_.user_config_.GetReplaceConfig()[tensor_name]);
-  CHECK(mapping_cfg) << "mapping config is null.";
-  int mx = mapping_cfg->GetX().second;
-  if (name.find(WARP_COMPUTE) != std::string::npos) {
-    if (name.find(T0) != std::string::npos) {
-      e = Div::make(iter_name_map_[T0], WARP_SIZE);
-      e = Mod::make(e, mx);
-      return e;
-    } else if (name.find(T1) != std::string::npos) {
-      e = Div::make(iter_name_map_[T0], WARP_SIZE);
-      e = Div::make(e, mx);
-      return e;
-    }
-  }
-
-  return GpuIslEmitter::AdaptPolyNewVar(name);
-}
-
 void GetNameWithoutShared(isl::id &tensor_id, ScopInfo &info) {
   if (info.user_config_.GetEnableMatmul()) {
     size_t pos = tensor_id.get_name().find(SHARE_SUFFIX);

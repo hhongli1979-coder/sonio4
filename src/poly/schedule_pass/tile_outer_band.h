@@ -23,6 +23,8 @@ namespace akg {
 namespace ir {
 namespace poly {
 
+constexpr auto KH_KW_DEPTH = 2;
+
 /*
  * Tile the outer band accoding to TilingInfo. In this pass, we get the out-most band,
  * decide tile_size depending on the types of operators, and then start tiling.

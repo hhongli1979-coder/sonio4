@@ -38,7 +38,11 @@ class MappingOuterBand : public SchedulePass {
 
   virtual isl::schedule Run(isl::schedule sch);
 
+  isl::schedule MoveKernelHWBand(isl::schedule sch);
+
   isl::schedule DoBlockMapping(const isl::schedule &sch);
+  isl::schedule_node ResetConvBlockMappingConfig(const isl::schedule_node &orig_node, MappingCfg *block_cfg,
+                                                 bool check_extent);
   std::pair<std::string, std::string> GetC1C0BlockConfig(size_t n_block_map, int member_size);
   bool NeedAtomicAdd(const isl::schedule_node_band &band, size_t n_block_map);
   void MarkAtomicAddTensor(const isl::schedule_node_band &band);

@@ -652,7 +652,12 @@ class ModifyTheLocalOffset : public IRMutator {
       auto value = op->value;
       auto call = value.as<Call>();
       CHECK(call);
-      Stmt stmt = ModifyTheOpIndexOfStore(op, GetFragmentIndex(call));
+      Stmt stmt;
+      if (scop_info_.user_config_.GetEnableConvTensorCore()) {
+        stmt = ModifyTheOpIndexOfStore(op, GetFragmentIndexConv(call));
+      } else {
+        stmt = ModifyTheOpIndexOfStore(op, GetFragmentIndex(call));
+      }
       frag_store_new_.insert(stmt.as<Provide>());
       return stmt;
     }
@@ -668,7 +673,12 @@ class ModifyTheLocalOffset : public IRMutator {
 
   Expr Mutate_(const Call *op, const Expr &e) {
     if (sync_value_mod) {
-      Array<Expr> real_index = GetFragmentIndex(op);
+      Array<Expr> real_index;
+      if (scop_info_.user_config_.GetEnableConvTensorCore()) {
+        real_index = GetFragmentIndexConv(op);
+      } else {
+        real_index = GetFragmentIndex(op);
+      }
       return Call::make(op->type, op->name, real_index, op->call_type, op->func, op->value_index);
     }
 
@@ -678,6 +688,9 @@ class ModifyTheLocalOffset : public IRMutator {
   Array<Expr> GetFragmentIndex(const Provide *op) {
     auto call = frag_load_[op].as<Call>();
     CHECK(call);
+    if (scop_info_.user_config_.GetEnableConvTensorCore()) {
+      return GetFragmentIndexConv(call);
+    }
     return GetFragmentIndex(call);
   }
 
@@ -693,7 +706,49 @@ class ModifyTheLocalOffset : public IRMutator {
       // example: (cc1*16+cc2) cc2 is the var using for wmma interface
       // cc1 is the var after warping
       // This index will be converted to cc1
+      // If the index is without cc1, this will be converted to 0
       for (int i = 0; i < size - 1; i++) {
+        auto u = used_vars[i];
+        Expr temp = Expr(GetObjPtr(u));
+        for (int j = i + 1; j < size - 1; j++) {
+          // The last var is used for wmma interface.
+          // So in this place, the extent of last var is not used.
+          temp = Mul::make(temp, FindExtentOfForVar(used_vars[j]));
+        }
+        e = Add::make(e, temp);
+      }
+      new_index.push_back(e);
+    }
+    return new_index;
+  }
+
+  // for input_1 and output, the layout is n h w c
+  // for input_2, the layout is o kh kw c
+  // the h and w dimention is useful for the fragment compute.
+  // the kh and kw dimension is splitted outer.
+  Array<Expr> GetFragmentIndexConv(const Call *call) {
+    auto args = call->args;
+    Array<Expr> new_index;
+    int len = args.size();
+    for (int i = 0; i < len; i++) {
+      auto used_vars = ExprUsedVarsVisitor().Run(args[i]);
+      Expr e = make_const(Int(32), 0);
+      int size = used_vars.size();
+      // The last var is used for wmma interface.
+      // So in this place, delete the related var infor.
+      // example: (cc1*16+cc2) cc2 is the var using for wmma interface
+      // cc1 is the var after warping
+      // This index will be converted to cc1
+      // If the index is without cc1, this will be converted to 0
+      // The H&W dimensions are not used for warp mapping and wmma interface.
+      // So, for H and W dimension, this logic should be disabled.
+      constexpr auto H_DIMENSION_INDEX = 1;
+      constexpr auto W_DIMENSION_INDEX = 2;
+      int outer_size = size;
+      if (i != H_DIMENSION_INDEX && i != W_DIMENSION_INDEX) {
+        outer_size -= 1;
+      }
+      for (int i = 0; i < outer_size; i++) {
         auto u = used_vars[i];
         Expr temp = Expr(GetObjPtr(u));
         for (int j = i + 1; j < size - 1; j++) {
@@ -812,6 +867,15 @@ class TensorCoreInterfaceEmit : public IRMutator {
     auto strides = it->second;
     CHECK_GE(strides.size(), 2);
     Expr stride = strides[strides.size() - 2];
+    // set the stride information for conv operator
+    // conv operator matrix a layout is "n h w ic"
+    // The wmma interface uses the data of n. So the stride computing
+    // should used the axises of h w ic.
+    if (scop_info_.user_config_.GetEnableConvTensorCore() &&
+        tensor_core_info_.matrix_abc_[akg::common::GetGlobalName(call_value->name)] == MATRIX_A) {
+      CHECK_GE(strides.size(), CONV_MATRIXA_DIMENSION);
+      stride = strides[strides.size() - CONV_MATRIXA_DIMENSION];
+    }
 
     std::string call_name = op_new->func->func_name();
     Expr src = Call::make(call_value->type, "&", {op_new->value}, Call::Extern);
@@ -890,6 +954,15 @@ class TensorCoreInterfaceEmit : public IRMutator {
     auto strides = it->second;
     CHECK_GE(strides.size(), 2);
     Expr stride = strides[strides.size() - 2];
+
+    // set the stride information for conv operator
+    // conv operator output layout is "n h w o"
+    // The wmma interface uses the data of n. So the stride computing
+    // should used the axises of h w o.
+    if (scop_info_.user_config_.GetEnableConvTensorCore()) {
+      CHECK_GE(strides.size(), CONV_OUTPUT_DIMENSION);
+      stride = strides[strides.size() - CONV_OUTPUT_DIMENSION];
+    }
 
     Expr dst = lh_expr;
     dst = Call::make(Handle(), "&", {dst}, Call::Extern);
@@ -1119,9 +1192,7 @@ class DeleteUselessAttr : public IRMutator {
  public:
   explicit DeleteUselessAttr() {}
   Stmt Mutate_(const AttrStmt *op, const Stmt &s) final {
-    if ((op->attr_key == GMREAD_FLAG) || (op->attr_key == MATRIX_A) || (op->attr_key == MATRIX_B) ||
-        (op->attr_key == MMA_C) || (op->attr_key == MMA_SYNC) || (op->attr_key == FRAGMENT_A) ||
-        (op->attr_key == FRAGMENT_B)) {
+    if (op->attr_key == GMREAD_FLAG) {
       return IRMutator::Mutate(op->body);
     }
     return IRMutator::Mutate_(op, s);
@@ -1207,12 +1278,10 @@ void PrepareDataForTensorCore(TensorCoreInfo &info, ScopInfo &scop_info) {
     info.strides_[name] = strides;
   }
 
-  auto tile_size = scop_info.analysis_result_.GetTileSizes();
-  CHECK_GE(tile_size.size(), 3) << "tile size should be greater to 3";
-  int len = tile_size.size();
-  info.warp_tile_.m = tile_size[len - 3].c0_tiling_size;
-  info.warp_tile_.n = tile_size[len - 2].c0_tiling_size;
-  info.warp_tile_.k = tile_size[len - 1].c0_tiling_size;
+  auto mma = scop_info.analysis_result_.GetMmaMode();
+  info.warp_tile_.m = mma.m;
+  info.warp_tile_.n = mma.n;
+  info.warp_tile_.k = mma.k;
 
   bool result = CheckTileValid(info.warp_tile_, info);
   CHECK(result) << "tile set is not valid!";

@@ -34,14 +34,17 @@ void RegisterMemoryManager::GetActualPromotedSharedTensors() {
 }
 
 isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnDepth(isl::schedule_node &node, size_t depth) {
-  auto block_cfg = scop_info_.user_config_.GetBlockConfig();
-  CHECK(block_cfg != nullptr) << "block config is null";
   auto res_node = node;
   isl::schedule_node root_node = node.get_schedule().get_root();
-  auto block_mapping = GatherMappingsTo(root_node, block_cfg);
+
+  auto block_cfg = scop_info_.user_config_.GetBlockConfig();
+  CHECK(block_cfg != nullptr) << "block config is null";
+  auto replace_cfg = scop_info_.user_config_.GetReplaceConfig();
+  auto block_mapping = GetBlockMappingFilterInfo(root_node, block_cfg, replace_cfg);
+
   auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
   if (scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
-    thread_cfg = scop_info_.user_config_.GetReplaceConfig()[WARP_COMPUTE];
+    thread_cfg = replace_cfg[WARP_COMPUTE];
   }
   CHECK(thread_cfg != nullptr) << "thread config is null";
   auto mapping = GatherMappingsTo(root_node, thread_cfg).intersect(block_mapping);
@@ -487,6 +490,11 @@ isl::schedule_node RegisterMemoryManager::MapPromotedTensorToWarps(isl::schedule
       return node;
     }
 
+    bool is_conv = scop_info_.user_config_.GetEnableConvTensorCore();
+    if (is_conv) {
+      band_node = AdjustConvScheduleTreeStructure(band_node);
+    }
+
     auto mapping_cfg = scop_info_.user_config_.GetReplaceConfig()[WARP_COMPUTE];
     CHECK(mapping_cfg != nullptr) << "mapping config is null";
     // split member that does not involved in thread mapping
@@ -510,30 +518,26 @@ isl::schedule_node RegisterMemoryManager::MapPromotedTensorToWarps(isl::schedule
 
 isl::multi_val RegisterMemoryManager::GetRealTileSizeVal(const isl::schedule_node &node, const std::string &matrix_name,
                                                          const std::string &matrix_major) {
-  auto title_size_count = static_cast<int>(pass_info_.tile_sizes_.size());
   auto ctx = node.ctx();
   auto space = node.as<isl::schedule_node_band>().get_space();
   isl::multi_val tile_size_val = isl::multi_val::zero(space);
 
-  auto init_number = title_size_count > M_N_K_COUNT ? title_size_count - M_N_K_COUNT : 0;
-  auto del_position = init_number;
+  int m = scop_info_.analysis_result_.GetMmaMode().m;
+  int n = scop_info_.analysis_result_.GetMmaMode().n;
+  int k = scop_info_.analysis_result_.GetMmaMode().k;
   bool need_coalesce = false;
+  std::vector<int> tile_size_number;
   if (matrix_name == MATRIX_B) {
     need_coalesce = (matrix_major == ROW_MAJOR) ? true : false;
-    del_position += M_POSITION;
+    tile_size_number.emplace_back(m);
+    tile_size_number.emplace_back(k);
   } else if (matrix_name == MATRIX_A) {
     need_coalesce = (matrix_major == COL_MAJOR) ? true : false;
-    del_position += N_POSITION;
+    tile_size_number.emplace_back(n);
+    tile_size_number.emplace_back(k);
   } else {
-    del_position += K_POSITION;
-  }
-
-  std::vector<int> tile_size_number;
-  for (auto i = init_number; i < title_size_count; ++i) {
-    if (i == del_position) {
-      continue;
-    }
-    tile_size_number.emplace_back(static_cast<int>(pass_info_.tile_sizes_[i].c0_tiling_size));
+    tile_size_number.emplace_back(m);
+    tile_size_number.emplace_back(n);
   }
 
   auto len = static_cast<int>(tile_size_number.size());

@@ -464,6 +464,10 @@ size_t MappingOuterBand::MapThreadHelper(isl::schedule_node &thread_root) {
   if (scop_info_.user_config_.GetEnableTensorCoreUsePoly() && thread_root.has_parent() &&
       !GetMarkerName(thread_root.parent(), PROMOTE_SHARED_TO_REGISTER_AB).empty()) {
     auto warp_cfg = scop_info_.user_config_.GetReplaceConfig()[WARP_COMPUTE];
+    if (scop_info_.user_config_.GetEnableConvTensorCore()) {
+      thread_root = AdjustConvScheduleTreeStructure(thread_root, false);
+      band_node = thread_root.as<isl::schedule_node_band>();
+    }
     CHECK(warp_cfg != nullptr) << "warp config is null";
     thread_cfg = warp_cfg;
     is_bmm_statement = true;
@@ -783,7 +787,11 @@ isl::schedule MappingOuterBand::DoBlockMapping(const isl::schedule &sch) {
   // Step 3. Map outer-most band for c1 tile as usual (and do not check extent when c0 tile is applied manually).
   auto map_c0_block = c0_block_cfg != nullptr;
   bool check_extent = !map_c0_block && map_idx_shift.empty();
-  node = MapBlockHelper(node, c1_block_cfg, n_block_map, check_extent, map_idx_shift);
+  if (scop_info_.user_config_.GetEnableConvTensorCore()) {
+    node = ResetConvBlockMappingConfig(node, c1_block_cfg, check_extent);
+  } else {
+    node = MapBlockHelper(node, c1_block_cfg, n_block_map, check_extent, map_idx_shift);
+  }
   auto final_schedule = node.get_schedule();
 
   // Step 4. Map middle-level band (i.e. c0 tile band).
@@ -794,6 +802,42 @@ isl::schedule MappingOuterBand::DoBlockMapping(const isl::schedule &sch) {
   }
 
   return final_schedule;
+}
+
+isl::schedule_node MappingOuterBand::ResetConvBlockMappingConfig(const isl::schedule_node &orig_node,
+                                                                 MappingCfg *block_cfg, bool check_extent) {
+  if (!orig_node.isa<isl::schedule_node_band>()) {
+    return orig_node;
+  }
+  const unsigned outer_band_axis_size = 4;
+  auto node = orig_node;
+  CHECK_GE(node.as<isl::schedule_node_band>().n_member(), outer_band_axis_size);
+
+  // For the convolution operator, n axis is mapped to blockIdx.z, h axis and w axis are mapped to blockIdx.y, o axis
+  // is mapped to blockIdx.x,
+  node = node.as<isl::schedule_node_band>().split(1);
+  auto new_cfg = std::to_string(block_cfg->GetZ().second);
+  scop_info_.user_config_.RecordReplaceConfig(CONV_N, new_cfg, MappingType::REPLACE_BLOCKS);
+  auto conv_o_block_cfg = scop_info_.user_config_.GetReplaceConfig()[CONV_N];
+  node = MapBlockHelper(node, conv_o_block_cfg, 1, check_extent);
+
+  node = node.child(0).child(0).as<isl::schedule_node_band>().split(2);
+  auto partial_schedule = node.as<isl::schedule_node_band>().get_partial_schedule();
+  partial_schedule = partial_schedule.intersect_domain(node.get_domain());
+  auto upa_list = partial_schedule.get_union_pw_aff_list();
+  auto extent_h = upa_list.get_at(0).floor().max_val().get_num_si() + 1;
+  auto bind_block_h = std::min(static_cast<int>(extent_h), block_cfg->GetY().second);
+  new_cfg = std::to_string(block_cfg->GetY().second / bind_block_h) + " " + std::to_string(bind_block_h);
+  scop_info_.user_config_.RecordReplaceConfig(CONV_H_W, new_cfg, MappingType::REPLACE_BLOCKS);
+  auto conv_h_w_block_cfg = scop_info_.user_config_.GetReplaceConfig()[CONV_H_W];
+  node = MapBlockHelper(node, conv_h_w_block_cfg, 2, check_extent);
+
+  node = node.child(0).child(0);
+  new_cfg = std::to_string(block_cfg->GetX().second);
+  scop_info_.user_config_.RecordReplaceConfig(CONV_O, new_cfg, MappingType::REPLACE_BLOCKS);
+  auto conv_n_block_cfg = scop_info_.user_config_.GetReplaceConfig()[CONV_O];
+  node = MapBlockHelper(node, conv_n_block_cfg, 1, check_extent);
+  return node;
 }
 
 bool MappingOuterBand::NeedAtomicAdd(const isl::schedule_node_band &band, size_t n_block_map) {
@@ -843,6 +887,33 @@ void MappingOuterBand::MarkAtomicAddTensor(const isl::schedule_node_band &band) 
   });
 }
 
+isl::schedule MappingOuterBand::MoveKernelHWBand(isl::schedule sch) {
+  auto node = sch.root();
+  isl::multi_union_pw_aff kh_mupa = isl::multi_union_pw_aff::zero(node.get_domain().get_space().set_from_params());
+  isl::multi_union_pw_aff kw_mupa = kh_mupa;
+  auto MapFromInner = [this, &kh_mupa, &kw_mupa](isl::schedule_node node) -> isl::schedule_node {
+    if (!GetMarkerName(node, KH_KW_MARKER).empty()) {
+      node = node.child(0);
+      kh_mupa = node.as<isl::schedule_node_band>().get_partial_schedule();
+      node = node.del();
+      kw_mupa = node.as<isl::schedule_node_band>().get_partial_schedule();
+      node = node.del();
+      node = node.parent().del();
+      return node;
+    }
+    if (!GetMarkerName(node, PROMOTE_GLOBAL_TO_SHARED_AB).empty()) {
+      node = node.insert_partial_schedule(kw_mupa);
+      node = node.as<isl::schedule_node_band>().set_permutable(1);
+      node = node.insert_partial_schedule(kh_mupa);
+      node = node.as<isl::schedule_node_band>().set_permutable(1);
+      return node;
+    }
+    return node;
+  };
+  sch = sch.get_root().map_descendant_bottom_up(MapFromInner).get_schedule();
+  return sch;
+}
+
 isl::schedule MappingOuterBand::Run(isl::schedule sch) {
   auto node = sch.root().child(0);
   node = InsertContextNode(node, scop_info_);
@@ -855,6 +926,11 @@ isl::schedule MappingOuterBand::Run(isl::schedule sch) {
   sch = DoThreadMapping(sch);
 
   sch = DoBlockMapping(sch);
+
+  if (scop_info_.user_config_.GetEnableConvTensorCore()) {
+    sch = MoveKernelHWBand(sch);
+  }
+
   return sch;
 }
 
