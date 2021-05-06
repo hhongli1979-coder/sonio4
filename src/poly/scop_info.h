@@ -463,6 +463,7 @@ class UserConfig {
   void SetEnableBankConflict(bool enable_bank_conflict) { enable_bank_conflict_ = enable_bank_conflict; }
   bool GetEnableBankConflict() { return enable_bank_conflict_; }
   int GetVectorLoadType() { return vector_load_type_; }
+  void SetVectorLoadType(int vector_load_type) { vector_load_type_ = vector_load_type; }
   void SetSharedInversedThreadMap(bool shared_inversed_thread_map) {
     shared_inversed_thread_map_ = shared_inversed_thread_map;
   }

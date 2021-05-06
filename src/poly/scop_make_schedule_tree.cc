@@ -481,8 +481,11 @@ class ScopMakeScheduleTree final : protected IRVisitor {
     }
 
     SetMmaModeForTensor(tensor_a_name, tensor_b_name);
-    scop_info_.user_config_.SetEnableTensorCore(enable_tensor_core);
+    
     scop_info_.user_config_.SetEnableMatmul(true);
+    scop_info_.user_config_.SetEnableTensorCore(true);
+    scop_info_.user_config_.SetEnableTensorCoreUsePoly(true);
+    scop_info_.user_config_.SetVectorLoadType(128);   // Default vectorization access mode (128 bits).
     scop_info_.user_config_.SetEnableAkgReduceLib(false);
 
     return true;
