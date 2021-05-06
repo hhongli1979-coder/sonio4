@@ -251,6 +251,60 @@ isl::schedule InsertMarkerForThreadGroup(const isl::schedule sch, const std::str
   auto final_sch = sch.get_root().map_descendant_bottom_up(GetPromotedWriteFilter).schedule();
   return final_sch;
 }
+
+isl::schedule_node AdjustConvScheduleTreeStructure(const isl::schedule_node &orig_node, const bool is_promotion) {
+  auto node = orig_node;
+  if (!node.isa<isl::schedule_node_band>()) {
+    return node;
+  }
+
+  auto band_node = node.as<isl::schedule_node_band>();
+  auto orig_number = band_node.n_member();
+  if (orig_number <= 2) {
+    return node;
+  }
+
+  // original node
+  auto orig_partial_schedule = band_node.get_partial_schedule();
+  bool orig_permutable = band_node.get_permutable();
+  std::vector<bool> orig_coincident;
+  for (int i = 0; i < static_cast<int>(orig_number); ++i) {
+    orig_coincident.push_back(band_node.member_get_coincident(i));
+  }
+
+  isl::union_pw_aff_list new_partial_schedule(node.ctx(), orig_number);
+  auto InsertPartialSchedule = [&new_partial_schedule](isl::schedule_node node) -> void {
+    auto partial_schedule = node.as<isl::schedule_node_band>().get_partial_schedule();
+    for (int i = 0; i < static_cast<int>(partial_schedule.size()); ++i) {
+      new_partial_schedule = new_partial_schedule.add(partial_schedule.get_at(i));
+    }
+  };
+
+  // split n axis
+  node = node.as<isl::schedule_node_band>().split(1);
+  auto n_node = node;
+  node = node.del();
+
+  // split h and w axis
+  const int h_w_axis_size = 2;
+  int real_h_w_axis_size = is_promotion ? static_cast<int>(orig_number) - h_w_axis_size : h_w_axis_size;
+  node = node.as<isl::schedule_node_band>().split(real_h_w_axis_size);
+  InsertPartialSchedule(node);
+  node = node.del();
+  InsertPartialSchedule(n_node);
+
+  // split o and other axis
+  InsertPartialSchedule(node);
+
+  node = node.insert_partial_schedule(isl::multi_union_pw_aff(orig_partial_schedule.get_space(), new_partial_schedule));
+  band_node = node.as<isl::schedule_node_band>();
+  band_node = band_node.set_permutable(orig_permutable);
+  for (int i = 0; i < static_cast<int>(orig_number); ++i) {
+    band_node = band_node.member_set_coincident(i, orig_coincident[i]);
+  }
+  return band_node;
+}
+
 std::string GetMarkerName(const isl::schedule_node &node, std::string find_name) {
   std::string reduce_marker_name = "";
   if (node.isa<isl::schedule_node_mark>()) {
@@ -410,7 +464,7 @@ isl::schedule_node CheckMapSizeAndApplyTile(const isl::schedule_node &mapping_ro
   CHECK(mapping_cfg != nullptr) << "mapping config is null";
   size_t block_count = 0;
   for (size_t i = 0; i < aff_list.size(); ++i) {
-    auto aff = aff_list.get_at(i);
+    auto aff = aff_list.get_at(i).floor();
     auto extent = aff.max_val().get_num_si() + 1;
     if (mapping_cfg->type == MappingType::BLOCKS) {
       if (aff_list.size() - 1 - i < mapping_cfg->bound) {
@@ -768,6 +822,25 @@ isl::schedule_node InsertExtensionNodeBeforeOrAfter(const isl::schedule_node &no
     extension_node = extension_node.graft_after(graft);
   }
   return extension_node;
+}
+
+isl::union_set GetBlockMappingFilterInfo(const isl::schedule_node node, MappingCfg *block_cfg,
+                                         std::unordered_map<std::string, MappingCfg *> replace_cfg) {
+  isl::union_set mapping;
+  for (auto it : replace_cfg) {
+    auto cfg = it.second;
+    if (cfg->type == MappingType::REPLACE_BLOCKS) {
+      if (mapping.is_null()) {
+        mapping = GatherMappingsTo(node, cfg);
+      } else {
+        mapping = mapping.intersect(GatherMappingsTo(node, cfg));
+      }
+    }
+  }
+  if (mapping.is_null()) {
+    mapping = GatherMappingsTo(node, block_cfg);
+  }
+  return mapping;
 }
 
 isl::union_set GatherMappingsTo(const isl::schedule_node &root, MappingCfg *cfg) {

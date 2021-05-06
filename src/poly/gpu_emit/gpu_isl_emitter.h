@@ -37,6 +37,8 @@ class GpuIslEmitter : public IslEmitter {
   Stmt EmitStmt(const isl::ast_node_user &node) override;
   Stmt EmitMark(const isl::ast_node_mark &node_id) override;
   virtual Expr AdaptPolyNewVar(std::string name);
+  Expr AdaptThreadNewVar(const std::string name, MappingCfg *mapping_cfg);
+  Expr AdaptBlockNewVar(const std::string name, MappingCfg *mapping_cfg);
   int GetThreadExtent(const std::string &name);
   virtual Expr IterNameAdaptor(std::string name);
   std::map<std::string, VarExpr> iter_name_map_{{B0, VarExpr(BLOCK_IDX_X)},  {B1, VarExpr(BLOCK_IDX_Y)},

@@ -481,8 +481,6 @@ Expr GpuIslEmitter::SingleConfigToMultiBand(std::string name) {
   return e;
 }
 
-// if new var is added in poly process, modify the logic here.
-// another modify pos is IterNameAdaptor interface
 Expr GpuIslEmitter::AdaptPolyNewVar(std::string name) {
   Expr e;
   std::string t0_string = T0;
@@ -493,24 +491,72 @@ Expr GpuIslEmitter::AdaptPolyNewVar(std::string name) {
   }
   auto mapping_cfg = (info_.user_config_.GetReplaceConfig()[tensor_name]);
   CHECK(mapping_cfg) << "mapping config is null.";
-  int mx = mapping_cfg->GetX().second;
-  int my = mapping_cfg->GetY().second;
-  int mz = mapping_cfg->GetZ().second;
+  if (mapping_cfg->type == MappingType::REPLACE_THREADS) {
+    e = AdaptThreadNewVar(name, mapping_cfg);
+  } else {
+    e = AdaptBlockNewVar(name, mapping_cfg);
+  }
+  CHECK(e.defined()) << "new var is null";
+  return e;
+}
 
-  if (name.find(T0) != std::string::npos) {
-    e = Mod::make(iter_name_map_[T0], mx);
-    return e;
-  } else if (name.find(T1) != std::string::npos) {
-    e = Div::make(iter_name_map_[T0], mx);
-    if (mz == 1) {
+Expr GpuIslEmitter::AdaptBlockNewVar(const std::string name, MappingCfg *mapping_cfg) {
+  Expr e;
+  if (name.find(CONV_H_W) != std::string::npos) {
+    int mx = mapping_cfg->GetX().second;
+    if (name.find(B0) != std::string::npos) {
+      e = Mod::make(iter_name_map_[B1], mx);
+      return e;
+    } else if (name.find(B1) != std::string::npos) {
+      e = Div::make(iter_name_map_[B1], mx);
       return e;
     }
-    e = Mod::make(e, my);
-    return e;
-  } else if (name.find(T2) != std::string::npos) {
-    e = Div::make(iter_name_map_[T0], mx);
-    e = Div::make(e, my);
-    return e;
+  } else if (name.find(CONV_N) != std::string::npos) {
+    return iter_name_map_[B2];
+  } else if (name.find(CONV_O) != std::string::npos) {
+    return iter_name_map_[B0];
+  }
+  return e;
+}
+
+Expr GpuIslEmitter::AdaptThreadNewVar(const std::string name, MappingCfg *mapping_cfg) {
+  Expr e;
+  int mx = mapping_cfg->GetX().second;
+  if (name.find(WARP_COMPUTE) != std::string::npos) {
+    if (name.find(T0) != std::string::npos) {
+      e = Div::make(iter_name_map_[T0], WARP_SIZE);
+      e = Mod::make(e, mx);
+      return e;
+    } else if (name.find(T1) != std::string::npos) {
+      e = Div::make(iter_name_map_[T0], WARP_SIZE);
+      e = Div::make(e, mx);
+      return e;
+    }
+  } else {
+    Expr div_e = iter_name_map_[T0];
+    for (size_t i = 0; i < mapping_cfg->bound; ++i) {
+      std::string thread_id_name = "t" + std::to_string(i);
+      if (name.find(thread_id_name) == std::string::npos) {
+        continue;
+      }
+
+      e = iter_name_map_[T0];
+      int thread_id_number = mapping_cfg->GetAt(i).second;
+
+      if (i == 0) {
+        e = Mod::make(e, thread_id_number);
+        return e;
+      }
+
+      for (size_t j = 0; j < i; ++j) {
+        thread_id_number = mapping_cfg->GetAt(j).second;
+        e = Div::make(e, thread_id_number);
+      }
+
+      thread_id_number = mapping_cfg->GetAt(i).second;
+      e = Mod::make(e, thread_id_number);
+      return e;
+    }
   }
   return e;
 }

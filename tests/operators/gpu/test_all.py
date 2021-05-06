@@ -46,6 +46,8 @@ from tests.operators.gpu.test_ms_greater_equal import test_ms_greater_equal
 from tests.operators.gpu.test_ms_reciprocal import test_ms_reciprocal
 from tests.operators.gpu.test_ms_reduce_max import test_ms_reduce_max
 from tests.operators.gpu.test_ms_reduce_min import test_ms_reduce_min
+from tests.operators.gpu.test_ms_conv import test_ms_conv
+from tests.operators.gpu.test_ms_conv_tensorcore import test_ms_conv_tc
 from tests.operators.gpu.test_fused_pad import test_fused_pad
 from tests.operators.gpu.test_fused_bn_reduce import test_fused_bn_reduce
 from tests.operators.gpu.test_fused_bn_update import test_fused_bn_update
@@ -377,6 +379,32 @@ def reduce_sum(poly_sch, fuzz_shape=None, mind_trick_str=''):
                        keepdims=True, poly_sch=poly_sch)
 
 
+def conv(poly_sch, fuzz_shape=None, mind_trick_str=''):
+    test_ms_conv((32, 64, 56, 56), (64, 64, 3, 3), (1, 1),
+                 (1, 1, 1, 1), (1, 1), "float32", "float32")
+
+
+def conv_tc(poly_sch, fuzz_shape=None, mind_trick_str=''):
+    # test_ms_conv_tc((256, 16, 16, 256), (512, 3, 3, 256), (1, 1), (0, 0, 0, 0), (1, 1), "float16", "float32",
+    #                 attrs={"dim": "0 0 128 16 0 1 1 1 0 2 1 1 0 3 128 16 0 4 16 8",
+    #                        "bind_block": "4 196 2", "bind_thread": "128 1"})
+
+    test_ms_conv_tc((16, 4, 4, 16), (16, 3, 3, 16), (1, 1), (0, 0, 0, 0), (1, 1), "float16", "float32",
+                    attrs={"dim": "0 0 16 16 0 1 1 1 0 2 1 1 0 3 16 16 0 4 16 8",
+                           "bind_block": "1 4 1", "bind_thread": "32 1"})
+
+    test_ms_conv_tc((16, 16, 16, 16), (16, 3, 3, 16), (1, 1), (0, 0, 0, 0), (1, 1), "float16", "float32",
+                    attrs={"dim": "0 0 16 16 0 1 2 1 0 2 2 1 0 3 16 16 0 4 16 8",
+                           "bind_block": "1 1 1", "bind_thread": "32 1"})
+
+    test_ms_conv_tc((64, 6, 6, 64), (64, 3, 3, 64), (1, 1), (0, 0, 0, 0), (1, 1), "float16", "float32",
+                    attrs={"dim": "0 0 32 16 0 1 2 1 0 2 2 1 0 3 32 16 0 4 32 8",
+                           "bind_block": "2 4 2", "bind_thread": "32 4"})
+
+    test_ms_conv_tc((64, 6, 6, 64), (64, 3, 3, 64), (1, 1), (0, 0, 0, 0), (1, 1), "float16", "float32",
+                    attrs={"dim": "0 0 32 16 0 1 1 1 0 2 1 1 0 3 32 16 0 4 32 8",
+                           "bind_block": "2 16 2", "bind_thread": "32 4"})
+
 def select(poly_sch, fuzz_shape=None, mind_trick_str=''):
     test_ms_select((2, ), (2, 2, 2),  "int8", "float16", poly_sch=poly_sch)
 
@@ -539,6 +567,7 @@ if __name__ == '__main__':
               "sub": sub, "reduce_max": reduce_max, "reduce_min": reduce_min,
               "reduce_sum": reduce_sum, "expand_dims": expand_dims, "one_hot": one_hot,
               "reshape": reshape, "tile": tile, "trans_data": trans_data,
+              "conv": conv, "conv_tc": conv_tc,
               "fused_pad": fused_pad,
               "fused_bn_reduce": fused_bn_reduce,
               "fused_bn_update": fused_bn_update,

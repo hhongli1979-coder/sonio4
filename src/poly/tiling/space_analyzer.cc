@@ -333,10 +333,12 @@ void SpaceAnalyzer::IdentifyInsnType() {
   for (auto it : provides_ana_) {
     std::vector<ProvideEntry> pes = it.second;
     for (auto pe : pes) {
-      if (analyzer_->scop_info_.user_config_.GetTarget() == TARGET_CUDA &&
-          pe.basic_op_type.find(AT_TRANSPOSE) != std::string::npos &&
-          pe.basic_op_type.find(AT_ELEMWISE) != std::string::npos) {
-        MarkGemmAxes(pe);
+      if (!analyzer_->scop_info_.user_config_.GetEnableConvTensorCore()) {
+        if (analyzer_->scop_info_.user_config_.GetTarget() == TARGET_CUDA &&
+            pe.basic_op_type.find(AT_TRANSPOSE) != std::string::npos &&
+            pe.basic_op_type.find(AT_ELEMWISE) != std::string::npos) {
+          MarkGemmAxes(pe);
+        }
       }
       for (auto ct : care_types) {
         if (pe.basic_op_type.find(ct) == std::string::npos) continue;

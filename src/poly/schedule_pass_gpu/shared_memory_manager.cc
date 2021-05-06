@@ -280,14 +280,14 @@ MappingCfg *SharedMemoryManager::GetCurrentConfig(isl::schedule_node &node) {
     std::string new_cfg = "";
     int mapping_dim = static_cast<int>(upa_list.size());
     for (int i = 0; i < mapping_dim; ++i) {
-      auto extend = upa_list.get_at(i).max_val().get_num_si() + 1;
-      if (extend >= total_thread || (i == mapping_dim - 1 && extend < total_thread)) {
+      auto extent = upa_list.get_at(i).floor().max_val().get_num_si() + 1;
+      if (extent >= total_thread || (i == mapping_dim - 1 && extent < total_thread)) {
         new_cfg += (std::to_string(total_thread) + " ");
         break;
       }
 
-      total_thread /= extend;
-      new_cfg += (std::to_string(extend) + " ");
+      total_thread /= extent;
+      new_cfg += (std::to_string(extent) + " ");
     }
 
     if (new_cfg.empty()) {

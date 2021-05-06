@@ -255,6 +255,7 @@ class UserConfig {
       ParseBoolAttr(attrs, "enable_tile_c0", &enable_tile_c0_);
       ParseBoolAttr(attrs, "pragma_enable_tensor_core", &enable_tensor_core_);
       ParseBoolAttr(attrs, "pragma_enable_emit_core", &pragma_enable_emit_core_);
+      ParseBoolAttr(attrs, "pragma_enable_conv_tensor_core", &enable_conv_tensor_core_);
       ParseBoolAttr(attrs, "pragma_enable_matmul", &enable_matmul_);
       ParseBoolAttr(attrs, "enable_tensor_core_use_poly", &enable_tensor_core_use_poly_);
       ParseBoolAttr(attrs, "enable_akg_reduce_lib", &enable_akg_reduce_lib_);
@@ -444,6 +445,9 @@ class UserConfig {
     enable_tensor_core_use_poly_ = enable_tensor_core_ && enable_tensor_core_use_poly;
   }
 
+  bool GetEnableConvTensorCore() { return enable_conv_tensor_core_; }
+  void SetEnableConvTensorCore(bool enable_conv_tensor_core) { enable_conv_tensor_core_ = enable_conv_tensor_core; }
+
   bool GetEnableOneDimThread() { return enable_one_dim_thread_; }
   void SetEnableOneDimThread(bool enable_one_dim_thread) { enable_one_dim_thread_ = enable_one_dim_thread; }
 
@@ -585,8 +589,10 @@ class UserConfig {
   // tensor_core config
   bool enable_matmul_{false};
   bool enable_tensor_core_{false};
-  bool enable_tensor_core_use_poly_{false};
   bool pragma_enable_emit_core_{true};
+  bool enable_tensor_core_use_poly_{false};
+  // conv config
+  bool enable_conv_tensor_core_{false};
   // lib config
   bool enable_akg_reduce_lib_{true};
   // memory config
