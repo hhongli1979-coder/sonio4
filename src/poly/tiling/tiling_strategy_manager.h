@@ -289,7 +289,7 @@ class GemmStrategy : public TilingStrategy {
 
   // gpu tensor core strategy steps
   std::unique_ptr<Mma> InitGemmShape(Mma mma);
-  std::pair<int64_t, int64_t> CalculateNumOfWarps(int64_t use_blocks, Mma mma);
+  std::pair<int64_t, int64_t> CalculateNumOfWarps(Mma mma);
   void CalculateMacroMma(Mma shape, Mma mma);
   void SetFinalConfig(Mma macro_mma, Mma mma);
 
@@ -308,7 +308,7 @@ class GemmStrategy : public TilingStrategy {
   int sm_bytes_{1};
   int reg_bytes_{1};
   int64_t num_sm_{80};
-  int64_t min_blocks_{num_sm_ * 3};
+  int64_t min_blocks_{1024};
   int64_t default_num_warps_{1};
   Mma macro_mma_{128, 128, 32};
 };

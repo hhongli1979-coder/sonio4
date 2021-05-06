@@ -55,7 +55,7 @@ void GemmStrategy::AddGpuConstraint() {
   sm_bytes_ = gpu_info.GetMemoryLimitInScope(MEM_SCOPE_SHARED);
   sm_bytes_ = sm_bytes_ / 3 * 4;
   reg_bytes_ = MAX_REGISTER_PER_THREAD_BLOCK * REGISTER_ALLOC_RATIO;
-  min_blocks_ = 2 * num_sm_;
+  
   auto b_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_GEMM, "bi"});
   for (auto bo : analyzer_->GetAxesOfAttr(AttrInfo{AT_GEMM, "bo"})) {
     b_axes.push_back(bo);
@@ -76,8 +76,7 @@ void GemmStrategy::AddGpuConstraint() {
   CalculateMacroMma(*shape, mma);
 
   // Step 3. Calculate possible number of warps.
-  int64_t use_blocks = (shape->m / macro_mma_.m) * (shape->n / macro_mma_.n);
-  auto warp_sizes = CalculateNumOfWarps(use_blocks, mma);
+  auto warp_sizes = CalculateNumOfWarps(mma);
   std::tie(w0_for_m_, w1_for_n_) = warp_sizes;
   middle_band.m /= w0_for_m_;
   middle_band.n /= w1_for_n_;
@@ -94,7 +93,7 @@ void GemmStrategy::AddGpuConstraint() {
   SetFinalConfig(macro_mma_, mma);
 }
 
-std::pair<int64_t, int64_t> GemmStrategy::CalculateNumOfWarps(int64_t min_blocks_, Mma mma) {
+std::pair<int64_t, int64_t> GemmStrategy::CalculateNumOfWarps(Mma mma) {
   int w0 = 1;
   int w1 = 1;
   int use_local_group = (macro_mma_.m / mma.m) * (macro_mma_.n / mma.n);
