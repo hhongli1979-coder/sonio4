@@ -917,11 +917,6 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCuda(isl::schedule_node nod
   // get tile size
   node = SetTileSizeAndTile(node, TILE_WITH_C1);
 
-  if (scop_info_.user_config_.GetEnableTileC0()) {
-    node = SetTileSizeAndTile(node.child(0), TILE_WITH_C0);
-    node = node.parent();
-  }
-
   // tile matmul operator
   if (scop_info_.user_config_.GetEnableMatmul()) {
     node = MatmulTile(node);
@@ -960,9 +955,14 @@ isl::schedule_node TileOuterBand::MatmulTile(const isl::schedule_node &node) {
   if (!scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
     tile_node = tile_node.child(0);
   }
-  tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_AB)).child(0);
+  tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_AB));
+  // Locate the band to be mapped.
+  tile_node = tile_node.child(0).insert_mark(MAP_TO_WARP).child(0);
+  tile_node = tile_node.child(0).insert_mark(SKIP_MARKER).child(0);
+
   // The last tiling of tensor_core is to calculate the size of fragment.
-  tile_node = SetTileSizeAndTile(tile_node.child(0), TILE_WITH_C0);
+  tile_node = SetTileSizeAndTile(tile_node, TILE_WITH_C0);
+  tile_node = tile_node.child(0).insert_mark(SKIP_MARKER);
 
   if (scop_info_.user_config_.GetEnableConvTensorCore()) {
     int child_depth = KH_KW_DEPTH;
@@ -976,7 +976,6 @@ isl::schedule_node TileOuterBand::MatmulTile(const isl::schedule_node &node) {
   }
 
   tile_node = tile_node.ancestor(tile_node.get_tree_depth() - start_depth);
-
   return tile_node;
 }
 
@@ -998,14 +997,14 @@ void TileOuterBand::ResetWarpMappingConfig() {
 isl::schedule_node TileOuterBand::InsertPromoteMarker(const isl::schedule_node node) {
   isl::schedule_node tile_node = node;
   // split fusion operator
-  auto sqlit_node = SplitMatmulStatement(tile_node.child(0));
-  bool is_sqlit = !sqlit_node.is_equal(tile_node.child(0));
-  tile_node = is_sqlit ? sqlit_node.child(0) : sqlit_node;
+  auto split_node = SplitMatmulStatement(tile_node.child(0));
+  bool is_split = !split_node.is_equal(tile_node.child(0));
+  tile_node = is_split ? split_node.child(0) : split_node;
 
   bool is_matrixc_promote_shared = IsMatrixCPromoteToShared();
 
   // Add different promotion marks in different positions.
-  if (is_matrixc_promote_shared && is_sqlit) {
+  if (is_matrixc_promote_shared && is_split) {
     tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_C));
     int mark_depth = 0;
     while (tile_node.has_parent() && !tile_node.isa<isl::schedule_node_sequence>()) {
@@ -1016,7 +1015,7 @@ isl::schedule_node TileOuterBand::InsertPromoteMarker(const isl::schedule_node n
     for (int i = 0; i <= mark_depth + 1; ++i) {
       tile_node = tile_node.child(0);
     }
-  } else if (is_matrixc_promote_shared && !is_sqlit) {
+  } else if (is_matrixc_promote_shared && !is_split) {
     tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_GLOBAL_TO_SHARED_C)).child(0);
     tile_node = tile_node.insert_mark(isl::id(tile_node.ctx(), PROMOTE_SHARED_TO_REGISTER_C)).child(0);
   } else {

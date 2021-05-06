@@ -82,7 +82,12 @@ isl::union_map ComputeFakeCopyin(const isl::schedule &schedule, const isl::union
 /*
  * Insert a context node beyond to determine bound block and thread sizes for Gpu.
  */
-isl::schedule_node InsertContextNode(isl::schedule_node &node, ScopInfo &scop_info);
+isl::schedule InsertContextNode(const isl::schedule &sch, ScopInfo &scop_info);
+
+/*
+ * Get the number of axis whose coincidence is 1 in the current band node.
+ */
+size_t CountConsecutiveCoincident(const isl::schedule_node &node);
 
 /*
  * Tile a node band based on given tile sizes.

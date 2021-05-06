@@ -442,45 +442,14 @@ Expr GpuIslEmitter::IterNameAdaptor(std::string name) {
     return iter_name_map_[name];
   } else if (name.find(REPLACE) != std::string::npos) {
     name = name.substr(strlen(REPLACE));
-    if (info_.user_config_.GetEnableTileC0()) {
-      return SingleConfigToMultiBand(name);
-    }
     return AdaptPolyNewVar(name);
   } else {
     return VarExpr(name);
   }
 }
 
-Expr GpuIslEmitter::SingleConfigToMultiBand(std::string name) {
-  Expr e;
-  VarExpr original_id;
-  int rep_size = 1;
-  auto l0_block_size = info_.user_config_.GetC0BlockSize();
-  if (name.find(B0) != std::string::npos) {
-    original_id = iter_name_map_[B0];
-    rep_size = l0_block_size[0];
-  } else if (name.find(B1) != std::string::npos) {
-    original_id = iter_name_map_[B1];
-    rep_size = l0_block_size[1];
-  } else {
-    original_id = iter_name_map_[B2];
-    rep_size = l0_block_size[2];
-  }
-
-  if (rep_size < 0) {
-    return e;
-  }
-
-  if (name.find(TILE_WITH_C0) != std::string::npos) {
-    e = Mod::make(original_id, rep_size);
-  } else if (name.find(TILE_WITH_C1) != std::string::npos) {
-    e = Div::make(original_id, rep_size);
-  } else {
-    LOG(FATAL) << "Unexpected binding id: " << name;
-  }
-  return e;
-}
-
+// if new var is added in poly process, modify the logic here.
+// another modify pos is IterNameAdaptor interface
 Expr GpuIslEmitter::AdaptPolyNewVar(std::string name) {
   Expr e;
   std::string t0_string = T0;

@@ -252,7 +252,6 @@ class UserConfig {
     ParseBoolAttr(attrs, "enable_atomic_add", &enable_atomic_add_);
 
     if (GetTarget() == TARGET_CUDA) {
-      ParseBoolAttr(attrs, "enable_tile_c0", &enable_tile_c0_);
       ParseBoolAttr(attrs, "pragma_enable_tensor_core", &enable_tensor_core_);
       ParseBoolAttr(attrs, "pragma_enable_emit_core", &pragma_enable_emit_core_);
       ParseBoolAttr(attrs, "pragma_enable_conv_tensor_core", &enable_conv_tensor_core_);
@@ -418,7 +417,6 @@ class UserConfig {
   // dump all info
   void DumpScopDataScheduleAttrs(std::ofstream &of);
 
-  bool GetEnableTileC0() { return enable_tile_c0_; }
   bool GetEnableAtomicAdd() { return enable_atomic_add_; }
 
   bool GetEnableAkgReduceLib() { return enable_akg_reduce_lib_; }
@@ -584,7 +582,6 @@ class UserConfig {
   bool tile_size_is_var_{false};
   bool outer_band_need_split_{false};
 
-  bool enable_tile_c0_{false};
   bool enable_atomic_add_{false};
   // tensor_core config
   bool enable_matmul_{false};
@@ -758,15 +755,15 @@ class AnalysisResult {
   void RecordAtomicTensors(const AtomicInfo &atomic_info) { atomic_tensors_.push_back(atomic_info); }
   void RecordReduceOutTensors(const std::string &tensor_name) { reduce_out_tensors_.insert(tensor_name); }
   void RecordContextParams(const isl::set &context_params) { context_params_ = context_params; }
-  void RecoreMatrixMatmulMap(const std::string matrix_name, const std::string matrix_position) {
+  void RecordMatrixMatmulMap(const std::string matrix_name, const std::string matrix_position) {
     matrix_matmul_map_.emplace(matrix_name, matrix_position);
   }
   void RecordCastTensors(const std::string tensor_name) { cast_tensors_.insert(tensor_name); }
-  void RecoreSharedTensorBitsMap(const std::string tensor_name, const int tensor_bits) {
+  void RecordSharedTensorBitsMap(const std::string tensor_name, const int tensor_bits) {
     shared_tensor_bits_map_.emplace(tensor_name, tensor_bits);
   }
   std::unordered_map<std::string, int> GetSharedTensorBitsMap() const { return shared_tensor_bits_map_; }
-  void RecoreMatrixMatmulMajor(const std::string matrix_name, const std::string matrix_major) {
+  void RecordMatrixMatmulMajor(const std::string matrix_name, const std::string matrix_major) {
     matrix_matmul_major_[matrix_name] = matrix_major;
   }
   void SetMmaMode(Mma mma) { mma_ = mma; }

@@ -525,14 +525,14 @@ isl::multi_val RegisterMemoryManager::GetRealTileSizeVal(const isl::schedule_nod
   int m = scop_info_.analysis_result_.GetMmaMode().m;
   int n = scop_info_.analysis_result_.GetMmaMode().n;
   int k = scop_info_.analysis_result_.GetMmaMode().k;
-  bool need_coalesce = false;
   std::vector<int> tile_size_number;
+  bool need_reverse = false;
   if (matrix_name == MATRIX_B) {
-    need_coalesce = (matrix_major == ROW_MAJOR) ? true : false;
+    need_reverse = (matrix_major == ROW_MAJOR) ? true : false;
     tile_size_number.emplace_back(m);
     tile_size_number.emplace_back(k);
   } else if (matrix_name == MATRIX_A) {
-    need_coalesce = (matrix_major == COL_MAJOR) ? true : false;
+    need_reverse = (matrix_major == COL_MAJOR) ? true : false;
     tile_size_number.emplace_back(n);
     tile_size_number.emplace_back(k);
   } else {
@@ -542,7 +542,7 @@ isl::multi_val RegisterMemoryManager::GetRealTileSizeVal(const isl::schedule_nod
 
   auto len = static_cast<int>(tile_size_number.size());
   for (auto i = 0; i < len; ++i) {
-    int pos = need_coalesce ? len - 1 - i : i;
+    int pos = need_reverse ? len - 1 - i : i;
     tile_size_val = tile_size_val.set_val(pos, isl::val(ctx, tile_size_number[i]));
   }
 
@@ -550,12 +550,7 @@ isl::multi_val RegisterMemoryManager::GetRealTileSizeVal(const isl::schedule_nod
 }
 
 isl::schedule RegisterMemoryManager::Run(isl::schedule sch) {
-  auto node = sch.root().child(0);
-  if (node.isa<isl::schedule_node_context>()) {
-    node = node.del();
-  }
-  node = InsertContextNode(node, scop_info_);
-  sch = node.schedule();
+  sch = InsertContextNode(sch, scop_info_);
 
   if (!scop_info_.user_config_.UseRegisterMemory()) {
     return sch;
