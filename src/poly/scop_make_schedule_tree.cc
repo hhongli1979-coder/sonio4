@@ -387,9 +387,9 @@ class ScopMakeScheduleTree final : protected IRVisitor {
       } else {
         return false;
       }
-      scop_info_.analysis_result_.RecoreMatrixMatmulMajor(name, major);
+      scop_info_.analysis_result_.RecordMatrixMatmulMajor(name, major);
     }
-    scop_info_.analysis_result_.RecoreMatrixMatmulMajor(op->func->func_name(), ROW_MAJOR);
+    scop_info_.analysis_result_.RecordMatrixMatmulMajor(op->func->func_name(), ROW_MAJOR);
     return true;
   }
 
@@ -471,9 +471,9 @@ class ScopMakeScheduleTree final : protected IRVisitor {
       return false;
     }
 
-    scop_info_.analysis_result_.RecoreMatrixMatmulMap(tensor_a_name, MATRIX_A);
-    scop_info_.analysis_result_.RecoreMatrixMatmulMap(tensor_b_name, MATRIX_B);
-    scop_info_.analysis_result_.RecoreMatrixMatmulMap(tensor_c->name, MATRIX_C);
+    scop_info_.analysis_result_.RecordMatrixMatmulMap(tensor_a_name, MATRIX_A);
+    scop_info_.analysis_result_.RecordMatrixMatmulMap(tensor_b_name, MATRIX_B);
+    scop_info_.analysis_result_.RecordMatrixMatmulMap(tensor_c->name, MATRIX_C);
 
     bool ret = GetRowColInfo(op);
     if (!ret) {

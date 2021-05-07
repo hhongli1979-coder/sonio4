@@ -306,19 +306,19 @@ isl::schedule_node AdjustConvScheduleTreeStructure(const isl::schedule_node &ori
 }
 
 std::string GetMarkerName(const isl::schedule_node &node, std::string find_name) {
-  std::string reduce_marker_name = "";
+  std::string marker_name = "";
   if (node.isa<isl::schedule_node_mark>()) {
-    reduce_marker_name = node.as<isl::schedule_node_mark>().get_id().get_name();
-    if (reduce_marker_name.find(find_name) != std::string::npos) {
-      return reduce_marker_name;
+    marker_name = node.as<isl::schedule_node_mark>().get_id().get_name();
+    if (marker_name.find(find_name) != std::string::npos) {
+      return marker_name;
     }
-    reduce_marker_name = "";
+    marker_name = "";
   }
-  return reduce_marker_name;
+  return marker_name;
 }
 
 isl::union_pw_aff_list GetUPAList(const isl::schedule_node &node, isl::multi_union_pw_aff &partial_schedule,
-                                  const bool is_promotion, bool need_coalesce) {
+                                  const bool is_promotion, const bool need_reverse) {
   if (is_promotion) {
     // we need to to get range of promoted band from extension node so that we can correctly fix stride
     auto parent = node;
@@ -333,21 +333,20 @@ isl::union_pw_aff_list GetUPAList(const isl::schedule_node &node, isl::multi_uni
 
   auto upa_list = partial_schedule.get_union_pw_aff_list().reverse();
 
-  if (need_coalesce) {
+  if (need_reverse) {
     upa_list = upa_list.reverse();
   }
   return upa_list;
 }
 
-std::pair<isl::schedule_node, isl::schedule_node> MapInnerDimToThreads(const isl::schedule_node &node,
-                                                                       const bool is_promotion, MappingCfg *mapping_cfg,
-                                                                       Mapping &mapping, bool need_coalesce) {
+isl::schedule_node MapInnerDimToThreads(const isl::schedule_node &node, const bool is_promotion,
+                                        MappingCfg *mapping_cfg, Mapping &mapping, const bool need_reverse) {
   CHECK(mapping_cfg != nullptr) << "thread config is null";
   isl::schedule_node_band band_node = node.as<isl::schedule_node_band>();
   size_t n_thread_map = std::min(static_cast<size_t>(band_node.n_member()), mapping_cfg->bound);
   CHECK_LE(n_thread_map, mapping_cfg->MaxDim()) << "mapping to too many threads.";
   auto partial_schedule = band_node.get_partial_schedule();
-  auto upa_list = GetUPAList(node, partial_schedule, is_promotion, need_coalesce);
+  auto upa_list = GetUPAList(node, partial_schedule, is_promotion, need_reverse);
 
   // append prefix to partial schedule for tiling
   auto add_prefix_schedule = partial_schedule;
@@ -366,12 +365,12 @@ std::pair<isl::schedule_node, isl::schedule_node> MapInnerDimToThreads(const isl
   }
   auto prefix_upa_list = add_prefix_schedule.get_union_pw_aff_list().reverse();
 
-  if (need_coalesce) {
+  if (need_reverse) {
     prefix_upa_list = prefix_upa_list.reverse();
   }
 
-  isl::schedule_node fix_node = CheckMapSizeAndApplyTile(node, prefix_upa_list, mapping_cfg, need_coalesce);
-  bool tiled = !fix_node.is_equal(node);
+  isl::schedule_node fix_node = CheckMapSizeAndApplyTile(node, prefix_upa_list, mapping_cfg, need_reverse);
+  bool is_tiled = !fix_node.is_equal(node);
 
   // drop un-mapped aff after tiling
   upa_list = upa_list.drop(n_thread_map, upa_list.size() - n_thread_map);
@@ -382,15 +381,11 @@ std::pair<isl::schedule_node, isl::schedule_node> MapInnerDimToThreads(const isl
 
   auto after_map_node = CreateAndInsertMapFilter(fix_node, is_promotion, upa_list, mapping_cfg, mapping);
   after_map_node = after_map_node.parent();
-  if (is_promotion && tiled) {
+  if (is_tiled) {
     after_map_node = after_map_node.parent();
   }
 
-  isl::schedule_node after_fix_node = after_map_node;
-  if (tiled && after_fix_node.has_parent()) {
-    after_fix_node = after_fix_node.parent();
-  }
-  return std::make_pair(after_map_node, after_fix_node);
+  return after_map_node;
 }
 
 isl::schedule_node CreateAndInsertMapFilter(const isl::schedule_node &node, const bool is_promotion,
@@ -458,7 +453,7 @@ isl::schedule_node CreateAndInsertMapFilter(const isl::schedule_node &node, cons
  */
 isl::schedule_node CheckMapSizeAndApplyTile(const isl::schedule_node &mapping_root,
                                             const isl::union_pw_aff_list &aff_list, MappingCfg *mapping_cfg,
-                                            bool need_coalesce) {
+                                            const bool need_reverse) {
   bool need_tile = false;
   std::vector<int> mapping_sizes;
   CHECK(mapping_cfg != nullptr) << "mapping config is null";
@@ -497,7 +492,7 @@ isl::schedule_node CheckMapSizeAndApplyTile(const isl::schedule_node &mapping_ro
 
   auto len = static_cast<int>(mapping_sizes.size());
   for (auto i = len - 1; i >= 0; --i) {
-    int pos = need_coalesce ? i : len - 1 - i;
+    int pos = need_reverse ? i : len - 1 - i;
     tile_size = tile_size.set_val(pos, isl::val(ctx, mapping_sizes[i]));
   }
 

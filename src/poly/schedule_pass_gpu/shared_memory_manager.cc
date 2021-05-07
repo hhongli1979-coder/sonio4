@@ -65,12 +65,7 @@ isl::schedule SharedMemoryManager::Run(isl::schedule sch) {
     schedule_ = InsertMarkerForThreadGroup(schedule_, WRITE_ID_NAME, PROMOTE_SHARED_TO_GLOBAL);
   }
 
-  auto node = schedule_.root().child(0);
-  if (node.as<isl::schedule_node_context>()) {
-    node = node.del();
-  }
-  node = InsertContextNode(node, scop_info_);
-  schedule_ = node.schedule();
+  schedule_ = InsertContextNode(schedule_, scop_info_);
 
   return schedule_;
 }
@@ -171,7 +166,7 @@ isl::schedule_node SharedMemoryManager::MapCopiesToThreads(isl::schedule_node &r
 
     if (shared_inversed_thread_map_) {
       // Pretille - To make a vectorize loop more apparent with only the information of the mapping
-      const auto &domain =  band_node.as<isl::schedule_node_band>().get_partial_schedule().domain();
+      const auto &domain = band_node.as<isl::schedule_node_band>().get_partial_schedule().domain();
       const isl::id &current_computing_id_shared = domain.unwrap().range().set_list().get_at(0).get_tuple_id();
 
       std::vector<size_t> tensor_size;
@@ -181,22 +176,21 @@ isl::schedule_node SharedMemoryManager::MapCopiesToThreads(isl::schedule_node &r
         }
       }
       // Reverse because thread is innermost map
-      std::reverse(tensor_size.begin(),tensor_size.end());
+      std::reverse(tensor_size.begin(), tensor_size.end());
 
       auto ctx = band_node.ctx();
       const auto &space = band_node.as<isl::schedule_node_band>().get_space();
       const auto n_member = band_node.as<isl::schedule_node_band>().n_member();
       isl::multi_val tile_size = isl::multi_val::zero(space);
       for (size_t i = 0; i < n_member; ++i) {
-        const size_t size = tensor_size[i]/thread_cfg->GetAt(i).second;
-        tile_size = tile_size.set_val(n_member-1 - i, isl::val(ctx, size!=0?size:1));
+        const size_t size = tensor_size[i] / thread_cfg->GetAt(i).second;
+        tile_size = tile_size.set_val(n_member - 1 - i, isl::val(ctx, size != 0 ? size : 1));
       }
       band_node = TileBand(band_node, tile_size);
     }
 
     Mapping mapping;
-    auto after_map_pair = MapInnerDimToThreads(band_node, true, mapping_cfg, mapping, false);
-    band_node = after_map_pair.first;
+    band_node = MapInnerDimToThreads(band_node, true, mapping_cfg, mapping, false);
     auto InsertAtomicMarker = [atomic_type, this](isl::schedule_node atomic_node) -> isl::schedule_node {
       if (atomic_type != "" && atomic_node.has_children() && atomic_node.child(0).isa<isl::schedule_node_filter>()) {
         atomic_node =
@@ -280,14 +274,14 @@ MappingCfg *SharedMemoryManager::GetCurrentConfig(isl::schedule_node &node) {
     std::string new_cfg = "";
     int mapping_dim = static_cast<int>(upa_list.size());
     for (int i = 0; i < mapping_dim; ++i) {
-      auto extent = upa_list.get_at(i).floor().max_val().get_num_si() + 1;
-      if (extent >= total_thread || (i == mapping_dim - 1 && extent < total_thread)) {
+      auto extend = upa_list.get_at(i).floor().max_val().get_num_si() + 1;
+      if (extend >= total_thread || (i == mapping_dim - 1 && extend < total_thread)) {
         new_cfg += (std::to_string(total_thread) + " ");
         break;
       }
 
-      total_thread /= extent;
-      new_cfg += (std::to_string(extent) + " ");
+      total_thread /= extend;
+      new_cfg += (std::to_string(extend) + " ");
     }
 
     if (new_cfg.empty()) {
@@ -499,7 +493,7 @@ void SharedMemoryManager::GatherBufferFootprintDefInfo(const isl::schedule_node 
   const Buffer buffer = decl_buffer(shapes, scop_info_.GetDtypeOf(tensor_id), cluster_id.get_name());
   scop_info_.user_config_.SetBind(tensor, buffer);
   if (scop_info_.user_config_.GetVectorLoadType()) {
-    scop_info_.analysis_result_.RecoreSharedTensorBitsMap(tensor_id.get_name(),
+    scop_info_.analysis_result_.RecordSharedTensorBitsMap(tensor_id.get_name(),
                                                           scop_info_.GetDtypeOf(tensor_id).bits());
   }
 
@@ -729,7 +723,7 @@ std::vector<size_t> SharedMemoryManager::OptimizeVectorAlign(std::vector<size_t>
   std::vector<size_t> res = sizes;
   if (shared_vector_align_ != 0) {
     int padsize = res.back() % shared_vector_align_;
-    res.back() += padsize?(shared_vector_align_-padsize):0;
+    res.back() += padsize ? (shared_vector_align_ - padsize) : 0;
   }
   return res;
 }

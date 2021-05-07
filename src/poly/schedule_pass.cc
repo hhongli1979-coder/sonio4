@@ -76,7 +76,28 @@ isl::schedule_node ReorderFilters(const isl::schedule_node &node,
   return isl::manage(new_node);
 }
 
-isl::schedule_node InsertContextNode(isl::schedule_node &node, ScopInfo &scop_info) {
+size_t CountConsecutiveCoincident(const isl::schedule_node &node) {
+  size_t count = 0;
+  if (!node.isa<isl::schedule_node_band>()) {
+    return count;
+  }
+
+  isl::schedule_node_band band_node = node.as<isl::schedule_node_band>();
+  while (count < band_node.n_member()) {
+    if (!band_node.member_get_coincident(static_cast<int>(count))) {
+      break;
+    }
+    ++count;
+  }
+  return count;
+}
+
+isl::schedule InsertContextNode(const isl::schedule &sch, ScopInfo &scop_info) {
+  auto node = sch.root().child(0);
+  if (node.isa<isl::schedule_node_context>()) {
+    node = node.del();
+  }
+
   // step1. get config
   std::unordered_map<isl::id, int, isl::IslIdIslHash> mapping_ids_with_sizes;
   auto block_cfg = scop_info.user_config_.GetBlockConfig();
@@ -117,7 +138,7 @@ isl::schedule_node InsertContextNode(isl::schedule_node &node, ScopInfo &scop_in
   scop_info.analysis_result_.RecordContextParams(context_set);
   // step3. insert context
   node = node.insert_context(context_set.from_params());
-  return node;
+  return node.get_schedule();
 }
 
 isl::union_map DependenceAnalysis(const isl::union_map &sources, const isl::union_map &targets,
