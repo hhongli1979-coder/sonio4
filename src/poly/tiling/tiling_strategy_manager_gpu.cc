@@ -196,16 +196,8 @@ void GemmStrategy::CalculateMacroMma(Mma shape, Mma mma) {
     macro_mma_.k /= 2;
   }
   while ((shape.m / macro_mma_.m) * (shape.n / macro_mma_.n) < min_blocks_ && 
-      macro_mma_.m > mma.m && macro_mma_.n > mma.n) {
-    if (shape.m / macro_mma_.m < shape.n / macro_mma_.n) {
-      if (macro_mma_.m / 2 >= mma.m) {
-        macro_mma_.m /= 2;
-      }
-    } else {
-      if (macro_mma_.n / 2 >= mma.n) {
-        macro_mma_.n /= 2;
-      }
-    }
+      macro_mma_.m / mma.m > 4 && macro_mma_.n / mma.n > 4) {
+    (shape.m < shape.n) ? macro_mma_.m /= 2 : macro_mma_.n /= 2;
   }
   if ((shape.m / macro_mma_.m) * (shape.n / macro_mma_.n) < min_blocks_ && 
       shape.k % (macro_mma_.k * 2) == 0 && shape.k / (macro_mma_.k * 2) > 1) {
