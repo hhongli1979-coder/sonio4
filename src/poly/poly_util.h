@@ -363,6 +363,7 @@ constexpr auto REDUCE_AREA_FLAG = "reduce_area";
  ******************************************************/
 constexpr auto REALIZE = "realize";
 constexpr auto CONV_GEMM = "conv_gemm";
+constexpr auto CONV_KHKW_OUTER = "conv_khkw_outer";
 constexpr auto FUSE_VECTOR = "fuse_vector";
 constexpr auto MULTICORE_COINCIDENT = "multicore_coincident_";
 

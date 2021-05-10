@@ -36,7 +36,7 @@ Stmt GpuIslEmitterTensorCore::Emit(const isl::ast_node &node) {
 Stmt GpuIslEmitterTensorCore::EmitMark(const isl::ast_node_mark &node) {
   std::string mark = node.get_id().get_name();
   // add for tensor core
-  if (mark == WARP_MARKER) {
+  if (mark == WARP_MARKER || mark == CONV_KHKW_OUTER) {
     Stmt stmt = EmitAst(node.get_node());
     if (!stmt.defined()) {
       return Stmt();

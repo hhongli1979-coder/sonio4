@@ -432,6 +432,7 @@ isl::schedule ConvMappingStrategy::MoveKernelHWBand(isl::schedule sch) {
       return node;
     }
     if (!GetMarkerName(node, PROMOTE_GLOBAL_TO_SHARED_AB).empty()) {
+      node = node.insert_mark(CONV_KHKW_OUTER).child(0);
       node = node.insert_partial_schedule(kw_mupa);
       node = node.as<isl::schedule_node_band>().set_permutable(1);
       node = node.insert_partial_schedule(kh_mupa);
