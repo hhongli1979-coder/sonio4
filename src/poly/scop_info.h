@@ -726,6 +726,14 @@ struct Mma {
   int64_t k;
 };
 
+struct MmaConv {
+  int64_t m;
+  int64_t h;
+  int64_t w;
+  int64_t n;
+  int64_t k;
+};
+
 class AnalysisResult {
  public:
   AnalysisResult() = default;

@@ -278,6 +278,29 @@ class ConvStrategy : public TilingStrategy {
 
   void RestrainH(TileAxis *axis);
   void RestrainW(TileAxis *axis);
+
+  // gpu tensor core strategy steps
+  std::unique_ptr<MmaConv> InitGemmShape(Mma mma);
+  std::pair<int64_t, int64_t> CalculateNumOfWarps(Mma mma);
+  void CalculateMacroMma(MmaConv shape, Mma mma);
+  void SetFinalConfig(MmaConv macro_mma, Mma mma);
+
+  // Return a combination of total factor that can be divisible by shape_m and shape_n.
+  std::pair<int64_t, int64_t> GetDivisibleFactorForMN(int64_t shape_m, int64_t shape_n, int64_t total_factor, Mma mma);
+
+  int w0_for_m_{1};
+  int w1_for_n_{1};
+  TileAxis *m_axis_{nullptr};
+  TileAxis *h_axis_{nullptr};
+  TileAxis *w_axis_{nullptr};
+  TileAxis *n_axis_{nullptr};
+  TileAxis *k_axis_{nullptr};
+  int sm_bytes_{1};
+  int reg_bytes_{1};
+  int64_t num_sm_{80};
+  int64_t min_blocks_{400};
+  int64_t default_num_warps_{1};
+  MmaConv macro_mma_{128, 1, 1, 128, 32};
 };
 
 class GemmStrategy : public TilingStrategy {
@@ -327,12 +350,13 @@ class GpuStrategy : public TilingStrategy {
     MATMUL,
     TRANSPOSE_OP,
     CUSTOM_CONFIG,
+    CONV,
     TEMPLATE_BULK
   };
   void AddNpuConstraint();
   void AddGpuConstraint();
   std::vector<TileAxis::MappingConstraint> thread_binding_spaces_;  // [thread.x, thread.y, thread.z]
-  std::vector<TileAxis::MappingConstraint> block_binding_spaces_;  // [block.x, block.y, block.z]
+  std::vector<TileAxis::MappingConstraint> block_binding_spaces_;   // [block.x, block.y, block.z]
 
  private:
   void DetermineTemplate();
@@ -371,7 +395,6 @@ class GpuStrategy : public TilingStrategy {
   // Step 3. Transform list of integer into string mapping config.
   void SetMappingConfig();
 
-
   int GetLocalAllocBufCount();
   Template template_{Template::DEFAULT};
   bool is_reduce_op_[TEMPLATE_BULK] = {false, false, true, true, true, false};
@@ -387,9 +410,9 @@ class GpuStrategy : public TilingStrategy {
   size_t depth_{0};
   bool reverse_binding_{false};
   int64_t fused_size_{1};
-  std::unordered_map<int, std::string> template_map_ = {{0, "DEFAULT"},   {1, "PURE_ELEM"},    {2, "BROADCAST_OP"},
-                                                        {3, "REDUCTION"}, {4, "ALL_REDUCE"},   {5, "BITWISE_REDUCTION"},
-                                                        {6, "MATMUL"},    {7, "TRANSPOSE_OP"}, {8, "CUSTOM_CONFIG"}};
+  std::unordered_map<int, std::string> template_map_ = {
+    {0, "DEFAULT"},           {1, "PURE_ELEM"}, {2, "BROADCAST_OP"}, {3, "REDUCTION"},     {4, "ALL_REDUCE"},
+    {5, "BITWISE_REDUCTION"}, {6, "MATMUL"},    {7, "TRANSPOSE_OP"}, {8, "CUSTOM_CONFIG"}, {9, "CONV"}};
 };
 
 class MulticoreStrategy {
@@ -407,7 +430,7 @@ class MulticoreStrategy {
 
 class TilingPriorityScorer {
  public:
- TilingPriorityScorer(TilingAnalyzer &analyzer) : analyzer_(analyzer), logger_(analyzer.GetTileLogger()) {}
+  TilingPriorityScorer(TilingAnalyzer &analyzer) : analyzer_(analyzer), logger_(analyzer.GetTileLogger()) {}
   ~TilingPriorityScorer() {}
 
   /*

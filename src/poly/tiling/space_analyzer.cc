@@ -333,12 +333,10 @@ void SpaceAnalyzer::IdentifyInsnType() {
   for (auto it : provides_ana_) {
     std::vector<ProvideEntry> pes = it.second;
     for (auto pe : pes) {
-      if (!analyzer_->scop_info_.user_config_.GetEnableConvTensorCore()) {
-        if (analyzer_->scop_info_.user_config_.GetTarget() == TARGET_CUDA &&
-            pe.basic_op_type.find(AT_TRANSPOSE) != std::string::npos &&
-            pe.basic_op_type.find(AT_ELEMWISE) != std::string::npos) {
-          MarkGemmAxes(pe);
-        }
+      if (analyzer_->scop_info_.user_config_.GetTarget() == TARGET_CUDA &&
+          pe.basic_op_type.find(AT_TRANSPOSE) != std::string::npos &&
+          pe.basic_op_type.find(AT_ELEMWISE) != std::string::npos) {
+        MarkGemmAxes(pe);
       }
       for (auto ct : care_types) {
         if (pe.basic_op_type.find(ct) == std::string::npos) continue;
@@ -406,8 +404,20 @@ void SpaceAnalyzer::MarkGemmAxes(const ProvideEntry &pe) {
   }
 
   // construct relationship between loop indices and loop type(b/m/n/k) and mark axis with corresponding attribute
-  std::string attr_key = analyzer_->op_type_ == CONV_OP ? AT_CONV : AT_GEMM;
-  auto loop_indices_map = ExtractLoopIndicesFromMatrices({mx_c, mx_a, mx_b});
+  std::string attr_key = "";
+  if (analyzer_->scop_info_.user_config_.GetEnableConvTensorCore()) {
+    attr_key = AT_CONV;
+  } else {
+    attr_key = AT_GEMM;
+  }
+
+  std::unordered_map<std::string, std::string> loop_indices_map;
+  if (analyzer_->scop_info_.user_config_.GetEnableConvTensorCore()) {
+    loop_indices_map = ExtractLoopIndicesFromMatricesConv({mx_c, mx_a, mx_b});
+  } else {
+    loop_indices_map = ExtractLoopIndicesFromMatrices({mx_c, mx_a, mx_b});
+  }
+
   auto FindAxisAndMark = [this, &loop_indices_map, &attr_key](Band loops) {
     for (const auto &loop : loops) {
       auto index = loop->loop_var.get()->name_hint;
