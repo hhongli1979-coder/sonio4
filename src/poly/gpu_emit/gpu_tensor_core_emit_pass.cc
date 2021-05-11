@@ -1199,6 +1199,28 @@ class DeleteUselessAttr : public IRMutator {
   }
 };
 
+class AddNoUnrollAttr : public IRMutator {
+ public:
+  explicit AddNoUnrollAttr() {}
+  Stmt Mutate_(const AttrStmt *op, const Stmt &s) final {
+    if (op->attr_key == CONV_KHKW_OUTER) {
+      meet_khkw_outer_ = true;
+      return IRMutator::Mutate(op->body);
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+  Stmt Mutate_(const For *op, const Stmt &s) {
+    if (!meet_khkw_outer_) {
+      return AttrStmt::make(Expr("INFO"), "no_unroll", StringImm::make("no_unroll"), IRMutator::Mutate_(op, s));
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+ private:
+  bool meet_khkw_outer_{false};
+};
+
 Stmt EmitForTensorCoreDesignOne(Stmt stmt, TensorCoreInfo &info) {
   AdaptCastDesignOne adapt(info);
   stmt = adapt.Mutate(stmt);
@@ -1310,6 +1332,10 @@ Stmt EmitForTensorCore(Stmt stmt, TensorCoreInfo &info, ScopInfo &scop_info) {
 
   stmt = TensorCoreInterfaceEmit(info, scop_info, warp).Mutate(stmt);
   stmt = DeleteUselessAttr().Mutate(stmt);
+
+  if (scop_info.user_config_.GetEnableConvTensorCore()) {
+    stmt = AddNoUnrollAttr().Mutate(stmt);
+  }
 
   if (scop_info.analysis_result_.GetBatchAxisNumForMatmul()) {
     auto batch_axis_num = scop_info.analysis_result_.GetBatchAxisNumForMatmul();
