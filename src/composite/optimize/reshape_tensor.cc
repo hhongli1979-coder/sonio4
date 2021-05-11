@@ -280,22 +280,6 @@ class ReshapeTensorMutator : public IRMutator {
     }
   }
 
-  static Tensor RecoverTensor(const Expr &e) {
-    Tensor ret;
-    auto call = e.as<Call>();
-    if (call == nullptr || call->call_type != Call::CallType::Halide) {
-      return ret;
-    }
-
-    auto func = call->func;
-    if (!func.defined() || func.as<OperationNode>() == nullptr) {
-      return ret;
-    }
-
-    ret = Downcast<Operation>(func).output(0);
-    return ret;
-  }
-
   std::string GetDataFormat(const std::string &name) {
     std::string format;
     auto key = CreateDataFormatKey(name);

@@ -23,10 +23,15 @@
 #include "composite/optimize/fold_dimension.h"
 #include "composite/optimize/typecast_inserter.h"
 #include "composite/optimize/ops_combine.h"
+#include "composite/optimize/conv_optimize.h"
 
 namespace akg {
 Stmt Optimize(Stmt &s, BuildInfo &info) {
   auto pm = CompositeOptPassMgr(info);
+  // optimize Conv2D to BatchMatmul if possible
+  if (info.opt.target == "cuda") {
+    pm.RegisterPass(std::make_shared<ConvOpt>());
+  }
   // reshape optimize
   if (info.opt.target == "aicore") {
     pm.RegisterPass(std::make_shared<ReshapeTensor>());
