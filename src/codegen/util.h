@@ -79,6 +79,7 @@ constexpr auto kAkgTargetHostName = "stackvm";
 constexpr auto kEnableAutoInline = "enable_auto_inline";
 constexpr auto kEnableAutoFuse = "enable_auto_fuse";
 constexpr auto kAutoFuseSplit = "auto_fuse_split";
+constexpr auto kEnableReduceFlatten = "enable_reduce_flatten";
 constexpr auto kEnableCSE = "enable_common_subexpr_elim";
 constexpr auto kEnableFeatureLibrary = "enable_feature_library";
 constexpr auto kEnableFeatureLibraryPrePoly = "enable_feature_library_pre_poly";
@@ -102,7 +103,6 @@ constexpr auto kErrorInfo = "";
 constexpr auto kErrorScope = "";
 constexpr auto kAllocBits = "alloc_bits";
 constexpr auto kEnablePolySch = "enable_poly_sch";
-constexpr auto kEnableFuseAxis = "enable_fuse_axis";
 constexpr auto kEnableAtomicAdd = "enable_atomic_add";
 constexpr auto kEnableSwizzleGPU = "enable_swizzle_gpu";
 

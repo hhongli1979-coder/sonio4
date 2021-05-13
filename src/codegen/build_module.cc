@@ -488,8 +488,9 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
   if (polyhedral && global_attrs.GetBoolAttr(kEnableAutoInline, true)) {
     akg::schedule::AutoInline(sch, target_platform, global_attrs.GetBoolAttr(kEnableCSE, false));
   }
+  bool need_reduce_flatten = false;
   if (target_platform->device_type == kDLGPU && polyhedral && global_attrs.GetBoolAttr(kEnableAutoFuse, true)) {
-    akg::schedule::AutoFuse(sch, global_attrs.GetStringAttr(kAutoFuseSplit, ""), *split_index);
+    akg::schedule::AutoFuse(sch, global_attrs.GetStringAttr(kAutoFuseSplit, ""), *split_index, need_reduce_flatten);
   }
 
   auto new_sch = sch.normalize();
@@ -499,27 +500,29 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
   stmt = NEXT_PASS(TensorAccessRewrite, stmt);
   if (target_platform->device_type == kDLGPU) {
     if (polyhedral) {
+      if (need_reduce_flatten) {
+        Array<NodeRef> fuse_axis_res = NEXT_PASS(FuseAxis, stmt, *arg_list_0, *binds_0);
+        CHECK_EQ(fuse_axis_res.size(), 3);
+        stmt = air::Downcast<Stmt>(fuse_axis_res[0]);
+        *arg_list_0 = air::Downcast<Array<NodeRef>>(fuse_axis_res[1]);
+        *binds_0 = air::Downcast<Map<Tensor, Buffer>>(fuse_axis_res[2]);
+      }
       stmt = NEXT_PASS(ReplaceSeparator, stmt);
       stmt = NEXT_PASS(RewriteMultiValueFunc, stmt);
       Map<Tensor, Tensor> replace;
       RenameBinds(*binds_0, config, *args, *arg_list_0, replace);
       stmt = NEXT_PASS(RenameRealize, stmt, *binds_0, replace);
 
-      Array<NodeRef> arg_list_1;
-      Map<Tensor, Buffer> binds_1;
-      GetFlattenedBinds(*args, *binds_0, config, arg_list_1, binds_1, false);
-      Stmt stmt1 = NEXT_PASS(ElementwiseFlatten, stmt, *binds_0, binds_1);
-      if (stmt1.get() != stmt.get()) {
-        stmt = stmt1;
-        *arg_list_0 = arg_list_1;
-        *binds_0 = binds_1;
-      }
-      if (global_attrs.GetBoolAttr(kEnableFuseAxis, false)) {
-        Array<NodeRef> fuse_axis_res = NEXT_PASS(FuseAxis, stmt, *arg_list_0, *binds_0);
-        CHECK_EQ(fuse_axis_res.size(), 3);
-        stmt = air::Downcast<Stmt>(fuse_axis_res[0]);
-        *arg_list_0 = air::Downcast<Array<NodeRef>>(fuse_axis_res[1]);
-        *binds_0 = air::Downcast<Map<Tensor, Buffer>>(fuse_axis_res[2]);
+      if (!need_reduce_flatten) {
+        Array<NodeRef> arg_list_1;
+        Map<Tensor, Buffer> binds_1;
+        GetFlattenedBinds(*args, *binds_0, config, arg_list_1, binds_1, false);
+        Stmt stmt1 = NEXT_PASS(ElementwiseFlatten, stmt, *binds_0, binds_1);
+        if (stmt1.get() != stmt.get()) {
+          stmt = stmt1;
+          *arg_list_0 = arg_list_1;
+          *binds_0 = binds_1;
+        }
       }
       PassMgr::SetArgs(*arg_list_0);
 

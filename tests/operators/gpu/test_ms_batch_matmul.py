@@ -79,8 +79,8 @@ def test_ms_bmm(shape1, shape2, dtype, out_dtype="float32", layout1="NHDT", layo
     op_attrs = [out_dtype, layout1, layout2, layout_out, tensor_core, add_bias]
 
     if poly_sch:
-        attrs = {"target": "cuda", "use_shared_memory": True, "enable_auto_fuse": False,
-                 "dim": dim, "bind_block": bind_block, "bind_thread": bind_thread}
+        attrs = {"target": "cuda", "use_shared_memory": True, "dim": dim,
+                "bind_block": bind_block, "bind_thread": bind_thread}
         if tensor_core:
             attrs.update({"pragma_enable_tensor_core": True, "vector_load_type": "float4", "pragma_enable_matmul": True})
         mod = utils.op_build_test(batch_matmul, (shape1, shape2, shape_bias), (dtype, dtype, out_dtype), op_attrs=op_attrs,

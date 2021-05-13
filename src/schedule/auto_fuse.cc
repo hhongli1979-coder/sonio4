@@ -20,6 +20,7 @@
 #include <dmlc/common.h>
 
 #include "pass/utils.h"
+#include "build_module.h"
 
 struct FuncIndex {
   air::ir::FunctionRef f;
@@ -53,18 +54,22 @@ class FuseOpAxis {
  public:
   explicit FuseOpAxis(const Schedule &sch,
                       const std::unordered_map<IterVar, std::unordered_set<size_t>> &axis_reduce_group_ids,
-                      const std::vector<size_t> &split_config, std::vector<size_t> &split_index)
+                      const std::vector<size_t> &split_config, std::vector<size_t> &split_index,
+                      bool is_continuous_axis, bool is_continuous_reduce, bool enable_reduce_flatten)
       : split_index_(split_index) {
     sch_ = sch;
     axis_reduce_group_ids_ = axis_reduce_group_ids;
     split_config_ = split_config;
+    enable_reduce_flatten_ = enable_reduce_flatten;
+    is_continuous_axis_ = is_continuous_axis;
+    is_continuous_reduce_ = is_continuous_reduce;
   }
 
   void Run() {
     for (auto op : sch_->outputs) {
       TraverseCheck(op);
     }
-    if (!enable_fuse) {
+    if (!enable_fuse_) {
       return;
     }
     for (auto op : sch_->outputs) {
@@ -73,32 +78,35 @@ class FuseOpAxis {
   }
 
   void TraverseCheck(const Operation &op) {
-    if (!op.defined() || op->IsInstance<PlaceholderOpNode>() || check_visited.count(op)) {
+    if (!op.defined() || op->IsInstance<PlaceholderOpNode>() || check_visited_.count(op)) {
       return;
     }
     RunCheck(op);
     for (auto t : op->InputTensors()) {
       TraverseCheck(t->op);
     }
-    check_visited.insert(op);
+    check_visited_.insert(op);
   }
 
   void TraverseFuse(const Operation &op) {
-    if (!op.defined() || op->IsInstance<PlaceholderOpNode>() || fuse_visited.count(op)) {
+    if (!op.defined() || op->IsInstance<PlaceholderOpNode>() || fuse_visited_.count(op)) {
       return;
     }
     RunFuse(op);
     for (auto t : op->InputTensors()) {
       TraverseFuse(t->op);
     }
-    fuse_visited.insert(op);
+    fuse_visited_.insert(op);
   }
 
  private:
   Schedule sch_;
-  bool enable_fuse{true};
-  std::unordered_set<Operation> check_visited;
-  std::unordered_set<Operation> fuse_visited;
+  bool enable_fuse_{true};
+  bool enable_reduce_flatten_{true};
+  bool is_continuous_axis_{true};
+  bool is_continuous_reduce_{true};
+  std::unordered_set<Operation> check_visited_;
+  std::unordered_set<Operation> fuse_visited_;
   std::unordered_map<IterVar, std::unordered_set<size_t>> axis_reduce_group_ids_;
   std::vector<size_t> split_config_;
   std::vector<size_t> &split_index_;
@@ -116,7 +124,7 @@ class FuseOpAxis {
       if (SplitAxisToGroups(compute_op->reduce_axis).size() > 1) {
         LOG(WARNING) << "The scenes where the reduce_axis cannot be fused into one axis currently not supported."
                      << std::endl;
-        enable_fuse = false;
+        enable_fuse_ = false;
       }
     }
   }
@@ -129,23 +137,27 @@ class FuseOpAxis {
     // fuse reduce axis of op
     auto compute_op = sch_[tensor]->op.as<air::ComputeOpNode>();
     CHECK_NOTNULL(compute_op);
-    if (compute_op->reduce_axis.size() > 1) {
-      IterVar fused_reduce_axis;
-      sch_[tensor].fuse(compute_op->reduce_axis, &fused_reduce_axis);
-      // reduce by the fused_reduce_axis
-      auto data_rf = sch_.rfactor(tensor, fused_reduce_axis);
-      if (data_rf.size() == 1) {
-        sch_[data_rf[0]].compute_inline();
+    if (!enable_reduce_flatten_ || !is_continuous_reduce_) {
+      if (compute_op->reduce_axis.size() > 1) {
+        IterVar fused_reduce_axis;
+        sch_[tensor].fuse(compute_op->reduce_axis, &fused_reduce_axis);
+        // reduce by the fused_reduce_axis
+        auto data_rf = sch_.rfactor(tensor, fused_reduce_axis);
+        if (data_rf.size() == 1) {
+          sch_[data_rf[0]].compute_inline();
+        }
       }
     }
     // fuse axis of op
     compute_op = sch_[tensor]->op.as<air::ComputeOpNode>();
     CHECK_NOTNULL(compute_op);
-    if (compute_op->axis.size() > 1) {
-      auto axis_groups = SplitAxisToGroups(compute_op->axis);
-      for (const auto &axis_group : axis_groups) {
-        IterVar fused_axis;
-        sch_[tensor].fuse(axis_group, &fused_axis);
+    if (!enable_reduce_flatten_ || !is_continuous_axis_) {
+      if (compute_op->axis.size() > 1) {
+        auto axis_groups = SplitAxisToGroups(compute_op->axis);
+        for (const auto &axis_group : axis_groups) {
+          IterVar fused_axis;
+          sch_[tensor].fuse(axis_group, &fused_axis);
+        }
       }
     }
   }
@@ -301,11 +313,11 @@ class FuseCheck {
     }
   }
 
+  bool has_reduce_{false};
   std::unordered_map<Operation, Operation> compute_at_pairs_;
 
  private:
   Schedule sch_;
-  bool has_reduce_{false};
   bool has_matmul_{false};
   bool has_output_broadcast_{false};
   bool is_broadcast_elemwise_{false};
@@ -465,6 +477,90 @@ class FuseCheck {
       expr_val = static_cast<int64_t>(*expr_uint);
     }
     return expr_val;
+  }
+};
+
+class AxesInfo : public IRVisitor {
+ public:
+  explicit AxesInfo(const Schedule &sch, bool is_reduce) {
+    sch_ = sch;
+    is_reduce_ = is_reduce;
+  }
+  ~AxesInfo() = default;
+
+  void Run() {
+    if (!is_reduce_) { return; }
+    for (size_t i = sch_->stages.size() - 1; i >= 0; --i) {
+      auto op = sch_->stages[i]->op;
+      if (auto compute_op = op.as<air::ComputeOpNode>()) {
+        for (auto &body : compute_op->body) {
+          Visit(body);
+          if (!reduce_axes_.empty()) {
+            CheckContinuousAxis(axes_, reduce_axes_, axes_pos_);
+            return;
+          }
+        }
+      } else {
+        Visit(op);
+      }
+    }
+  }
+
+  void Visit_(const Reduce *op) {
+    auto input = op->source[0].as<Call>();
+    CHECK_NOTNULL(input);
+    for (size_t idx = 0; idx < input->args.size(); ++idx) {
+      if (input->args[idx].as<Variable>() == nullptr) {
+        return;
+      }
+      axes_.push_back(input->args[idx]);
+      axes_pos_[input->args[idx]] = idx;
+    }
+    reduce_axes_ = op->axis;
+  }
+
+  bool is_reduce_{false};
+  bool is_continuous_axis_{false};
+  bool is_continuous_reduce_{false};
+
+ private:
+  Schedule sch_;
+  Array<IterVar> reduce_axes_;
+  Array<Expr> axes_;
+  std::unordered_map<Expr, size_t, air::NodeHash, air::NodeEqual> axes_pos_;
+
+  bool CheckAxis(std::vector<size_t> &axes) {
+    if (axes.size() < 2) { return true; }
+    std::sort(axes.begin(), axes.end());
+    size_t start = axes[0];
+    for (size_t i = 1; i < axes.size(); ++i) {
+      if (axes[i] != ++start) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void CheckContinuousAxis(const Array<Expr> &axes, const Array<IterVar> &reduce_axes,
+      const std::unordered_map<Expr, size_t, air::NodeHash, air::NodeEqual> &axes_pos) {
+    CHECK(!axes.empty());
+    CHECK(!reduce_axes.empty());
+    std::unordered_set<Expr, ExprHash, ExprEqual> reduce;
+    std::vector<size_t> index_axis;
+    std::vector<size_t> index_reduce;
+    for (auto &i : reduce_axes) {
+      auto ax = static_cast<Expr>(i->var);
+      CHECK(axes_pos.find(ax) != axes_pos.end());
+      index_reduce.push_back(axes_pos.at(ax));
+      reduce.insert(ax);
+    }
+    for (auto &i : axes) {
+      if (reduce.find(i) == reduce.end()) {
+        index_axis.push_back(axes_pos.at(i));
+      }
+    }
+    is_continuous_axis_ = CheckAxis(index_axis);
+    is_continuous_reduce_ = CheckAxis(index_reduce);
   }
 };
 
@@ -702,7 +798,8 @@ class ComputeAtProcess {
   Schedule sch_;
 };
 
-void AutoFuse(Schedule sch, const std::string &split_str, std::vector<size_t> &split_index) {
+void AutoFuse(Schedule sch, const std::string &split_str, std::vector<size_t> &split_index,
+    bool &need_reduce_flatten) {
   auto split_vec = dmlc::Split(split_str, ' ');
   std::vector<size_t> split_config;
   for (const auto &c : split_vec) {
@@ -716,12 +813,18 @@ void AutoFuse(Schedule sch, const std::string &split_str, std::vector<size_t> &s
   if (!fuse_check.NeedToFuse()) {
     return;
   }
+  AxesInfo axes_status = AxesInfo(sch, fuse_check.has_reduce_);
+  axes_status.Run();
   auto compute_info = ComputeInfo(sch);
   compute_info.Run();
-  FuseOpAxis(sch, compute_info.axis_reduce_group_ids_, split_config, split_index).Run();
+  bool enable_reduce_flatten = global_attrs.GetBoolAttr(kEnableReduceFlatten, true);
+  FuseOpAxis(sch, compute_info.axis_reduce_group_ids_, split_config, split_index,
+    axes_status.is_continuous_axis_, axes_status.is_continuous_reduce_, enable_reduce_flatten).Run();
   if (!fuse_check.compute_at_pairs_.empty()) {
     ComputeAtProcess(sch).Run(fuse_check.compute_at_pairs_);
   }
+  need_reduce_flatten = enable_reduce_flatten && axes_status.is_reduce_ &&
+                        axes_status.is_continuous_reduce_;
 }
 }  // namespace schedule
 }  // namespace akg
