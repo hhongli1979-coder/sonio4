@@ -91,7 +91,6 @@ class SpaceAnalyzer {
                         const std::string &attr_value);
   std::string ParseAllTypeExpr(const Expr constraint);
   std::string ParseArrayExpr(const Array<Expr> constraint);
-
 };
 }  // namespace poly
 }  // namespace ir

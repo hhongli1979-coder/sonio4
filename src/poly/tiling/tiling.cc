@@ -209,14 +209,14 @@ class TilingGenerator {
       if (analyzer_.op_type_ == VECTOR_OP) {
         if (param_replacement_.l0_tile.empty())
           analyzer_.GetTileLogger().LogFatalAndSaveLog("Axis index exceed maximal var replace limit (" +
-                                               std::to_string(GEN_PRIME_NUM) + ")");
+                                                       std::to_string(GEN_PRIME_NUM) + ")");
         int64_t c = param_replacement_.l0_tile.back();
         param_replacement_.l0_tile.pop_back();
         return c;
       } else {
         if (param_replacement_.mod_tile.empty() || param_replacement_.mul_tile.empty())
           analyzer_.GetTileLogger().LogFatalAndSaveLog("Axis index exceed maximal var replace limit (" +
-                                               std::to_string(GEN_PRIME_NUM) + ")");
+                                                       std::to_string(GEN_PRIME_NUM) + ")");
         int64_t c = param_replacement_.mul_tile.back() * l0_tiling + param_replacement_.mod_tile.back();
         param_replacement_.mul_tile.pop_back();
         param_replacement_.mod_tile.pop_back();
@@ -277,13 +277,13 @@ class TilingGenerator {
       if (c0 != nullptr && c0->value != TileVarId::UNDEFINE) {
         if (c0->value == TileVarId::VAR)
           analyzer_.GetTileLogger().LogFatalAndSaveLog("c0 value of axis " + std::to_string(axis->index) + "_" +
-                                               std::to_string(axis->dim_axis) + " has not been tiled.");
+                                                       std::to_string(axis->dim_axis) + " has not been tiled.");
         dimInfo.c0_tiling_size = c0->value;
       } else {
         if (analyzer_.op_type_ == GEMM_OP) {
           if (param_replacement_.l0_tile.empty())
             analyzer_.GetTileLogger().LogFatalAndSaveLog("Axis index exceed maximal var replace limit (" +
-                                                 std::to_string(GEN_PRIME_NUM) + ")");
+                                                         std::to_string(GEN_PRIME_NUM) + ")");
           dimInfo.c0_tiling_size = param_replacement_.l0_tile.back();
           param_replacement_.l0_tile.pop_back();
           prev_tiling_.emplace_back(dimInfo.c0_tiling_size);
@@ -301,7 +301,7 @@ class TilingGenerator {
       if (c1 != nullptr && c1->value != TileVarId::UNDEFINE) {
         if (c1->value == TileVarId::VAR)
           analyzer_.GetTileLogger().LogFatalAndSaveLog("c1 value of axis " + std::to_string(axis->index) + "_" +
-                                               std::to_string(axis->dim_axis) + " has not been tiled.");
+                                                       std::to_string(axis->dim_axis) + " has not been tiled.");
         dimInfo.c1_tiling_size = c1->value;
       } else {
         int64_t l1_base = analyzer_.op_type_ == CONV_OP ? 1 : dimInfo.c0_tiling_size;
