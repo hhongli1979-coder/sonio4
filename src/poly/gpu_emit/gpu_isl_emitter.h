@@ -23,6 +23,10 @@ namespace akg {
 namespace ir {
 namespace poly {
 
+// add for mind tricks swizzle
+constexpr auto MIND_TRICKS_SWIZZLE_MARKER = "mind_trick_swizzle_marker";
+constexpr auto MIND_TRICKS_SWIZZLE_PRAGMA = "pragma_swizzle";
+
 // add for one dimension mapping
 constexpr auto ORIGIN_THREAD_DIM_X = "bind_thread_x";
 constexpr auto SHARED_MEM_PROMOTED_COMPLETE = "shared_mem_promoted_complete";

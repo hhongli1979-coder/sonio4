@@ -39,7 +39,7 @@ size_t OperatorMappingStrategy::GetFinalMappingThreadNumber(isl::schedule_node &
   }
 
   // Split to keep nodes with coincident equals to 1.
-  if (final_n_thread_map < band_node.n_member()) {
+  if (final_n_thread_map < band_node.n_member() && !scop_info_.user_config_.EnableStitchFusion()) {
     node = band_node.split(final_n_thread_map);
   } else {
     final_n_thread_map = static_cast<size_t>(band_node.n_member());

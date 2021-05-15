@@ -506,7 +506,7 @@ class AtomicReturnStmtEmit : public IRMutator {
 
 class ConditionExprMod : public air::ir::IRMutator {
  public:
-  explicit ConditionExprMod() {}
+  explicit ConditionExprMod(std::string block_del, bool &is_found) : block_del_(block_del), is_found_(is_found) {}
   ~ConditionExprMod() override = default;
 
   Expr Mutate_(const And *op, const Expr &e) override {
@@ -546,14 +546,21 @@ class ConditionExprMod : public air::ir::IRMutator {
 
     if (a.as<Variable>()) {
       auto v = a.as<Variable>();
-      if (v->name_hint == BLOCK_IDX_X || v->name_hint == BLOCK_IDX_Y || v->name_hint == BLOCK_IDX_Z) {
+      if (v->name_hint == block_del_) {
         lh_block = true;
       }
     }
 
-    if (rh_zero && lh_block) return Expr();
+    if (rh_zero && lh_block) {
+      is_found_ = true;
+      return Expr();
+    }
     return e;
   }
+
+ private:
+  std::string block_del_{""};
+  bool &is_found_;
 };
 
 class InitStmtIndexModify : public IRMutator {
@@ -571,12 +578,24 @@ class InitStmtIndexModify : public IRMutator {
   Stmt Mutate_(const IfThenElse *op, const Stmt &s) {
     Stmt stmt = IRMutator::Mutate_(op, s);
     if (init_stmt_emit_) {
-      init_stmt_emit_ = false;
-      auto op = stmt.as<IfThenElse>();
-      CHECK(op);
-      auto condition = op->condition;
-      condition = ConditionExprMod().Mutate(condition);
-      return IfThenElse::make(condition, op->then_case, op->else_case);
+      if (scop_info_.user_config_.GetEnableAtomicAdd() && !scop_info_.analysis_result_.GetAtomicMarkers().empty()) {
+        std::string direction = scop_info_.analysis_result_.GetReduceDirection();
+        std::string block_del = "";
+        bool is_found = false;
+        if (direction == X_DIRECTION) {
+          block_del = BLOCK_IDX_X;
+        } else {
+          block_del = BLOCK_IDX_Y;
+        }
+	auto op = s.as<IfThenElse>();
+        CHECK(op);
+        auto condition = op->condition;
+	condition = ConditionExprMod(block_del, is_found).Mutate(condition);
+        if (is_found) {
+          init_stmt_emit_ = false;
+        }
+        return IfThenElse::make(condition, op->then_case, op->else_case);
+      }
     }
     return stmt;
   }
