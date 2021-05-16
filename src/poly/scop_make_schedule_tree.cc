@@ -488,6 +488,11 @@ class ScopMakeScheduleTree final : protected IRVisitor {
     scop_info_.user_config_.SetVectorLoadType(128);   // Default vectorization access mode (128 bits).
     scop_info_.user_config_.SetEnableAkgReduceLib(false);
 
+    if (tensor_c_type == Float(16)) {
+      std::string shared_tensors = tensor_a_name + " " + tensor_b_name + " " + tensor_c->name;
+      scop_info_.user_config_.SetSharedTensors(shared_tensors);
+    }
+
     return true;
   }
 

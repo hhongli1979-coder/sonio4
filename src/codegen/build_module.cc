@@ -558,8 +558,7 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
       stmt = NEXT_PASS(VectorizeLoop, stmt);
     }
     stmt = NEXT_PASS(InjectVirtualThread, stmt);
-    if (polyhedral && (global_attrs.GetBoolAttr(kEnableDoubleBuffer, false) ||
-                       global_attrs.GetBoolAttr(kEnableTransferBuffer, false))) {
+    if (polyhedral) {
       stmt = NEXT_PASS(InjectTransferBufferScope, stmt);
     }
     stmt = NEXT_PASS(InjectDoubleBuffer, stmt, config->double_buffer_split_loop,
