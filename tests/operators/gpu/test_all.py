@@ -89,8 +89,7 @@ def bmm(poly_sch, fuzz_shape=None, mind_trick_str=''):
     # Test for FP16 MatMul (Enable TensorCore)
     test_ms_bmm((768, 768), (768, 768), 'float16', 'float16', layout1='NHDT', layout2='NHTD', layout_out='NHDT',
                 shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch,
-                attrs={"dim": "0 0 128 16 0 1 128 16 0 2 32 8", "bind_block": "6 6", "bind_thread": "128 1",
-                       "shared_memory_tensors": "input_1 input_2 compute", "enable_double_buffer": True, "enable_thread_group": False})
+                attrs={"dim": "0 0 128 16 0 1 128 16 0 2 32 8", "bind_block": "6 6", "bind_thread": "128 1"})
     test_ms_bmm((768, 768), (768, 768), 'float16', 'float32', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
                 shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch,
                 attrs={"dim": "0 0 128 16 0 1 128 16 0 2 32 8", "bind_block": "6 6", "bind_thread": "128 1"})
@@ -166,72 +165,6 @@ def bmm(poly_sch, fuzz_shape=None, mind_trick_str=''):
                 shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch)
     # End of Auto tiling cases
     """
-
-    """ Bert Batch64
-    test_ms_bmm((8192, 768), (768, 768), 'float16', 'float16', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"6 64", "bind_thread":"128 1"})
-    test_ms_bmm((8192, 768), (8192, 768), 'float16', 'float16', layout1='NHTD', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 64 16 0 1 64 16 0 2 64 8", "bind_block":"12 12", "bind_thread":"128 1"})
-    test_ms_bmm((64, 12, 128, 128), (64, 12, 128, 64), 'float16', 'float16', layout1='NHDT', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 1 1 0 1 64 16 0 2 64 16 0 3 64 8", "bind_block":"12 64", "bind_thread":"128 1"})
-    test_ms_bmm((64, 12, 128, 64), (64, 12, 128, 64), 'float16', 'float16', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 1 1 0 1 64 16 0 2 128 16 0 3 64 8", "bind_block":"2 12 64", "bind_thread":"128 1"})
-    test_ms_bmm((8192, 768), (8192, 3072), 'float16', 'float16', layout1='NHTD', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"24 6", "bind_thread":"256 1"})
-    test_ms_bmm((8192, 3072), (8192, 768), 'float16', 'float16', layout1='NHTD', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"6 24", "bind_thread":"256 1"})
-    test_ms_bmm((8192, 768), (3072, 768), 'float16', 'float16', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"24 64", "bind_thread":"128 1"})
-    test_ms_bmm((8192, 3072), (768, 3072), 'float16', 'float16', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"6 64", "bind_thread":"256 1"})
-    test_ms_bmm((8192, 3072), (3072, 768), 'float16', 'float16', layout1='NHDT', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"6 64", "bind_thread":"256 1"})
-    test_ms_bmm((8192, 768), (768, 3072), 'float16', 'float16', layout1='NHDT', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"24 64", "bind_thread":"128 1"})
-    """
-
-    """ Bert Batch32
-    test_ms_bmm((4096, 768), (768, 768), 'float16', 'float16', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"6 32", "bind_thread":"128 1"})
-    test_ms_bmm((32, 12, 128, 128), (32, 12, 128, 64), 'float16', 'float16', layout1='NHDT', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 1 1 0 1 64 16 0 2 64 16 0 3 64 8", "bind_block":"12 32", "bind_thread":"128 1"})
-    test_ms_bmm((4096, 768), (4096, 768), 'float16', 'float16', layout1='NHTD', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"6 6", "bind_thread":"128 1"})
-    test_ms_bmm((32, 12, 128, 64), (32, 12, 128, 64), 'float16', 'float16', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 1 1 0 1 32 16 0 2 64 16 0 3 32 8", "bind_block":"12 32", "bind_thread":"128 1"})
-    test_ms_bmm((4096, 768), (4096, 3072), 'float16', 'float16', layout1='NHTD', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"24 6", "bind_thread":"256 1"})
-    test_ms_bmm((4096, 3072), (768, 3072), 'float16', 'float16', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"6 32", "bind_thread":"256 1"})
-    test_ms_bmm((4096, 3072), (4096, 768), 'float16', 'float16', layout1='NHTD', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"6 24", "bind_thread":"256 1"})
-    test_ms_bmm((4096, 3072), (3072, 768), 'float16', 'float16', layout1='NHDT', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"6 32", "bind_thread":"128 1"})
-    test_ms_bmm((4096, 768), (3072, 768), 'float16', 'float16', layout1='NHDT', layout2='NHDT', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"24 32", "bind_thread":"128 1"})
-    test_ms_bmm((4096, 768), (768, 3072), 'float16', 'float16', layout1='NHDT', layout2='NHTD', layout_out='NHDT',
-                shape_bias=(1, ), add_bias=False, tensor_core=True, poly_sch=poly_sch, 
-                attrs={"dim":"0 0 128 16 0 1 128 16 0 2 64 8", "bind_block":"24 32", "bind_thread":"128 1"})
-     """
 
 def cast(poly_sch, fuzz_shape=None, mind_trick_str=''):
     test_ms_cast((32, 32, 14, 14, 16), "float16", "float32", poly_sch=poly_sch)

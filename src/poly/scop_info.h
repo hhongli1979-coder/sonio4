@@ -455,6 +455,7 @@ class UserConfig {
   void SetUseRegisterMemory(bool use_register_memory) { use_register_memory_ = use_register_memory; }
   int GetRegisterDepth() { return register_depth_; }
   int GetSharedDepth() { return shared_depth_; }
+  void SetSharedTensors(std::string shared_tensors) { shared_tensors_ = shared_tensors; }
   std::string GetSharedTensors() { return shared_tensors_; }
   std::string GetReduceLibType() { return reduce_lib_type_; }
   std::string GetLocalTensors() { return local_tensors_; }

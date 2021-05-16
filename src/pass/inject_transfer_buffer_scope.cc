@@ -338,7 +338,7 @@ Stmt InjectTransferBufferScope(Stmt stmt) {
   if (tuning) {
     // tuning: manually control by attrs
     enable_double_buffer = global_attrs.GetBoolAttr(kEnableDoubleBuffer, false);
-    enable_transfer_buffer = global_attrs.GetBoolAttr(kEnableTransferBuffer, false);
+    enable_transfer_buffer = global_attrs.GetBoolAttr(kEnableTransferBuffer, true);
     enable_thread_group = global_attrs.GetBoolAttr(kEnableThreadGroup, false);
   } else {
     // not tuning: auto-analyse
