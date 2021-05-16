@@ -553,6 +553,21 @@ void CodeGenCUDA::VisitExpr_(const Call *op, std::ostream& os) {
       os << ")";
       return;
     }
+    if (op->name == AKG_KAHAN) {
+      CHECK_GE(op->args.size(), 1);
+      os << op->name << "<";
+      Expr template_arg0 = op->args[0];
+      this->PrintType(template_arg0.type(), os);
+      os << ">(";
+      for (size_t i = 1; i < op->args.size(); i++) {
+        this->PrintExpr(op->args[i], os);
+        if (i < op->args.size() - 1) {
+          os << ", ";
+        }
+      }
+      os << ")";
+      return;
+    }
     CodeGenC::VisitExpr_(op, os);
   } else if (op->is_intrinsic(Call::reinterpret_cast_op)) {
     os << "*(reinterpret_cast<";
