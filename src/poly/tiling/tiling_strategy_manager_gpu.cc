@@ -562,12 +562,13 @@ void GpuStrategy::InitMappingLimit() {
       thread_limit_ = {1};
     }
   } else if (template_ == Template::TRANSPOSE_OP) {
-    analyzer_->scop_info_.user_config_.SetUseSharedMemory(false);
-    analyzer_->scop_info_.user_config_.SetUseRegisterMemory(false);
+    analyzer_->scop_info_.user_config_.SetTransposeOp(true);
+    analyzer_->scop_info_.user_config_.SetUseSharedMemory(true);
     analyzer_->ForEachAxisTopDown([this](TileAxis *axis) {
       axis->thread_constraints.item_process_ = std::max(axis->thread_constraints.item_process_, min_elem_for_io_bound_);
     });
-    thread_limit_ = {max_x_y_dim_thread_, max_x_y_dim_thread_};
+    auto max_dim_thread = static_cast<int64_t>(std::floor(std::sqrt(total_thread_)));
+    thread_limit_ = {max_dim_thread, max_dim_thread};
   } else if (template_ == Template::MATMUL) {
     // This is a naive tiling strategy used in gpu when thread and block configs are already set.
     // This strategy will tile up to three inner-most axes to 32 (for thread binding).

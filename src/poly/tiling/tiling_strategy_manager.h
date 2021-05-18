@@ -59,6 +59,7 @@ class TilingStrategy {
   // gpu configs
   int64_t warp_sizes_ = 32;
   int64_t max_x_dim_block_ = pow(2, 31) - 1;
+  int64_t total_thread_ = 1024;
   int64_t max_y_z_dim_block_ = 65535;
   int64_t max_x_y_dim_thread_ = 1024;
   int64_t max_z_dim_thread_ = 64;
