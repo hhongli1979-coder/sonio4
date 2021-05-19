@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "build_module.h"
 #include "tiling_strategy_manager.h"
 
 #include <numeric>
@@ -197,6 +198,9 @@ void GemmStrategy::CalculateMacroMma(Mma shape, Mma mma) {
   if ((shape.m / macro_mma_.m) * (shape.n / macro_mma_.n) < min_blocks_ && shape.k % (macro_mma_.k * 2) == 0 &&
       shape.k / (macro_mma_.k * 2) > 1) {
     macro_mma_.k *= 2;
+  }
+  if (shape.k == macro_mma_.k) {
+    global_attrs.Set(kEnableTransferBuffer, air::make_const(Int(32), false));
   }
   ss << "[Final macro mma]: [" << macro_mma.m << ", " << macro_mma.n << ", " << macro_mma.k << "]";
   analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
