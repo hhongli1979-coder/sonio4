@@ -15,6 +15,7 @@
  */
 #include "composite/optimize/optimize.h"
 #include <memory>
+#include "composite/optimize/rename_matmul.h"
 #include "composite/optimize/reshape_tensor.h"
 #include "composite/optimize/elim_transform_op.h"
 #include "composite/optimize/inplace_assign_mutator.h"
@@ -23,6 +24,7 @@
 #include "composite/optimize/fold_dimension.h"
 #include "composite/optimize/typecast_inserter.h"
 #include "composite/optimize/ops_combine.h"
+#include "composite/optimize/intrin_rewriter.h"
 #include "composite/optimize/conv_optimize.h"
 
 namespace akg {
@@ -46,7 +48,7 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
   pm.RegisterPass(std::make_shared<AxisAttrNormalize>());
   // fold dimension for multi-dim shape
   if (info.opt.fold_dim) {
-    pm.RegisterPass(std::make_shared<FoldDimension>());
+    pm.RegisterPass(std::make_shared<FoldDimension>(pm.info_));
   }
   // inplace_assign
   pm.RegisterPass(std::make_shared<InplaceAssignOpt>(pm.info_));
@@ -55,6 +57,12 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
   // insert cast for equal(int32) in ascend
   if (info.opt.target == "aicore") {
     pm.RegisterPass(std::make_shared<TypeCastInserter>());
+  }
+  // rename MatMul to BatchMatMul
+  pm.RegisterPass(std::make_shared<RenameMatmul>());
+  // intrin rewrite in ascend
+  if (info.opt.target == "aicore") {
+    pm.RegisterPass(std::make_shared<IntrinRewriter>());
   }
   s = pm.Run(s);
   return s;
