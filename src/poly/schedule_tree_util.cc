@@ -926,7 +926,13 @@ std::unordered_map<std::string, std::string> GetMatmulTensorsName(ScopInfo &scop
 
 bool IsTensorAB(const std::string &item, ScopInfo &scop_info) {
   auto tensors = GetMatmulTensorsName(scop_info);
-  if (item.find(tensors[MATRIX_A]) == std::string::npos && item.find(tensors[MATRIX_B]) == std::string::npos) {
+  size_t pos = 0;
+  std::string item_tensor_name = item;
+  if ((pos = item_tensor_name.find(LOCAL_SUFFIX)) != std::string::npos ||
+      (pos = item_tensor_name.find(SHARE_SUFFIX)) != std::string::npos) {
+    item_tensor_name = item_tensor_name.erase(pos, item_tensor_name.size() - pos);
+  }
+  if (item_tensor_name != tensors[MATRIX_A] && item_tensor_name != tensors[MATRIX_B]) {
     return false;
   }
   return true;
