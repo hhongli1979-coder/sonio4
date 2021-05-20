@@ -723,6 +723,7 @@ class AnalysisResult {
     matrix_matmul_map_.emplace(matrix_name, matrix_position);
   }
   void RecordCastTensors(const std::string tensor_name) { cast_tensors_.insert(tensor_name); }
+  void RecordAxisInfo(const For *axis_info) { axis_info_.push_back(axis_info); }
   void RecoreSharedTensorBitsMap(const std::string tensor_name, const int tensor_bits) {
     shared_tensor_bits_map_.emplace(tensor_name, tensor_bits);
   }
@@ -733,6 +734,7 @@ class AnalysisResult {
   std::unordered_map<std::string, std::string> GetMatrixMatmulMap() const { return matrix_matmul_map_; }
   std::unordered_map<std::string, std::string> GetMatrixMatmulMajor() const { return matrix_matmul_major_; }
   std::unordered_set<std::string> GetCastTensors() const { return cast_tensors_; }
+  std::vector<const For *> GetAxisInfos() const { return axis_info_; }
   isl::set GetContextParams() { return context_params_; }
   std::vector<AtomicInfo> GetAtomicTensors() { return atomic_tensors_; }
   std::unordered_set<std::string> GetAtomicMarkers() { return atomic_markers_; }
@@ -888,6 +890,7 @@ class AnalysisResult {
   std::unordered_set<std::string> atomic_markers_;
   std::unordered_set<std::string> reduce_out_tensors_;
   std::unordered_set<std::string> cast_tensors_;
+  std::vector<const For *> axis_info_;
   bool enabled_auto_tiling_{false};
   std::unordered_map<std::string, std::string> matrix_matmul_map_;
   std::unordered_map<std::string, int> shared_tensor_bits_map_;

@@ -636,6 +636,7 @@ class ScopMakeScheduleTree final : protected IRVisitor {
     auto space = set.get_space().add_param(loop_var_id);
 
     auto loop_var = isl::aff::param_on_domain(space, loop_var_id);
+    scop_info_.analysis_result_.RecordAxisInfo(op);
 
     // Add lower/upper loop bound constraints.
     AddLoopBoundConstraints(loop_var, space, op->min, false, true);
@@ -740,6 +741,7 @@ class ScopMakeScheduleTree final : protected IRVisitor {
       if (scop_info_.user_config_.GetTarget() == TARGET_CUDA &&
           (scop_info_.user_config_.GetEnableAkgReduceLib() || scop_info_.user_config_.GetEnableTensorCore() ||
            scop_info_.user_config_.GetEnableMatmul())) {
+        std::unordered_set<std::string> left_args;
         class ExtractReductionAttrs final : public IRVisitor {
          public:
           ExtractReductionAttrs(const Stmt stmt, std::unordered_set<std::string> left_args)
@@ -751,12 +753,14 @@ class ScopMakeScheduleTree final : protected IRVisitor {
           void Visit_(const Variable *op) final {
             if (!extract_left_args.count(op->name_hint)) {
               extract_reduce_attrs.insert(op->name_hint);
+              reduce_axis_var_.insert(op);
             }
           }
 
          public:
           std::unordered_set<std::string> extract_reduce_attrs;
           std::unordered_set<std::string> extract_left_args;
+          std::unordered_set<const Variable *> reduce_axis_var_;
         };
 
         const auto pro = op->body.as<Provide>();
@@ -778,6 +782,18 @@ class ScopMakeScheduleTree final : protected IRVisitor {
         ExtractReductionAttrs extract_reduce_attr(op->body, left_args);
         scop_info_.analysis_result_.RecordReduceAttrs(extract_reduce_attr.extract_reduce_attrs);
         scop_info_.analysis_result_.RecordNotReduceAttrs(left_args);
+        if (scop_info_.user_config_.GetEnableAkgReduceLib()) {
+          CHECK_EQ(extract_reduce_attr.reduce_axis_var_.size(), 1) << "reduce axis number should be one";
+          auto var = *extract_reduce_attr.reduce_axis_var_.begin();
+          for (auto &axis : scop_info_.analysis_result_.GetAxisInfos()) {
+            if (axis->loop_var.as<Variable>() == var) {
+              auto extent = GetIntConst(axis->extent);
+              if (extent <= 32) {
+                scop_info_.user_config_.SetEnableAkgReduceLib(false);
+              }
+            }
+          }
+        }
         sch = MakeScheduleTreeHelper(op->body, scop_info_, set, outer, macro_stmt);
         scop_info_.analysis_result_.ClearReduceAttrs();
         scop_info_.analysis_result_.ClearNotReduceAttrs();
@@ -807,7 +823,6 @@ class ScopMakeScheduleTree final : protected IRVisitor {
   isl::set set;
   isl::id_list outer;
   ssize_t macro_stmt{-1};
-  std::unordered_set<std::string> left_args;
 };
 
 isl::schedule MakeScheduleTreeHelper(const NodeRef &s, ScopInfo &scop_info, const isl::set &set,
