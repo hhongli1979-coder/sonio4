@@ -85,15 +85,13 @@ void ReduceStrategy::AddGpuConstraint() {
 }
 
 void ReduceStrategy::SimpleStrategyOnGpu() {
-  if (all_reduce_ || has_transpose_) {
-    auto extent = all_reduce_ ? MIN_TILE : warp_sizes_;
-    bool is_tuning = analyzer_->scop_info_.user_config_.GetIsTuning();
-    for (auto axis : reduce_axes_) {
-      axis->block_constraints.map_extent_ = MIN_TILE;
-      axis->thread_constraints.map_extent_ = MIN_TILE;
-      if (!is_tuning) {
-        axis->TileRestrainToSingleValue(CastIntToExpr(extent), TileLevel::CACHE1);
-      }
+  auto extent = all_reduce_ ? MIN_TILE : warp_sizes_;
+  bool is_tuning = analyzer_->scop_info_.user_config_.GetIsTuning();
+  for (auto axis : reduce_axes_) {
+    axis->block_constraints.map_extent_ = MIN_TILE;
+    axis->thread_constraints.map_extent_ = MIN_TILE;
+    if (!is_tuning && (all_reduce_ || has_transpose_)) {
+      axis->TileRestrainToSingleValue(CastIntToExpr(extent), TileLevel::CACHE1);
     }
   }
 }
@@ -248,8 +246,7 @@ void ReduceStrategy::AkgReduceLibStrategyOnGpu() {
   int proposal = use_local ? 8 : 32;
   auto default_elem_per_thread = possible_reduce_blocks > 1
                                    ? std::max(std::min<int>(proposal, (possible_blocks / min_blocks + 1) / 2 * 2), 1)
-                                 : IsHalfReduce() ? 64
-                                                  : SpItemPerThread::FULL;
+                                   : IsHalfReduce() ? 64 : SpItemPerThread::FULL;
 
   auto original_ept = default_elem_per_thread;
   // try to increase thread loop (no more than twice as original)
@@ -658,9 +655,8 @@ void GpuStrategy::InnerThreadOuterBlock() {
     auto SkipMapping = [this, &axis, &shape, &ss, &inner_dim, &thread_dim]() {
       axis->thread_constraints.map_extent_ = 1;
       auto tile = inner_dim < thread_dim ? elem_per_thread_[inner_dim] : 1;
-      tile = tile == SpItemPerThread::AUTO   ? std::min(axis->thread_constraints.item_process_, max_elem_per_thread_)
-             : tile == SpItemPerThread::FULL ? std::min(shape, max_elem_per_thread_)
-                                             : 1;
+      tile = tile == SpItemPerThread::AUTO ? std::min(axis->thread_constraints.item_process_, max_elem_per_thread_)
+                                           : tile == SpItemPerThread::FULL ? std::min(shape, max_elem_per_thread_) : 1;
       auto tile_min = axis->c1_constraints.tile_min_.as<IntImm>()->value;
       auto tile_extent = axis->c1_constraints.tile_extent_.as<IntImm>()->value;
       if (tile_min == tile_extent && tile_extent != MIN_TILE) {
@@ -1021,7 +1017,7 @@ void GpuStrategy::AdjustTotalThread() {
     ratio = THREAD_CONSTRAINT_RATIO_LEVEL_3;
   } else if (buffer_count > BUFFER_COUNT_LEVEL_2) {
     ratio = THREAD_CONSTRAINT_RATIO_LEVEL_2;
-  } else if (buffer_count > BUFFER_COUNT_LEVEL_1){
+  } else if (buffer_count > BUFFER_COUNT_LEVEL_1) {
     ratio = THREAD_CONSTRAINT_RATIO_LEVEL_1;
   } else {
     ratio = THREAD_CONSTRAINT_RATIO_LEVEL_0;
@@ -1124,13 +1120,12 @@ void GpuStrategy::InjectiveSpeedup() {
   // Step 2. Adjust the ratio of thread for-loop, thread size and block size.
   auto coaleasced_size = injective_axes.back()->thread_constraints.map_extent_;
   auto proposal_blocks = coaleasced_size >= warp_sizes_ ? 256 : 512;
-  auto proposal_threads = (coaleasced_size >= warp_sizes_ && injective_axes.size() > 1U) ? 128
-                          : coaleasced_size < max_x_y_dim_thread_                        ? 512
-                                                                                         : max_x_y_dim_thread_;
+  auto proposal_threads = (coaleasced_size >= warp_sizes_ && injective_axes.size() > 1U)
+                            ? 128
+                            : coaleasced_size < max_x_y_dim_thread_ ? 512 : max_x_y_dim_thread_;
   auto total_blocks = std::accumulate(block_cfg_.begin(), block_cfg_.end(), 1, std::multiplies<int>());
-  auto proposal_elem_per_thread = coaleasced_size < warp_sizes_        ? 1
-                                  : total_blocks < proposal_blocks * 8 ? min_elem_for_io_bound_
-                                                                       : 8;
+  auto proposal_elem_per_thread =
+    coaleasced_size < warp_sizes_ ? 1 : total_blocks < proposal_blocks * 8 ? min_elem_for_io_bound_ : 8;
   auto shrinked_threads = total_threads / proposal_threads;
   auto shrinked_blocks = total_blocks / proposal_blocks;
 
@@ -1207,7 +1202,8 @@ void GpuStrategy::BroadcastSpeedup() {
   // Only deal with broadcast + elemwise cases that all axes are fused into one.
   auto mod_axes = analyzer_->GetAxesContainsAttr(AT_MOD);
   if (depth != 1 || mod_axes.size() > 1U) {
-    analyzer_->GetTileLogger().AppendLine(GPU_MAPPING, "Cannot deal with this broadcast, make all axes tile divisible to speedup.");
+    analyzer_->GetTileLogger().AppendLine(GPU_MAPPING,
+                                          "Cannot deal with this broadcast, make all axes tile divisible to speedup.");
     analyzer_->ForEachAxisTopDown([this](TileAxis *axis) {
       if (axis == analyzer_->RootAxis() || axis->range_extent.as<IntImm>() == nullptr) {
         return;
