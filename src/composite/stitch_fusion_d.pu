@@ -33,8 +33,15 @@ note right
 end note
 end
 optimize -> composite: stitch_axis
+note right #red
+    设置stitch_axis
+    tuning config
+end note
 
 composite -> lower_begin_flatten: json_stmt
+note right #red
+    each json_stmt auto-tuning
+end note
 loop each json_stmt
 lower_begin_flatten -> lower_begin_flatten
 note right
@@ -54,6 +61,7 @@ note right
     2.添加stitch axis到global buffer
     3.修改inter tensor为L1(需要考虑inter tensor同时为最终输出)
     4.添加L1 realize
+    <color green><b>5.workspace:如果L1 buffer大小超出限制，使用workspace
 end note
 
 stitch_fusion-> lower_flatten_rewrite: stitched_ir 
