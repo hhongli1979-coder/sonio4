@@ -710,6 +710,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
       auto inter_tensors = alloc_map;
       // todo: set disable multicore attr
       auto new_attrs = attrs;
+      new_attrs.Set("enable_multicore", make_const(Int(32), 0));
       auto single_ir = String2LowerBeforeFlattern(stitch_json.as<StringImm>(), new_attrs, inter_tensors, true);
       stitch_irs.emplace_back(single_ir);
     }
