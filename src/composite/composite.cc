@@ -504,7 +504,6 @@ class CompositeJsonList {
   std::vector<size_t> split_index_;
 };
 
-#ifdef USE_AKG_COMPILE_STUB
 class CompositeJsonListGpu : public CompositeJsonList {
  public:
   CompositeJsonListGpu(const Array<NodeRef> &json_str_node, const Array<NodeRef> &inputs, const Array<NodeRef> &outputs,
@@ -666,7 +665,6 @@ class CompositeJsonListGpu : public CompositeJsonList {
     return BuildRstNode::make(rst, merge_name_);
   }
 };
-#else
 class CompositeJsonListAscend : public CompositeJsonList {
  public:
   CompositeJsonListAscend(const Array<NodeRef> &json_str_node, const Array<NodeRef> &inputs,
@@ -676,9 +674,88 @@ class CompositeJsonListAscend : public CompositeJsonList {
       : CompositeJsonList(json_str_node, inputs, outputs, alloc_map_list, reuse_map_list, clean_op_map_list, attrs_list,
                           poly, target) {}
   Stmt StitchFusion(const NodeRef &block_json, Map<std::string, NodeRef> &attrs) override {
-    return String2LowerStmt(Downcast<Array<Expr>>(block_json)[0].as<StringImm>(), attrs);
+    auto alloc_map = Downcast<Map<std::string, Array<NodeRef>>>(alloc_map_list_[block_json_idx_]);
+    auto reuse_map = Downcast<Map<std::string, Array<NodeRef>>>(reuse_map_list_[block_json_idx_]);
+    auto clean_op_map = Downcast<Map<std::string, Array<NodeRef>>>(clean_op_map_list_[block_json_idx_]);
+    StitchAttrInfo stitch_attr;
+    std::vector<Stmt> stitch_irs = LowerStitchIRs(block_json, stitch_attr, attrs, alloc_map);
+    // todo: no need to reuse, just get inter tensors.
+    StitchBufAlloc buf_manager(stitch_irs, alloc_map, reuse_map, clean_op_map, outputs2args_);
+    buf_manager.BufferAllocReuse();
+    GetRealOutputs();
+    // todo: use StitchFusionAscend
+    auto stitched_ir = StitchFusionGpu(stitch_irs, merge_name_, stitch_attr, buf_manager.stitch_buffer_map,
+                                       buf_manager.buf_within_op_map, buf_manager.allocate_revoke, real_outputs_);
+    // todo: add stitch axis for ir, when?
+    MergeLowerData();
+    auto config = GetConfig();
+    Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
+    // todo : add stitch axis for args and binds, maybe also mutate ir
+    LowerData data(final_data_.args, ordered_args, final_data_.binds, final_data_.binds_0, final_data_.shape_vars,
+                   merge_name_, false, true, false, "cce", config);
+    stitched_ir = Downcast<Stmt>(LowerAscend(stitched_ir, data, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
+    return stitched_ir;
   }
 
+  std::vector<Stmt> LowerStitchIRs(const NodeRef &block_json, StitchAttrInfo &stitch_attr,
+                                   const Map<std::string, NodeRef> &attrs,
+                                   const Map<std::string, Array<NodeRef>> &alloc_map) {
+    std::vector<Stmt> stitch_irs;
+    std::vector<Expr> loop_extent_array;
+    std::vector<GridBlockDims> dim_array;
+    std::vector<StitchOpType> ir_type_array;
+    for (auto &stitch_json : Downcast<Array<Expr>>(block_json)) {
+      ++each_ir_idx_;
+      // todo: get inter tensors
+      auto inter_tensors = alloc_map;
+      // todo: set disable multicore attr
+      auto new_attrs = attrs;
+      auto single_ir = String2LowerBeforeFlattern(stitch_json.as<StringImm>(), new_attrs, inter_tensors, true);
+      stitch_irs.emplace_back(single_ir);
+    }
+    return stitch_irs;
+  }
+  Stmt String2LowerBeforeFlattern(const StringImm *json_str, const Map<std::string, NodeRef> &attrs,
+                                  const Map<std::string, Array<NodeRef>> &alloc_map, bool stitch) {
+    CHECK(json_str);
+    picojson::value v = String2Json(json_str->value);
+    BuildInfo info;
+    info.opt.stitch_ir_idx_ = each_ir_idx_;
+    info.opt.stitch = stitch;
+    info.opt.fold_dim = fold_dim_;
+    ExtractBuildInfo(v, info);
+    // ensure merge_name_ is the same as original json name
+    if (merge_name_.empty()) merge_name_ = info.kernel_name;
+    Array<Operation> ops;
+    std::for_each(info.tensors.begin(), info.tensors.end(), [&ops](const Tensor &t) { ops.push_back(t->op); });
+    Schedule sch = create_schedule(ops);
+    auto config = GetConfig();
+    // use each_ir_idx_ to distinct different subgraph
+    std::string distinct_name = info.kernel_name + "_" + std::to_string(each_ir_idx_);
+    Array<NodeRef> args, shape_vars, arg_list_0;
+    Map<Tensor, Buffer> binds, binds_0;
+    std::vector<size_t> split_index;
+    auto node_ref = LowerStmt(sch, info.args, shape_vars, distinct_name, info.in_binds, attrs, false, poly_, false,
+                              "cce", config, &args, &arg_list_0, &binds, &binds_0, &split_index, true);
+    auto stmt = Downcast<Stmt>(node_ref);
+    LowerData data(info.args, arg_list_0, binds, binds_0, shape_vars, distinct_name, false, true, false, "cce", config);
+    node_ref = LowerAscend(stmt, data, LowerStage::BEGIN, LowerStage::BEFORE_FLATTEN);
+
+    lower_datas_.emplace_back(info.args, arg_list_0, binds, binds_0, shape_vars);
+
+    size_t count = 0;
+    for (const auto &x : arg_list_0) {
+      auto buffer = x.as<BufferNode>();
+      CHECK(buffer) << "arg must be a BufferNode";
+      if (std::find(info.input_names.begin(), info.input_names.end(), buffer->name) == std::end(info.input_names)) {
+        CHECK(count < info.output_names.size());
+        outputs2args_[info.output_names[count]] = x;
+        count++;
+      }
+      all_args_.push_back(x);
+    }
+    return Downcast<Stmt>(node_ref);
+  }
   class DataStruct {
    public:
     DataStruct() = default;
@@ -835,23 +912,20 @@ class CompositeJsonListAscend : public CompositeJsonList {
   std::vector<DataStruct> lower_datas_;
   DataStruct final_data_;
 };
-#endif
 
 Module CompositeWithJsonList(const Array<NodeRef> &json_str_node, const Array<NodeRef> &inputs,
                              const Array<NodeRef> &outputs, const Array<NodeRef> &alloc_map_list,
                              const Array<NodeRef> &reuse_map_list, const Array<NodeRef> &clean_op_map_list,
                              const Array<NodeRef> &attrs_list, bool poly, const std::string &target) {
-#ifdef USE_AKG_COMPILE_STUB
   if (target == "cuda") {
     return CompositeJsonListGpu(json_str_node, inputs, outputs, alloc_map_list, reuse_map_list, clean_op_map_list,
                                 attrs_list, poly, target)
       .Build();
-#else
+  }
   if (target == "cce") {
     return CompositeJsonListAscend(json_str_node, inputs, outputs, alloc_map_list, reuse_map_list, clean_op_map_list,
                                    attrs_list, poly, target)
       .Build();
-#endif
   } else {
     CHECK(0) << "UNSUPPORTED TARGET: " << target;
     return Module();
