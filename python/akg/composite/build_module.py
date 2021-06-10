@@ -112,7 +112,7 @@ def liveness_analysis(desc_d, req_map):
             out_name = out_desc['tensor_name']
             if out_name in req_liveness:
                 if is_reduce(op_info['name']):
-                    req_liveness[out_name].is_reduce = True   
+                    req_liveness[out_name].is_reduce = True
                 if req_liveness[out_name].end == -1:
                     req_liveness[out_name].end = idx
                     req_liveness[out_name].start = idx
@@ -156,7 +156,7 @@ def shared_memory_optimization(desc_d, req_map, outputs):
                         if (sort_req_liveness[item].end >= sort_req_liveness[sort_req_buf[i]].end) or (sort_req_liveness[item].end >= sort_req_liveness[sort_req_buf[i]].start):
                             find_conflit = True
                             break
-                    if not find_conflit: 
+                    if not find_conflit:
                         if sort_req_buf[j] not in reverse_reuse_map:
                             reverse_reuse_map[sort_req_buf[j]] = [sort_req_buf[i]]
                         else:
@@ -184,13 +184,13 @@ def parse_merged_json(desc_d, stitch_tensor_name, input_tensor_name, output_tens
     Args:
         desc_d (dict): The dict of compute description.
         stitch_tensor_name (list[string]): The list of stitch node tensors.
-            stitch nodes are regarded as edges of sub_graphs. The smallest number of sub_graph is the length of 
+            stitch nodes are regarded as edges of sub_graphs. The smallest number of sub_graph is the length of
             stitch_tensor_name + 1.
 
         input_tensor_name (list[string]): The list of input tensors.
         output_tensor_name (list[string]): The list of output tensors.
             output tensors would be regarded as inter_output_tensor and final_output_tensor. The main difference
-            of the two kinds of tensors is whether out-degree is zero, in which final_output_tensor is the tensor 
+            of the two kinds of tensors is whether out-degree is zero, in which final_output_tensor is the tensor
             with zero out-degree in merged graph and otherwise, it is inter_output_tensor.
 
     Returns:
@@ -200,12 +200,12 @@ def parse_merged_json(desc_d, stitch_tensor_name, input_tensor_name, output_tens
             output tensors in this list are are final_output_tensor and the subgraph they belong to doesn't
             include stitch nodes.
         final_output_within_graph (list[string]): The list of final output tensors.
-            output tensors in this list are final_output_tensor and the subgraph they belong to also includes 
+            output tensors in this list are final_output_tensor and the subgraph they belong to also includes
             stitch node.
-            
+
     '''
-    # Initialize sub_graph number as the smallest possible number of sub graph. 
-    # sub graphs number might increase based on graph structure. 
+    # Initialize sub_graph number as the smallest possible number of sub graph.
+    # sub graphs number might increase based on graph structure.
     sub_graph_length = len(stitch_tensor_name)
     sub_graph_node = [set() for _ in range(sub_graph_length)]
     # use dict to save extra outputs for each sub_graph.
@@ -230,7 +230,7 @@ def parse_merged_json(desc_d, stitch_tensor_name, input_tensor_name, output_tens
                     sub_graph_length += 1
                     sub_graph_node += [set()]
                     final_output_graph = False
-            
+
             # out_desc not in in_out_dict means out-degree is zero.
             if out_desc['tensor_name'] not in in_out_dict:
                 final_output_graph = True
@@ -256,7 +256,7 @@ def parse_merged_json(desc_d, stitch_tensor_name, input_tensor_name, output_tens
                         in_out_dict[sub_input_desc['tensor_name']] = [out_desc['tensor_name']]
                     else:
                         in_out_dict[sub_input_desc['tensor_name']].append(out_desc['tensor_name'])
-    
+
     return extra_subgraph_output, list(final_output_list), final_output_within_graph
 
 def collect_subgraph_info(desc_d, sub_stitch_graphs, req_map, input_tensor_name, output_tensor_name, stitch_node_list):
@@ -362,8 +362,8 @@ def stitch_json_split(desc_d):
     # add final output into stitch_op.
     stitch_node += [[op] for op in final_output_list if op not in stitch_node_name]
     stitch_node_list = [node for stitchnode in stitch_node for node in stitchnode]
-    # each output tensor can only be parsed as output once in all subgraphs. 
-    # All tensors in stitch_node_list will be put into output_name. 
+    # each output tensor can only be parsed as output once in all subgraphs.
+    # All tensors in stitch_node_list will be put into output_name.
     # Save other output tensors which are not in stitch_node_name for the output collection of subgraphs.
     complement_output = [tensor for tensor in output_tensor_name if tensor not in stitch_node_list]
 
@@ -393,7 +393,7 @@ def stitch_json_split(desc_d):
             with open('stitch_info/' + sg.op_name + '_stitch.json', 'w+') as f:
                 f.write(json.dumps(desc_d))
         stitch_jsons.append(stitch_json_str)
-    
+
     clean_op_list = [fake_op for fake_op in fake_output_list if fake_op in stitch_node_name]
     # add fake outputs into output_tensor_name
     output_tensor_name += clean_op_list
@@ -626,7 +626,7 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
             if op['name'] in ["MatMul", "BatchMatMul"]:
                 return op
         return None
-    
+
     def get_attr(repo):
         if not isinstance(repo, dict) or len(repo) == 0:
             return {}
@@ -635,7 +635,7 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
                 return value
             else:
                 return get_attr(value)
-        
+
     def get_vague_repo(vague_key, vague_shape, repo, default=None, fuzzy_level=0):
         for compute, s_repo in repo.items():
             if compute.find(vague_key) != -1:
@@ -645,7 +645,7 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
                     if fuzzy_level == 1 and shape.find(vague_shape) != -1:
                         return get_attr(t_repo)
         return default
-    
+
     def get_input_shape_str(desc):
 
         def append_trait(traits, data):
@@ -653,7 +653,7 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
                 traits[-1] += '-'
             else:
                 traits.append(data)
-        
+
         inputs = desc['input_desc']
         res = []
         for input_desc in inputs:
@@ -668,42 +668,54 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
             if not repo:
                 return default
         return repo
-    if attr is None:
-        attr = {'dim': ''}
-    desc_d = desc_d_in
-    desc_s = desc_s_in
-    attr["pragma_rmselfdep"] = _pragma_rmselfdep(desc_d)
-    attr["enable_auto_inline"] = _enable_auto_inline(desc_d)
-    if use_repo:
-        compute, shape, dtype = generate_trait(desc_d)
-        repo_attr = get_repo([compute, shape, dtype, 'metadata', 'attrs'], repository, {})
-        if not repo_attr:
-            matmul_desc = get_matmul_desc(desc_d)
-            if matmul_desc != None:
-                input_shape_str = get_input_shape_str(matmul_desc)
-                repo_attr = get_vague_repo("MatMul", input_shape_str, repository, {})
-                print("use fuzzy attr: " ,repo_attr)
-            else:
-                repo_attr = get_repo([compute, 'metadata', 'attrs'], repository, {})
-        for a in repo_attr:
-            if not attr.get(a):
-                attr[a] = repo_attr[a]
-        # todo: stitch_axis get from repo_attr
-        if attr.get('dim') in (None, ''):
-            tiling = get_repo([compute, shape, dtype, 'dim'], repository)
-            if tiling:
-                attr['dim'] = tiling
-            elif 'online_tuning' in attr:
-                from akg.auto_tune.composite_tuner import tune_composite
-                best_config = tune_composite(desc_s_in,
-                                             tune_level=attr["online_tuning"],
-                                             repo_path=_get_repository_file_path("repository.json"),
-                                             skip_exist=True)
-                attr.update(best_config)
-        desc_d, desc_s = _set_compute_attrs(desc_d, attr)
 
-    if 'parallel_fusion' in desc_d or 'buffer_stitch' in desc_d:
-        return _build_json_list_to_module(desc_d, attr, True, 'cce')
+    def update_attr(desc_s, desc_d, attr, support_online_tuning=True):
+        if attr is None:
+            attr = {'dim': ''}
+        attr["pragma_reschedule"] = 1
+        attr["pragma_rmselfdep"] = _pragma_rmselfdep(desc_d)
+        attr["enable_auto_inline"] = _enable_auto_inline(desc_d)
+        if use_repo:
+            compute, shape, dtype = generate_trait(desc_d)
+            repo_attr = get_repo([compute, shape, dtype, 'metadata', 'attrs'], repository, {})
+            if not repo_attr:
+                matmul_desc = get_matmul_desc(desc_d)
+                if matmul_desc != None:
+                    input_shape_str = get_input_shape_str(matmul_desc)
+                    repo_attr = get_vague_repo("MatMul", input_shape_str, repository, {})
+                    print("use fuzzy attr: " ,repo_attr)
+                else:
+                    repo_attr = get_repo([compute, 'metadata', 'attrs'], repository, {})
+            for a in repo_attr:
+                if not attr.get(a):
+                    attr[a] = repo_attr[a]
+            if attr.get('dim') in (None, ''):
+                tiling = get_repo([compute, shape, dtype, 'dim'], repository)
+                if tiling:
+                    attr['dim'] = tiling
+                elif support_online_tuning and 'online_tuning' in attr:
+                    from akg.auto_tune.composite_tuner import tune_composite
+                    best_config = tune_composite(desc_s_in,
+                                                tune_level=attr["online_tuning"],
+                                                repo_path=_get_repository_file_path("repository.json"),
+                                                skip_exist=True)
+                    attr.update(best_config)
+            _, desc_s = _set_compute_attrs(desc_d, attr)
+        return desc_s, attr
+
+    if 'parallel_fusion' in desc_d_in or 'buffer_stitch' in desc_d_in:
+        block_jsons, input_tensor_name, output_tensor_name, attrs_list, alloc_map_list, reuse_map_list, \
+            clean_op_map_list = _json_need_split(desc_d_in, attr)
+        if 'parallel_fusion' in desc_d_in:
+            for i, [cur_json, cur_attr] in enumerate(zip(block_jsons, attrs_list)):
+                block_jsons[i], attrs_list[i] = update_attr(cur_json, json.loads(cur_json), cur_attr, False)
+        else:
+            desc_s, attr = update_attr(desc_s_in, desc_d_in, attr)
+        func = tvm.get_global_func("composite_with_json_list")
+        return func(block_jsons, input_tensor_name, output_tensor_name, alloc_map_list, reuse_map_list, \
+                    clean_op_map_list, attrs_list, True, "cce")
+
+    desc_s, attr = update_attr(desc_s_in, desc_d_in, attr)
     func = tvm.get_global_func("composite_with_json")
     return func(desc_s, attr, True)
 
@@ -813,13 +825,6 @@ def _json_need_split(desc_d, attrs, poly, target):
         clean_op_map_list.append(clean_op_map)
     return block_jsons, input_tensor_name, output_tensor_name, attrs_list, alloc_map_list, reuse_map_list, clean_op_map_list
 
-def _build_json_list_to_module(desc_d, attrs, poly, target):
-    func = tvm.get_global_func("composite_with_json_list")
-    block_jsons, input_tensor_name, output_tensor_name, attrs_list, alloc_map_list, reuse_map_list, \
-    clean_op_map_list = _json_need_split(desc_d, attrs, poly, target)
-    return func(block_jsons, input_tensor_name, output_tensor_name, alloc_map_list, reuse_map_list, \
-                clean_op_map_list, attrs_list, poly, target)
-
 def _build_to_module_gpu(desc_s, desc_d, attrs=None, poly=False):
     """
     build kernel with compute description in json format
@@ -845,29 +850,44 @@ def _build_to_module_gpu(desc_s, desc_d, attrs=None, poly=False):
             if not repo:
                 return default
         return repo
-    if attrs is None:
-        attrs = {'dim': ''}
-    compute, shape, dtype = generate_trait(desc_d)
-    batchmatmul = _is_batchmatmul(desc_d)
-    if batchmatmul:
-        shape = "any_shape"
-    repo_attr = get_repo([compute, shape, dtype, 'metadata', 'attrs'], {})
-    if repo_attr and batchmatmul:
-        repo_attr = _set_tiling_attrs(desc_d['output_desc'][0]['shape'], repo_attr)
-    if not repo_attr:
-        repo_attr = get_repo([compute, 'metadata', 'attrs'], {})
-    for a in repo_attr:
-        if not attrs.get(a):
-            attrs[a] = repo_attr[a]
-    attr_list = ['dim', 'bind_block', 'bind_thread']
-    for item in attr_list:
-        if attrs.get(item) in (None, ''):
-            value = get_repo([compute, shape, dtype, item])
-            if value:
-                attrs[item] = value
+
+    def update_attr(desc_d, attrs):
+        if attrs is None:
+            attrs = {'dim': ''}
+        compute, shape, dtype = generate_trait(desc_d)
+        batchmatmul = _is_batchmatmul(desc_d)
+        if batchmatmul:
+            shape = "any_shape"
+        repo_attr = get_repo([compute, shape, dtype, 'metadata', 'attrs'], {})
+        if repo_attr and batchmatmul:
+            repo_attr = _set_tiling_attrs(desc_d['output_desc'][0]['shape'], repo_attr)
+        if not repo_attr:
+            repo_attr = get_repo([compute, 'metadata', 'attrs'], {})
+        for a in repo_attr:
+            if not attrs.get(a):
+                attrs[a] = repo_attr[a]
+        attr_list = ['dim', 'bind_block', 'bind_thread']
+        for item in attr_list:
+            if attrs.get(item) in (None, ''):
+                value = get_repo([compute, shape, dtype, item])
+                if value:
+                    attrs[item] = value
+        return desc_d, attrs
 
     if 'parallel_fusion' in desc_d or 'buffer_stitch' in desc_d:
-        return _build_json_list_to_module(desc_d, attrs, poly, 'cuda')
+        block_jsons, input_tensor_name, output_tensor_name, attrs_list, alloc_map_list, reuse_map_list, \
+            clean_op_map_list = _json_need_split(desc_d, attrs, poly, 'cuda')
+        if 'parallel_fusion' in desc_d:
+            for i, [cur_json, cur_attr] in enumerate(zip(block_jsons, attrs_list)):
+                cur_desc_d, attrs_list[i] = update_attr(json.loads(cur_json), cur_attr)
+                block_jsons[i] = json.dumps(cur_desc_d)
+        else:
+            desc_d, attrs = update_attr(desc_d, attrs)
+        func = tvm.get_global_func("composite_with_json_list")
+        return func(block_jsons, input_tensor_name, output_tensor_name, alloc_map_list, reuse_map_list, \
+                    clean_op_map_list, attrs_list, poly, "cuda")
+
+    desc_d, attrs = update_attr(desc_d, attrs)
     attrs = _update_attrs_gpu(desc_d, attrs, poly)
     func = tvm.get_global_func("composite_with_json")
     return func(desc_s, attrs, poly)

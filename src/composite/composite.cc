@@ -244,7 +244,6 @@ NodeRef CompositeWithJsonToFunc(const std::string &json_str, Map<std::string, No
   std::for_each(info.tensors.begin(), info.tensors.end(), [&ops](const Tensor &t) { ops.push_back(t->op); });
   Schedule sch = create_schedule(ops);
   auto config = GetConfig();
-  attrs.Set("pragma_reschedule", make_const(Int(32), 1));
   if (attrs.find("kernel_name") != attrs.end()) {
     CHECK(attrs["kernel_name"]->IsInstance<StringImm>());
     info.kernel_name = attrs["kernel_name"].as<StringImm>()->value;
@@ -511,6 +510,7 @@ class CompositeJsonList {
   std::vector<size_t> split_index_;
 };
 
+#ifdef USE_AKG_COMPILE_STUB
 class CompositeJsonListGpu : public CompositeJsonList {
  public:
   CompositeJsonListGpu(const Array<NodeRef> &json_str_node, const Array<NodeRef> &inputs, const Array<NodeRef> &outputs,
@@ -673,6 +673,7 @@ class CompositeJsonListGpu : public CompositeJsonList {
   }
 };
 
+#else
 class AddPeelInfoForLoop : public IRMutator {
  public:
   AddPeelInfoForLoop(PeelInfo &peel_info, Map<Tensor, Buffer> extern_buffer)
@@ -741,16 +742,17 @@ class CompositeJsonListAscend : public CompositeJsonList {
     MergeLowerData();
     auto config = GetConfig();
     Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
-    LowerData data(final_data_.args, ordered_args, final_data_.binds, final_data_.binds_0, final_data_.shape_vars,
-                   merge_name_, false, true, false, "cce", config);
+    final_data_.arg_list_0_ = ordered_args;
+    final_data_.name = merge_name_;
     PeelInfo peel_info;
     //    peel_info.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["peel_info"]));
     peel_info.size = 32;
     peel_info.peeled_tensors = {"input_0",    "output_0_0", "output_0_1", "output_0_2", "output_0_3",
                                 "output_0_4", "output_0_5", "output_0_6", "output_0_7", "output_0_8"};
     // todo: get peeled tensors from attrs
-    stitched_ir = AddPeelInfoForLoopAndData(stitched_ir, data, peel_info);
-    stitched_ir = Downcast<Stmt>(LowerAscend(stitched_ir, data, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
+    stitched_ir = AddPeelInfoForLoopAndData(stitched_ir, final_data_, peel_info);
+    stitched_ir =
+      Downcast<Stmt>(LowerAscend(stitched_ir, final_data_, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
     return stitched_ir;
   }
 
@@ -870,7 +872,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     LowerData data(info.args, arg_list_0, binds, binds_0, shape_vars, distinct_name, false, true, false, "cce", config);
     node_ref = LowerAscend(stmt, data, LowerStage::BEGIN, LowerStage::BEFORE_FLATTEN);
 
-    lower_datas_.emplace_back(info.args, arg_list_0, binds, binds_0, shape_vars);
+    lower_datas_.emplace_back(data);
 
     size_t count = 0;
     for (const auto &x : arg_list_0) {
@@ -885,20 +887,6 @@ class CompositeJsonListAscend : public CompositeJsonList {
     }
     return Downcast<Stmt>(node_ref);
   }
-  class DataStruct {
-   public:
-    DataStruct() = default;
-    ~DataStruct() = default;
-    DataStruct(const Array<NodeRef> &args, const Array<NodeRef> &arg_list_0, const Map<Tensor, Buffer> &binds,
-               const Map<Tensor, Buffer> &binds_0, const Array<NodeRef> &shape_vars)
-        : args(args), arg_list_0(arg_list_0), binds(binds), binds_0(binds_0), shape_vars(shape_vars) {}
-
-    Array<NodeRef> args;
-    Array<NodeRef> arg_list_0;
-    Map<Tensor, Buffer> binds;
-    Map<Tensor, Buffer> binds_0;
-    Array<NodeRef> shape_vars;
-  };
 
   Stmt String2LowerStmt(const StringImm *json_str, const Map<std::string, NodeRef> &attrs) override {
     CHECK(json_str);
@@ -925,10 +913,10 @@ class CompositeJsonListAscend : public CompositeJsonList {
     LowerData data(info.args, arg_list_0, binds, binds_0, shape_vars, distinct_name, false, true, false, "cce", config);
     node_ref = LowerAscend(stmt, data, LowerStage::BEGIN, LowerStage::BEFORE_REWRITE);
 
-    lower_datas_.emplace_back(info.args, arg_list_0, binds, binds_0, shape_vars);
+    lower_datas_.emplace_back(data);
 
     size_t count = 0;
-    for (const auto &x : arg_list_0) {
+    for (const auto &x : data.arg_list_0_) {
       auto buffer = x.as<BufferNode>();
       CHECK(buffer) << "arg must be a BufferNode";
       if (std::find(info.input_names.begin(), info.input_names.end(), buffer->name) == std::end(info.input_names)) {
@@ -943,8 +931,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
 
  private:
   Stmt MergeStmts(std::vector<Stmt> &block_irs) final {
-    auto config = GetConfig();
-    auto dump_mng = DumpManager(merge_name_ + "_merge", config->dump_pass_ir);
+    auto dump_mng = DumpManager(merge_name_ + "_merge", getenv(GetDumpIRFlag().c_str()) != nullptr);
     DUMP_ORIGIN_IR(dump_mng, block_irs);
 
     Stmt merged_ir;
@@ -957,13 +944,11 @@ class CompositeJsonListAscend : public CompositeJsonList {
         TRANSFORM_AND_TRY_DUMP(dump_mng, block_irs, ir::PipelineFusion, block_irs, pipeline_groups, target_);
         RearrangeLowerData(pipeline_groups);
       }
-      auto RewriteBlocks = [this, &config](std::vector<Stmt> &block_irs) {
+      auto RewriteBlocks = [this](std::vector<Stmt> &block_irs) {
         for (size_t i = 0; i < block_irs.size(); ++i) {
-          LowerData data(lower_datas_[i].args, lower_datas_[i].arg_list_0, lower_datas_[i].binds,
-                         lower_datas_[i].binds_0, lower_datas_[i].shape_vars,
-                         std::string("part_").append(std::to_string(i)), false, true, false, "cce", config);
-          block_irs[i] =
-            Downcast<Stmt>(LowerAscend(block_irs[i], data, LowerStage::REWRITE, LowerStage::BEFORE_LOWERFUNC));
+          lower_datas_[i].name = std::string("part_").append(std::to_string(i));
+          block_irs[i] = Downcast<Stmt>(
+            LowerAscend(block_irs[i], lower_datas_[i], LowerStage::REWRITE, LowerStage::BEFORE_LOWERFUNC));
         }
         return block_irs;
       };
@@ -988,7 +973,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
       }
     }
 
-    std::vector<DataStruct> new_data;
+    std::vector<LowerData> new_data;
     for (size_t i = 0; i < lower_datas_.size(); ++i) {
       if (visited.count(i) == 0) {
         new_data.push_back(lower_datas_[i]);
@@ -1005,26 +990,29 @@ class CompositeJsonListAscend : public CompositeJsonList {
 
   void MergeLowerData(const std::set<size_t> &specified = {}) {
     bool all_merge = specified.empty();
-    final_data_ = DataStruct();
+    final_data_ = LowerData();
     for (size_t idx = 0; idx < lower_datas_.size(); ++idx) {
       auto &lower_data = lower_datas_[idx];
 
       if (!all_merge && specified.count(idx) == 0) continue;
-      for (auto arg : lower_data.args) {
-        final_data_.args.push_back(arg);
+      for (auto arg : lower_data.args_) {
+        final_data_.args_.push_back(arg);
       }
-      for (auto arg_list : lower_data.arg_list_0) {
-        final_data_.arg_list_0.push_back(arg_list);
+      for (auto arg_list : lower_data.arg_list_0_) {
+        final_data_.arg_list_0_.push_back(arg_list);
       }
-      for (auto iter : lower_data.binds) {
-        final_data_.binds.Set(iter.first, iter.second);
+      for (auto iter : lower_data.binds_) {
+        final_data_.binds_.Set(iter.first, iter.second);
       }
-      for (auto iter : lower_data.binds_0) {
-        final_data_.binds_0.Set(iter.first, iter.second);
+      for (auto iter : lower_data.binds_0_) {
+        final_data_.binds_0_.Set(iter.first, iter.second);
       }
-      for (auto shape_var : lower_data.shape_vars) {
-        final_data_.shape_vars.push_back(shape_var);
+      for (auto shape_var : lower_data.shape_vars_) {
+        final_data_.shape_vars_.push_back(shape_var);
       }
+
+      final_data_.config_ = lower_data.config_;
+      final_data_.name = lower_data.name;
     }
   }
 
@@ -1032,29 +1020,32 @@ class CompositeJsonListAscend : public CompositeJsonList {
     MergeLowerData();
     auto config = GetConfig();
     Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
-    LowerData data(final_data_.args, ordered_args, final_data_.binds, final_data_.binds_0, final_data_.shape_vars,
-                   merge_name_, false, true, false, "cce", config);
-    auto rst = LowerAscend(stmt, data, LowerStage::END, LowerStage::END);
+    final_data_.arg_list_0_ = ordered_args;
+    final_data_.name = merge_name_;
+    auto rst = LowerAscend(stmt, final_data_, LowerStage::END, LowerStage::END);
     return BuildRstNode::make(rst, merge_name_);
   }
 
-  std::vector<DataStruct> lower_datas_;
-  DataStruct final_data_;
+  std::vector<LowerData> lower_datas_;
+  LowerData final_data_;
 };
+#endif
 
 Module CompositeWithJsonList(const Array<NodeRef> &json_str_node, const Array<NodeRef> &inputs,
                              const Array<NodeRef> &outputs, const Array<NodeRef> &alloc_map_list,
                              const Array<NodeRef> &reuse_map_list, const Array<NodeRef> &clean_op_map_list,
                              const Array<NodeRef> &attrs_list, bool poly, const std::string &target) {
+#ifdef USE_AKG_COMPILE_STUB
   if (target == "cuda") {
     return CompositeJsonListGpu(json_str_node, inputs, outputs, alloc_map_list, reuse_map_list, clean_op_map_list,
                                 attrs_list, poly, target)
       .Build();
-  }
+#else
   if (target == "cce") {
     return CompositeJsonListAscend(json_str_node, inputs, outputs, alloc_map_list, reuse_map_list, clean_op_map_list,
                                    attrs_list, poly, target)
       .Build();
+#endif
   } else {
     CHECK(0) << "UNSUPPORTED TARGET: " << target;
     return Module();
