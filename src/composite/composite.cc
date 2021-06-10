@@ -677,13 +677,14 @@ class CompositeJsonListAscend : public CompositeJsonList {
     auto alloc_map = Downcast<Map<std::string, Array<NodeRef>>>(alloc_map_list_[block_json_idx_]);
     auto reuse_map = Downcast<Map<std::string, Array<NodeRef>>>(reuse_map_list_[block_json_idx_]);
     auto clean_op_map = Downcast<Map<std::string, Array<NodeRef>>>(clean_op_map_list_[block_json_idx_]);
-    StitchAttrInfo stitch_attr;
-    std::vector<Stmt> stitch_irs = LowerStitchIRs(block_json, stitch_attr, attrs, alloc_map);
+    std::vector<Stmt> stitch_irs = LowerStitchIRs(block_json, attrs);
     // todo: no need to reuse, just get inter tensors.
     StitchBufAlloc buf_manager(stitch_irs, alloc_map, reuse_map, clean_op_map, outputs2args_);
     buf_manager.BufferAllocReuse();
+    auto stitch_buffer = GetStitchBuffer(alloc_map);
     GetRealOutputs();
     // todo: use StitchFusionAscend
+    StitchAttrInfo stitch_attr;
     auto stitched_ir = StitchFusionGpu(stitch_irs, merge_name_, stitch_attr, buf_manager.stitch_buffer_map,
                                        buf_manager.buf_within_op_map, buf_manager.allocate_revoke, real_outputs_);
     // todo: add stitch axis for ir, when?
@@ -697,27 +698,30 @@ class CompositeJsonListAscend : public CompositeJsonList {
     return stitched_ir;
   }
 
-  std::vector<Stmt> LowerStitchIRs(const NodeRef &block_json, StitchAttrInfo &stitch_attr,
-                                   const Map<std::string, NodeRef> &attrs,
-                                   const Map<std::string, Array<NodeRef>> &alloc_map) {
+  std::vector<std::pair<std::string, NodeRef>> GetStitchBuffer(const Map<std::string, Array<NodeRef>> &alloc_map) {
+    std::vector<std::pair<std::string, NodeRef>> stitch_buffer;
+    for (auto &kv : outputs2args_) {
+      if (alloc_map.count(kv.first)) {
+        stitch_buffer.emplace_back(kv);
+      }
+    }
+    return stitch_buffer;
+  }
+  std::vector<Stmt> LowerStitchIRs(const NodeRef &block_json, const Map<std::string, NodeRef> &attrs) {
     std::vector<Stmt> stitch_irs;
     std::vector<Expr> loop_extent_array;
     std::vector<GridBlockDims> dim_array;
     std::vector<StitchOpType> ir_type_array;
     for (auto &stitch_json : Downcast<Array<Expr>>(block_json)) {
       ++each_ir_idx_;
-      // todo: get inter tensors
-      auto inter_tensors = alloc_map;
-      // todo: set disable multicore attr
       auto new_attrs = attrs;
       new_attrs.Set("enable_multicore", make_const(Int(32), 0));
-      auto single_ir = String2LowerBeforeFlattern(stitch_json.as<StringImm>(), new_attrs, inter_tensors, true);
+      auto single_ir = String2LowerBeforeFlattern(stitch_json.as<StringImm>(), new_attrs, true);
       stitch_irs.emplace_back(single_ir);
     }
     return stitch_irs;
   }
-  Stmt String2LowerBeforeFlattern(const StringImm *json_str, const Map<std::string, NodeRef> &attrs,
-                                  const Map<std::string, Array<NodeRef>> &alloc_map, bool stitch) {
+  Stmt String2LowerBeforeFlattern(const StringImm *json_str, const Map<std::string, NodeRef> &attrs, bool stitch) {
     CHECK(json_str);
     picojson::value v = String2Json(json_str->value);
     BuildInfo info;
