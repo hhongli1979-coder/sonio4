@@ -703,9 +703,6 @@ class CompositeJsonListAscend : public CompositeJsonList {
   }
   std::vector<Stmt> LowerStitchIRs(const NodeRef &block_json, const Map<std::string, NodeRef> &attrs) {
     std::vector<Stmt> stitch_irs;
-    std::vector<Expr> loop_extent_array;
-    std::vector<GridBlockDims> dim_array;
-    std::vector<StitchOpType> ir_type_array;
     for (auto &stitch_json : Downcast<Array<Expr>>(block_json)) {
       ++each_ir_idx_;
       auto new_attrs = attrs;
