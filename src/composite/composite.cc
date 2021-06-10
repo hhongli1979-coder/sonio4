@@ -678,15 +678,9 @@ class CompositeJsonListAscend : public CompositeJsonList {
     auto reuse_map = Downcast<Map<std::string, Array<NodeRef>>>(reuse_map_list_[block_json_idx_]);
     auto clean_op_map = Downcast<Map<std::string, Array<NodeRef>>>(clean_op_map_list_[block_json_idx_]);
     std::vector<Stmt> stitch_irs = LowerStitchIRs(block_json, attrs);
-    // todo: no need to reuse, just get inter tensors.
-    StitchBufAlloc buf_manager(stitch_irs, alloc_map, reuse_map, clean_op_map, outputs2args_);
-    buf_manager.BufferAllocReuse();
     auto stitch_buffer = GetStitchBuffer(alloc_map);
     GetRealOutputs();
-    // todo: use StitchFusionAscend
-    StitchAttrInfo stitch_attr;
-    auto stitched_ir = StitchFusionGpu(stitch_irs, merge_name_, stitch_attr, buf_manager.stitch_buffer_map,
-                                       buf_manager.buf_within_op_map, buf_manager.allocate_revoke, real_outputs_);
+    auto stitched_ir = StitchFusionAscend(stitch_irs, merge_name_, stitch_buffer, real_outputs_);
     // todo: add stitch axis for ir, when?
     MergeLowerData();
     auto config = GetConfig();
@@ -698,11 +692,11 @@ class CompositeJsonListAscend : public CompositeJsonList {
     return stitched_ir;
   }
 
-  std::vector<std::pair<std::string, NodeRef>> GetStitchBuffer(const Map<std::string, Array<NodeRef>> &alloc_map) {
-    std::vector<std::pair<std::string, NodeRef>> stitch_buffer;
+  std::unordered_map<std::string, NodeRef> GetStitchBuffer(const Map<std::string, Array<NodeRef>> &alloc_map) {
+    std::unordered_map<std::string, NodeRef> stitch_buffer;
     for (auto &kv : outputs2args_) {
       if (alloc_map.count(kv.first)) {
-        stitch_buffer.emplace_back(kv);
+        stitch_buffer.insert(kv);
       }
     }
     return stitch_buffer;

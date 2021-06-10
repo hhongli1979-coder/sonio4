@@ -361,4 +361,11 @@ Stmt StitchFusionGpu(std::vector<Stmt> &stitch_irs, const std::string &kernel_na
   DumpStmt2File("stitch_info/" + kernel_name + "_after_stitch_simplify.cc", stmt);
   return stmt;
 }
+
+Stmt StitchFusionAscend(std::vector<Stmt> &stitch_irs, const std::string &kernel_name,
+                        std::unordered_map<std::string, NodeRef> &stitch_buffer,
+                        const std::unordered_map<std::string, NodeRef> &real_outputs) {
+  auto stmt = Block::make(stitch_irs);
+  return stmt;
+}
 }  // namespace akg
