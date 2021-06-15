@@ -25,6 +25,7 @@
 #include "composite/optimize/typecast_inserter.h"
 #include "composite/optimize/ops_combine.h"
 #include "composite/optimize/intrin_rewriter.h"
+#include "composite/optimize/peel_stitch_axis.h"
 
 namespace akg {
 Stmt Optimize(Stmt &s, BuildInfo &info) {
@@ -60,6 +61,9 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
   // intrin rewrite in ascend
   if (info.opt.target == "aicore") {
     pm.RegisterPass(std::make_shared<IntrinRewriter>());
+  }
+  if (info.opt.stitch_axis.size > 0) {
+    pm.RegisterPass(std::make_shared<PeelStitchAxis>(pm.info_));
   }
   s = pm.Run(s);
   return s;

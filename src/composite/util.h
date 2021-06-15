@@ -68,6 +68,9 @@ using FuncStmtMap = std::unordered_map<FunctionRef, const Provide *, NodeHash, N
 using FuncShape = std::unordered_map<FunctionRef, Array<Expr>, NodeHash, NodeEqual>;
 using FuncExprMap = std::unordered_map<FunctionRef, Expr, NodeHash, NodeEqual>;
 
+struct StitchAxis {
+  int size{0};
+};
 struct BuildOpt {
   FuncExprMap inplaces;          // the tensors which should be in bind
   FuncRefMap sames;              // the tensors which are same
@@ -78,6 +81,7 @@ struct BuildOpt {
   std::string target;
   bool stitch{false};
   size_t stitch_ir_idx_{0};
+  StitchAxis stitch_axis;
   bool fold_dim{true};
   std::unordered_map<FunctionRef, std::vector<int>, NodeHash, NodeEqual> fold_dims_;
   FuncRefList input_funcs;

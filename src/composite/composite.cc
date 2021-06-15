@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <pass/utils.h>
 #include "build_module.h"
 #include "composite/util.h"
 #include "composite/parser.h"
@@ -719,6 +720,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     info.opt.stitch_ir_idx_ = each_ir_idx_;
     info.opt.stitch = stitch;
     info.opt.fold_dim = fold_dim_;
+    info.opt.stitch_axis.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["stitch_axis"]));
     ExtractBuildInfo(v, info);
     // ensure merge_name_ is the same as original json name
     if (merge_name_.empty()) merge_name_ = info.kernel_name;

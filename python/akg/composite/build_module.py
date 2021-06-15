@@ -645,6 +645,7 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
         for a in repo_attr:
             if not attr.get(a):
                 attr[a] = repo_attr[a]
+        # todo: stitch_axis get from repo_attr
         if attr.get('dim') in (None, ''):
             tiling = get_repo([compute, shape, dtype, 'dim'], repository)
             if tiling:
