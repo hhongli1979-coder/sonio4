@@ -682,16 +682,23 @@ class CompositeJsonListAscend : public CompositeJsonList {
     auto stitch_buffer = GetStitchBuffer(alloc_map);
     GetRealOutputs();
     auto stitched_ir = StitchFusionAscend(stitch_irs, merge_name_, stitch_buffer, real_outputs_);
-    // todo: add stitch axis for ir, when?
     MergeLowerData();
     auto config = GetConfig();
     Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
-    // todo : add stitch axis for args and binds, maybe also mutate ir
     LowerData data(final_data_.args, ordered_args, final_data_.binds, final_data_.binds_0, final_data_.shape_vars,
                    merge_name_, false, true, false, "cce", config);
+    // todo: add stitch axis for ir, when?
+    // todo : add stitch axis for args and binds, maybe also mutate ir
+    StitchAxis stitch_axis;
+    stitch_axis.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["stitch_axis"]));
+    stitched_ir = AddStitchLoop(stitched_ir, stitch_axis);
+    AddStitchAxisForLowerData(data);
     stitched_ir = Downcast<Stmt>(LowerAscend(stitched_ir, data, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
     return stitched_ir;
   }
+
+  Stmt AddStitchLoop(Stmt &stitched_ir, const StitchAxis &stitch_axis) { return stitched_ir; }
+  void AddStitchAxisForLowerData(LowerData &data) {}
 
   std::unordered_map<std::string, NodeRef> GetStitchBuffer(const Map<std::string, Array<NodeRef>> &alloc_map) {
     std::unordered_map<std::string, NodeRef> stitch_buffer;

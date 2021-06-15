@@ -33,12 +33,12 @@ Var GetReplaceVar(const Var &var, std::unordered_map<std::string, Var> &vars, co
   return replace;
 }
 
-class StitchMutate : public IRMutator {
+class StitchMutateGPU : public IRMutator {
  public:
-  explicit StitchMutate(std::unordered_map<std::string, StitchBufferInfo> &stitch_buffer_map,
-                        std::unordered_map<std::string, StitchBufferInfo> &buf_within_op_map,
-                        std::vector<std::string> &allocate_revoke, StitchAttrInfo &store_attr,
-                        const std::unordered_map<std::string, NodeRef> &real_outputs)
+  explicit StitchMutateGPU(std::unordered_map<std::string, StitchBufferInfo> &stitch_buffer_map,
+                           std::unordered_map<std::string, StitchBufferInfo> &buf_within_op_map,
+                           std::vector<std::string> &allocate_revoke, StitchAttrInfo &store_attr,
+                           const std::unordered_map<std::string, NodeRef> &real_outputs)
       : stitch_buffer_map_(stitch_buffer_map),
         buf_within_op_map_(buf_within_op_map),
         allocate_revoke_(allocate_revoke),
@@ -337,12 +337,10 @@ Stmt StitchFusionGpu(std::vector<Stmt> &stitch_irs, const std::string &kernel_na
                      const std::unordered_map<std::string, NodeRef> &real_outputs) {
   DumpStitchInfo(kernel_name, store_attr, stitch_buffer_map, buf_within_op_map, allocate_revoke);
   DumpStmt2File("stitch_info/" + kernel_name + "_before_stitch.cc", Block::make(stitch_irs));
-  auto func = StitchMutate(stitch_buffer_map, buf_within_op_map, allocate_revoke, store_attr, real_outputs);
+  auto func = StitchMutateGPU(stitch_buffer_map, buf_within_op_map, allocate_revoke, store_attr, real_outputs);
   CHECK(stitch_irs.size() > 1);
   size_t i = 0;
   for (auto &ir : stitch_irs) {
-    auto f = GridBlockDimsAttr();
-    f.Visit(ir);
     func.phase = i;
     ir = func.Run(ir);
     if (func.add_condition) {
@@ -362,10 +360,84 @@ Stmt StitchFusionGpu(std::vector<Stmt> &stitch_irs, const std::string &kernel_na
   return stmt;
 }
 
+class StitchMutateAscend : public IRMutator {
+ public:
+  explicit StitchMutateAscend(std::unordered_map<std::string, NodeRef> &stitch_buffer,
+                              const std::unordered_map<std::string, NodeRef> &real_outputs)
+      : stitch_buffer_(stitch_buffer), real_outputs_(real_outputs) {}
+
+  Stmt Run(Stmt &s) {
+    s = Mutate(s);
+    s = AddStitchBufRealize(s);
+    return s;
+  }
+
+ private:
+  Stmt AddStitchBufRealize(Stmt &s) {
+    //    stmt = Realize::make(b->func, b->value_index, b->type, b->bounds, b->condition, stmt);
+    //    stmt = AttrStmt::make(b->func, air::ir::attr::realize_scope, Expr("local.UB"), stmt);
+    return s;
+  }
+  Expr Mutate_(const Call *op, const Expr &e) final {
+    if (IsStitchBuffer(op->func->func_name())) {
+      CHECK(stitch_buffer_vars_.count(op->func->func_name()));
+      auto tensor = stitch_buffer_vars_[op->func->func_name()];
+      return Call::make(op->type, tensor->op->name, op->args, op->call_type, tensor->op, op->value_index);
+    }
+    return IRMutator::Mutate_(op, e);
+  }
+  Stmt Mutate_(const Provide *op, const Stmt &s) final {
+    auto stmt = s;
+    auto name = op->func->func_name();
+    if (IsStitchBuffer(name)) {
+      auto stitch_name = name + "_L1";
+      bool new_buffer = !stitch_buffer_vars_.count(stitch_name);
+      auto stitch_var = new_buffer ? NewL1Tensor(stitch_name) : stitch_buffer_vars_[stitch_name];
+      stitch_buffer_vars_[stitch_name] = stitch_var;
+      stmt = Provide::make(stitch_var->op, op->value_index, this->Mutate(op->value), op->args);
+    }
+    if (IsOutput(name)) {
+      // add gm write
+    }
+    return stmt;
+  }
+  Tensor NewL1Tensor(const std::string &name) {
+    Array<Expr> shape;
+    return placeholder(shape, Int(1), name + "_L1");
+  }
+  bool IsStitchBuffer(const std::string &name) {
+    for (auto &kv : stitch_buffer_) {
+      LOG(INFO) << kv.second.as<BufferNode>()->name;
+      LOG(INFO) << name;
+      if (kv.second.as<BufferNode>()->name == name) {
+        return true;
+      }
+    }
+    return false;
+  }
+  bool IsOutput(const std::string &name) {
+    for (auto &kv : real_outputs_) {
+      if (name == kv.second.as<BufferNode>()->name) {
+        return true;
+      }
+    }
+    return false;
+  }
+  std::unordered_map<std::string, NodeRef> stitch_buffer_;
+  std::unordered_map<std::string, NodeRef> real_outputs_;
+  std::unordered_map<std::string, Tensor> stitch_buffer_vars_;
+};
 Stmt StitchFusionAscend(std::vector<Stmt> &stitch_irs, const std::string &kernel_name,
                         std::unordered_map<std::string, NodeRef> &stitch_buffer,
                         const std::unordered_map<std::string, NodeRef> &real_outputs) {
+  CHECK(stitch_irs.size() > 1);
+  DumpStmt2File("stitch_info/" + kernel_name + "_before_stitch.cc", Block::make(stitch_irs));
   auto stmt = Block::make(stitch_irs);
+  stmt = StitchMutateAscend(stitch_buffer, real_outputs).Run(stmt);
+  DumpStmt2File("stitch_info/" + kernel_name + "_after_stitch.cc", stmt);
+  //  stmt = Simplify(stmt);
+  //  stmt = RemoveNoOp(stmt);
+  //  DumpStmt2File("stitch_info/" + kernel_name + "_after_stitch_simplify.cc", stmt);
   return stmt;
 }
 }  // namespace akg
