@@ -126,13 +126,16 @@ class DumpToJsonVisitor : public IRVisitor {
     FillInputsOutputs();
     json_map.Set("input_desc", input_desc_);
     json_map.Set("output_desc", output_desc_);
-    std::cout << "====== json_map: " << json_map << '\n';
     return json_map;
   }
 
   void Visit_(const AttrStmt *op) final {
     op_desc_ = {};
-    op_desc_.Set("attr", op->node);
+    op_attr_ = {};
+    if (op->node.as<StrMapNode>() != nullptr) {
+      op_attr_ = Downcast<Map<std::string, NodeRef>>(op->node);
+    }
+    op_desc_.Set("attr", ReArrangeOpAttr());
     Visit(op->body);
     op_descs_.push_back(op_desc_);
   }
@@ -213,23 +216,32 @@ class DumpToJsonVisitor : public IRVisitor {
     }
   }
 
+  Array<Map<std::string, NodeRef>> ReArrangeOpAttr() {
+    Array<Map<std::string, NodeRef>> op_attr;
+    for (const auto &it : op_attr_) {
+      Map<std::string, NodeRef> attr;
+      attr.Set("name", Expr(it.first));
+      attr.Set("value", it.second);
+      op_attr.push_back(attr);
+    }
+    return op_attr;
+  }
+
   NodeRef GetFormatFromAttr(const std::string &name) {
-    if (!op_desc_.empty() && op_desc_.find("attr") != op_desc_.end() && op_desc_["attr"].as<StrMapNode>() != nullptr) {
-      auto attr = Downcast<Map<std::string, NodeRef>>(op_desc_["attr"]);
-      auto format_key = CreateDataFormatKey(name);
-      if (attr.find(format_key) != attr.end()) {
-        return attr[format_key];
-      }
+    auto format_key = CreateDataFormatKey(name);
+    if (op_attr_.find(format_key) != op_attr_.end()) {
+      return op_attr_[format_key];
     }
     return Expr("DefaultFormat");
   }
 
-  const BuildInfo &build_info_;
-  Map<std::string, NodeRef> op_desc_;
-  Array<Map<std::string, NodeRef>> op_descs_;
-  std::unordered_map<std::string, Map<std::string, NodeRef>> io_;
-  Array<Array<Map<std::string, NodeRef>>> input_desc_;
-  Array<Map<std::string, NodeRef>> output_desc_;
+  const BuildInfo &build_info_;                                    // passed in from outside
+  Map<std::string, NodeRef> op_attr_;                              // attr of current op
+  Map<std::string, NodeRef> op_desc_;                              // current op in json["op_desc"]
+  Array<Map<std::string, NodeRef>> op_descs_;                      // json["op_desc"]
+  std::unordered_map<std::string, Map<std::string, NodeRef>> io_;  // inputs, outputs map
+  Array<Array<Map<std::string, NodeRef>>> input_desc_;             // json["input_desc"]
+  Array<Map<std::string, NodeRef>> output_desc_;                   // json["output_desc"]
 };
 
 Map<std::string, NodeRef> DumpToJson(const Stmt &stmt, const BuildInfo &info) {
