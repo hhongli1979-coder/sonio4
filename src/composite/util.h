@@ -37,6 +37,8 @@ static std::unordered_map<std::string, air::Type> type_mapping = {
   {"uint64", air::UInt(64)},   {"uint32", air::UInt(32)},   {"uint16", air::UInt(16)},   {"uint8", air::UInt(8)},
 };
 
+std::string type2string(const air::Type &type);
+
 std::string GetProcess(const std::string &json_str);
 std::string GetSchedule(Array<Tensor> &outputs);
 bool IsBlockIdx(const std::string &name);

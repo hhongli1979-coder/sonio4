@@ -106,4 +106,135 @@ void DumpBuildInfo(const BuildInfo &info) {
   DumpHeader(of, "BuildInfo");
   of << info;
 }
+
+class DumpToJsonVisitor : public IRVisitor {
+ public:
+  explicit DumpToJsonVisitor(const BuildInfo &info) : build_info_(info) {}
+  ~DumpToJsonVisitor() override = default;
+
+  Map<std::string, NodeRef> Dump(const Stmt &stmt) {
+    Map<std::string, NodeRef> json_map;
+    json_map.Set("composite", Expr(1));
+    json_map.Set("op", Expr(build_info_.kernel_name));
+    json_map.Set("process", Expr(build_info_.opt.target));
+    // Initialize json inputs and outputs
+    InitInputsOutputs();
+    // Fill json op desc
+    IRVisitor::Visit(stmt);
+    json_map.Set("op_desc", op_descs_);
+    // Fill json inputs and outputs
+    FillInputsOutputs();
+    json_map.Set("input_desc", input_desc_);
+    json_map.Set("output_desc", output_desc_);
+    std::cout << "====== json_map: " << json_map << '\n';
+    return json_map;
+  }
+
+  void Visit_(const AttrStmt *op) final {
+    op_desc_ = {};
+    op_desc_.Set("attr", op->node);
+    Visit(op->body);
+    op_descs_.push_back(op_desc_);
+  }
+
+  void Visit_(const Provide *op) final {
+    auto call = op->value.as<Call>();
+    CHECK(call != nullptr);
+    auto args = call->args;
+    op_desc_.Set("name", Expr(call->name));
+
+    // Gather json op-desc
+    Array<Array<Map<std::string, NodeRef>>> input_desc;
+    for (size_t i = 0; i < args.size(); ++i) {
+      Map<std::string, NodeRef> input;
+      if (auto c = args[i].as<Call>()) {
+        auto input_name = c->name;
+        input.Set("tensor_name", Expr(input_name));
+        input.Set("format", GetFormatFromAttr(input_name));
+        input.Set("data_type", Expr(type2string(c->type)));
+        input.Set("shape", c->args);
+        // Gather json inputs
+        if (io_.find(input_name) != io_.end()) {
+          io_[input_name] = input;
+        }
+      } else {
+        input.Set("tensor_name", Expr("value_input_" + std::to_string(i)));
+        input.Set("format", Expr("DefaultFormat"));
+        input.Set("data_type", Expr(type2string(args[i].type())));
+        Array<Expr> shape{Expr(1)};
+        input.Set("shape", shape);
+        input.Set("value", args[i]);
+      }
+      input_desc.push_back({input});
+    }
+    op_desc_.Set("input_desc", input_desc);
+
+    CHECK(op->func.defined());
+    Array<Map<std::string, NodeRef>> output_desc;
+    Map<std::string, NodeRef> output;
+    auto output_name = op->func->func_name();
+    output.Set("tensor_name", Expr(output_name));
+    output.Set("format", GetFormatFromAttr(output_name));
+    output.Set("data_type", Expr(type2string(call->type)));
+    output.Set("shape", op->args);
+    // Gather json outputs
+    if (io_.find(output_name) != io_.end()) {
+      io_[output_name] = output;
+    }
+    output_desc.push_back(output);
+    op_desc_.Set("output_desc", output_desc);
+  }
+
+ private:
+  void InitInputsOutputs() {
+    for (const auto &name : build_info_.input_names) {
+      io_[name] = {};
+    }
+    for (const auto &name : build_info_.output_names) {
+      io_[name] = {};
+    }
+  }
+
+  void FillInputsOutputs() {
+    for (const auto &name : build_info_.input_names) {
+      if (io_.find(name) == io_.end()) {
+        LOG(WARNING) << "Input name " << name << " is not found in stmt.";
+      } else {
+        input_desc_.push_back({io_[name]});
+      }
+    }
+
+    for (const auto &name : build_info_.output_names) {
+      if (io_.find(name) == io_.end()) {
+        LOG(WARNING) << "Output name " << name << " is not found in stmt.";
+      } else {
+        output_desc_.push_back(io_[name]);
+      }
+    }
+  }
+
+  NodeRef GetFormatFromAttr(const std::string &name) {
+    if (!op_desc_.empty() && op_desc_.find("attr") != op_desc_.end() && op_desc_["attr"].as<StrMapNode>() != nullptr) {
+      auto attr = Downcast<Map<std::string, NodeRef>>(op_desc_["attr"]);
+      auto format_key = CreateDataFormatKey(name);
+      if (attr.find(format_key) != attr.end()) {
+        return attr[format_key];
+      }
+    }
+    return Expr("DefaultFormat");
+  }
+
+  const BuildInfo &build_info_;
+  Map<std::string, NodeRef> op_desc_;
+  Array<Map<std::string, NodeRef>> op_descs_;
+  std::unordered_map<std::string, Map<std::string, NodeRef>> io_;
+  Array<Array<Map<std::string, NodeRef>>> input_desc_;
+  Array<Map<std::string, NodeRef>> output_desc_;
+};
+
+Map<std::string, NodeRef> DumpToJson(const Stmt &stmt, const BuildInfo &info) {
+  CHECK(stmt.defined());
+  DumpToJsonVisitor visitor(info);
+  return visitor.Dump(stmt);
+}
 }  // namespace akg
