@@ -374,14 +374,23 @@ class StitchMutateAscend : public IRMutator {
 
  private:
   Stmt AddStitchBufRealize(Stmt &s) {
-    //    stmt = Realize::make(b->func, b->value_index, b->type, b->bounds, b->condition, stmt);
-    //    stmt = AttrStmt::make(b->func, air::ir::attr::realize_scope, Expr("local.UB"), stmt);
-    return s;
+    auto stmt = s;
+    for (auto &kv : stitch_buffer_vars_) {
+      auto t = kv.second;
+      Region bounds;
+      for (auto j : t->shape) {
+        bounds.push_back(Range::make_by_min_extent(Expr(0), j));
+      }
+      stmt = Realize::make(t->op, t->value_index, t->dtype, bounds, const_true(1), stmt);
+      stmt = AttrStmt::make(t->op, air::ir::attr::realize_scope, Expr("local.L1"), stmt);
+    }
+    return stmt;
   }
   Expr Mutate_(const Call *op, const Expr &e) final {
-    if (IsStitchBuffer(op->func->func_name())) {
-      CHECK(stitch_buffer_vars_.count(op->func->func_name()));
-      auto tensor = stitch_buffer_vars_[op->func->func_name()];
+    auto name = op->func->func_name();
+    if (IsStitchBuffer(name)) {
+      CHECK(stitch_buffer_vars_.count(name));
+      auto tensor = stitch_buffer_vars_[name];
       return Call::make(op->type, tensor->op->name, op->args, op->call_type, tensor->op, op->value_index);
     }
     return IRMutator::Mutate_(op, e);
@@ -392,8 +401,8 @@ class StitchMutateAscend : public IRMutator {
     if (IsStitchBuffer(name)) {
       auto stitch_name = name + "_L1";
       bool new_buffer = !stitch_buffer_vars_.count(stitch_name);
-      auto stitch_var = new_buffer ? NewL1Tensor(stitch_name) : stitch_buffer_vars_[stitch_name];
-      stitch_buffer_vars_[stitch_name] = stitch_var;
+      auto stitch_var =
+        new_buffer ? NewL1Tensor(stitch_name, GetStitchBufferShape(name)) : stitch_buffer_vars_[stitch_name];
       stmt = Provide::make(stitch_var->op, op->value_index, this->Mutate(op->value), op->args);
     }
     if (IsOutput(name)) {
@@ -401,11 +410,25 @@ class StitchMutateAscend : public IRMutator {
     }
     return stmt;
   }
-  Tensor NewL1Tensor(const std::string &name) {
-    Array<Expr> shape;
-    return placeholder(shape, Int(1), name + "_L1");
+  Tensor NewL1Tensor(const std::string &name, const Array<Expr> &shape) {
+    auto tensor = placeholder(shape, Int(1), name + "_L1");
+    stitch_buffer_vars_[name] = tensor;
+    return tensor;
+  }
+  Array<Expr> GetStitchBufferShape(const std::string &name) {
+    CHECK(IsStitchBuffer(name));
+    if (stitch_buffer_.count(name)) return stitch_buffer_[name].as<BufferNode>()->shape;
+    for (auto &kv : stitch_buffer_) {
+      LOG(INFO) << kv.second.as<BufferNode>()->name;
+      LOG(INFO) << name;
+      if (kv.second.as<BufferNode>()->name == name) {
+        return kv.second.as<BufferNode>()->shape;
+      }
+    }
+    return {};
   }
   bool IsStitchBuffer(const std::string &name) {
+    if (stitch_buffer_.count(name)) return true;
     for (auto &kv : stitch_buffer_) {
       LOG(INFO) << kv.second.as<BufferNode>()->name;
       LOG(INFO) << name;
