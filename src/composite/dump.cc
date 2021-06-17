@@ -109,14 +109,14 @@ void DumpBuildInfo(const BuildInfo &info) {
 
 class DumpToJsonVisitor : public IRVisitor {
  public:
-  explicit DumpToJsonVisitor(const BuildInfo &info) : build_info_(info) {}
+  explicit DumpToJsonVisitor(const Map<std::string, NodeRef> &info) : build_info_(info) {}
   ~DumpToJsonVisitor() override = default;
 
   Map<std::string, NodeRef> Dump(const Stmt &stmt) {
     Map<std::string, NodeRef> json_map;
     json_map.Set("composite", Expr(1));
-    json_map.Set("op", Expr(build_info_.kernel_name));
-    json_map.Set("process", Expr(build_info_.opt.target));
+    json_map.Set("op", GetValueFromBuildInfo("op"));
+    json_map.Set("process", GetValueFromBuildInfo("process"));
     // Initialize json inputs and outputs
     InitInputsOutputs();
     // Fill json op desc
@@ -190,16 +190,25 @@ class DumpToJsonVisitor : public IRVisitor {
 
  private:
   void InitInputsOutputs() {
-    for (const auto &name : build_info_.input_names) {
-      io_[name] = {};
+    auto input_names = Downcast<Array<Expr>>(GetValueFromBuildInfo("input_names"));
+    for (const auto &name : input_names) {
+      auto it = name.as<StringImm>();
+      CHECK(it != nullptr);
+      input_names_.push_back(it->value);
+      io_[it->value] = {};
     }
-    for (const auto &name : build_info_.output_names) {
-      io_[name] = {};
+
+    auto output_names = Downcast<Array<Expr>>(GetValueFromBuildInfo("output_names"));
+    for (const auto &name : output_names) {
+      auto it = name.as<StringImm>();
+      CHECK(it != nullptr);
+      output_names_.push_back(it->value);
+      io_[it->value] = {};
     }
   }
 
   void FillInputsOutputs() {
-    for (const auto &name : build_info_.input_names) {
+    for (const auto &name : input_names_) {
       if (io_.find(name) == io_.end()) {
         LOG(WARNING) << "Input name " << name << " is not found in stmt.";
       } else {
@@ -207,7 +216,7 @@ class DumpToJsonVisitor : public IRVisitor {
       }
     }
 
-    for (const auto &name : build_info_.output_names) {
+    for (const auto &name : output_names_) {
       if (io_.find(name) == io_.end()) {
         LOG(WARNING) << "Output name " << name << " is not found in stmt.";
       } else {
@@ -235,7 +244,14 @@ class DumpToJsonVisitor : public IRVisitor {
     return Expr("DefaultFormat");
   }
 
-  const BuildInfo &build_info_;                                    // passed in from outside
+  NodeRef GetValueFromBuildInfo(const std::string &key) {
+    CHECK(build_info_.find(key) != build_info_.end()) << "Key " << key << " not found in build info " << build_info_;
+    return build_info_[key];
+  }
+
+  const Map<std::string, NodeRef> &build_info_;                    // passed in from outside
+  std::vector<std::string> input_names_;                           // json inputs name
+  std::vector<std::string> output_names_;                          // json outputs name
   Map<std::string, NodeRef> op_attr_;                              // attr of current op
   Map<std::string, NodeRef> op_desc_;                              // current op in json["op_desc"]
   Array<Map<std::string, NodeRef>> op_descs_;                      // json["op_desc"]
@@ -244,7 +260,7 @@ class DumpToJsonVisitor : public IRVisitor {
   Array<Map<std::string, NodeRef>> output_desc_;                   // json["output_desc"]
 };
 
-Map<std::string, NodeRef> DumpToJson(const Stmt &stmt, const BuildInfo &info) {
+Map<std::string, NodeRef> DumpToJson(const Stmt &stmt, const Map<std::string, NodeRef> &info) {
   CHECK(stmt.defined());
   DumpToJsonVisitor visitor(info);
   return visitor.Dump(stmt);

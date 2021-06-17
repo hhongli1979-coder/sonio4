@@ -84,6 +84,7 @@ struct BuildOpt {
   bool stitch{false};
   size_t stitch_ir_idx_{0};
   StitchAxis stitch_axis;
+  Stmt optimized_stmt;
   bool fold_dim{true};
   std::unordered_map<FunctionRef, std::vector<int>, NodeHash, NodeEqual> fold_dims_;
   FuncRefList input_funcs;

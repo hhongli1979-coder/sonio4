@@ -37,6 +37,38 @@ def should_enable_atomic_add(kernel_info):
     return False
 
 
+class CompositePeel(object):
+    def __init__(self, stmt, build_info):
+        self.stmt = stmt
+        self.build_info = build_info
+        self.peeling_space = None
+
+    def analyze(self):
+        func = tvm.get_global_func("composite_peel_analyze")
+        self.peeling_space = func(self.stmt)
+
+    def get_peeling_space(self):
+        return self.peeling_space
+
+    def get_peeled_body(self, peeling):
+        func = tvm.get_global_func("get_peeled_desc")
+        return func(self.stmt, peeling, self.build_info)
+
+
+def composite_peel_analyze(desc):
+    func = tvm.get_global_func("composite_optimize")
+    ret = func(desc)
+    stmt = ret["stmt"]
+    build_info = ret["build_info"]
+    peel = CompositePeel(stmt, build_info)
+    peel.analyze()
+    return peel
+
+
+def get_peeled_desc(peel, peeling):
+    return peel.get_peeled_body(peeling)
+
+
 class Graph():
     def __init__(self, output):
         self.tensors = set(output)

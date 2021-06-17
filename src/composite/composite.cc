@@ -937,8 +937,36 @@ Module CompositeWithJsonList(const Array<NodeRef> &json_str_node, const Array<No
   }
 }
 
+Map<std::string, NodeRef> CompositeOptimize(const std::string &json_str) {
+  BuildInfo info;
+  picojson::value v = String2Json(json_str);
+  auto stmt = Parse(v, info);
+  stmt = Optimize(stmt, info);
+
+  Array<Expr> input_names_arr;
+  for (const auto &name : info.input_names) {
+    input_names_arr.push_back(Expr(name));
+  }
+  Array<Expr> output_names_arr;
+  for (const auto &name : info.output_names) {
+    output_names_arr.push_back(Expr(name));
+  }
+
+  Map<std::string, NodeRef> build_info;
+  build_info.Set("op", Expr(info.kernel_name));
+  build_info.Set("process", Expr(info.opt.target));
+  build_info.Set("input_names", input_names_arr);
+  build_info.Set("output_names", output_names_arr);
+
+  Map<std::string, NodeRef> ret;
+  ret.Set("stmt", info.opt.optimized_stmt);
+  ret.Set("build_info", build_info);
+  return ret;
+}
+
 TVM_REGISTER_GLOBAL("composite_with_json_to_func").set_body_typed(CompositeWithJsonToFunc);
 TVM_REGISTER_GLOBAL("composite_with_json").set_body_typed(CompositeWithJson);
 TVM_REGISTER_GLOBAL("composite_with_json_list").set_body_typed(CompositeWithJsonList);
 TVM_REGISTER_GLOBAL("composite_lower").set_body_typed(CompositeLower);
+TVM_REGISTER_GLOBAL("composite_optimize").set_body_typed(CompositeOptimize);
 }  // namespace akg

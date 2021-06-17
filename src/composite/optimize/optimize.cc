@@ -66,6 +66,7 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
     pm.RegisterPass(std::make_shared<PeelStitchAxis>(pm.info_));
   }
   s = pm.Run(s);
+  info.opt.optimized_stmt = s;
   return s;
 }
 
