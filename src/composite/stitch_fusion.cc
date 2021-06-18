@@ -399,7 +399,7 @@ class StitchMutateAscend : public IRMutator {
     auto stmt = s;
     auto name = op->func->func_name();
     if (IsStitchBuffer(name)) {
-      auto stitch_name = name + "_L1";
+      auto stitch_name = name + "stitch_local_L1";
       bool new_buffer = !stitch_buffer_vars_.count(stitch_name);
       auto stitch_var =
         new_buffer ? NewL1Tensor(stitch_name, GetStitchBufferShape(name)) : stitch_buffer_vars_[stitch_name];
@@ -411,7 +411,7 @@ class StitchMutateAscend : public IRMutator {
     return stmt;
   }
   Tensor NewL1Tensor(const std::string &name, const Array<Expr> &shape) {
-    auto tensor = placeholder(shape, Int(1), name + "_L1");
+    auto tensor = placeholder(shape, Int(1), name);
     stitch_buffer_vars_[name] = tensor;
     return tensor;
   }
