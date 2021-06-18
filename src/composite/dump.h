@@ -88,7 +88,6 @@ void DumpStitchInfo(const std::string &kernel_name, StitchAttrInfo &store_attr,
 void DumpIRAttr(const std::string &kernel_name, const IrAttrInfo &attr, size_t index);
 void DumpHeader(std::ofstream &of, const std::string &str);
 void DumpBuildInfo(const BuildInfo &info);
-Map<std::string, NodeRef> DumpToJson(const Stmt &stmt, const Map<std::string, NodeRef> &info);
 }  // namespace akg
 
 #endif  // COMPOSITE_DUMP_H_

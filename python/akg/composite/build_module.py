@@ -51,8 +51,11 @@ class CompositePeel(object):
         return self.peeling_space
 
     def get_peeled_body(self, peeling):
-        func = tvm.get_global_func("get_peeled_desc")
-        return func(self.stmt, peeling, self.build_info)
+        func = tvm.get_global_func("get_peeled_body")
+        return func(self.stmt, peeling)
+
+    def get_build_info(self):
+        return self.build_info
 
 
 def composite_peel_analyze(desc):
@@ -66,7 +69,10 @@ def composite_peel_analyze(desc):
 
 
 def get_peeled_desc(peel, peeling):
-    return peel.get_peeled_body(peeling)
+    peeled_body = peel.get_peeled_body(peeling)
+    build_info = peel.get_build_info()
+    func = tvm.get_global_func("dump_to_json")
+    return func(peeled_body, build_info)
 
 
 class Graph():
