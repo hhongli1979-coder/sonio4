@@ -87,6 +87,7 @@ def four2five_compile(shape, dtype, op_attrs, attrs, kernel_name='four2five', tu
         build_shape = var_shape
     else:
         build_shape = shape
+    attrs['pragma_reschedule'] = 0
     return utils.op_build_test(four2five.four2five, [build_shape], [dtype], op_attrs, kernel_name=kernel_name, attrs=attrs, tuning=tuning)
 
 

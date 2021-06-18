@@ -644,7 +644,7 @@ class UserConfig {
   bool remove_self_dependence_{true};
   bool force_remove_self_dependence_{false};
   bool remove_invariant_dependence_{true};
-  bool compute_reschedule_{false};
+  bool compute_reschedule_{true};
   bool disable_schedule_shift_{false};
   bool enable_schedule_max_constant_{false};
   bool disable_loop_reversal_{false};
