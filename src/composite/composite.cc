@@ -681,21 +681,33 @@ class AddPeelInfoForLoop : public IRMutator {
     return s;
   }
 
-  Expr Mutate_(const Call *op, const Expr &e) final {
-    Array<Expr> new_args;
-    new_args.push_back(loop_var_);
-    for (auto &arg : op->args) {
-      new_args.push_back(arg);
+  bool IsPeeledTensor(const std::string &name) {
+    for (auto &tensor : peel_info_.real_peeled_tensors) {
+      if (tensor.as<BufferNode>()->name == name) return true;
     }
-    return Call::make(op->type, op->name, new_args, op->call_type, op->func, op->value_index);
+    return false;
+  }
+  Expr Mutate_(const Call *op, const Expr &e) final {
+    if (IsPeeledTensor(op->func->func_name())) {
+      Array<Expr> new_args;
+      new_args.push_back(loop_var_);
+      for (auto &arg : op->args) {
+        new_args.push_back(arg);
+      }
+      return Call::make(op->type, op->name, new_args, op->call_type, op->func, op->value_index);
+    }
+    return IRMutator::Mutate_(op, e);
   }
   Stmt Mutate_(const Provide *op, const Stmt &s) final {
-    Array<Expr> new_args;
-    new_args.push_back(loop_var_);
-    for (auto &arg : op->args) {
-      new_args.push_back(arg);
+    if (IsPeeledTensor(op->func->func_name())) {
+      Array<Expr> new_args;
+      new_args.push_back(loop_var_);
+      for (auto &arg : op->args) {
+        new_args.push_back(arg);
+      }
+      return Provide::make(op->func, op->value_index, this->Mutate(op->value), new_args);
     }
-    return Provide::make(op->func, op->value_index, this->Mutate(op->value), new_args);
+    return IRMutator::Mutate_(op, s);
   }
 
  private:
