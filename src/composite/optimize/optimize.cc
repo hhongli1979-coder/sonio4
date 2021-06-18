@@ -62,7 +62,7 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
   if (info.opt.target == "aicore") {
     pm.RegisterPass(std::make_shared<IntrinRewriter>());
   }
-  if (info.opt.stitch_axis.size > 0) {
+  if (info.opt.peel_info.size > 0) {
     pm.RegisterPass(std::make_shared<PeelStitchAxis>(pm.info_));
   }
   s = pm.Run(s);
