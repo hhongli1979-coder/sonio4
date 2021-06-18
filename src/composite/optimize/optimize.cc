@@ -26,6 +26,9 @@
 #include "composite/optimize/ops_combine.h"
 #include "composite/optimize/intrin_rewriter.h"
 #include "composite/optimize/peel_stitch_axis.h"
+#include "composite/optimize/complex_expander.h"
+#include "composite/optimize/delete_cast.h"
+#include "composite/optimize/transdata_rewriter.h"
 
 namespace akg {
 Stmt Optimize(Stmt &s, BuildInfo &info) {
@@ -33,6 +36,10 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
   // reshape optimize
   if (info.opt.target == "aicore") {
     pm.RegisterPass(std::make_shared<ReshapeTensor>());
+  }
+  // rewrite the TransData op
+  if (info.opt.target == "aicore") {
+    pm.RegisterPass(std::make_shared<TransDataRewriter>());
   }
   // ops combine
   if (info.opt.target == "aicore") {
@@ -58,6 +65,10 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
   }
   // rename MatMul to BatchMatMul
   pm.RegisterPass(std::make_shared<RenameMatmul>());
+  // delete cast for MatMul fusion
+  if (info.opt.target == "cuda") {
+    pm.RegisterPass(std::make_shared<DeleteCast>());
+  }
   // intrin rewrite in ascend
   if (info.opt.target == "aicore") {
     pm.RegisterPass(std::make_shared<IntrinRewriter>());
@@ -65,6 +76,8 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
   if (info.opt.peel_info.size > 0) {
     pm.RegisterPass(std::make_shared<PeelStitchAxis>(pm.info_));
   }
+  // expand complex op
+  pm.RegisterPass(std::make_shared<ComplexExpander>());
   s = pm.Run(s);
   info.opt.optimized_stmt = s;
   return s;
