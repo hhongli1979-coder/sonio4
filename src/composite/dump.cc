@@ -112,98 +112,118 @@ class DumpToJsonVisitor : public IRVisitor {
   explicit DumpToJsonVisitor(const Map<std::string, NodeRef> &info) : build_info_(info) {}
   ~DumpToJsonVisitor() override = default;
 
-  Map<std::string, NodeRef> Dump(const Stmt &stmt) {
-    Map<std::string, NodeRef> json_map;
-    json_map.Set("composite", Expr(1));
-    json_map.Set("op", GetValueFromBuildInfo("op"));
-    json_map.Set("process", GetValueFromBuildInfo("process"));
-    // Initialize json inputs and outputs
+  std::string Dump(const Stmt &stmt) {
+    picojson::object desc;
+    desc["composite"] = picojson::value(true);
+    desc["op"] = picojson::value(GetStringValueFromBuildInfo("op"));
+    desc["process"] = picojson::value(GetStringValueFromBuildInfo("process"));
+
+    // Collect inputs and outputs name from build info
     InitInputsOutputs();
-    // Fill json op desc
+
     IRVisitor::Visit(stmt);
-    json_map.Set("op_desc", op_descs_);
-    // Fill json inputs and outputs
+    desc["op_desc"] = picojson::value(op_desc_);
     FillInputsOutputs();
-    json_map.Set("input_desc", input_desc_);
-    json_map.Set("output_desc", output_desc_);
-    return json_map;
+    desc["input_desc"] = picojson::value(input_desc_);
+    desc["output_desc"] = picojson::value(output_desc_);
+
+    picojson::value v(desc);
+    return v.serialize();
   }
 
   void Visit_(const AttrStmt *op) final {
-    op_desc_ = {};
-    op_attr_ = {};
+    // Collect op attr
     if (op->node.as<StrMapNode>() != nullptr) {
       op_attr_ = Downcast<Map<std::string, NodeRef>>(op->node);
     }
-    op_desc_.Set("attr", ReArrangeOpAttr());
     Visit(op->body);
-    op_descs_.push_back(op_desc_);
   }
 
   void Visit_(const Provide *op) final {
     auto call = op->value.as<Call>();
     CHECK(call != nullptr);
-    auto args = call->args;
-    op_desc_.Set("name", Expr(call->name));
+    picojson::object op_desc;
 
-    // Gather json op-desc
-    Array<Array<Map<std::string, NodeRef>>> input_desc;
+    // Parse op name
+    op_desc["name"] = picojson::value(call->name);
+
+    // Parse op attr
+    auto attr = ParseAttr();
+    if (!attr.empty()) {
+      op_desc["attr"] = picojson::value(attr);
+    }
+
+    // Parse op input desc
+    auto args = call->args;
+    picojson::array input_desc;
     for (size_t i = 0; i < args.size(); ++i) {
-      Map<std::string, NodeRef> input;
+      picojson::object input;
       if (auto c = args[i].as<Call>()) {
         auto input_name = c->name;
-        input.Set("tensor_name", Expr(input_name));
-        input.Set("format", GetFormatFromAttr(input_name));
-        input.Set("data_type", Expr(type2string(c->type)));
-        input.Set("shape", c->args);
+        input["tensor_name"] = picojson::value(input_name);
+        input["format"] = picojson::value(GetFormatFromAttr(input_name));
+        input["data_type"] = picojson::value(type2string(c->type));
+        input["shape"] = picojson::value(ParseArray(c->args));
         // Gather json inputs
         if (io_.find(input_name) != io_.end()) {
           io_[input_name] = input;
         }
       } else {
-        input.Set("tensor_name", Expr("value_input_" + std::to_string(i)));
-        input.Set("format", Expr("DefaultFormat"));
-        input.Set("data_type", Expr(type2string(args[i].type())));
-        Array<Expr> shape{Expr(1)};
-        input.Set("shape", shape);
-        input.Set("value", args[i]);
+        input["tensor_name"] = picojson::value("value_input_" + std::to_string(i));
+        input["format"] = picojson::value("DefaultFormat");
+        input["data_type"] = picojson::value(type2string(args[i].type()));
+        picojson::array shape{picojson::value(int64_t(1))};
+        input["shape"] = picojson::value(shape);
+        input["value"] = ParseConst(args[i]);
       }
-      input_desc.push_back({input});
+      picojson::array input_list{picojson::value(input)};
+      input_desc.push_back(picojson::value(input_list));
     }
-    op_desc_.Set("input_desc", input_desc);
+    op_desc["input_desc"] = picojson::value(input_desc);
 
+    // Parse op output desc
+    picojson::array output_desc;
+    picojson::object output;
     CHECK(op->func.defined());
-    Array<Map<std::string, NodeRef>> output_desc;
-    Map<std::string, NodeRef> output;
     auto output_name = op->func->func_name();
-    output.Set("tensor_name", Expr(output_name));
-    output.Set("format", GetFormatFromAttr(output_name));
-    output.Set("data_type", Expr(type2string(call->type)));
-    output.Set("shape", op->args);
+    output["tensor_name"] = picojson::value(output_name);
+    output["format"] = picojson::value(GetFormatFromAttr(output_name));
+    output["data_type"] = picojson::value(type2string(call->type));
+    output["shape"] = picojson::value(ParseArray(op->args));
     // Gather json outputs
     if (io_.find(output_name) != io_.end()) {
       io_[output_name] = output;
     }
-    output_desc.push_back(output);
-    op_desc_.Set("output_desc", output_desc);
+    output_desc.push_back(picojson::value(output));
+    op_desc["output_desc"] = picojson::value(output_desc);
+
+    // Save current op
+    op_desc_.push_back(picojson::value(op_desc));
+
+    // Clear op attr
+    op_attr_ = {};
   }
 
  private:
   void InitInputsOutputs() {
-    auto input_names = Downcast<Array<Expr>>(GetValueFromBuildInfo("input_names"));
-    for (const auto &name : input_names) {
-      auto it = name.as<StringImm>();
-      CHECK(it != nullptr);
-      input_names_.push_back(it->value);
-      io_[it->value] = {};
+    if (build_info_.find("input_names") != build_info_.end()) {
+      auto input_names = Downcast<Array<Expr>>(build_info_["input_names"]);
+      for (const auto &name : input_names) {
+        auto it = name.as<StringImm>();
+        CHECK(it != nullptr);
+        input_names_.push_back(it->value);
+        io_[it->value] = {};
+      }
     }
 
-    auto output_names = Downcast<Array<Expr>>(GetValueFromBuildInfo("output_names"));
-    for (const auto &name : output_names) {
-      auto it = name.as<StringImm>();
-      CHECK(it != nullptr);
-      output_names_.push_back(it->value);
-      io_[it->value] = {};
+    if (build_info_.find("input_names") != build_info_.end()) {
+      auto output_names = Downcast<Array<Expr>>(build_info_["output_names"]);
+      for (const auto &name : output_names) {
+        auto it = name.as<StringImm>();
+        CHECK(it != nullptr);
+        output_names_.push_back(it->value);
+        io_[it->value] = {};
+      }
     }
   }
 
@@ -212,7 +232,8 @@ class DumpToJsonVisitor : public IRVisitor {
       if (io_.find(name) == io_.end()) {
         LOG(WARNING) << "Input name " << name << " is not found in stmt.";
       } else {
-        input_desc_.push_back({io_[name]});
+        picojson::array input{picojson::value(io_[name])};
+        input_desc_.push_back(picojson::value(input));
       }
     }
 
@@ -220,49 +241,94 @@ class DumpToJsonVisitor : public IRVisitor {
       if (io_.find(name) == io_.end()) {
         LOG(WARNING) << "Output name " << name << " is not found in stmt.";
       } else {
-        output_desc_.push_back(io_[name]);
+        output_desc_.push_back(picojson::value(io_[name]));
       }
     }
   }
 
-  Array<Map<std::string, NodeRef>> ReArrangeOpAttr() {
-    Array<Map<std::string, NodeRef>> op_attr;
-    for (const auto &it : op_attr_) {
-      Map<std::string, NodeRef> attr;
-      attr.Set("name", Expr(it.first));
-      attr.Set("value", it.second);
-      op_attr.push_back(attr);
+  picojson::array ParseArray(const Array<Expr> &array) {
+    picojson::array ret;
+    for (const auto &it : array) {
+      if (it.as<StringImm>() != nullptr) {
+        ret.push_back(picojson::value(it.as<StringImm>()->value));
+      } else if (it.as<IntImm>() != nullptr) {
+        ret.push_back(picojson::value(it.as<IntImm>()->value));
+      } else {
+        LOG(FATAL) << "Not parsed type " << it << " in " << array;
+      }
     }
-    return op_attr;
+    return ret;
   }
 
-  NodeRef GetFormatFromAttr(const std::string &name) {
+  picojson::value ParseConst(const Expr &e) {
+    picojson::value v;
+    if (e.as<StringImm>() != nullptr) {
+      v = picojson::value(e.as<StringImm>()->value);
+    } else if (e.as<IntImm>() != nullptr) {
+      v = picojson::value(e.as<IntImm>()->value);
+    } else if (e.as<FloatImm>() != nullptr) {
+      v = picojson::value(e.as<FloatImm>()->value);
+    }
+    LOG(WARNING) << "Not parsed type " << e;
+    return v;
+  }
+
+  picojson::array ParseAttr() {
+    picojson::array attr;
+    if (op_attr_.empty()) {
+      return attr;
+    }
+    for (const auto &it : op_attr_) {
+      picojson::object cur_attr;
+      auto name = it.first;
+      auto value = it.second;
+      cur_attr["name"] = picojson::value(name);
+      if (value.as<StringImm>() != nullptr) {
+        cur_attr["value"] = picojson::value(value.as<StringImm>()->value);
+      } else if (value.as<IntImm>() != nullptr) {
+        cur_attr["value"] = picojson::value(value.as<IntImm>()->value);
+      } else if (value.as<air::ArrayNode>() != nullptr) {
+        auto v = Downcast<Array<Expr>>(value);
+        cur_attr["value"] = picojson::value(ParseArray(v));
+      } else {
+        LOG(FATAL) << "Not parsed type " << value << " in op attr " << op_attr_;
+      }
+      attr.push_back(picojson::value(cur_attr));
+    }
+    return attr;
+  }
+
+  std::string GetFormatFromAttr(const std::string &name) {
+    std::string format("DefaultFormat");
     auto format_key = CreateDataFormatKey(name);
     if (op_attr_.find(format_key) != op_attr_.end()) {
-      return op_attr_[format_key];
+      CHECK(op_attr_[format_key].as<StringImm>());
+      format = op_attr_[format_key].as<StringImm>()->value;
     }
-    return Expr("DefaultFormat");
+    return format;
   }
 
-  NodeRef GetValueFromBuildInfo(const std::string &key) {
+  std::string GetStringValueFromBuildInfo(const std::string &key) {
     CHECK(build_info_.find(key) != build_info_.end()) << "Key " << key << " not found in build info " << build_info_;
-    return build_info_[key];
+    CHECK(build_info_[key].as<StringImm>() != nullptr);
+    return build_info_[key].as<StringImm>()->value;
   }
 
-  const Map<std::string, NodeRef> &build_info_;                    // passed in from outside
-  std::vector<std::string> input_names_;                           // json inputs name
-  std::vector<std::string> output_names_;                          // json outputs name
-  Map<std::string, NodeRef> op_attr_;                              // attr of current op
-  Map<std::string, NodeRef> op_desc_;                              // current op in json["op_desc"]
-  Array<Map<std::string, NodeRef>> op_descs_;                      // json["op_desc"]
-  std::unordered_map<std::string, Map<std::string, NodeRef>> io_;  // inputs, outputs map
-  Array<Array<Map<std::string, NodeRef>>> input_desc_;             // json["input_desc"]
-  Array<Map<std::string, NodeRef>> output_desc_;                   // json["output_desc"]
+  const Map<std::string, NodeRef> &build_info_;           // passed in from outside
+  std::vector<std::string> input_names_;                  // json inputs name, get from build_info_
+  std::vector<std::string> output_names_;                 // json outputs name, get from build_info_
+  Map<std::string, NodeRef> op_attr_;                     // attr of current op
+  picojson::array op_desc_;                               // json["op_desc"]
+  std::unordered_map<std::string, picojson::object> io_;  // inputs, outputs map
+  picojson::array input_desc_;                            // json["input_desc"]
+  picojson::array output_desc_;                           // json["output_desc"]
 };
 
-Map<std::string, NodeRef> DumpToJson(const Stmt &stmt, const Map<std::string, NodeRef> &info) {
+std::string DumpToJson(const Stmt &stmt, const Map<std::string, NodeRef> &info) {
   CHECK(stmt.defined());
   DumpToJsonVisitor visitor(info);
   return visitor.Dump(stmt);
 }
+
+TVM_REGISTER_GLOBAL("dump_to_json").set_body_typed(DumpToJson);
 }  // namespace akg
