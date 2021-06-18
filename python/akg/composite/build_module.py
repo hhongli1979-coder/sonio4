@@ -680,13 +680,25 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
                 return default
         return repo
 
-    def update_attr(desc_s, desc_d, attr, support_online_tuning=True):
+    def _auto_set_single_block(desc_d, attr):
+        if attr.get("enable_multicore", None) and desc_d.get("extra", None):
+            if desc_d["extra"].get("BlockMode", "") == "single_block":
+                attr["enable_multicore"] = 0
+        return attr
+
+    def update_attr(desc_s, desc_d, attr, given_attrs=None, support_online_tuning=True):
         if attr is None:
             attr = {'dim': ''}
         attr["pragma_reschedule"] = 1
         attr["pragma_rmselfdep"] = _pragma_rmselfdep(desc_d)
         attr["enable_auto_inline"] = _enable_auto_inline(desc_d)
-        if use_repo:
+        attr = _auto_set_single_block(desc_d, attr)
+        if given_attrs:
+            for key, value in given_attrs:
+                if not attr.get(key):
+                    attr[key] = value
+            _, desc_s = _set_compute_attrs(desc_d, attr)
+        elif use_repo:
             compute, shape, dtype = generate_trait(desc_d)
             repo_attr = get_repo([compute, shape, dtype, 'metadata', 'attrs'], repository, {})
             if not repo_attr:
@@ -714,12 +726,25 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
             _, desc_s = _set_compute_attrs(desc_d, attr)
         return desc_s, attr
 
+    def get_parallel_repo(desc_d):
+        compute, shape, dtype = generate_trait(desc_d)
+        repo_attr = get_repo([compute, shape, dtype, 'BlockPlan'], repository, {})
+        return repo_attr
+
     if 'parallel_fusion' in desc_d_in or 'buffer_stitch' in desc_d_in:
         block_jsons, input_tensor_name, output_tensor_name, attrs_list, alloc_map_list, reuse_map_list, \
             clean_op_map_list = _json_need_split(desc_d_in, attr, True, "cce")
         if 'parallel_fusion' in desc_d_in:
-            for i, [cur_json, cur_attr] in enumerate(zip(block_jsons, attrs_list)):
-                block_jsons[i], attrs_list[i] = update_attr(cur_json, json.loads(cur_json), cur_attr, False)
+            parallel_repo = get_parallel_repo(desc_d_in)
+            if parallel_repo:
+                # "BlockPlan" should be: [{"block_plan": x1, attr1: x2, attr2: x3}, ...]
+                for i, [cur_json, cur_attr, cur_plan] in enumerate(zip(block_jsons, attrs_list, parallel_repo)):
+                    # When BlockPlan is active, the body should be run as single block
+                    cur_attr["enable_multicore"] = 0
+                    block_jsons[i], attrs_list[i] = update_attr(cur_json, json.loads(cur_json), cur_attr, cur_plan, False)
+            else:
+                for i, [cur_json, cur_attr] in enumerate(zip(block_jsons, attrs_list)):
+                    block_jsons[i], attrs_list[i] = update_attr(cur_json, json.loads(cur_json), cur_attr, False)
         else:
             desc_s, attr = update_attr(desc_s_in, desc_d_in, attr)
         func = tvm.get_global_func("composite_with_json_list")

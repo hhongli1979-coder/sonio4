@@ -898,6 +898,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     info.opt.stitch_ir_idx_ = each_ir_idx_;
     info.opt.stitch = false;
     info.opt.fold_dim = true;
+    // Should check "block_plan" to do loop split, and tensors just contain body part.
     ExtractBuildInfo(v, info);
     // ensure merge_name_ is the same as original json name
     if (merge_name_.empty()) merge_name_ = info.kernel_name;
@@ -915,6 +916,10 @@ class CompositeJsonListAscend : public CompositeJsonList {
     auto stmt = Downcast<Stmt>(node_ref);
     LowerData data(info.args, arg_list_0, binds, binds_0, shape_vars, distinct_name, false, true, false, "cce", config);
     node_ref = LowerAscend(stmt, data, LowerStage::BEGIN, LowerStage::BEFORE_REWRITE);
+
+    if (attrs.find("block_plan") != attrs.end()) {
+      // Add body loop and add block attribute.
+    }
 
     lower_datas_.emplace_back(data);
 
