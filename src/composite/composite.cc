@@ -21,6 +21,7 @@
 #include "composite/optimize/optimize.h"
 #include "composite/block_fusion.h"
 #include "composite/stitch_fusion.h"
+#include "composite/dump.h"
 #include "composite/sync_process.h"
 
 namespace akg {
@@ -807,11 +808,10 @@ class CompositeJsonListAscend : public CompositeJsonList {
     LOG(INFO) << data.binds_0_;
   }
   Stmt AddPeelInfoForLoopAndData(Stmt &s, LowerData &data, PeelInfo &peel_info) {
-    LOG(INFO) << s;
     GetPeeledTensors(data, peel_info);
     AddPeelInfoForData(data, peel_info);
     s = AddPeelInfoForLoop(peel_info, data.binds_0_).Run(s);
-    LOG(INFO) << s;
+    DumpStmt2File("stitch_info/" + merge_name_ + "_after_add_loop.cc", s);
     return s;
   }
 
