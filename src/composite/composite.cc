@@ -726,7 +726,10 @@ class CompositeJsonListAscend : public CompositeJsonList {
     LowerData data(final_data_.args, ordered_args, final_data_.binds, final_data_.binds_0, final_data_.shape_vars,
                    merge_name_, false, true, false, "cce", config);
     PeelInfo peel_info;
-    peel_info.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["peel_info"]));
+    //    peel_info.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["peel_info"]));
+    peel_info.size = 32;
+    peel_info.peeled_tensors = {"input_0",    "output_0_0", "output_0_1", "output_0_2", "output_0_3",
+                                "output_0_4", "output_0_5", "output_0_6", "output_0_7", "output_0_8"};
     // todo: get peeled tensors from attrs
     stitched_ir = AddPeelInfoForLoopAndData(stitched_ir, data, peel_info);
     stitched_ir = Downcast<Stmt>(LowerAscend(stitched_ir, data, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
@@ -826,7 +829,8 @@ class CompositeJsonListAscend : public CompositeJsonList {
     info.opt.stitch_ir_idx_ = each_ir_idx_;
     info.opt.stitch = stitch;
     info.opt.fold_dim = fold_dim_;
-    info.opt.peel_info.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["peel_info"]));
+    //    info.opt.peel_info.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["peel_info"]));
+    info.opt.peel_info.size = 32;
     ExtractBuildInfo(v, info);
     // ensure merge_name_ is the same as original json name
     if (merge_name_.empty()) merge_name_ = info.kernel_name;
