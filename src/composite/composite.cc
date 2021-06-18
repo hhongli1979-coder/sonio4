@@ -751,13 +751,14 @@ class CompositeJsonListAscend : public CompositeJsonList {
 
   void GetPeeledTensors(LowerData &data, PeelInfo &peel_info) {
     for (auto &t : peel_info.peeled_tensors) {
+      auto real_tensor = t;
       if (outputs2args_.count(t)) {
-        peel_info.real_peeled_tensors.push_back(outputs2args_[t]);
+        real_tensor = outputs2args_[t].as<BufferNode>()->name;
       }
       for (auto &arg : data.arg_list_0_) {
         auto buffer = arg.as<BufferNode>();
         CHECK(buffer) << "arg must be a BufferNode";
-        if (buffer->name == t) {
+        if (buffer->name == real_tensor) {
           peel_info.real_peeled_tensors.push_back(arg);
         }
       }
@@ -769,17 +770,19 @@ class CompositeJsonListAscend : public CompositeJsonList {
     Array<NodeRef> out_args;
     Map<Tensor, Buffer> out_binds;
     for (const auto &kv : data.binds_0_) {
+      bool found = false;
       for (auto &t : peel_info.real_peeled_tensors) {
-        if (kv.second.as<BufferNode>()->name == t.as<BufferNode>()->name) continue;
+        if (kv.second == t) found = true;
       }
-      out_binds.Set(kv.first, kv.second);
+      if (!found) out_binds.Set(kv.first, kv.second);
     }
+    LOG(INFO) << out_binds;
 
     for (const auto &x : data.arg_list_0_) {
       if (x->IsInstance<BufferNode>()) {
         bool changed = false;
         for (auto &t : peel_info.real_peeled_tensors) {
-          if (x.as<BufferNode>()->name == t.as<BufferNode>()->name) {
+          if (x == t) {
             Array<Expr> new_shape;
             new_shape.push_back(Expr(peel_info.size));
             for (auto &s : x.as<BufferNode>()->shape) {

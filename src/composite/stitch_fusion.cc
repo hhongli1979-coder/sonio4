@@ -421,8 +421,6 @@ class StitchMutateAscend : public IRMutator {
     CHECK(IsStitchBuffer(name));
     if (stitch_buffer_.count(name)) return stitch_buffer_[name];
     for (auto &kv : stitch_buffer_) {
-      LOG(INFO) << kv.second.as<BufferNode>()->name;
-      LOG(INFO) << name;
       if (kv.second.as<BufferNode>()->name == name) {
         return kv.second;
       }
@@ -432,8 +430,6 @@ class StitchMutateAscend : public IRMutator {
   bool IsStitchBuffer(const std::string &name) {
     if (stitch_buffer_.count(name)) return true;
     for (auto &kv : stitch_buffer_) {
-      LOG(INFO) << kv.second.as<BufferNode>()->name;
-      LOG(INFO) << name;
       if (kv.second.as<BufferNode>()->name == name) {
         return true;
       }
