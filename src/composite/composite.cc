@@ -666,6 +666,44 @@ class CompositeJsonListGpu : public CompositeJsonList {
     return BuildRstNode::make(rst, merge_name_);
   }
 };
+
+class AddPeelInfoForLoop : public IRMutator {
+ public:
+  AddPeelInfoForLoop(PeelInfo &peel_info, Map<Tensor, Buffer> extern_buffer)
+      : peel_info_(peel_info), extern_buffer_(extern_buffer) {}
+
+  Stmt Run(Stmt &s) {
+    for (const auto &it : extern_buffer_) {
+      s = ir::TensorSubstitute2(s, it.second->name, it.first->op, it.first->value_index);
+    }
+    s = this->Mutate(s);
+    s = For::make(loop_var_, 0, peel_info_.size, ForType::Serial, DeviceAPI::None, s);
+    return s;
+  }
+
+  Expr Mutate_(const Call *op, const Expr &e) final {
+    Array<Expr> new_args;
+    new_args.push_back(loop_var_);
+    for (auto &arg : op->args) {
+      new_args.push_back(arg);
+    }
+    return Call::make(op->type, op->name, new_args, op->call_type, op->func, op->value_index);
+  }
+  Stmt Mutate_(const Provide *op, const Stmt &s) final {
+    Array<Expr> new_args;
+    new_args.push_back(loop_var_);
+    for (auto &arg : op->args) {
+      new_args.push_back(arg);
+    }
+    return Provide::make(op->func, op->value_index, this->Mutate(op->value), new_args);
+  }
+
+ private:
+  Var loop_var_{"peel_axis"};
+  PeelInfo peel_info_;
+  Map<Tensor, Buffer> extern_buffer_;
+};
+
 class CompositeJsonListAscend : public CompositeJsonList {
  public:
   CompositeJsonListAscend(const Array<NodeRef> &json_str_node, const Array<NodeRef> &inputs,
@@ -687,18 +725,79 @@ class CompositeJsonListAscend : public CompositeJsonList {
     Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
     LowerData data(final_data_.args, ordered_args, final_data_.binds, final_data_.binds_0, final_data_.shape_vars,
                    merge_name_, false, true, false, "cce", config);
-    // todo: add stitch axis for ir, when?
-    // todo : add stitch axis for args and binds, maybe also mutate ir
-    StitchAxis stitch_axis;
-    stitch_axis.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["stitch_axis"]));
-    stitched_ir = AddStitchLoop(stitched_ir, stitch_axis);
-    AddStitchAxisForLowerData(data);
+    PeelInfo peel_info;
+    peel_info.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["peel_info"]));
+    // todo: get peeled tensors from attrs
+    stitched_ir = AddPeelInfoForLoopAndData(stitched_ir, data, peel_info);
     stitched_ir = Downcast<Stmt>(LowerAscend(stitched_ir, data, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
     return stitched_ir;
   }
 
-  Stmt AddStitchLoop(Stmt &stitched_ir, const StitchAxis &stitch_axis) { return stitched_ir; }
-  void AddStitchAxisForLowerData(LowerData &data) {}
+  void GetPeeledTensors(LowerData &data, PeelInfo &peel_info) {
+    for (auto &t : peel_info.peeled_tensors) {
+      if (outputs2args_.count(t)) {
+        peel_info.real_peeled_tensors.push_back(outputs2args_[t]);
+      }
+      for (auto &arg : data.arg_list_0_) {
+        auto buffer = arg.as<BufferNode>();
+        CHECK(buffer) << "arg must be a BufferNode";
+        if (buffer->name == t) {
+          peel_info.real_peeled_tensors.push_back(arg);
+        }
+      }
+    }
+  }
+  void AddPeelInfoForData(LowerData &data, PeelInfo &peel_info) {
+    Array<NodeRef> out_args;
+    Map<Tensor, Buffer> out_binds;
+    for (const auto &kv : data.binds_0_) {
+      for (auto &t : peel_info.real_peeled_tensors) {
+        if (kv.second == t) continue;
+      }
+      out_binds.Set(kv.first, kv.second);
+    }
+
+    for (const auto &x : data.arg_list_0_) {
+      if (x->IsInstance<BufferNode>()) {
+        bool changed = false;
+        for (auto &t : peel_info.real_peeled_tensors) {
+          if (x == t) {
+            Array<Expr> new_shape;
+            new_shape.push_back(Expr(peel_info.size));
+            for (auto &s : x.as<BufferNode>()->shape) {
+              new_shape.push_back(s);
+            }
+            auto config = GetConfig();
+            Tensor tt = air::placeholder(new_shape, x.as<BufferNode>()->dtype, x.as<BufferNode>()->name);
+            auto buf = DeclBuffer(tt, config->data_alignment, config->offset_factor);
+            peel_info.old_new_tensor_map[t] = buf;
+            out_args.push_back(buf);
+            out_binds.Set(tt, buf);
+            changed = true;
+            break;
+          }
+        }
+        if (changed) continue;
+        out_args.push_back(x);
+      } else {
+        out_args.push_back(x);
+      }
+    }
+    LOG(INFO) << data.arg_list_0_;
+    LOG(INFO) << data.binds_0_;
+    data.arg_list_0_ = out_args;
+    data.binds_0_ = out_binds;
+    LOG(INFO) << data.arg_list_0_;
+    LOG(INFO) << data.binds_0_;
+  }
+  Stmt AddPeelInfoForLoopAndData(Stmt &s, LowerData &data, PeelInfo &peel_info) {
+    LOG(INFO) << s;
+    GetPeeledTensors(data, peel_info);
+    AddPeelInfoForData(data, peel_info);
+    s = AddPeelInfoForLoop(peel_info, data.binds_0_).Run(s);
+    LOG(INFO) << s;
+    return s;
+  }
 
   std::unordered_map<std::string, NodeRef> GetStitchBuffer(const Map<std::string, Array<NodeRef>> &alloc_map) {
     std::unordered_map<std::string, NodeRef> stitch_buffer;
@@ -727,7 +826,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     info.opt.stitch_ir_idx_ = each_ir_idx_;
     info.opt.stitch = stitch;
     info.opt.fold_dim = fold_dim_;
-    info.opt.stitch_axis.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["stitch_axis"]));
+    info.opt.peel_info.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["peel_info"]));
     ExtractBuildInfo(v, info);
     // ensure merge_name_ is the same as original json name
     if (merge_name_.empty()) merge_name_ = info.kernel_name;

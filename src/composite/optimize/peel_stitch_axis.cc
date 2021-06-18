@@ -27,11 +27,11 @@ class CompositePeel {
     space.push_back(Expr(2));
     return space;
   };
-  Stmt GetPeelingBody(StitchAxis stitch_axis) { return stmt_; }
+  Stmt GetPeelingBody(PeelInfo peel_info) { return stmt_; }
   Stmt GetPeelingBody(const NodeRef &peeling) { return stmt_; }
   Stmt stmt_;
 };
-Stmt PeelStitchAxis::Run(const Stmt &stmt) { return CompositePeel(stmt).GetPeelingBody(info_.opt.stitch_axis); }
+Stmt PeelStitchAxis::Run(const Stmt &stmt) { return CompositePeel(stmt).GetPeelingBody(info_.opt.peel_info); }
 
 Map<std::string, NodeRef> GetPeeledDesc(const Stmt &stmt, const NodeRef &peeling,
                                         const Map<std::string, NodeRef> &build_info) {

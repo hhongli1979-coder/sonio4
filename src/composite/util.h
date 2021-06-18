@@ -69,9 +69,13 @@ using FuncTensorMap = std::unordered_map<FunctionRef, Tensor, NodeHash, NodeEqua
 using FuncStmtMap = std::unordered_map<FunctionRef, const Provide *, NodeHash, NodeEqual>;
 using FuncShape = std::unordered_map<FunctionRef, Array<Expr>, NodeHash, NodeEqual>;
 using FuncExprMap = std::unordered_map<FunctionRef, Expr, NodeHash, NodeEqual>;
+using NodeMap = std::unordered_map<NodeRef, NodeRef, NodeHash, NodeEqual>;
 
-struct StitchAxis {
+struct PeelInfo {
   int size{0};
+  std::vector<std::string> peeled_tensors;
+  Array<NodeRef> real_peeled_tensors;
+  NodeMap old_new_tensor_map;
 };
 struct BuildOpt {
   FuncExprMap inplaces;          // the tensors which should be in bind
@@ -83,7 +87,7 @@ struct BuildOpt {
   std::string target;
   bool stitch{false};
   size_t stitch_ir_idx_{0};
-  StitchAxis stitch_axis;
+  PeelInfo peel_info;
   Stmt optimized_stmt;
   bool fold_dim{true};
   std::unordered_map<FunctionRef, std::vector<int>, NodeHash, NodeEqual> fold_dims_;

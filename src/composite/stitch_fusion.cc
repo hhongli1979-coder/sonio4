@@ -406,7 +406,7 @@ class StitchMutateAscend : public IRMutator {
       stmt = Provide::make(stitch_var->op, op->value_index, this->Mutate(op->value), op->args);
     }
     if (IsOutput(name)) {
-      // add gm write
+      // todo: add gm write
     }
     return stmt;
   }
