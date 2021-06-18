@@ -740,7 +740,7 @@ def _set_tiling_attrs(out_shape, attrs):
 
 def _set_reducemax_attrs(desc_d, attrs):
     backend = desc_d['process']
-    if _reducemax_pattern(desc_d)[0] and backend == 'cuda':
+    if backend == 'cuda' and _reducemax_pattern(desc_d)[0]:
         attrs['enable_tile_c0'] = True
         elem_per_thread = 4
         blockdim_x = 64
