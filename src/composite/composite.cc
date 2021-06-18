@@ -688,7 +688,7 @@ class AddPeelInfoForLoop : public IRMutator {
     return false;
   }
   Expr Mutate_(const Call *op, const Expr &e) final {
-    if (IsPeeledTensor(op->func->func_name())) {
+    if (op->func.defined() && IsPeeledTensor(op->func->func_name())) {
       Array<Expr> new_args;
       new_args.push_back(loop_var_);
       for (auto &arg : op->args) {
