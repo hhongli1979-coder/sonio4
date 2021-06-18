@@ -711,7 +711,7 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
 
     if 'parallel_fusion' in desc_d_in or 'buffer_stitch' in desc_d_in:
         block_jsons, input_tensor_name, output_tensor_name, attrs_list, alloc_map_list, reuse_map_list, \
-            clean_op_map_list = _json_need_split(desc_d_in, attr)
+            clean_op_map_list = _json_need_split(desc_d_in, attr, True, 'cce')
         if 'parallel_fusion' in desc_d_in:
             for i, [cur_json, cur_attr] in enumerate(zip(block_jsons, attrs_list)):
                 block_jsons[i], attrs_list[i] = update_attr(cur_json, json.loads(cur_json), cur_attr, False)
