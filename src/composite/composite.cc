@@ -761,13 +761,15 @@ class CompositeJsonListAscend : public CompositeJsonList {
         }
       }
     }
+    for (auto &t : peel_info.peeled_tensors) LOG(INFO) << t;
+    for (auto &t : peel_info.real_peeled_tensors) LOG(INFO) << t;
   }
   void AddPeelInfoForData(LowerData &data, PeelInfo &peel_info) {
     Array<NodeRef> out_args;
     Map<Tensor, Buffer> out_binds;
     for (const auto &kv : data.binds_0_) {
       for (auto &t : peel_info.real_peeled_tensors) {
-        if (kv.second == t) continue;
+        if (kv.second.as<BufferNode>()->name == t.as<BufferNode>()->name) continue;
       }
       out_binds.Set(kv.first, kv.second);
     }
@@ -776,7 +778,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
       if (x->IsInstance<BufferNode>()) {
         bool changed = false;
         for (auto &t : peel_info.real_peeled_tensors) {
-          if (x == t) {
+          if (x.as<BufferNode>()->name == t.as<BufferNode>()->name) {
             Array<Expr> new_shape;
             new_shape.push_back(Expr(peel_info.size));
             for (auto &s : x.as<BufferNode>()->shape) {
@@ -785,7 +787,6 @@ class CompositeJsonListAscend : public CompositeJsonList {
             auto config = GetConfig();
             Tensor tt = air::placeholder(new_shape, x.as<BufferNode>()->dtype, x.as<BufferNode>()->name);
             auto buf = DeclBuffer(tt, config->data_alignment, config->offset_factor);
-            peel_info.old_new_tensor_map[t] = buf;
             out_args.push_back(buf);
             out_binds.Set(tt, buf);
             changed = true;

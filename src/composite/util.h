@@ -75,7 +75,6 @@ struct PeelInfo {
   int size{0};
   std::vector<std::string> peeled_tensors;
   Array<NodeRef> real_peeled_tensors;
-  NodeMap old_new_tensor_map;
 };
 struct BuildOpt {
   FuncExprMap inplaces;          // the tensors which should be in bind
