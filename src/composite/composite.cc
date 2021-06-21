@@ -676,13 +676,11 @@ class CompositeJsonListGpu : public CompositeJsonList {
 #else
 class AddPeelInfoForLoop : public IRMutator {
  public:
-  AddPeelInfoForLoop(const PeelInfo &peel_info, const Map<Tensor, Buffer> &extern_buffer)
-      : peel_info_(peel_info), extern_buffer_(extern_buffer) {}
+  AddPeelInfoForLoop(const PeelInfo &peel_info)
+      : peel_info_(peel_info) {}
 
-  Stmt Run(Stmt &s) {
-    for (const auto &it : extern_buffer_) {
-      s = ir::TensorSubstitute2(s, it.second->name, it.first->op, it.first->value_index);
-    }
+  Stmt Run(Stmt &s, const Map<Var, Expr> &varsubstitue) {
+    s = Substitute(s, varsubstitue);
     s = this->Mutate(s);
     s = For::make(loop_var_, 0, peel_info_.size, ForType::Serial, DeviceAPI::None, s);
     return s;
@@ -720,7 +718,6 @@ class AddPeelInfoForLoop : public IRMutator {
  private:
   Var loop_var_{"peel_axis"};
   PeelInfo peel_info_;
-  Map<Tensor, Buffer> extern_buffer_;
 };
 
 class CompositeJsonListAscend : public CompositeJsonList {
@@ -773,7 +770,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     for (auto &t : peel_info.peeled_tensors) LOG(INFO) << t;
     for (auto &t : peel_info.real_peeled_tensors) LOG(INFO) << t;
   }
-  void AddPeelInfoForData(LowerData &data, PeelInfo &peel_info) {
+  void AddPeelInfoForData(LowerData &data, PeelInfo &peel_info, Map<Var, Expr> &varsubstitue) {
     Array<NodeRef> out_args;
     Map<Tensor, Buffer> out_binds;
     for (const auto &kv : data.binds_0_) {
@@ -800,6 +797,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
             auto buf = DeclBuffer(tt, config->data_alignment, config->offset_factor);
             out_args.push_back(buf);
             out_binds.Set(tt, buf);
+            varsubstitue.Set(x.as<BufferNode>()->data, buf->data);
             changed = true;
             break;
           }
@@ -819,8 +817,9 @@ class CompositeJsonListAscend : public CompositeJsonList {
   }
   Stmt AddPeelInfoForLoopAndData(Stmt &s, LowerData &data, PeelInfo &peel_info) {
     GetPeeledTensors(data, peel_info);
-    AddPeelInfoForData(data, peel_info);
-    s = AddPeelInfoForLoop(peel_info, data.binds_0_).Run(s);
+    Map<Var, Expr> varsubstitue;
+    AddPeelInfoForData(data, peel_info, varsubstitue);
+    s = AddPeelInfoForLoop(peel_info).Run(s, varsubstitue);
     DumpStmt2File("stitch_info/" + merge_name_ + "_after_add_loop.cc", s);
     return s;
   }
