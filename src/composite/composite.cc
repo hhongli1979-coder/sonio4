@@ -676,7 +676,7 @@ class CompositeJsonListGpu : public CompositeJsonList {
 #else
 class AddPeelInfoForLoop : public IRMutator {
  public:
-  AddPeelInfoForLoop(PeelInfo &peel_info, Map<Tensor, Buffer> extern_buffer)
+  AddPeelInfoForLoop(const PeelInfo &peel_info, const Map<Tensor, Buffer> &extern_buffer)
       : peel_info_(peel_info), extern_buffer_(extern_buffer) {}
 
   Stmt Run(Stmt &s) {
