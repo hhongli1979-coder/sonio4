@@ -936,8 +936,17 @@ class CompositeJsonListAscend : public CompositeJsonList {
     auto dump_mng = DumpManager(merge_name_ + "_merge", getenv(GetDumpIRFlag().c_str()) != nullptr);
     DUMP_ORIGIN_IR(dump_mng, block_irs);
 
+    auto RewriteBlocks = [this](std::vector<Stmt> &block_irs) {
+      for (size_t i = 0; i < block_irs.size(); ++i) {
+        lower_datas_[i].name = std::string("part_").append(std::to_string(i));
+        block_irs[i] = Downcast<Stmt>(
+          LowerAscend(block_irs[i], lower_datas_[i], LowerStage::REWRITE, LowerStage::BEFORE_LOWERFUNC));
+      }
+      return block_irs;
+    };
     Stmt merged_ir;
     if (block_irs.size() == 1) {
+      TRANSFORM_AND_TRY_DUMP(dump_mng, block_irs, RewriteBlocks, block_irs);
       merged_ir = block_irs[0];
     } else {
       auto attrs = Downcast<Map<std::string, NodeRef>>(attrs_list_[0]);
@@ -946,14 +955,6 @@ class CompositeJsonListAscend : public CompositeJsonList {
         TRANSFORM_AND_TRY_DUMP(dump_mng, block_irs, ir::PipelineFusion, block_irs, pipeline_groups, target_);
         RearrangeLowerData(pipeline_groups);
       }
-      auto RewriteBlocks = [this](std::vector<Stmt> &block_irs) {
-        for (size_t i = 0; i < block_irs.size(); ++i) {
-          lower_datas_[i].name = std::string("part_").append(std::to_string(i));
-          block_irs[i] = Downcast<Stmt>(
-            LowerAscend(block_irs[i], lower_datas_[i], LowerStage::REWRITE, LowerStage::BEFORE_LOWERFUNC));
-        }
-        return block_irs;
-      };
       TRANSFORM_AND_TRY_DUMP(dump_mng, block_irs, RewriteBlocks, block_irs);
       TRANSFORM_AND_TRY_DUMP(dump_mng, merged_ir, ir::BlockFusion, block_irs, target_);
     }
