@@ -387,16 +387,18 @@ class StitchMutateAscend : public IRMutator {
     return stmt;
   }
   Expr Mutate_(const Call *op, const Expr &e) final {
-    auto name = op->func->func_name();
-    if (IsStitchBuffer(name)) {
-      CHECK(stitch_buffer_vars_.count(name));
-      auto tensor = stitch_buffer_vars_[name];
-      return Call::make(op->type, tensor->op->name, op->args, op->call_type, tensor->op, op->value_index);
+    if (op->func.defined() && IsStitchBuffer(op->func->func_name())) {
+      auto name = op->func->func_name();
+      auto stitch_buffer = GetStitchBuffer(name);
+      auto stitch_name = stitch_buffer.as<BufferNode>()->name + "_stitch_local_L1";
+      CHECK(stitch_buffer_vars_.count(stitch_name));
+      auto stitch_var = stitch_buffer_vars_[stitch_name];
+      return Call::make(op->type, stitch_var->op->name, op->args, op->call_type, stitch_var->op, op->value_index);
     }
     return IRMutator::Mutate_(op, e);
   }
   Stmt Mutate_(const Provide *op, const Stmt &s) final {
-    auto stmt = s;
+    auto stmt = Provide::make(op->func, op->value_index, this->Mutate(op->value), op->args);
     auto name = op->func->func_name();
     if (IsStitchBuffer(name)) {
       auto stitch_name = name + "_stitch_local_L1";
