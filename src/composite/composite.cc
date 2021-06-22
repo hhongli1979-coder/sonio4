@@ -751,6 +751,8 @@ class CompositeJsonListAscend : public CompositeJsonList {
                                 "output_0_4", "output_0_5", "output_0_6", "output_0_7", "output_0_8"};
     // todo: get peeled tensors from attrs
     stitched_ir = AddPeelInfoForLoopAndData(stitched_ir, final_data_, peel_info);
+    // todo: it's better to add attrs to lowerdata
+    g_attrs.Set(kEnableMulticore, Expr(1));
     stitched_ir =
       Downcast<Stmt>(LowerAscend(stitched_ir, final_data_, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
     return stitched_ir;
