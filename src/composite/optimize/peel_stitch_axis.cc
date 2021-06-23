@@ -32,18 +32,4 @@ class CompositePeel {
   Stmt stmt_;
 };
 Stmt PeelStitchAxis::Run(const Stmt &stmt) { return CompositePeel(stmt).GetPeelingBody(info_.opt.peel_info); }
-
-Stmt GetPeeledBody(const Stmt &stmt, const NodeRef &peeling) {
-  CompositePeel peel(stmt);
-  return peel.GetPeelingBody(peeling);
-}
-
-NodeRef CompositePeelAnalyze(const Stmt &stmt) {
-  CompositePeel peel(stmt);
-  peel.Analyze();
-  auto peeling_space = peel.GetPeelingSpace();
-  return peeling_space;
-}
-TVM_REGISTER_GLOBAL("get_peeled_body").set_body_typed(GetPeeledBody);
-TVM_REGISTER_GLOBAL("composite_peel_analyze").set_body_typed(CompositePeelAnalyze);
 }  // namespace akg

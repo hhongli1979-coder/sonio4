@@ -23,6 +23,7 @@
 #include "composite/stitch_fusion.h"
 #include "composite/dump.h"
 #include "composite/sync_process.h"
+#include "dimension_peeling.h"
 
 namespace akg {
 class Emitter : public IRVisitor {
@@ -939,8 +940,8 @@ class CompositeJsonListAscend : public CompositeJsonList {
     auto RewriteBlocks = [this](std::vector<Stmt> &block_irs) {
       for (size_t i = 0; i < block_irs.size(); ++i) {
         lower_datas_[i].name = std::string("part_").append(std::to_string(i));
-        block_irs[i] = Downcast<Stmt>(
-          LowerAscend(block_irs[i], lower_datas_[i], LowerStage::REWRITE, LowerStage::BEFORE_LOWERFUNC));
+        block_irs[i] =
+          Downcast<Stmt>(LowerAscend(block_irs[i], lower_datas_[i], LowerStage::REWRITE, LowerStage::BEFORE_LOWERFUNC));
       }
       return block_irs;
     };
@@ -1082,9 +1083,71 @@ Map<std::string, NodeRef> CompositeOptimize(const std::string &json_str) {
   return ret;
 }
 
+DimensionPeeler::Peeling Str2Peeling(const NodeRef &peeling) {
+  CHECK(peeling.defined());
+  auto str = peeling.as<StringImm>();
+  CHECK(str != nullptr) << "peeling should be string";
+
+  std::vector<std::string> vec;
+  std::istringstream iss(str->value);
+  std::string s;
+  while (iss >> s) {
+    vec.push_back(s);
+  }
+
+  const int entry_size = 2;
+  if (vec.size() % entry_size != 0) {
+    LOG(FATAL) << "Parse failed, valid peeling's format is axis value pairs, split by whitespace(e.g. \"0 10 1 10\")";
+  }
+
+  DimensionPeeler::Peeling ret;
+  char *endptr = nullptr;
+  const int base = 10;
+  for (size_t i = 0; i < vec.size(); i += entry_size) {
+    int axis = static_cast<int>(strtol(vec[i].c_str(), &endptr, base));
+    int64_t value = strtol(vec[i + 1].c_str(), &endptr, base);
+    ret.push_back(std::make_pair(axis, value));
+  }
+
+  return ret;
+}
+
+Expr Peeling2Str(const DimensionPeeler::Peeling &peeling) {
+  std::string ret;
+  for (size_t i = 0; i < peeling.size(); ++i) {
+    ret += std::to_string(peeling[i].first);
+    ret += " ";
+    ret += std::to_string(peeling[i].second);
+    if (i != peeling.size() - 1) {
+      ret += " ";
+    }
+  }
+  return Expr(ret);
+}
+
+Stmt GetPeeledBody(const Stmt &stmt, const NodeRef &peeling) {
+  DimensionPeeler peeler;
+  peeler.Analyze(stmt);
+  auto parsed_peeling = Str2Peeling(peeling);
+  return peeler.GetPeelBody(parsed_peeling);
+}
+
+NodeRef CompositePeelAnalyze(const Stmt &stmt) {
+  DimensionPeeler peeler;
+  peeler.Analyze(stmt);
+  auto peeling_space = peeler.GetPeelSpace();
+  Array<Expr> parsed_peeling_space;
+  for (const auto &it : peeling_space) {
+    parsed_peeling_space.push_back(Peeling2Str(it));
+  }
+  return parsed_peeling_space;
+}
+
 TVM_REGISTER_GLOBAL("composite_with_json_to_func").set_body_typed(CompositeWithJsonToFunc);
 TVM_REGISTER_GLOBAL("composite_with_json").set_body_typed(CompositeWithJson);
 TVM_REGISTER_GLOBAL("composite_with_json_list").set_body_typed(CompositeWithJsonList);
 TVM_REGISTER_GLOBAL("composite_lower").set_body_typed(CompositeLower);
 TVM_REGISTER_GLOBAL("composite_optimize").set_body_typed(CompositeOptimize);
+TVM_REGISTER_GLOBAL("get_peeled_body").set_body_typed(GetPeeledBody);
+TVM_REGISTER_GLOBAL("composite_peel_analyze").set_body_typed(CompositePeelAnalyze);
 }  // namespace akg
