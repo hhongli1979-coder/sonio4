@@ -80,6 +80,11 @@ def composite_peel_analyze(desc):
 
 
 def get_peeled_desc(peel, peeling):
+    if isinstance(peeling, str):
+        peeling = akg.tvm.expr.StringImm(peeling)
+    if not isinstance(peeling, akg.tvm.expr.StringImm):
+        raise TypeError("Input argument peeling ({}) should be of type str or akg.tvm.expr.StringImm, but got {}"
+                        .format(peeling, type(peeling)))
     peeled_body = peel.get_peeled_body(peeling)
     build_info = peel.get_build_info()
     func = tvm.get_global_func("dump_to_json")

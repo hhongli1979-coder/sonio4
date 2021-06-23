@@ -1097,7 +1097,10 @@ DimensionPeeler::Peeling Str2Peeling(const NodeRef &peeling) {
 
   const int entry_size = 2;
   if (vec.size() % entry_size != 0) {
-    LOG(FATAL) << "Parse failed, valid peeling's format is axis value pairs, split by whitespace(e.g. \"0 10 1 10\")";
+    LOG(FATAL)
+      << "Parse peeling failed, valid peeling's format is a string composed of axis value pair(e.g. \"0 1024 1 "
+         "1024\", \"0 1024\", \"1 1024\"), but current is: "
+      << peeling;
   }
 
   DimensionPeeler::Peeling ret;
@@ -1105,7 +1108,13 @@ DimensionPeeler::Peeling Str2Peeling(const NodeRef &peeling) {
   const int base = 10;
   for (size_t i = 0; i < vec.size(); i += entry_size) {
     int axis = static_cast<int>(strtol(vec[i].c_str(), &endptr, base));
+    if (*endptr) {
+      LOG(FATAL) << "Parse peeling axis failed, axis should be integer, but got " << vec[i];
+    }
     int64_t value = strtol(vec[i + 1].c_str(), &endptr, base);
+    if (*endptr) {
+      LOG(FATAL) << "Parse peeling value failed, value should be integer, but got " << vec[i + 1];
+    }
     ret.push_back(std::make_pair(axis, value));
   }
 
