@@ -59,7 +59,10 @@ class CompositePeel(object):
         self.peeling_space = func(self.stmt)
 
     def get_peeling_space(self):
-        return self.peeling_space
+        if self.peeling_space is None:
+            return None
+        peeling_space = [s.value for s in self.peeling_space]
+        return peeling_space
 
     def get_peeled_body(self, peeling):
         func = tvm.get_global_func("get_peeled_body")
