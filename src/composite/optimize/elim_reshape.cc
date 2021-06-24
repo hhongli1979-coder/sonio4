@@ -83,8 +83,10 @@ void ElimReshapeAnalysis::AnalysisTransform(const FunctionRef &output) {
       result_.changed_shapes[input] = output_shape;
     }
     result_.to_be_removed.insert(provide);
-    g_.visited_funcs.insert(output);
-    g_.visited_funcs.insert(input);
+    if (std::find(g_.input_funcs.begin(), g_.input_funcs.end(), input) == g_.input_funcs.end()) {
+      g_.visited_funcs.insert(output);
+      g_.visited_funcs.insert(input);
+    }
   }  // else if visited and input output shape are different, do noting, if input shape changed, already in set
 }
 
