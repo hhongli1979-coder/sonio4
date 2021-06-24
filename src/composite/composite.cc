@@ -1083,13 +1083,9 @@ Map<std::string, NodeRef> CompositeOptimize(const std::string &json_str) {
   return ret;
 }
 
-DimensionPeeler::Peeling Str2Peeling(const NodeRef &peeling) {
-  CHECK(peeling.defined());
-  auto str = peeling.as<StringImm>();
-  CHECK(str != nullptr) << "peeling should be string";
-
+DimensionPeeler::Peeling Str2Peeling(const std::string &peeling) {
   std::vector<std::string> vec;
-  std::istringstream iss(str->value);
+  std::istringstream iss(peeling);
   std::string s;
   while (iss >> s) {
     vec.push_back(s);
@@ -1134,7 +1130,7 @@ Expr Peeling2Str(const DimensionPeeler::Peeling &peeling) {
   return Expr(ret);
 }
 
-Stmt GetPeeledBody(const Stmt &stmt, const NodeRef &peeling) {
+Stmt GetPeeledBody(const Stmt &stmt, const std::string &peeling) {
   DimensionPeeler peeler;
   peeler.Analyze(stmt);
   auto parsed_peeling = Str2Peeling(peeling);
