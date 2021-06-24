@@ -756,7 +756,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     g_attrs.Set(kEnableMulticore, Expr(1));
     stitched_ir =
       Downcast<Stmt>(LowerAscend(stitched_ir, final_data_, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
-    lower_datas_[block_json_idx_] = final_data_;
+    lower_datas_.emplace_back(final_data_);
     return stitched_ir;
   }
 
