@@ -740,7 +740,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     auto stitch_buffer = GetStitchBuffer(alloc_map);
     GetRealOutputs();
     auto stitched_ir = StitchFusionAscend(stitch_irs, merge_name_, stitch_buffer, real_outputs_);
-    MergeLowerData();
+    MergeLowerData(stitch_lower_datas_);
     auto config = GetConfig();
     Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
     final_data_.arg_list_0_ = ordered_args;
@@ -756,6 +756,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     g_attrs.Set(kEnableMulticore, Expr(1));
     stitched_ir =
       Downcast<Stmt>(LowerAscend(stitched_ir, final_data_, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
+    lower_datas_[block_json_idx_] = final_data_;
     return stitched_ir;
   }
 
@@ -788,6 +789,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     }
     LOG(INFO) << out_binds;
 
+    Map<Buffer, Buffer> buffer_replace;
     for (const auto &x : data.arg_list_0_) {
       if (x->IsInstance<BufferNode>()) {
         bool changed = false;
@@ -803,6 +805,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
             auto buf = DeclBuffer(tt, config->data_alignment, config->offset_factor);
             out_args.push_back(buf);
             out_binds.Set(tt, buf);
+            buffer_replace.Set(GetRef<Buffer>(x.as<BufferNode>()), buf);
             changed = true;
             break;
           }
@@ -819,6 +822,24 @@ class CompositeJsonListAscend : public CompositeJsonList {
     data.binds_0_ = out_binds;
     LOG(INFO) << data.arg_list_0_;
     LOG(INFO) << data.binds_0_;
+
+    Array<NodeRef> new_args;
+    for (auto &arg : all_args_) {
+      CHECK(arg->IsInstance<BufferNode>());
+      Buffer buffer_node = GetRef<Buffer>(arg.as<BufferNode>());
+      if (buffer_replace.count(buffer_node)) {
+        new_args.push_back(buffer_replace[buffer_node]);
+      } else {
+        new_args.push_back(arg);
+      }
+    }
+    all_args_ = new_args;
+    for (auto &kv : outputs2args_) {
+      Buffer buffer_node = GetRef<Buffer>(kv.second.as<BufferNode>());
+      if (buffer_replace.count(buffer_node)) {
+        outputs2args_[kv.first] = buffer_replace[buffer_node];
+      }
+    }
   }
   Stmt AddPeelInfoForLoopAndData(Stmt &s, LowerData &data, PeelInfo &peel_info) {
     GetPeeledTensors(data, peel_info);
@@ -838,6 +859,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     return stitch_buffer;
   }
   std::vector<Stmt> LowerStitchIRs(const NodeRef &block_json, const Map<std::string, NodeRef> &attrs) {
+    stitch_lower_datas_.clear();
     std::vector<Stmt> stitch_irs;
     for (auto &stitch_json : Downcast<Array<Expr>>(block_json)) {
       ++each_ir_idx_;
@@ -875,7 +897,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     LowerData data(info.args, arg_list_0, binds, binds_0, shape_vars, distinct_name, false, true, false, "cce", config);
     node_ref = LowerAscend(stmt, data, LowerStage::BEGIN, LowerStage::BEFORE_FLATTEN);
 
-    lower_datas_.emplace_back(data);
+    stitch_lower_datas_.emplace_back(data);
 
     size_t count = 0;
     for (const auto &x : arg_list_0) {
@@ -990,18 +1012,18 @@ class CompositeJsonListAscend : public CompositeJsonList {
     }
 
     for (const auto &g : groups) {
-      MergeLowerData(g);
+      MergeLowerData(lower_datas_, g);
       new_data.push_back(final_data_);
     }
 
     lower_datas_ = new_data;
   }
 
-  void MergeLowerData(const std::set<size_t> &specified = {}) {
+  void MergeLowerData(const std::vector<LowerData> &lower_datas, const std::set<size_t> &specified = {}) {
     bool all_merge = specified.empty();
     final_data_ = LowerData();
-    for (size_t idx = 0; idx < lower_datas_.size(); ++idx) {
-      auto &lower_data = lower_datas_[idx];
+    for (size_t idx = 0; idx < lower_datas.size(); ++idx) {
+      auto &lower_data = lower_datas[idx];
 
       if (!all_merge && specified.count(idx) == 0) continue;
       for (auto arg : lower_data.args_) {
@@ -1026,7 +1048,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
   }
 
   NodeRef PostprocessToBuildRst(Stmt &stmt) final {
-    MergeLowerData();
+    MergeLowerData(lower_datas_);
     auto config = GetConfig();
     Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
     final_data_.arg_list_0_ = ordered_args;
@@ -1035,6 +1057,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     return BuildRstNode::make(rst, merge_name_);
   }
 
+  std::vector<LowerData> stitch_lower_datas_;
   std::vector<LowerData> lower_datas_;
   LowerData final_data_;
 };
