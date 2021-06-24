@@ -495,12 +495,14 @@ def gen_json_data(op_desc):
                 clean_input.append(op["input_desc"][0][0]["tensor_name"])
 
     input_mean_value = precheck(desc)
+    clean_indexes = []
     for input_desc in desc["input_desc"] if desc["input_desc"] is not None else []:
         shape = [1] if not input_desc[0]["shape"] else input_desc[0]["shape"]
         dtype = input_desc[0]["data_type"]
         tensor_name = input_desc[0]["tensor_name"]
         if tensor_name in clean_input:
             item = np.zeros(shape).astype(dtype)
+            clean_indexes.append(len(input_for_mod))
         else:
             item = random_gaussian(shape, miu=input_mean_value, sigma=0.1).astype(dtype)
         input_for_mod.append(item)
@@ -606,4 +608,5 @@ def gen_json_data(op_desc):
         sent = f.read()
     exec(sent)
     os.remove(uni_file_name)
-    return input_for_mod, expect, output_indexes
+    attrs = {'clean_indexes': clean_indexes}
+    return input_for_mod, expect, output_indexes, attrs

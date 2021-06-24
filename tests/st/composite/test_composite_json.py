@@ -125,7 +125,8 @@ def get_result(desc, poly, attrs=None, profiling=True):
     mod = composite.build(desc, build_attrs, poly=poly)
 
     input_for_mod, expect, output_indexes = gen_json_data(desc)
-    output = utils.mod_launch(mod, input_for_mod, output_indexes)
+    device_id = int(os.environ.get("DEVICE_ID", 0))
+    output = utils.mod_launch(mod, input_for_mod, output_indexes, device_id=device_id)
 
     if not all(map(_compare_func, output if isinstance(output, (list, tuple)) else [output],
                    expect if isinstance(expect, (list, tuple)) else [expect])):
@@ -157,21 +158,26 @@ def test_single_file(input_file, attrs, poly, profiling=True, max_run_times=3):
         raise ValueError("Precision Error")
 
 
+def get_all_files(jsor_dir):
+    for root, ds, fs in os.walk(jsor_dir):
+        for f in fs:
+            if f.endswith(".json") or f.endswith(".info"):
+                yield root, f
+
 @pytest.mark.skip
 def test_json_dir(poly, use_custom):
     json_dir = "./json_dir/"
     json_dims_file = "./json_dir/dims.json"
     dims_dict = {}
-    if use_custom:
+    if use_custom and os.path.exists(json_dims_file):
         with open(json_dims_file, 'r') as f:
             base = f.read()
             dims_dict = json.loads(base)
     idx = 1
-    files = os.listdir(json_dir)
-    for input_file in files:
+    for path_, input_file in get_all_files(json_dir):
         if input_file == "dims.json":
             continue
-        with open(json_dir + input_file, 'r') as f:
+        with open(os.path.join(path_, input_file), 'r') as f:
             logging.info("Begin run No.%d file:%s" % (idx, input_file))
             idx = idx + 1
             desc = f.read()

@@ -208,6 +208,57 @@ def commit(remote, weight):
     rpc_lb[remote] = weight
 
 
+class CleanZeroAlign:
+    def __init__(self, args, output_indexes, attrs):
+        self.attrs_ = attrs
+        self.output_indexes_ = output_indexes
+        self.args_ = args
+        self.origin_shape = {}
+
+    def align(self):
+        args = self.args_
+        if 'clean_indexes' in self.attrs_:
+            for i in self.attrs_['clean_indexes']:
+                i = i if i >= 0 else len(args) + i
+                # arr shoule be a np.array
+                arr = args[i]
+                self.origin_shape[i] = arr.shape
+                args[i] = self.clean_zero_align(arr)
+        return args
+
+    def recover_outputs_shape(self, outputs):
+        if not self.origin_shape:
+            return outputs
+        for i in range(len(outputs)):
+            args_i = self.output_indexes_[i]
+            args_i = args_i if args_i >= 0 else args_i + len(self.args_)
+            if args_i in self.origin_shape:
+                outputs[i] = self.recover_shape(outputs[i], self.origin_shape[args_i])
+        return outputs
+
+    @staticmethod
+    def clean_zero_align(input_):
+        ascend_align_byte = 32
+        if not np.all(input_ == 0):
+            raise ValueError("The elements in input should be all 0!")
+        align_unit = ascend_align_byte // input_.dtype.alignment
+        if not (align_unit * input_.dtype.alignment == ascend_align_byte):
+            raise ValueError("The type of input data (byte: %s) cannot be to clean_zero_align!"
+                             % input_.dtype.alignment)
+        if input_.size % align_unit != 0:
+            align_size = ((input_.size + align_unit - 1) // align_unit) * align_unit
+            input_ = np.zeros(align_size, input_.dtype)
+        return input_
+
+    @staticmethod
+    def recover_shape(output_, origin_shape):
+        origin_size = 1
+        for dim in origin_shape:
+            origin_size *= dim
+        output_ = np.reshape(output_[:origin_size], origin_shape)
+        return output_
+
+
 @func_time_required
 def mod_launch_rpc_worker(mod, args, outputs, host, port, tuning=False):
     """internal RPC worker, should be called by mod_launch_rpc_thread."""
@@ -455,12 +506,12 @@ def profiling_analyse(device_id, time_before_launch):
         logging.error(e)
         return PROF_ERROR_CODE
 
-def mod_launch_air(mod, args, outputs):
+def mod_launch_air(mod, args, outputs, device_id):
     """launch mod on kc_air."""
-    if kc_air_mode == "CUDA":
-        ctx = akg.tvm.ndarray.gpu(0)
-    else:
-        ctx = akg.tvm.ndarray.cce(0)
+
+    # Currently, even if akg runs directly on the ascend device, 
+    # the runtime mode is set to air, so the setting of device id is increased.
+    ctx = akg.tvm.ndarray.cce(device_id)
     arg_list = []
     for a in args:
         if isinstance(a, np.ndarray):
@@ -490,13 +541,68 @@ def mod_launch_air(mod, args, outputs):
     logging.error("kc_air runtime error, please check!")
     return None
 
+
+def mod_launch_gpu(module, args, outputs, tuning, device_id, repeat_time):
+    """launch module on gpu"""
+    ctx = akg.tvm.context(CUDA, device_id)
+    mod_args = [akg.tvm.nd.array(a, ctx) for a in args]
+    module(*mod_args)
+    out_list = [mod_args[len(args) + i if i < 0 else i].asnumpy() for i in outputs]
+    if not tuning:
+        return out_list[0] if len(out_list) == 1 else tuple(out_list)
+    else:
+        cycles = get_gpu_cycles(module, *mod_args, device_id=device_id, save_log=True, repeat_time=repeat_time)
+        return out_list[0] if len(out_list) == 1 else tuple(out_list), {'run_time': cycles}
+
+
+def mod_launch_cpu_(module, args):
+    tvm_array = []
+    ctx = akg.tvm.context("llvm", 0)
+    for _, args_val in enumerate(args):
+        tvm_temp = akg.tvm.nd.array(args_val, ctx)
+        tvm_array.append(tvm_temp)
+    module(*tvm_array)
+    return tvm_array[-1].asnumpy()
+
+
+def mod_launch_cce(module, args, outputs, tuning, device_id, mode, attrs):
+    """launch module with cce"""
+    clear_zero_align = None
+    if attrs and 'clean_indexes' in attrs:
+        clear_zero_align = CleanZeroAlign(args, outputs, attrs)
+        args = clear_zero_align.align()
+    stat_info = {}
+    out_res = None
+    if get_profiling_mode():
+        out_res = profiling_mode_run(module, args, outputs, tuning, device_id)
+    elif mode in ('ca', 'air', 'air_cloud'):
+        out_res = mod_launch_air(module, args, outputs, device_id)
+    if mode == 'aic':
+        out_res = aic_model.launch(module, args, outputs)
+    elif mode == 'aic_cloud':
+        out_res = aic_model.launch(module, args, outputs, spec=aic_model.Spec.CLOUD)
+    elif mode in ('rpc', 'rpc_cloud'):
+        out_res = mod_launch_rpc(mode, module, args, outputs, tuning)
+    elif mode in ("csim", "ccesim", "cdiff"):
+        from akg.backend.csim import csim_launch
+        out_res = csim_launch(args, outputs)
+    if not out_res:
+        raise ValueError(
+            "mode must be aic, rpc, aic_cloud, ca, compile_cloud, compile_mini, cpu, csim, ccesim or cdiff")
+    if clear_zero_align is not None:
+        out_res = clear_zero_align.recover_outputs_shape(out_res)
+    if 'aic' in mode and tuning:
+        return out_res, ra_util.get_ticks(stat_info)
+    return out_res
+
+
 @func_time_required
-def mod_launch(mod, args, outputs=(-1,), tuning=False, device_id=0, expect=None, repeat_time=400):
+def mod_launch(mod, args, outputs=(-1,), tuning=False, device_id=0, expect=None, repeat_time=400, attrs=None):
     """
     unified run CCE kernel api.
 
     Args:
-        mod (str): CCE Module, string of runtime choose, can set ca aic and rpc.
+        mod (Module): Module.
         args (Union[list, tuple]): list or tuple of numpy array.
         outputs (Union[list, tuple]): list or tuple of output argment index.
         tuning (bool): tuning model.
@@ -508,53 +614,16 @@ def mod_launch(mod, args, outputs=(-1,), tuning=False, device_id=0, expect=None,
     """
 
     gc.collect()
-    if mod.imported_modules[0].type_key == CUDA:
-        ctx = akg.tvm.context(CUDA, device_id)
-        mod_args = [akg.tvm.nd.array(a, ctx) for a in args]
-        mod(*mod_args)
-        out_list = [mod_args[len(args) + i if i < 0 else i].asnumpy() for i in outputs]
-        if not tuning:
-            return out_list[0] if len(out_list) == 1 else tuple(out_list)
-        else:
-            cycles = get_gpu_cycles(mod, *mod_args, device_id=device_id, save_log=True, repeat_time=repeat_time)
-            return out_list[0] if len(out_list) == 1 else tuple(out_list), {'run_time': cycles}
-
-    stat_info = {}
-    profiling_mode = get_profiling_mode()
-    if profiling_mode:
-        return profiling_mode_run(mod, args, outputs, tuning, device_id)
     mode = get_runtime_mode()
-    if mode == 'aic':
-        output = aic_model.launch(mod, args, outputs)
-        if not tuning:
-            return output
-        ra_util.get_ticks(stat_info)
-        return output, stat_info
-    if mode == 'aic_cloud':
-        output = aic_model.launch(mod, args, outputs, spec=aic_model.Spec.CLOUD)
-        if not tuning:
-            return output
-        ra_util.get_ticks(stat_info)
-        return output, stat_info
-    if mode in ('rpc', 'rpc_cloud'):
-        return mod_launch_rpc(mode, mod, args, outputs, tuning)
-    if mode in ('ca', 'air', 'air_cloud'):
-        return mod_launch_air(mod, args, outputs)
     if mode in ("compile_cloud", "compile_mini"):
         return expect
-    if mode in ("csim", "ccesim", "cdiff"):
-        from akg.backend.csim import csim_launch
-        return csim_launch(args, outputs)
+    module_type = mod.imported_modules[0].type_key
+    if module_type == CUDA:
+        return mod_launch_gpu(mod, args, outputs, tuning, device_id, repeat_time)
+    if module_type == CCE:
+        return mod_launch_cce(mod, args, outputs, tuning, device_id, mode, attrs)
     if mode == "cpu":
-        tvm_array = []
-        ctx = akg.tvm.context("llvm", 0)
-        for _, args_val in enumerate(args):
-            tvm_temp = akg.tvm.nd.array(args_val, ctx)
-            tvm_array.append(tvm_temp)
-        mod(*tvm_array)
-        return tvm_array[-1].asnumpy()
-
-    raise ValueError("mode must be aic, rpc, aic_cloud, ca, compile_cloud, compile_mini, cpu, csim, ccesim or cdiff")
+        return mod_launch_cpu_(mod, args)
 
 
 def gen_kernel_name(input_shapes, input_types, op_attrs=None, kernel_name=""):
