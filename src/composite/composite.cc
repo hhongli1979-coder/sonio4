@@ -711,6 +711,7 @@ class AddPeelInfoForLoop : public IRMutator {
   }
   Stmt Mutate_(const Provide *op, const Stmt &s) final {
     if (IsPeeledTensor(op->func->func_name())) {
+      // todo: if support peel inner axis, new args need adapt
       Array<Expr> new_args;
       new_args.push_back(loop_var_);
       for (auto &arg : op->args) {
