@@ -19,6 +19,9 @@
 
 namespace akg {
 Stmt PeelStitchAxis::Run(const Stmt &stmt) {
+  if (!info_.opt.tuning && info_.opt.peeling.empty()) {
+    return stmt;
+  }
   DimensionPeeler peeler;
   peeler.Analyze(stmt);
   if (info_.opt.tuning) {
