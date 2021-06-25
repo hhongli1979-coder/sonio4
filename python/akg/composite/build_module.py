@@ -113,7 +113,7 @@ def shared_memory_optimization(desc_d, req_map, outputs):
             alloc_map[sort_req_buf[i]] = ['ALLOC', req_map[sort_req_buf[i]]]
             continue
         for j in range(len(sort_req_liveness) - 1, i, -1):
-            if desc_d['process'] == 'cce':
+            if desc_d['process'] == 'aicore':
                 continue
             # whether reuseable.
             # rule1: one buffer start larger equal to the reused buffer end.
