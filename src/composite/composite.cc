@@ -880,6 +880,10 @@ class CompositeJsonListAscend : public CompositeJsonList {
     info.opt.stitch_ir_idx_ = each_ir_idx_;
     info.opt.stitch = stitch;
     info.opt.fold_dim = fold_dim_;
+    CHECK(attrs.find("peeling") != attrs.end());
+    auto peeling = attrs["peeling"].as<StringImm>();
+    CHECK(peeling != nullptr);
+    info.opt.peeling = peeling->value;
     //    info.opt.peel_info.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["peel_info"]));
     info.opt.peel_info.size = 32;
     ExtractBuildInfo(v, info);
