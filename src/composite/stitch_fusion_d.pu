@@ -28,21 +28,20 @@ loop each json
 optimize -> optimize 
 note right
     在轴折叠后执行
-    stitch轴剥离
+    stitch轴剥离 (从切分知识库获取剥离信息)
     stitch轴：多核循环轴*stitchbuffer循环轴
 end note
 end
-optimize -> composite: stitch_axis
-note right #red
-    设置stitch_axis
+optimize -> composite: peel_space 
+note left #red
     tuning config
 end note
 
-composite -> lower_begin_flatten: json_stmt
+composite -> lower_begin_flatten: peeled_stmt
 note right #red
-    each json_stmt auto-tuning
+    each peeled_stmt auto-tuning
 end note
-loop each json_stmt
+loop each peeled_stmt
 lower_begin_flatten -> lower_begin_flatten
 note right
     多核设置为１
@@ -68,6 +67,7 @@ stitch_fusion-> lower_flatten_rewrite: stitched_ir
 note right
     1.flatten前需要对args和binds进行修正
     2.统一不同ir中用到的同一input
+    3.允许多核
 end note
 lower_flatten_rewrite-> lower_rewrite_lowerfunc: blockfusion_ir 
 @endmul
