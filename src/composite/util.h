@@ -78,7 +78,7 @@ using NodeMap = std::unordered_map<NodeRef, NodeRef, NodeHash, NodeEqual>;
 
 struct PeelInfo {
   // todo: if support peel inner axis, need change struct to map: axis -> size
-  int64_t size{0};
+  int size{0};
   std::vector<std::string> peeled_tensors;
   Array<NodeRef> real_peeled_tensors;
 };
