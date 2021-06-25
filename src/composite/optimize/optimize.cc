@@ -69,17 +69,15 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
   if (info.opt.target == "cuda") {
     pm.RegisterPass(std::make_shared<DeleteCast>());
   }
-  // intrin rewrite in ascend
   if (info.opt.target == "aicore") {
+    // intrin rewrite
     pm.RegisterPass(std::make_shared<IntrinRewriter>());
-  }
-  if (info.opt.peel_info.size > 0) {
+    // stict axis peel
     pm.RegisterPass(std::make_shared<PeelStitchAxis>(pm.info_));
   }
   // expand complex op
   pm.RegisterPass(std::make_shared<ComplexExpander>());
   s = pm.Run(s);
-  info.opt.optimized_stmt = s;
   return s;
 }
 

@@ -90,8 +90,11 @@ struct BuildOpt {
 
   std::string target;
   bool stitch{false};
+  bool tuning{false};
   size_t stitch_ir_idx_{0};
   PeelInfo peel_info;
+  std::string peeling;
+  Array<Expr> peeling_space;
   Stmt optimized_stmt;
   bool fold_dim{true};
   std::unordered_map<FunctionRef, std::vector<int>, NodeHash, NodeEqual> fold_dims_;

@@ -50,6 +50,10 @@ class CompositeOptPassMgr {
     for (auto &pass : passes_) {
       stmt = pass->Run(stmt);
       dump_mng.DumpStmt(pass->GetPassName(), stmt);
+      if (info_.opt.tuning && pass->pass_name_ == "PeelStitchAxis") {
+        info_.opt.optimized_stmt = stmt;
+        break;
+      }
     }
     return stmt;
   }

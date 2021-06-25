@@ -15,21 +15,22 @@
  */
 
 #include "composite/optimize/peel_stitch_axis.h"
+#include "composite/dimension_peeling.h"
 
 namespace akg {
-class CompositePeel {
- public:
-  CompositePeel(Stmt stmt) : stmt_(stmt) {}
-  void Analyze(){};
-  NodeRef GetPeelingSpace() {
-    Array<Expr> space;
-    space.push_back(Expr(1));
-    space.push_back(Expr(2));
-    return space;
-  };
-  Stmt GetPeelingBody(PeelInfo peel_info) { return stmt_; }
-  Stmt GetPeelingBody(const NodeRef &peeling) { return stmt_; }
-  Stmt stmt_;
-};
-Stmt PeelStitchAxis::Run(const Stmt &stmt) { return CompositePeel(stmt).GetPeelingBody(info_.opt.peel_info); }
+Stmt PeelStitchAxis::Run(const Stmt &stmt) {
+  DimensionPeeler peeler;
+  peeler.Analyze(stmt);
+  if (info_.opt.tuning) {
+    auto peeling_space = peeler.GetPeelSpace();
+    Array<Expr> parsed_peeling_space;
+    for (const auto &it : peeling_space) {
+      parsed_peeling_space.push_back(Peeling2Str(it));
+    }
+    info_.opt.peeling_space = parsed_peeling_space;
+    return stmt;
+  }
+  auto parsed_peeling = Str2Peeling(info_.opt.peeling);
+  return peeler.GetPeelBody(parsed_peeling);
+}
 }  // namespace akg

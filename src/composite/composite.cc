@@ -203,6 +203,9 @@ void ExtractBuildInfo(const picojson::value &input_json, BuildInfo &info) {
   auto stmt = Parse(input_json, info);
   // 2. optimize stmt
   stmt = Optimize(stmt, info);
+  if (info.opt.tuning) {
+    return;
+  }
   // 3. emit stmt by topi
   Emitter(info.opt).Visit(stmt);
   // 4. collect build info: args, compute, binds
@@ -1084,11 +1087,20 @@ Module CompositeWithJsonList(const Array<NodeRef> &json_str_node, const Array<No
   }
 }
 
-Map<std::string, NodeRef> CompositeOptimize(const std::string &json_str) {
-  BuildInfo info;
+Stmt GetPeeledBody(const Stmt &stmt, const std::string &peeling) {
+  CHECK(stmt.defined());
+  DimensionPeeler peeler;
+  peeler.Analyze(stmt);
+  auto parsed_peeling = Str2Peeling(peeling);
+  return peeler.GetPeelBody(parsed_peeling);
+}
+
+Map<std::string, NodeRef> CompositePeelAnalyze(const std::string &json_str) {
+  CHECK(!json_str.empty());
   picojson::value v = String2Json(json_str);
-  auto stmt = Parse(v, info);
-  stmt = Optimize(stmt, info);
+  BuildInfo info;
+  info.opt.tuning = true;
+  ExtractBuildInfo(v, info);
 
   Array<Expr> input_names_arr;
   for (const auto &name : info.input_names) {
@@ -1098,7 +1110,6 @@ Map<std::string, NodeRef> CompositeOptimize(const std::string &json_str) {
   for (const auto &name : info.output_names) {
     output_names_arr.push_back(Expr(name));
   }
-
   Map<std::string, NodeRef> build_info;
   build_info.Set("op", Expr(info.kernel_name));
   build_info.Set("process", Expr(info.opt.target));
@@ -1108,79 +1119,14 @@ Map<std::string, NodeRef> CompositeOptimize(const std::string &json_str) {
   Map<std::string, NodeRef> ret;
   ret.Set("stmt", info.opt.optimized_stmt);
   ret.Set("build_info", build_info);
+  ret.Set("peeling_space", info.opt.peeling_space);
   return ret;
-}
-
-DimensionPeeler::Peeling Str2Peeling(const std::string &peeling) {
-  std::vector<std::string> vec;
-  std::istringstream iss(peeling);
-  std::string s;
-  while (iss >> s) {
-    vec.push_back(s);
-  }
-
-  const int entry_size = 2;
-  if (vec.size() % entry_size != 0) {
-    LOG(FATAL)
-      << "Parse peeling failed, valid peeling's format is a string composed of axis value pair(e.g. \"0 1024 1 "
-         "1024\", \"0 1024\", \"1 1024\"), but current is: "
-      << peeling;
-  }
-
-  DimensionPeeler::Peeling ret;
-  char *endptr = nullptr;
-  const int base = 10;
-  for (size_t i = 0; i < vec.size(); i += entry_size) {
-    int axis = static_cast<int>(strtol(vec[i].c_str(), &endptr, base));
-    if (*endptr) {
-      LOG(FATAL) << "Parse peeling axis failed, axis should be integer, but got " << vec[i];
-    }
-    int64_t value = strtol(vec[i + 1].c_str(), &endptr, base);
-    if (*endptr) {
-      LOG(FATAL) << "Parse peeling value failed, value should be integer, but got " << vec[i + 1];
-    }
-    ret.push_back(std::make_pair(axis, value));
-  }
-
-  return ret;
-}
-
-Expr Peeling2Str(const DimensionPeeler::Peeling &peeling) {
-  std::string ret;
-  for (size_t i = 0; i < peeling.size(); ++i) {
-    ret += std::to_string(peeling[i].first);
-    ret += " ";
-    ret += std::to_string(peeling[i].second);
-    if (i != peeling.size() - 1) {
-      ret += " ";
-    }
-  }
-  return Expr(ret);
-}
-
-Stmt GetPeeledBody(const Stmt &stmt, const std::string &peeling) {
-  DimensionPeeler peeler;
-  peeler.Analyze(stmt);
-  auto parsed_peeling = Str2Peeling(peeling);
-  return peeler.GetPeelBody(parsed_peeling);
-}
-
-NodeRef CompositePeelAnalyze(const Stmt &stmt) {
-  DimensionPeeler peeler;
-  peeler.Analyze(stmt);
-  auto peeling_space = peeler.GetPeelSpace();
-  Array<Expr> parsed_peeling_space;
-  for (const auto &it : peeling_space) {
-    parsed_peeling_space.push_back(Peeling2Str(it));
-  }
-  return parsed_peeling_space;
 }
 
 TVM_REGISTER_GLOBAL("composite_with_json_to_func").set_body_typed(CompositeWithJsonToFunc);
 TVM_REGISTER_GLOBAL("composite_with_json").set_body_typed(CompositeWithJson);
 TVM_REGISTER_GLOBAL("composite_with_json_list").set_body_typed(CompositeWithJsonList);
 TVM_REGISTER_GLOBAL("composite_lower").set_body_typed(CompositeLower);
-TVM_REGISTER_GLOBAL("composite_optimize").set_body_typed(CompositeOptimize);
 TVM_REGISTER_GLOBAL("get_peeled_body").set_body_typed(GetPeeledBody);
 TVM_REGISTER_GLOBAL("composite_peel_analyze").set_body_typed(CompositePeelAnalyze);
 }  // namespace akg

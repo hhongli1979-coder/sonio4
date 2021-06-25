@@ -19,14 +19,18 @@ import akg.tvm
 
 class CompositePeel(object):
     """Provide interface for C++ DimensionPeeler"""
-    def __init__(self, stmt, build_info):
-        self.stmt = stmt
-        self.build_info = build_info
+    def __init__(self, desc):
+        self.desc = desc
+        self.stmt = None
+        self.build_info = None
         self.peeling_space = None
 
     def analyze(self):
         func = akg.tvm.get_global_func("composite_peel_analyze")
-        self.peeling_space = func(self.stmt)
+        ret = func(self.desc)
+        self.stmt = ret["stmt"]
+        self.build_info = ret["build_info"]
+        self.peeling_space = ret["peeling_space"]
 
     def get_peeling_space(self):
         if self.peeling_space is None:
@@ -43,16 +47,29 @@ class CompositePeel(object):
 
 
 def composite_peel_analyze(desc):
-    func = akg.tvm.get_global_func("composite_optimize")
-    ret = func(desc)
-    stmt = ret["stmt"]
-    build_info = ret["build_info"]
-    peel = CompositePeel(stmt, build_info)
+    """
+    Analyzes the peeling space for a give json str.
+    Args:
+       desc: json str
+
+    Returns:
+       CompositePeel.
+    """
+    peel = CompositePeel(desc)
     peel.analyze()
     return peel
 
 
 def get_peeled_desc(peel, peeling):
+    """
+    Returns a peeled json str using the give peeling.
+    Args:
+       peel: instance of CompositePeel
+       peeling: str composed of axis value pairs, e.g. "0 1024 1 1024", "0 1024", "1, 1024" are valid ones
+
+    Returns:
+       peeled json str.
+    """
     peeled_body = peel.get_peeled_body(peeling)
     build_info = peel.get_build_info()
     func = akg.tvm.get_global_func("dump_to_json")
