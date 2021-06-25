@@ -454,6 +454,9 @@ Stmt StitchFusionAscend(std::vector<Stmt> &stitch_irs, const std::string &kernel
                         std::unordered_map<std::string, NodeRef> &stitch_buffer,
                         const std::unordered_map<std::string, NodeRef> &real_outputs) {
   CHECK(stitch_irs.size() > 1);
+  for (const auto &kv : stitch_buffer) {
+    LOG(INFO) << kv.first << " -> " << kv.second.as<BufferNode>()->name;
+  }
   DumpStmt2File("stitch_info/" + kernel_name + "_before_stitch.cc", Block::make(stitch_irs));
   auto stmt = Block::make(stitch_irs);
   stmt = StitchMutateAscend(stitch_buffer, real_outputs).Run(stmt);
