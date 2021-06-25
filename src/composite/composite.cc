@@ -749,12 +749,18 @@ class CompositeJsonListAscend : public CompositeJsonList {
     Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
     final_data_.arg_list_0_ = ordered_args;
     final_data_.name = merge_name_;
+
     PeelInfo peel_info;
-    //    peel_info.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["peel_info"]));
-    peel_info.size = 32;
-    peel_info.peeled_tensors = {"input_0",    "output_0_0", "output_0_1", "output_0_2", "output_0_3",
-                                "output_0_4", "output_0_5", "output_0_6", "output_0_7", "output_0_8"};
-    // todo: get peeled tensors from attrs
+    if (attrs.find("peeling") != attrs.end()) {
+      auto peeling = attrs["peeling"].as<StringImm>();
+      CHECK(peeling);
+      auto parsed_peeling = Str2Peeling(peeling->value);
+      CHECK(!parsed_peeling.empty());
+      peel_info.size = parsed_peeling[0].second;
+      // todo: get peeled tensors from attrs
+      peel_info.peeled_tensors = {"input_0",    "output_0_0", "output_0_1", "output_0_2", "output_0_3",
+                                  "output_0_4", "output_0_5", "output_0_6", "output_0_7", "output_0_8"};
+    }
     stitched_ir = AddPeelInfoForLoopAndData(stitched_ir, final_data_, peel_info);
     // todo: it's better to add attrs to lowerdata
     g_attrs.Set(kEnableMulticore, Expr(1));
@@ -888,8 +894,6 @@ class CompositeJsonListAscend : public CompositeJsonList {
       CHECK(peeling != nullptr);
       info.opt.peeling = peeling->value;
     }
-    //    info.opt.peel_info.size = akg::ir::GetInt32Const(Downcast<Expr>(attrs["peel_info"]));
-    info.opt.peel_info.size = 32;
     ExtractBuildInfo(v, info);
     // ensure merge_name_ is the same as original json name
     if (merge_name_.empty()) merge_name_ = info.kernel_name;
