@@ -874,8 +874,25 @@ class CompositeJsonListAscend : public CompositeJsonList {
     std::vector<Stmt> stitch_irs;
     for (auto &stitch_json : Downcast<Array<Expr>>(block_json)) {
       ++each_ir_idx_;
-      auto new_attrs = attrs;
+
+      // Set compile attr for current split json
+      Map<std::string, NodeRef> new_attrs;
       new_attrs.Set("enable_multicore", make_const(Int(32), 0));
+      auto tiling_idx = "tiling_" + std::to_string(each_ir_idx_);
+      for (const auto &it : attrs) {
+        if (it.first != tiling_idx) {
+          new_attrs.Set(it.first, it.second);
+        } else {
+          if (it.second.as<StrMapNode>() == nullptr) {
+            continue;
+          }
+          auto tiling = Downcast<Map<std::string, NodeRef>>(it.second);
+          for (const auto &t : tiling) {
+            new_attrs.Set(t.first, t.second);
+          }
+        }
+      }
+
       auto single_ir = String2LowerBeforeFlattern(stitch_json.as<StringImm>(), new_attrs, true);
       stitch_irs.emplace_back(single_ir);
       stitch_irs.emplace_back(split);
