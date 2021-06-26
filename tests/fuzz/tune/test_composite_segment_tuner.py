@@ -20,6 +20,9 @@ import getopt
 import logging
 import json
 import math
+import traceback
+import multiprocessing
+import subprocess
 from functools import reduce
 from akg import composite
 from akg.composite.build_module import generate_trait
@@ -43,6 +46,22 @@ def print_usage():
     logging.warning("  tune for all jsons, including those already in repository")
     logging.warning("-o <repo.json>")
     logging.warning("  relative path of output repository")
+
+
+class ProfilingDirCleaner(object):
+    def __init__(self):
+        self.profiling_dir = None
+        profiling_dir = str(os.environ['PROFILING_DIR'])
+        if os.path.isdir(profiling_dir):
+            self.profiling_dir = profiling_dir
+
+    def __enter__(self):
+        if self.profiling_dir is not None:
+            subprocess.run("rm -rf %s/JOB*" % self.profiling_dir, shell=True)
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if self.profiling_dir is not None:
+            subprocess.run("rm -rf %s/JOB*" % self.profiling_dir, shell=True)
 
 
 def tuning_with_1block(json_str, tune_level=0, repo_path="repo.json", skip_exist=False):
@@ -79,24 +98,17 @@ def tuning_with_1block(json_str, tune_level=0, repo_path="repo.json", skip_exist
     return tuned_info
 
 
-def get_profiling(desc, tilings, peeling):
-    attrs = {"peeling": peeling}
-    for i, t in enumerate(tilings):
-        if not t:  # t is {}, which means the best tiling is auto tiling
-            continue
-        tiling_idx = "tiling_" + str(i + 1)
-        attrs[tiling_idx] = t
-
+def get_profiling(desc: str, results: dict, attrs=None):
     mod = composite.build(desc, attrs, poly=True)
     inputs, expect, output_indexes = gen_json_data(desc)
     output, stat_info = utils.mod_launch(mod, list(inputs), output_indexes, device_id=utils.get_device_id())
 
+    results["run_time"] = stat_info["run_time"]
     if not all(map(_compare_func, output if isinstance(output, (list, tuple)) else [output],
                    expect if isinstance(expect, (list, tuple)) else [expect])):
-        print("Precision error, initial attr: {}".format(attrs))
-        return float("inf")
-    print("Run pass, initial attr: {}".format(attrs))
-    return stat_info["run_time"]
+        results["cmp"] = False
+    else:
+        results["cmp"] = True
 
 
 def get_repo(repo, keys, default=None):
@@ -206,33 +218,55 @@ def tune_stitch_segment(desc_in: str):
     descs, _, _, _, _, _ = stitch_json_split(json.loads(desc_in))
     peels = [pt.composite_peel_analyze(desc) for desc in descs]
     peeling_spaces = [p.get_peeling_space() for p in peels]
-    best_tiling_info = {"prof": float("inf"), "tilings": None, "peeling": None}
+    best_tuning_info = {"run_time": float("inf"), "attrs": None}
     for peeling in reduce(lambda x, y: set(x).intersection(set(y)), peeling_spaces):
-        peel_descs = [pt.get_peeled_desc(peels[i], peeling) for i in range(len(descs))]
-        # tuning for each split json
-        tilings = [tuning_with_1block(peel_desc)["args"] for peel_desc in peel_descs]
-        # profiling in current config
-        prof = get_profiling(desc_in, tilings, peeling)
-        if prof < best_tiling_info["prof"]:
-            best_tiling_info = {"prof": prof, "tilings": tilings, "peeling": peeling}
-    print("====== best_tiling_info: {}".format(best_tiling_info))
+        with ProfilingDirCleaner():
+            try:
+                peel_descs = [peels[i].get_peeled_desc(peeling) for i in range(len(descs))]
+                # tuning for each split json
+                tilings = [tuning_with_1block(peel_desc)["args"] for peel_desc in peel_descs]
+
+                attrs = {"peeling": peeling}
+                for i, t in enumerate(tilings):
+                    if not t:  # t is {}, which means the best tiling is auto tiling
+                        continue
+                    tiling_idx = "tiling_" + str(i + 1)
+                    attrs[tiling_idx] = t
+
+                # profiling in current config
+                results = multiprocessing.Manager().dict()
+                p = multiprocessing.Process(target=get_profiling, args=(desc_in, results, attrs))
+                p.start()
+                p.join(timeout=600)
+                if p.is_alive():
+                    logging.warning("Time out in current config: {}".format(attrs))
+                    p.terminate()
+
+                if results.get("cmp", None) is True and \
+                        results.get("run_time", float("inf")) < best_tuning_info["run_time"]:
+                    best_tuning_info["run_time"] = results["run_time"]
+                    best_tuning_info["attrs"] = results["attrs"]
+            except BaseException:
+                logging.warning(traceback.format_exc())
+    print("====== best_tuning_info: {}".format(best_tuning_info))
 
 
-def tune_composite_segment(json_str, tune_type="parallel", repo_path=""):
-    if tune_type == "parallel":
-        tune_parallel_segment(json_str)
-    elif tune_type == "stitch":
+def tune_composite_segment(json_str, repo_path=""):
+    desc = json.loads(json_str)
+    if "parallel_fusion" in desc:
+        tune_parallel_segment(json_str, repo_path)
+    elif "buffer_stitch" in desc:
         tune_stitch_segment(json_str)
 
 
-def tune_single_file(input_file, tune_type, repo_path):
+def tune_single_file(input_file, repo_path):
     if not input_file.endswith(".info") and not input_file.endswith(".json"):
         print("Skip {}, only process file with .info or .json suffix".format(input_file))
         return
     with open(input_file, 'r') as f:
         json_str = f.read()
         time_start = time.time()
-        tune_composite_segment(json_str, tune_type, repo_path)
+        tune_composite_segment(json_str, repo_path)
         time_end = time.time()
         logging.debug("launch time: %f", time_end - time_start)
 
@@ -261,8 +295,8 @@ if __name__ == "__main__":
         sys.exit()
 
     if os.path.isfile(input_str):
-        tune_single_file(input_str, "stitch", repo_path)
+        tune_single_file(input_str, repo_path)
     else:
         files = os.listdir(input_str)
         for file in files:
-            tune_single_file(input_str + "/" + file, "stitch", repo_path)
+            tune_single_file(input_str + "/" + file, repo_path)
