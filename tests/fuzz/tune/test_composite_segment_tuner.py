@@ -20,12 +20,16 @@ import getopt
 import logging
 import json
 import math
+from functools import reduce
+from akg import composite
 from akg.composite.build_module import generate_trait
 from akg.composite.build_module import parallel_json_split, stitch_json_split
-from functools import reduce
 from akg.auto_tune.job import launch_json
 from akg.auto_tune.runner import get_attr_from_config
+from akg.utils import kernel_exec as utils
 import akg.composite.peel as pt
+from tests.common.gen_json_data import gen_json_data
+from tests.st.composite.test_composite_json import _compare_func
 
 logging.getLogger().setLevel(logging.WARNING)
 
@@ -39,12 +43,7 @@ def print_usage():
     logging.warning("  tune for all jsons, including those already in repository")
     logging.warning("-o <repo.json>")
     logging.warning("  relative path of output repository")
-    
-def CompositePeelAnalyze(desc):
-    return desc
 
-def GetPeeledDesc(desc, peeling):
-    return desc
 
 def tuning_with_1block(json_str, tune_level=0, repo_path="repo.json", skip_exist=False):
     json_obj = json.loads(json_str)
@@ -62,23 +61,43 @@ def tuning_with_1block(json_str, tune_level=0, repo_path="repo.json", skip_exist
                                tuning_attrs=tuning_attrs, iter_times=iter_times)
 
     attrs = {}
+    best_time = float("inf")
     if best_results is not None and len(best_results) == 1:
         bst = best_results[0]
         if bst is not None:
             if isinstance(bst, dict):
                 # attrs = bst.get("metadata", {}).get("attrs", {})
-                raise RuntimeError("Unspport now...")
-            elif bst.best_config is not None:
-                best_config = best_results[0].best_config.input
-                index_table = best_results[0].index_table
-                best_time = best_results[0].best_time
-                attrs = get_attr_from_config(best_config, index_table)
+                raise RuntimeError("Unsupported now...")
+            else:
+                best_time = bst.best_time
+                index_table = bst.index_table
+                if bst.best_config is not None:
+                    best_config = bst.best_config.input
+                    attrs = get_attr_from_config(best_config, index_table)
 
     tuned_info = {"elapse": best_time, "args": attrs}
     return tuned_info
 
-def GetPerfTime(descs, peel_tilings):
-    return 1.0
+
+def get_profiling(desc, tilings, peeling):
+    attrs = {"peeling": peeling}
+    for i, t in enumerate(tilings):
+        if not t:  # t is {}, which means the best tiling is auto tiling
+            continue
+        tiling_idx = "tiling_" + str(i + 1)
+        attrs[tiling_idx] = t
+
+    mod = composite.build(desc, attrs, poly=True)
+    inputs, expect, output_indexes = gen_json_data(desc)
+    output, stat_info = utils.mod_launch(mod, list(inputs), output_indexes, device_id=utils.get_device_id())
+
+    if not all(map(_compare_func, output if isinstance(output, (list, tuple)) else [output],
+                   expect if isinstance(expect, (list, tuple)) else [expect])):
+        print("Precision error, initial attr: {}".format(attrs))
+        return float("inf")
+    print("Run pass, initial attr: {}".format(attrs))
+    return stat_info["run_time"]
+
 
 def get_repo(repo, keys, default=None):
     for key in keys:
@@ -86,6 +105,7 @@ def get_repo(repo, keys, default=None):
         if not repo:
             return default
     return repo
+
 
 def recored_parallel_repo(desc, repo_path, args_and_plan):
     # args_and_plan: [(tuned_info, [16, "0 16"]), ...]
@@ -110,8 +130,10 @@ def recored_parallel_repo(desc, repo_path, args_and_plan):
             f.write(json.dumps(write_obj))
     return
 
+
 def recored_stitch_repo(desc, repo_path, args):
     return
+
 
 def plan_block(candidate: list):
     def _get_blocks_by_candidate(block_candidate, candidate):
@@ -123,6 +145,7 @@ def plan_block(candidate: list):
                     if tile == block:
                         return True, "{} {}".format(axis, tile)
             return False, None
+
         plans = []
         for bc, [_, spaces, _] in zip(block_candidate, candidate):
             bc = bc if bc > 0 else 1
@@ -149,6 +172,7 @@ def plan_block(candidate: list):
     block_candidate = [math.floor(coef * core_base) for coef in coefs]
     return _get_blocks_by_candidate(block_candidate, candidate)
 
+
 def tune_parallel_segment(desc_in: str, repo_path: str):
     def _get_max_peel(peel):
         peel_space_strs = peel.get_peeling_space()
@@ -170,31 +194,48 @@ def tune_parallel_segment(desc_in: str, repo_path: str):
     candidates = []
     for peel in peels:
         peel_size, peel_dim_str, peel_spaces = _get_max_peel(peel)
-        body_desc = peel.get_peeled_body(peel_dim_str) # only tune body.
-        best_tuned_info = tuning_with_1block(body_desc) # here should return elapse time and tiling ars
+        body_desc = peel.get_peeled_body(peel_dim_str)  # only tune body.
+        best_tuned_info = tuning_with_1block(body_desc)  # here should return elapse time and tiling ars
         candidates.append({peel_size, peel_spaces, best_tuned_info})
     block_fusion_pans = plan_block(candidates)
     recored_parallel_repo(desc_in, repo_path,
-                 [(tuned_info["args"], pan) for [_, _, tuned_info], pan in zip(candidates, block_fusion_pans)])
+                          [(tuned_info["args"], pan) for [_, _, tuned_info], pan in zip(candidates, block_fusion_pans)])
 
-def tune_stitch_segment(desc_in: str, repo_path: str):
+
+def tune_stitch_segment(desc_in: str):
     descs, _, _, _, _, _ = stitch_json_split(json.loads(desc_in))
-    peels = [CompositePeelAnalyze(desc) for desc in descs]
-    best_tiling_info = {"perf": float("inf"), "args": None}
-    for peel in reduce(lambda x, y: set(x).intersection(set(y)), peels):
-        peel_descs = [GetPeeledDesc(desc, peel) for desc in descs]
-        peel_tilings = [tuning_with_1block(peel_desc)["args"] for peel_desc in peel_descs]
-        perf = GetPerfTime(descs, peel_tilings)
-        if perf < best_tiling_info["perf"]:
-            best_tiling_info = {"perf": perf, "args": peel_tilings}
-    recored_stitch_repo(desc_in, repo_path, best_tiling_info["args"])
+    peels = [pt.composite_peel_analyze(desc) for desc in descs]
+    peeling_spaces = [p.get_peeling_space() for p in peels]
+    best_tiling_info = {"prof": float("inf"), "tilings": None, "peeling": None}
+    for peeling in reduce(lambda x, y: set(x).intersection(set(y)), peeling_spaces):
+        peel_descs = [pt.get_peeled_desc(peels[i], peeling) for i in range(len(descs))]
+        # tuning for each split json
+        tilings = [tuning_with_1block(peel_desc)["args"] for peel_desc in peel_descs]
+        # profiling in current config
+        prof = get_profiling(desc_in, tilings, peeling)
+        if prof < best_tiling_info["prof"]:
+            best_tiling_info = {"prof": prof, "tilings": tilings, "peeling": peeling}
+    print("====== best_tiling_info: {}".format(best_tiling_info))
 
-def tune_composite_segment(json_str, tune_type="parallel", repo_path="repo_path"):
-    desc_d = json.loads(json_str)
+
+def tune_composite_segment(json_str, tune_type="parallel", repo_path=""):
     if tune_type == "parallel":
-        tune_parallel_segment(desc_d, repo_path)
+        tune_parallel_segment(json_str)
     elif tune_type == "stitch":
-        tune_stitch_segment(desc_d)
+        tune_stitch_segment(json_str)
+
+
+def tune_single_file(input_file, tune_type, repo_path):
+    if not input_file.endswith(".info") and not input_file.endswith(".json"):
+        print("Skip {}, only process file with .info or .json suffix".format(input_file))
+        return
+    with open(input_file, 'r') as f:
+        json_str = f.read()
+        time_start = time.time()
+        tune_composite_segment(json_str, tune_type, repo_path)
+        time_end = time.time()
+        logging.debug("launch time: %f", time_end - time_start)
+
 
 if __name__ == "__main__":
     try:
@@ -219,7 +260,9 @@ if __name__ == "__main__":
         print_usage()
         sys.exit()
 
-    time_start = time.time()
-    tune_composite_segment(input_str, "parallel", repo_path)
-    time_end = time.time()
-    logging.debug("launch time: %f", time_end - time_start)
+    if os.path.isfile(input_str):
+        tune_single_file(input_str, "stitch", repo_path)
+    else:
+        files = os.listdir(input_str)
+        for file in files:
+            tune_single_file(input_str + "/" + file, "stitch", repo_path)
