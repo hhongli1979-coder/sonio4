@@ -33,8 +33,8 @@ Stmt PeelStitchAxis::Run(const Stmt &stmt) {
     info_.opt.peeling_space = parsed_peeling_space;
     return stmt;
   }
-  info_.opt.peel_info.peeled_tensors = peeler.GetPeelTensors(info_.opt.peeling);
   auto parsed_peeling = Str2Peeling(info_.opt.peeling);
+  info_.opt.peel_info.peeled_tensors = peeler.GetPeelTensors(parsed_peeling);
   return peeler.GetPeelBody(parsed_peeling);
 }
 }  // namespace akg
