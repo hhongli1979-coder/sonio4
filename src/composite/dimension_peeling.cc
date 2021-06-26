@@ -292,10 +292,12 @@ std::vector<DimensionPeeler::Peeling> DimensionPeeler::GetPeelSpace(int limit_de
   return peelings;
 }
 
-std::unordered_set<std::string> DimensionPeeler::GetPeelTensors() {
+std::unordered_set<std::string> DimensionPeeler::GetPeelTensors(const Peeling &peeling) {
   std::unordered_set<std::string> peel_tensors;
   for (auto &kv : dim_map_) {
-    peel_tensors.insert(kv.first->func_name());
+    if (!GetPeelDims(kv.first, peeling).empty()) {
+      peel_tensors.insert(kv.first->func_name());
+    }
   }
   return peel_tensors;
 }
