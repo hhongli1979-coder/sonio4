@@ -20,10 +20,12 @@ import getopt
 import logging
 import json
 import math
+from akg.composite.build_module import generate_trait
 from akg.composite.build_module import parallel_json_split, stitch_json_split
 from functools import reduce
 from akg.auto_tune.job import launch_json
 from akg.auto_tune.runner import get_attr_from_config
+import akg.composite.peel as pt
 
 logging.getLogger().setLevel(logging.WARNING)
 
@@ -72,51 +74,110 @@ def tuning_with_1block(json_str, tune_level=0, repo_path="repo.json", skip_exist
                 best_time = best_results[0].best_time
                 attrs = get_attr_from_config(best_config, index_table)
 
-    tiling_info = {"elapse": best_time, "args": attrs}
-    return tiling_info
+    tuned_info = {"elapse": best_time, "args": attrs}
+    return tuned_info
 
 def GetPerfTime(descs, peel_tilings):
     return 1.0
 
-def RecoredRepo(desc, args_and_plan):
-    pass
+def get_repo(repo, keys, default=None):
+    for key in keys:
+        repo = repo.get(key)
+        if not repo:
+            return default
+    return repo
 
-def BlockPlan(candidate: list):
-    def GetBlocksByCandidate(block_candidate, candidate):
-        # here may be can judge with peeling space.
-        res = []
-        for bc, c in zip(block_candidate, candidate):
+def recored_parallel_repo(desc, repo_path, args_and_plan):
+    # args_and_plan: [(tuned_info, [16, "0 16"]), ...]
+    # save results to repo file when tuning time for composite is valid
+    compute, shape, dtype = generate_trait(json.loads(desc))
+    should_export = False
+    with open(repo_path, 'r') as f:
+        repo = json.loads(f.read())
+        if get_repo(repo, [compute, shape, dtype]) is None:
+            should_export = True
+    if should_export:
+        with open(repo_path, "a") as f:
+            write_obj = {}
+            plans = [{"block_plan": plan[0], "peel": plan[1], **args} for args, plan in args_and_plan]
+            write_obj[compute] = {
+                shape: {
+                    dtype: {
+                        "BlockPlan": plans
+                    }
+                }
+            }
+            f.write(json.dumps(write_obj))
+    return
+
+def recored_stitch_repo(desc, repo_path, args):
+    return
+
+def plan_block(candidate: list):
+    def _get_blocks_by_candidate(block_candidate, candidate):
+        def _judge_divie(block, peel_spaces):
+            for space in peel_spaces:
+                # Only try one axis peel
+                if len(space) == 1:
+                    axis, tile = space
+                    if tile == block:
+                        return True, "{} {}".format(axis, tile)
+            return False, None
+        plans = []
+        for bc, [_, spaces, _] in zip(block_candidate, candidate):
             bc = bc if bc > 0 else 1
-            peel_max = c[1].dims
             for i in range(bc):
-                if (bc - i) > peel_max:
-                    block = peel_max
-                elif peel_max % (bc - i) == 0:
-                    block = bc - i
-                    break
-            res.append(block)
-        return res
+                # spaces: [[[0, 20], [2, 16]], [[0, 10], [2, 16]], ...]
+                hit, peel_config = _judge_divie(bc - i, spaces)
+                if hit:
+                    plans.append([bc - i, peel_config])
+            raise RuntimeError("Cannot make block plan!")
+        # plans: [[16, "0 16"], [8, "2 8"], ...]
+        return plans
+
+    def _calculate_cost(peel):
+        cost = 1
+        for _, dim in peel.items():
+            cost *= dim
+        return cost
 
     BLOCK_TOTAL = 32
-    costs = [peel.dims * tiling["elapse"] for peel, tiling in candidate]
+    costs = [_calculate_cost(peel) * tiling["elapse"] for peel, _, tiling in candidate]
     min_cost = min(costs)
     coefs = [cost / min_cost for cost in costs]
     core_base = BLOCK_TOTAL / sum(coefs)
     block_candidate = [math.floor(coef * core_base) for coef in coefs]
-    return GetBlocksByCandidate(block_candidate, candidate)
+    return _get_blocks_by_candidate(block_candidate, candidate)
 
-def tune_parallel_segment(desc_in: str):
+def tune_parallel_segment(desc_in: str, repo_path: str):
+    def _get_max_peel(peel):
+        peel_space_strs = peel.get_peeling_space()
+        res = {}
+        peel_spaces = []
+        for peel_str in peel_space_strs:
+            peel_list = [int(s) for s in peel_str.split(" ")]
+            peel_space = [peel_list[i:i + 2] for i in range(0, len(peel_list), 2)]
+            for axis, tile in peel_space:
+                # find maximum size for each axis
+                if tile > res.get(axis, 0):
+                    res.update({axis: tile})
+            peel_spaces.append(peel_space)
+        res_peel_strs = ["{} {}".format(axis, tile) for axis, tile in res]
+        return res, " ".join(res_peel_strs), peel_spaces
+
     descs, _, _ = parallel_json_split(json.loads(desc_in))
-    peels = [CompositePeelAnalyze(desc) for desc in descs]
+    peels = [pt.composite_peel_analyze(desc) for desc in descs]
     candidates = []
-    for desc, peel in zip(descs, peels):
-        body_desc = GetPeeledDesc(desc, 0) # only tune body.
-        best_tiling_info = tuning_with_1block(body_desc) # here should return elapse time and tiling ars
-        candidates.append([peel, best_tiling_info])
-    block_fusion_pan = BlockPlan(candidates)
-    RecoredRepo(desc, [(tile_info["args"], pan) for tile_info, pan in zip(candidates, block_fusion_pan)])
+    for peel in peels:
+        peel_size, peel_dim_str, peel_spaces = _get_max_peel(peel)
+        body_desc = peel.get_peeled_body(peel_dim_str) # only tune body.
+        best_tuned_info = tuning_with_1block(body_desc) # here should return elapse time and tiling ars
+        candidates.append({peel_size, peel_spaces, best_tuned_info})
+    block_fusion_pans = plan_block(candidates)
+    recored_parallel_repo(desc_in, repo_path,
+                 [(tuned_info["args"], pan) for [_, _, tuned_info], pan in zip(candidates, block_fusion_pans)])
 
-def tune_stitch_segment(desc_in: str):
+def tune_stitch_segment(desc_in: str, repo_path: str):
     descs, _, _, _, _, _ = stitch_json_split(json.loads(desc_in))
     peels = [CompositePeelAnalyze(desc) for desc in descs]
     best_tiling_info = {"perf": float("inf"), "args": None}
@@ -126,12 +187,12 @@ def tune_stitch_segment(desc_in: str):
         perf = GetPerfTime(descs, peel_tilings)
         if perf < best_tiling_info["perf"]:
             best_tiling_info = {"perf": perf, "args": peel_tilings}
-    RecoredRepo(desc_in, best_tiling_info["args"])
+    recored_stitch_repo(desc_in, repo_path, best_tiling_info["args"])
 
-def tune_composite_segment(json_str, tune_type="parallel", repo_path=repo_path):
+def tune_composite_segment(json_str, tune_type="parallel", repo_path="repo_path"):
     desc_d = json.loads(json_str)
     if tune_type == "parallel":
-        tune_parallel_segment(desc_d)
+        tune_parallel_segment(desc_d, repo_path)
     elif tune_type == "stitch":
         tune_stitch_segment(desc_d)
 
