@@ -33,6 +33,7 @@ Stmt PeelStitchAxis::Run(const Stmt &stmt) {
     info_.opt.peeling_space = parsed_peeling_space;
     return stmt;
   }
+  info_.opt.peel_info.peeled_tensors = peeler.GetPeelTensors();
   auto parsed_peeling = Str2Peeling(info_.opt.peeling);
   return peeler.GetPeelBody(parsed_peeling);
 }

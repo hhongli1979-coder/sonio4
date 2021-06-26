@@ -85,6 +85,7 @@ class DimensionPeeler {
   std::vector<Peeling> GetPeelSpace(int limit_depth = 0, std::unordered_set<int> *limit_range = nullptr);
   Stmt GetPeelBody(const Peeling &peeling);
   std::vector<int> GetPeelDims(FunctionRef tensor, const Peeling &peeling);
+  std::unordered_set<std::string> GetPeelTensors();
 
  private:
   struct Axis {

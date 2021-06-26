@@ -737,6 +737,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
       : CompositeJsonList(json_str_node, inputs, outputs, alloc_map_list, reuse_map_list, clean_op_map_list, attrs_list,
                           poly, target) {}
   Stmt StitchFusion(const NodeRef &block_json, Map<std::string, NodeRef> &attrs) override {
+    peeled_tensors_.clear();
     auto alloc_map = Downcast<Map<std::string, Array<NodeRef>>>(alloc_map_list_[block_json_idx_]);
     auto reuse_map = Downcast<Map<std::string, Array<NodeRef>>>(reuse_map_list_[block_json_idx_]);
     auto clean_op_map = Downcast<Map<std::string, Array<NodeRef>>>(clean_op_map_list_[block_json_idx_]);
@@ -758,8 +759,8 @@ class CompositeJsonListAscend : public CompositeJsonList {
       CHECK(!parsed_peeling.empty());
       peel_info.size = parsed_peeling[0].second;
       // todo: get peeled tensors from attrs
-      peel_info.peeled_tensors = {"input_0",    "output_0_0", "output_0_1", "output_0_2", "output_0_3",
-                                  "output_0_4", "output_0_5", "output_0_6", "output_0_7", "output_0_8"};
+      for (auto &item : peeled_tensors_) LOG(INFO) << item;
+      peel_info.peeled_tensors = peeled_tensors_;
     }
     stitched_ir = AddPeelInfoForLoopAndData(stitched_ir, final_data_, peel_info);
     // todo: it's better to add attrs to lowerdata
@@ -912,6 +913,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
       info.opt.peeling = peeling->value;
     }
     ExtractBuildInfo(v, info);
+    peeled_tensors_.insert(info.opt.peel_info.peeled_tensors.begin(), info.opt.peel_info.peeled_tensors.end());
     // ensure merge_name_ is the same as original json name
     if (merge_name_.empty()) merge_name_ = info.kernel_name;
     Array<Operation> ops;
@@ -1089,6 +1091,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     return BuildRstNode::make(rst, merge_name_);
   }
 
+  std::unordered_set<std::string> peeled_tensors_;
   std::vector<LowerData> stitch_lower_datas_;
   std::vector<LowerData> lower_datas_;
   LowerData final_data_;
