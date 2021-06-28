@@ -749,6 +749,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     auto config = GetConfig();
     Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
     final_data_.arg_list_0_ = ordered_args;
+    final_data_.binds_0_ = FixBinds(final_data_.binds_0_, ordered_args);
     final_data_.name = merge_name_;
 
     PeelInfo peel_info;
@@ -758,7 +759,6 @@ class CompositeJsonListAscend : public CompositeJsonList {
       auto parsed_peeling = Str2Peeling(peeling->value);
       CHECK(!parsed_peeling.empty());
       peel_info.size = parsed_peeling[0].second;
-      // todo: get peeled tensors from attrs
       for (auto &item : peeled_tensors_) LOG(INFO) << item;
       peel_info.peeled_tensors = peeled_tensors_;
     }
@@ -769,6 +769,18 @@ class CompositeJsonListAscend : public CompositeJsonList {
       Downcast<Stmt>(LowerAscend(stitched_ir, final_data_, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
     lower_datas_.emplace_back(final_data_);
     return stitched_ir;
+  }
+
+  Map<Tensor, Buffer> FixBinds(const Map<Tensor, Buffer> &origin_binds, const Array<NodeRef> &ordered_args) {
+    Map<Tensor, Buffer> new_binds;
+    for (auto &arg : ordered_args) {
+      for (auto &kv : origin_binds) {
+        if (kv.second == arg) {
+          new_binds.Set(kv.first, kv.second);
+        }
+      }
+      return new_binds;
+    }
   }
 
   void GetPeeledTensors(LowerData &data, PeelInfo &peel_info) {
