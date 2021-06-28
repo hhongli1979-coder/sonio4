@@ -779,8 +779,8 @@ class CompositeJsonListAscend : public CompositeJsonList {
           new_binds.Set(kv.first, kv.second);
         }
       }
-      return new_binds;
     }
+    return new_binds;
   }
 
   void GetPeeledTensors(LowerData &data, PeelInfo &peel_info) {
