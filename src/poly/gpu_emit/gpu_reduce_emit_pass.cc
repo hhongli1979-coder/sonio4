@@ -513,7 +513,7 @@ class AtomicReturnStmtEmit : public IRMutator {
       auto op = stmt.as<Provide>();
       CHECK(op);
       atomic_data_.atomic_rhs_ = op->value;
-      atomic_data_.output_tensor_data_type_info_ = scop_info_.user_config_.GetDataType(op->func->func_name());
+      atomic_data_.output_tensor_data_type_info_ = scop_info_.GetDtypeOf(op->func->func_name());
 
       ConstructAtomicReturnFuncName();
       return MakeAtomicStmt();
@@ -659,7 +659,7 @@ class InitStmtIndexModify : public IRMutator {
         if (is_found) {
           init_stmt_emit_ = false;
         }
-        return IfThenElse::make(condition, op->then_case, op->else_case);
+        return condition.defined() ? IfThenElse::make(condition, op->then_case, op->else_case) : op->then_case;
       }
     }
     return stmt;
