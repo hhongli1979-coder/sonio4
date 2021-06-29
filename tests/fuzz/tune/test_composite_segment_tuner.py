@@ -33,6 +33,8 @@ from akg.utils import kernel_exec as utils
 import akg.composite.peel as pt
 from tests.common.gen_json_data import gen_json_data
 from tests.st.composite.test_composite_json import _compare_func
+import multiprocessing
+import subprocess
 
 logging.getLogger().setLevel(logging.WARNING)
 
@@ -124,12 +126,15 @@ def recored_parallel_repo(desc, repo_path, args_and_plan):
     # save results to repo file when tuning time for composite is valid
     compute, shape, dtype = generate_trait(json.loads(desc))
     should_export = False
+    repo = None
     with open(repo_path, 'r') as f:
-        repo = json.loads(f.read())
+        json_str = f.read()
+        json_str = "{}" if json_str == "" else json_str
+        repo = json.loads(json_str)
         if get_repo(repo, [compute, shape, dtype]) is None:
             should_export = True
     if should_export:
-        with open(repo_path, "a") as f:
+        with open(repo_path, "w") as f:
             write_obj = {}
             plans = [{"block_plan": plan[0], "peel": plan[1], **args} for args, plan in args_and_plan]
             write_obj[compute] = {
@@ -139,7 +144,11 @@ def recored_parallel_repo(desc, repo_path, args_and_plan):
                     }
                 }
             }
-            f.write(json.dumps(write_obj))
+            repo.update(write_obj)
+            f.write(json.dumps(repo, indent=4))
+        print("Success! Record done!")
+    else:
+        print("No need to record!")
     return
 
 
@@ -153,21 +162,26 @@ def plan_block(candidate: list):
             for space in peel_spaces:
                 # Only try one axis peel
                 if len(space) == 1:
-                    axis, tile = space
+                    axis, tile = space[0]
                     if tile == block:
-                        return True, "{} {}".format(axis, tile)
+                        return True, axis
             return False, None
 
         plans = []
-        for bc, [_, spaces, _] in zip(block_candidate, candidate):
+        for bc, [peel_info, spaces, _] in zip(block_candidate, candidate):
             bc = bc if bc > 0 else 1
+            hit = False
+            peel_axis = None
             for i in range(bc):
                 # spaces: [[[0, 20], [2, 16]], [[0, 10], [2, 16]], ...]
-                hit, peel_config = _judge_divie(bc - i, spaces)
+                hit, peel_axis = _judge_divie(bc - i, spaces)
                 if hit:
-                    plans.append([bc - i, peel_config])
-            raise RuntimeError("Cannot make block plan!")
-        # plans: [[16, "0 16"], [8, "2 8"], ...]
+                    break
+            if not hit:
+                raise RuntimeError("Cannot make block plan!")
+            peel_config = "{} {}".format(peel_axis, peel_info[peel_axis])
+            plans.append((bc - i, peel_config))
+        # plans: [(16, "0 16"), (8, "2 8"), ...]
         return plans
 
     def _calculate_cost(peel):
@@ -177,7 +191,7 @@ def plan_block(candidate: list):
         return cost
 
     BLOCK_TOTAL = 32
-    costs = [_calculate_cost(peel) * tiling["elapse"] for peel, _, tiling in candidate]
+    costs = [_calculate_cost(peel) * info["elapse"] for peel, _, info in candidate]
     min_cost = min(costs)
     coefs = [cost / min_cost for cost in costs]
     core_base = BLOCK_TOTAL / sum(coefs)
@@ -190,6 +204,7 @@ def tune_parallel_segment(desc_in: str, repo_path: str):
         peel_space_strs = peel.get_peeling_space()
         res = {}
         peel_spaces = []
+        outer_axis = 1 << 64
         for peel_str in peel_space_strs:
             peel_list = [int(s) for s in peel_str.split(" ")]
             peel_space = [peel_list[i:i + 2] for i in range(0, len(peel_list), 2)]
@@ -197,21 +212,34 @@ def tune_parallel_segment(desc_in: str, repo_path: str):
                 # find maximum size for each axis
                 if tile > res.get(axis, 0):
                     res.update({axis: tile})
+                if axis < outer_axis:
+                    outer_axis = axis
             peel_spaces.append(peel_space)
-        res_peel_strs = ["{} {}".format(axis, tile) for axis, tile in res]
-        return res, " ".join(res_peel_strs), peel_spaces
+        return {outer_axis: res[outer_axis]}, "{} {}".format(outer_axis, res[outer_axis]), peel_spaces
 
     descs, _, _ = parallel_json_split(json.loads(desc_in))
     peels = [pt.composite_peel_analyze(desc) for desc in descs]
     candidates = []
     for peel in peels:
         peel_size, peel_dim_str, peel_spaces = _get_max_peel(peel)
-        body_desc = peel.get_peeled_body(peel_dim_str)  # only tune body.
+        body_desc = peel.get_peeled_desc(peel_dim_str)  # only tune body.
         best_tuned_info = tuning_with_1block(body_desc)  # here should return elapse time and tiling ars
-        candidates.append({peel_size, peel_spaces, best_tuned_info})
+        if best_tuned_info.get("elapse", float("inf")) == float("inf"):
+            print("Cannot get tuning info, will check body's elapse by profiling!")
+            with ProfilingDirCleaner() as pdc:
+                res = multiprocessing.Manager().dict()
+                p = multiprocessing.Process(target=get_profiling, args=(body_desc, None, res))
+                p.start()
+                p.join(timeout=600)
+                if p.is_alive():
+                    logging.warning("Timeout for {}!".format(body_desc))
+                    p.terminate()
+                if not res.get("cmp", None) or not res.get("run_time", None):
+                    raise RuntimeError("run error for {}!".format(body_desc))
+                best_tuned_info["elapse"] = res["run_time"]
     block_fusion_pans = plan_block(candidates)
     recored_parallel_repo(desc_in, repo_path,
-                          [(tuned_info["args"], pan) for [_, _, tuned_info], pan in zip(candidates, block_fusion_pans)])
+                          [(tuned_info["args"], plan) for [_, _, tuned_info], plan in zip(candidates, block_fusion_pans)])
 
 
 def tune_stitch_segment(desc_in: str):
