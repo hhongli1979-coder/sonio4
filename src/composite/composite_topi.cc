@@ -249,6 +249,18 @@ TVM_REGISTER_GLOBAL("Rsqrt").set_body([](TVMArgs args, TVMRetValue *rv) {
 
 TVM_REGISTER_GLOBAL("Sqrt").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::sqrt); });
 
+TVM_REGISTER_GLOBAL("IsNan").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::isnan);
+});
+
+TVM_REGISTER_GLOBAL("IsInf").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::isinf);
+});
+
+TVM_REGISTER_GLOBAL("IsFinite").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::isfinite);
+});
+
 TVM_REGISTER_GLOBAL("ExpandDims").set_body([](TVMArgs args, TVMRetValue *rv) {
   auto ref = [](OpAttr attrs) -> int {
     CHECK(attrs.count("axis"));

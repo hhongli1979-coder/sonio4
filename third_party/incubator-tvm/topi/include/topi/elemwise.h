@@ -58,6 +58,8 @@ TOPI_DECLARE_UNARY_OP(cos);
 TOPI_DECLARE_UNARY_OP(sin);
 TOPI_DECLARE_UNARY_OP(atan);
 TOPI_DECLARE_UNARY_OP(isnan);
+TOPI_DECLARE_UNARY_OP(isinf);
+TOPI_DECLARE_UNARY_OP(isfinite);
 
 /*
  * \brief Fast_tanh_float implementation from Eigen
