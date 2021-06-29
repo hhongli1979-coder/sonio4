@@ -582,6 +582,37 @@ def _enable_auto_inline(kernel_info):
     return False
 
 
+def split_stitch_attr(attr, split_num):
+    common_attr = {}
+    sub_attr = [{} for _ in range(split_num)]
+    if attr is None or not isinstance(attr, dict):
+        return common_attr, sub_attr
+    for k, v in attr.items():
+        if isinstance(k, str) and k.startswith("sub_attr_"):
+            continue
+        common_attr[k] = v
+    for i in range(split_num):
+        key = "sub_attr_" + str(i + 1)
+        if key in attr:
+            for k, v in attr[key].items():
+                sub_attr[i][k] = v
+    return common_attr, sub_attr
+
+
+def combine_stitch_attr(common_attr, sub_attr):
+    attr = {}
+    for k, v in common_attr.items():
+        attr[k] = v
+    for i, a in enumerate(sub_attr):
+        if not a:
+            continue
+        key = "sub_attr_" + str(i + 1)
+        attr[key] = {}
+        for k, v in a.items():
+            attr[key][k] = v
+    return attr
+
+
 def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
     """
     build kernel with compute description in json format
@@ -660,10 +691,9 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
         attr["pragma_rmselfdep"] = _pragma_rmselfdep(desc_d)
         attr["enable_auto_inline"] = _enable_auto_inline(desc_d)
         attr = _auto_set_single_block(desc_d, attr)
-        if given_attrs:
+        if given_attrs is not None:
             for key, value in given_attrs.items():
-                if not attr.get(key):
-                    attr[key] = value
+                attr[key] = value
             _, desc_s = _set_compute_attrs(desc_d, attr)
         elif use_repo:
             compute, shape, dtype = generate_trait(desc_d)
@@ -698,6 +728,11 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
         repo_attr = get_repo([compute, shape, dtype, 'BlockPlan'], repository, {})
         return repo_attr
 
+    def get_stitch_repo(desc_d):
+        compute, shape, dtype = generate_trait(desc_d)
+        repo_attr = get_repo([compute, shape, dtype, 'metadata', 'attrs'], repository, {})
+        return repo_attr
+
     if 'parallel_fusion' in desc_d_in or 'buffer_stitch' in desc_d_in:
         block_jsons, input_tensor_name, output_tensor_name, attrs_list, alloc_map_list, reuse_map_list, \
             clean_op_map_list = _json_need_split(desc_d_in, attr, True, "cce")
@@ -713,9 +748,21 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
                 for i, [cur_json, cur_attr] in enumerate(zip(block_jsons, attrs_list)):
                     block_jsons[i], attrs_list[i] = update_attr(cur_json, json.loads(cur_json), cur_attr, False)
         else:
-            desc_s, attr = update_attr(desc_s_in, desc_d_in, attr)
+            split_jsons_num = len(block_jsons[0])
+            common_attr, sub_attr = split_stitch_attr(attrs_list[0], split_jsons_num)
+            stitch_repo = get_stitch_repo(desc_d_in)
+            if stitch_repo:
+                common_attr_repo, sub_attr_repo = split_stitch_attr(stitch_repo, split_jsons_num)
+                common_attr.update(common_attr_repo)
+                for i, cur_json in enumerate(block_jsons[0]):
+                    block_jsons[0][i], sub_attr[i] = update_attr(cur_json, json.loads(cur_json), sub_attr[i],
+                                                                 sub_attr_repo[i])
+            else:
+                for i, cur_json in enumerate(block_jsons[0]):
+                    block_jsons[0][i], sub_attr[i] = update_attr(cur_json, json.loads(cur_json), sub_attr[i], {})
+            attrs_list[0] = combine_stitch_attr(common_attr, sub_attr)
         func = tvm.get_global_func("composite_with_json_list")
-        return func(block_jsons, input_tensor_name, output_tensor_name, alloc_map_list, reuse_map_list, \
+        return func(block_jsons, input_tensor_name, output_tensor_name, alloc_map_list, reuse_map_list,
                     clean_op_map_list, attrs_list, True, "cce")
 
     desc_s, attr = update_attr(desc_s_in, desc_d_in, attr)

@@ -891,7 +891,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
       // Set compile attr for current split json
       Map<std::string, NodeRef> new_attrs;
       new_attrs.Set("enable_multicore", make_const(Int(32), 0));
-      auto tiling_idx = "tiling_" + std::to_string(each_ir_idx_);
+      auto tiling_idx = "sub_attr_" + std::to_string(each_ir_idx_);
       for (const auto &it : attrs) {
         if (it.first != tiling_idx) {
           new_attrs.Set(it.first, it.second);
