@@ -652,7 +652,7 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
         attr["enable_auto_inline"] = _enable_auto_inline(desc_d)
         attr = _auto_set_single_block(desc_d, attr)
         if given_attrs:
-            for key, value in given_attrs:
+            for key, value in given_attrs.items():
                 if not attr.get(key):
                     attr[key] = value
             _, desc_s = _set_compute_attrs(desc_d, attr)
