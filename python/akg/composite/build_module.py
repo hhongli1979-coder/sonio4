@@ -228,6 +228,14 @@ def parse_merged_json(desc_d, stitch_tensor_name, input_tensor_name, output_tens
 
     return extra_subgraph_output, list(final_output_list), final_output_within_graph
 
+def get_type_bits(data_type):
+    type_bits = 1
+    if data_type == 'float32':
+        type_bits = 32
+    if data_type == 'float16':
+        type_bits = 16
+    return type_bits
+
 def collect_subgraph_info(desc_d, sub_stitch_graphs, req_map, input_tensor_name, output_tensor_name, stitch_node_list):
     inplace_assign_map = {}
     fake_output_list = []
@@ -245,8 +253,9 @@ def collect_subgraph_info(desc_d, sub_stitch_graphs, req_map, input_tensor_name,
                 if out_tensor_name in sg.tensors:
                     sg.ops.append(op_info)
                     if out_tensor_name in req_map:
-                        if out_desc['shape']:
-                            req_map[out_tensor_name] = reduce(lambda x, y: x * y, out_desc['shape'])
+                        if out_desc['shape'] and out_desc['data_type']:
+                            type_bits = get_type_bits(out_desc['data_type'])
+                            req_map[out_tensor_name] = reduce(lambda x, y: x * y, out_desc['shape']) * type_bits
                         else:
                             req_map[out_tensor_name] = 1
 
