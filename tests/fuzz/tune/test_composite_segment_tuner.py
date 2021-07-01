@@ -248,18 +248,19 @@ def get_max_alloc(alloc_map):
             max = i[1]
     return max
 
-def get_continuous_space(space):
+def get_block_condidate_space(space):
     peel_spaces = []
     for peel_str in space:
         peel_list = [int(s) for s in peel_str.split(" ")]
         peel_space = [peel_list[i:i + 2] for i in range(0, len(peel_list), 2)]
-        continuous = True
         pre_axis = peel_space[0][0] - 1
-        for axis, _ in peel_space:
+        peel_size = 1
+        for axis, peel in peel_space:
             if axis != pre_axis + 1:
-                continuous = False
+                break
             pre_axis = axis
-        if continuous:
+            peel_size *= peel
+        if peel_size % 32 == 0:
             peel_spaces.append(peel_str)
     return peel_spaces
 
@@ -283,7 +284,7 @@ def tune_stitch_segment(desc_in: str):
     peeling_spaces = [p.get_peeling_space() for p in peels]
     best_tuning_info = {"run_time": float("inf"), "attrs": None}
     peeling_spaces = reduce(lambda x, y: set(x).intersection(set(y)), peeling_spaces)
-    peeling_spaces = get_continuous_space(peeling_spaces)
+    peeling_spaces = get_block_condidate_space(peeling_spaces)
     peeling_spaces = remove_buffer_exceed_space(peeling_spaces, max_alloc)
     print(peeling_spaces)
     for peeling in peeling_spaces:
