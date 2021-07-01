@@ -764,10 +764,10 @@ def _build_to_module(desc_s_in, desc_d_in, attr=None, use_repo=True):
                 for i, [cur_json, cur_attr, cur_plan] in enumerate(zip(block_jsons, attrs_list, parallel_repo)):
                     # When BlockPlan is active, the body should be run as single block
                     cur_attr["enable_multicore"] = 0
-                    block_jsons[i], attrs_list[i] = update_attr(cur_json, json.loads(cur_json), cur_attr, cur_plan, False)
+                    block_jsons[i], attrs_list[i] = update_attr(cur_json, json.loads(cur_json), cur_attr, cur_plan["attrs"], False)
             else:
                 for i, [cur_json, cur_attr] in enumerate(zip(block_jsons, attrs_list)):
-                    block_jsons[i], attrs_list[i] = update_attr(cur_json, json.loads(cur_json), cur_attr, False)
+                    block_jsons[i], attrs_list[i] = update_attr(cur_json, json.loads(cur_json), cur_attr, None, False)
         else:
             split_jsons_num = len(block_jsons[0])
             common_attr, sub_attr = split_stitch_attr(attrs_list[0], split_jsons_num)

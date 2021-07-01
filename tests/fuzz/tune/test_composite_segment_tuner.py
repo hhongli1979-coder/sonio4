@@ -120,33 +120,43 @@ def get_repo(repo, keys, default=None):
 
 
 def recored_parallel_repo(desc, repo_path, args_and_plan):
-    # args_and_plan: [(tuned_info, [16, "0 16"]), ...]
-    # save results to repo file when tuning time for composite is valid
-    compute, shape, dtype = generate_trait(json.loads(desc))
-    should_export = False
-    repo = None
-    with open(repo_path, 'r') as f:
-        json_str = f.read()
-        json_str = "{}" if json_str == "" else json_str
-        repo = json.loads(json_str)
-        if get_repo(repo, [compute, shape, dtype]) is None:
-            should_export = True
-    if should_export:
-        with open(repo_path, "w") as f:
-            write_obj = {}
-            plans = [{"block_plan": plan[0], "peel": plan[1], **args} for args, plan in args_and_plan]
-            write_obj[compute] = {
-                shape: {
-                    dtype: {
-                        "BlockPlan": plans
-                    }
+    desc_json = json.loads(desc)
+    compute, shape, dtype = generate_trait(desc_json)
+    should_export = True
+    repo = {}
+    if os.path.isfile(repo_path):
+        with open(repo_path, 'r') as f:
+            json_str = f.read()
+            json_str = "{}" if json_str == "" else json_str
+            repo = json.loads(json_str)
+            if get_repo(repo, [compute, shape, dtype]):
+                should_export = False
+    if not should_export:
+        logging.warning("{} already exist in repo!".format(desc_json["op"]))
+        return
+
+    with open(repo_path, "w") as f:
+        write_obj = {}
+        plans = [
+            {
+                "attrs": {
+                    "block_plan": plan[0],
+                    "peeling": plan[1],
+                    **args["args"]
+                },
+                "best_cycles": args["elapse"]
+            } for args, plan in args_and_plan]
+        write_obj[compute] = {
+            shape: {
+                dtype: {
+                    "BlockPlan": plans,
+                    "file_name": desc_json["op"]
                 }
             }
-            repo.update(write_obj)
-            f.write(json.dumps(repo, indent=4))
-        print("Success! Record done!")
-    else:
-        print("No need to record!")
+        }
+        repo.update(write_obj)
+        f.write(json.dumps(repo, indent=4))
+    logging.info("Success! Record done!")
     return
 
 
@@ -188,29 +198,31 @@ def recored_stitch_repo(desc, repo_path, tuning_info):
 
 def plan_block(candidate: list):
     def _get_blocks_by_candidate(block_candidate, candidate):
-        def _judge_divie(block, peel_spaces):
+        def _judge_divie(block, axis, peel_spaces):
             for space in peel_spaces:
                 # Only try one axis peel
                 if len(space) == 1:
-                    axis, tile = space[0]
-                    if tile == block:
-                        return True, axis
-            return False, None
+                    axis_tmp, tile_tmp = space[0]
+                    if axis_tmp == axis and tile_tmp == block:
+                        return True
+            return False
 
         plans = []
         for bc, [peel_info, spaces, _] in zip(block_candidate, candidate):
             bc = bc if bc > 0 else 1
             hit = False
-            peel_axis = None
+            peel_axis, _ = list(peel_info.items())[0] # only one outer axis
+            block_hint = bc
             for i in range(bc):
                 # spaces: [[[0, 20], [2, 16]], [[0, 10], [2, 16]], ...]
-                hit, peel_axis = _judge_divie(bc - i, spaces)
+                hit = _judge_divie(bc - i, peel_axis, spaces)
                 if hit:
+                    block_hint = bc - i
                     break
             if not hit:
                 raise RuntimeError("Cannot make block plan!")
             peel_config = "{} {}".format(peel_axis, peel_info[peel_axis])
-            plans.append((bc - i, peel_config))
+            plans.append((block_hint, peel_config))
         # plans: [(16, "0 16"), (8, "2 8"), ...]
         return plans
 
@@ -231,6 +243,7 @@ def plan_block(candidate: list):
 
 def tune_parallel_segment(desc_in: str, repo_path: str):
     def _get_max_peel(peel):
+        # only outer peel axis now.
         peel_space_strs = peel.get_peeling_space()
         res = {}
         peel_spaces = []
@@ -258,7 +271,7 @@ def tune_parallel_segment(desc_in: str, repo_path: str):
             print("Cannot get tuning info, will check body's elapse by profiling!")
             with ProfilingDirCleaner() as pdc:
                 res = multiprocessing.Manager().dict()
-                p = multiprocessing.Process(target=get_profiling, args=(body_desc, None, res))
+                p = multiprocessing.Process(target=get_profiling, args=(body_desc, res))
                 p.start()
                 p.join(timeout=600)
                 if p.is_alive():
@@ -267,9 +280,12 @@ def tune_parallel_segment(desc_in: str, repo_path: str):
                 if not res.get("cmp", None) or not res.get("run_time", None):
                     raise RuntimeError("run error for {}!".format(body_desc))
                 best_tuned_info["elapse"] = res["run_time"]
+                if "args" not in best_tuned_info:
+                    best_tuned_info["args"] = {}
+        candidates.append((peel_size, peel_spaces, best_tuned_info))
     block_fusion_pans = plan_block(candidates)
     recored_parallel_repo(desc_in, repo_path,
-                          [(tuned_info["args"], plan) for [_, _, tuned_info], plan in
+                          [(tuned_info, plan) for [_, _, tuned_info], plan in
                            zip(candidates, block_fusion_pans)])
 
 
@@ -369,7 +385,7 @@ def tune_composite_segment(json_str, repo_path=""):
         tune_parallel_segment(json_str, repo_path)
     elif "buffer_stitch" in desc:
         tune_stitch_segment(json_str, repo_path)
-
+recored_stitch_repo
 
 def tune_single_file(input_file, repo_path):
     if not input_file.endswith(".info") and not input_file.endswith(".json"):
