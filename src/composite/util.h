@@ -77,8 +77,7 @@ using FuncExprMap = std::unordered_map<FunctionRef, Expr, NodeHash, NodeEqual>;
 using NodeMap = std::unordered_map<NodeRef, NodeRef, NodeHash, NodeEqual>;
 
 struct PeelInfo {
-  // todo: if support peel inner axis, need change struct to map: axis -> size
-  int size{0};
+  std::map<int, int> peels;
   std::unordered_set<std::string> peeled_tensors;
   Array<NodeRef> real_peeled_tensors;
 };

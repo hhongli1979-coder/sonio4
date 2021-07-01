@@ -681,14 +681,20 @@ class CompositeJsonListGpu : public CompositeJsonList {
 class AddPeelInfoForLoop : public IRMutator {
  public:
   AddPeelInfoForLoop(const PeelInfo &peel_info, const Map<Tensor, Buffer> &extern_buffer)
-      : peel_info_(peel_info), extern_buffer_(extern_buffer) {}
+      : peel_info_(peel_info), extern_buffer_(extern_buffer) {
+    for (auto &kv : peel_info_.peels) {
+      loop_var_[kv.first] = Var("peel_" + std::to_string(kv.first));
+    }
+  }
 
   Stmt Run(Stmt &s) {
     for (const auto &it : extern_buffer_) {
       s = ir::TensorSubstitute2(s, it.second->name, it.first->op, it.first->value_index);
     }
     s = this->Mutate(s);
-    s = For::make(loop_var_, 0, peel_info_.size, ForType::Serial, DeviceAPI::None, s);
+    for (auto it = loop_var_.rbegin(); it != loop_var_.rend(); ++it) {
+      s = For::make(it->second, 0, peel_info_.peels[it->first], ForType::Serial, DeviceAPI::None, s);
+    }
     return s;
   }
 
@@ -698,32 +704,31 @@ class AddPeelInfoForLoop : public IRMutator {
     }
     return false;
   }
+  Array<Expr> FixArgs(const Array<Expr> &args) {
+    Array<Expr> new_args;
+    for (size_t i = 0; i < args.size(); ++i) {
+      if (peel_info_.peels.find(i) != peel_info_.peels.end()) {
+        new_args.push_back(loop_var_[i]);
+      }
+      new_args.push_back(args[i]);
+    }
+    return new_args;
+  }
   Expr Mutate_(const Call *op, const Expr &e) final {
     if (op->func.defined() && IsPeeledTensor(op->func->func_name())) {
-      Array<Expr> new_args;
-      new_args.push_back(loop_var_);
-      for (auto &arg : op->args) {
-        new_args.push_back(arg);
-      }
-      return Call::make(op->type, op->name, new_args, op->call_type, op->func, op->value_index);
+      return Call::make(op->type, op->name, FixArgs(op->args), op->call_type, op->func, op->value_index);
     }
     return IRMutator::Mutate_(op, e);
   }
   Stmt Mutate_(const Provide *op, const Stmt &s) final {
     if (IsPeeledTensor(op->func->func_name())) {
-      // todo: if support peel inner axis, new args need adapt
-      Array<Expr> new_args;
-      new_args.push_back(loop_var_);
-      for (auto &arg : op->args) {
-        new_args.push_back(arg);
-      }
-      return Provide::make(op->func, op->value_index, this->Mutate(op->value), new_args);
+      return Provide::make(op->func, op->value_index, this->Mutate(op->value), FixArgs(op->args));
     }
     return IRMutator::Mutate_(op, s);
   }
 
  private:
-  Var loop_var_{"peel_axis"};
+  std::map<int, Var> loop_var_;
   PeelInfo peel_info_;
   Map<Tensor, Buffer> extern_buffer_;
 };
@@ -758,7 +763,9 @@ class CompositeJsonListAscend : public CompositeJsonList {
       CHECK(peeling);
       auto parsed_peeling = Str2Peeling(peeling->value);
       CHECK(!parsed_peeling.empty());
-      peel_info.size = parsed_peeling[0].second;
+      for (auto &kv : parsed_peeling) {
+        peel_info.peels.insert(kv);
+      }
       for (auto &item : peeled_tensors_) LOG(INFO) << item;
       peel_info.peeled_tensors = peeled_tensors_;
     }
@@ -818,10 +825,13 @@ class CompositeJsonListAscend : public CompositeJsonList {
         bool changed = false;
         for (auto &t : peel_info.real_peeled_tensors) {
           if (x == t) {
+            auto old_shape = x.as<BufferNode>()->shape;
             Array<Expr> new_shape;
-            new_shape.push_back(Expr(peel_info.size));
-            for (auto &s : x.as<BufferNode>()->shape) {
-              new_shape.push_back(s);
+            for (size_t i = 0; i < old_shape.size(); ++i) {
+              if (peel_info.peels.find(i) != peel_info.peels.end()) {
+                new_shape.push_back(peel_info.peels[i]);
+              }
+              new_shape.push_back(old_shape[i]);
             }
             auto config = GetConfig();
             Tensor tt = air::placeholder(new_shape, x.as<BufferNode>()->dtype, x.as<BufferNode>()->name);
