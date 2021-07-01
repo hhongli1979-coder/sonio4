@@ -83,6 +83,21 @@ static inline __device__ __host__ half hexpm1(half x) {
   float result = expm1(tmp_x);
   return __float2half(result);
 }
+static inline __device__ __host__ half fmod(half lhs, half rhs) {
+  float l = __half2float(lhs);
+  float r = __half2float(rhs);
+  float data_div = l / r;
+  float data_div_min = data_div < 0.0 ? data_div : 0.0;
+  float data_div_max = data_div > 0.0 ? data_div : 0.0;
+  float data_div_max_floor = floorf(data_div_max);
+  float data_div_min_ceil = ceilf(data_div_min);
+  float data_div_res = data_div_max_floor + data_div_min_ceil;
+  return __float2half_rn(l - data_div_res * r);
+}
+static inline __device__ __host__ half herf(half x) {
+  half result = erff(x);
+  return result;
+}
 )";
 
 #endif  // AKG_CODEGEN_LITERAL_CUDA_HALF_T_H_
