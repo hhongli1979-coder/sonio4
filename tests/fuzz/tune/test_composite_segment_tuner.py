@@ -241,15 +241,55 @@ def tune_parallel_segment(desc_in: str, repo_path: str):
     recored_parallel_repo(desc_in, repo_path,
                           [(tuned_info["args"], plan) for [_, _, tuned_info], plan in zip(candidates, block_fusion_pans)])
 
+def get_max_alloc(alloc_map):
+    max = 0
+    for i in alloc_map.values():
+        if len(i) == 2 and max < i[1]:
+            max = i[1]
+    return max
+
+def get_continuous_space(space):
+    peel_spaces = []
+    for peel_str in space:
+        peel_list = [int(s) for s in peel_str.split(" ")]
+        peel_space = [peel_list[i:i + 2] for i in range(0, len(peel_list), 2)]
+        continuous = True
+        pre_axis = peel_space[0][0] - 1
+        for axis, _ in peel_space:
+            if axis != pre_axis + 1:
+                continuous = False
+            pre_axis = axis
+        if continuous:
+            peel_spaces.append(peel_str)
+    return peel_spaces
+
+def remove_buffer_exceed_space(space, max_alloc):
+    peel_spaces = []
+    for peel_str in space:
+        peel_list = [int(s) for s in peel_str.split(" ")]
+        peel_space = [peel_list[i:i + 2] for i in range(0, len(peel_list), 2)]
+        peel_size = 1
+        for axis, peel in peel_space:
+            peel_size *= peel
+        # for ascend l1 buffer
+        if max_alloc // peel_size <= 8388608:
+            peel_spaces.append(peel_str)
+    return peel_spaces
 
 def tune_stitch_segment(desc_in: str):
-    descs, _, _, _, _, _ = stitch_json_split(json.loads(desc_in))
+    descs, _, _, alloc_map, _, _ = stitch_json_split(json.loads(desc_in))
+    max_alloc = get_max_alloc(alloc_map)
     peels = [pt.composite_peel_analyze(desc) for desc in descs]
     peeling_spaces = [p.get_peeling_space() for p in peels]
     best_tuning_info = {"run_time": float("inf"), "attrs": None}
-    for peeling in reduce(lambda x, y: set(x).intersection(set(y)), peeling_spaces):
+    peeling_spaces = reduce(lambda x, y: set(x).intersection(set(y)), peeling_spaces)
+    peeling_spaces = get_continuous_space(peeling_spaces)
+    peeling_spaces = remove_buffer_exceed_space(peeling_spaces, max_alloc)
+    print(peeling_spaces)
+    for peeling in peeling_spaces:
         with ProfilingDirCleaner():
             try:
+                print("====== try peeling begin: {}".format(peeling))
                 peel_descs = [peels[i].get_peeled_desc(peeling) for i in range(len(descs))]
                 # tuning for each split json
                 tilings = [tuning_with_1block(peel_desc)["args"] for peel_desc in peel_descs]
@@ -274,6 +314,7 @@ def tune_stitch_segment(desc_in: str):
                         results.get("run_time", float("inf")) < best_tuning_info["run_time"]:
                     best_tuning_info["run_time"] = results["run_time"]
                     best_tuning_info["attrs"] = results["attrs"]
+                print("====== try peeling finish: {}".format(peeling))
             except BaseException:
                 logging.warning(traceback.format_exc())
     print("====== best_tuning_info: {}".format(best_tuning_info))
