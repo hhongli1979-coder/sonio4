@@ -21,6 +21,13 @@
  * \file cuda_half_t.h
  * \brief half_t (fp16) definition for cuda codegen.
  */
+
+/*
+ * 2021.7.07
+ *   Add inline function for Mod op fusion:
+ *     static inline __device__ __host__ half fmod(half lhs, half rhs)
+ */
+
 #ifndef TVM_CODEGEN_LITERAL_CUDA_HALF_T_H_
 #define TVM_CODEGEN_LITERAL_CUDA_HALF_T_H_
 
@@ -295,6 +302,17 @@ static inline __device__ __host__ half htanh(half x) {
   float tmp_x = __half2float(x);
   float result = tanhf(tmp_x);
   return __float2half(result);
+}
+static inline __device__ __host__ half fmod(half lhs, half rhs) {
+  float l = __half2float(lhs);
+  float r = __half2float(rhs);
+  float data_div = l / r;
+  float data_div_min = data_div < 0.0 ? data_div : 0.0;
+  float data_div_max = data_div > 0.0 ? data_div : 0.0;
+  float data_div_max_floor = floorf(data_div_max);
+  float data_div_min_ceil = ceilf(data_div_min);
+  float data_div_res = data_div_max_floor + data_div_min_ceil;
+  return __float2half_rn(l - data_div_res * r);
 }
 )";
 

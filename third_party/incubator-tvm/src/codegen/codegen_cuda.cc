@@ -71,6 +71,12 @@
  *   Add function for GEMM op fusion on TensorCore.
  */
 
+/*
+ * 2021.7.07
+ *   Add function for Mod op fusion: VisitExpr_(const Mod* op, std::ostream& os).
+ *   If op is int type, generate code: op->a % op->b, else fmod(op->a, op->b).
+ */
+
 #include "codegen_cuda.h"
 
 #include <tvm/base.h>
@@ -704,6 +710,22 @@ void CodeGenCUDA::VisitExpr_(const Load* op, std::ostream& os) {
   } else {
     CodeGenC::VisitExpr_(op, os);
   }
+}
+
+void CodeGenCUDA::VisitExpr_(const Mod* op, std::ostream& os) {
+  if (op->type.is_float()) {
+    os << "fmod" << '(';
+    this->PrintExpr(op->a, os);
+    os << ", ";
+    this->PrintExpr(op->b, os);
+    os << ')';
+  } else {
+    os << '(';
+    this->PrintExpr(op->a, os);
+    os << ' ' << '%' << ' ';
+    this->PrintExpr(op->b, os);
+    os << ')';
+  }  
 }
 
 void CodeGenCUDA::VisitStmt_(const Store* op) {
