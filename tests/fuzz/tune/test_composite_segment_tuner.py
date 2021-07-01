@@ -1,4 +1,4 @@
-# Copyright 2020 Huawei Technologies Co., Ltd
+# Copyright 2021 Huawei Technologies Co., Ltd
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -33,10 +33,8 @@ from akg.utils import kernel_exec as utils
 import akg.composite.peel as pt
 from tests.common.gen_json_data import gen_json_data
 from tests.st.composite.test_composite_json import _compare_func
-import multiprocessing
-import subprocess
 
-logging.getLogger().setLevel(logging.WARNING)
+logging.getLogger().setLevel(logging.INFO)
 
 
 def print_usage():
@@ -152,8 +150,40 @@ def recored_parallel_repo(desc, repo_path, args_and_plan):
     return
 
 
-def recored_stitch_repo(desc, repo_path, args):
-    return
+def recored_stitch_repo(desc, repo_path, tuning_info):
+    desc_dict = json.loads(desc)
+    compute, shape, dtype = generate_trait(desc_dict)
+    should_export = True
+    repo = {}
+    if os.path.isfile(repo_path):
+        with open(repo_path, 'r') as f:
+            json_str = f.read()
+            json_str = "{}" if json_str == "" else json_str
+            repo = json.loads(json_str)
+            if get_repo(repo, [compute, shape, dtype, "metadata", "attrs"]) is not None:
+                should_export = False
+    if not should_export:
+        logging.warning("{} already exist in repo!".format(desc_dict["op"]))
+        return
+    with open(repo_path, 'w') as f:
+        write_obj = {
+            compute: {
+                shape: {
+                    dtype: {
+                        "metadata": {
+                            "attrs": {},
+                            "best_cycles": tuning_info["run_time"],
+                            "file_name": desc_dict["op"]
+                        }
+                    }
+                }
+            }
+        }
+        for k, v in tuning_info["attrs"].items():
+            write_obj[compute][shape][dtype]["metadata"]["attrs"][k] = v
+        repo.update(write_obj)
+        f.write(json.dumps(repo, indent=4))
+        logging.info("Success! Record done!")
 
 
 def plan_block(candidate: list):
@@ -239,7 +269,9 @@ def tune_parallel_segment(desc_in: str, repo_path: str):
                 best_tuned_info["elapse"] = res["run_time"]
     block_fusion_pans = plan_block(candidates)
     recored_parallel_repo(desc_in, repo_path,
-                          [(tuned_info["args"], plan) for [_, _, tuned_info], plan in zip(candidates, block_fusion_pans)])
+                          [(tuned_info["args"], plan) for [_, _, tuned_info], plan in
+                           zip(candidates, block_fusion_pans)])
+
 
 def get_max_alloc(alloc_map):
     max = 0
@@ -247,6 +279,7 @@ def get_max_alloc(alloc_map):
         if len(i) == 2 and max < i[1]:
             max = i[1]
     return max
+
 
 def get_block_condidate_space(space):
     peel_spaces = []
@@ -264,6 +297,7 @@ def get_block_condidate_space(space):
             peel_spaces.append(peel_str)
     return peel_spaces
 
+
 def remove_buffer_exceed_space(space, max_alloc):
     peel_spaces = []
     for peel_str in space:
@@ -277,7 +311,8 @@ def remove_buffer_exceed_space(space, max_alloc):
             peel_spaces.append(peel_str)
     return peel_spaces
 
-def tune_stitch_segment(desc_in: str):
+
+def tune_stitch_segment(desc_in: str, repo_path: str):
     descs, _, _, alloc_map, _, _ = stitch_json_split(json.loads(desc_in))
     max_alloc = get_max_alloc(alloc_map)
     peels = [pt.composite_peel_analyze(desc) for desc in descs]
@@ -287,19 +322,22 @@ def tune_stitch_segment(desc_in: str):
     peeling_spaces = get_block_condidate_space(peeling_spaces)
     peeling_spaces = remove_buffer_exceed_space(peeling_spaces, max_alloc)
     print(peeling_spaces)
-    for peeling in peeling_spaces:
+    for idx, peeling in enumerate(peeling_spaces):
         with ProfilingDirCleaner():
             try:
-                print("====== try peeling begin: {}".format(peeling))
                 peel_descs = [peels[i].get_peeled_desc(peeling) for i in range(len(descs))]
                 # tuning for each split json
-                tilings = [tuning_with_1block(peel_desc)["args"] for peel_desc in peel_descs]
+                tilings = []
+                for desc_idx, peel_desc in enumerate(peel_descs):
+                    logging.info("=============== Current peeling: {} [{}/{}], tuning sub json [{}/{}] =============="
+                                 .format(peeling, idx + 1, len(peeling_spaces), desc_idx + 1, len(peel_descs)))
+                    tilings.append(tuning_with_1block(peel_desc)["args"])
 
                 attrs = {"peeling": peeling}
                 for i, t in enumerate(tilings):
                     if not t:  # t is {}, which means the best tiling is auto tiling
                         continue
-                    tiling_idx = "tiling_" + str(i + 1)
+                    tiling_idx = "sub_attr_" + str(i + 1)
                     attrs[tiling_idx] = t
 
                 # profiling in current config
@@ -311,14 +349,18 @@ def tune_stitch_segment(desc_in: str):
                     logging.warning("Time out in current config: {}".format(attrs))
                     p.terminate()
 
+                logging.info("=============== attrs: {}, profiling result: {} ===============".format(attrs, results))
                 if results.get("cmp", None) is True and \
                         results.get("run_time", float("inf")) < best_tuning_info["run_time"]:
                     best_tuning_info["run_time"] = results["run_time"]
-                    best_tuning_info["attrs"] = results["attrs"]
-                print("====== try peeling finish: {}".format(peeling))
+                    best_tuning_info["attrs"] = attrs
             except BaseException:
                 logging.warning(traceback.format_exc())
-    print("====== best_tuning_info: {}".format(best_tuning_info))
+    if best_tuning_info["run_time"] != float("inf"):
+        logging.info("Tuning finished, best tuning info: {}".format(best_tuning_info))
+        recored_stitch_repo(desc_in, repo_path, best_tuning_info)
+    else:
+        logging.info("Tuning finished, but can not find a best tuning info for current json!")
 
 
 def tune_composite_segment(json_str, repo_path=""):
@@ -326,7 +368,7 @@ def tune_composite_segment(json_str, repo_path=""):
     if "parallel_fusion" in desc:
         tune_parallel_segment(json_str, repo_path)
     elif "buffer_stitch" in desc:
-        tune_stitch_segment(json_str)
+        tune_stitch_segment(json_str, repo_path)
 
 
 def tune_single_file(input_file, repo_path):
