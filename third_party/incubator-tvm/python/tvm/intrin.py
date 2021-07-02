@@ -320,6 +320,36 @@ def atan(x):
     """
     return call_pure_intrin(x.dtype, "atan", x)
 
+def asinh(x):
+    """Take asinh of input x.
+
+    Parameters
+    ----------
+    x : Expr
+        Input argument.
+
+    Returns
+    -------
+    y : Expr
+        The result.
+    """
+    return call_pure_intrin(x.dtype, "asinh", x)
+
+def acosh(x):
+    """Take acosh of input x.
+
+    Parameters
+    ----------
+    x : Expr
+        Input argument.
+
+    Returns
+    -------
+    y : Expr
+        The result.
+    """
+    return call_pure_intrin(x.dtype, "acosh", x)
+
 def sqrt(x):
     """Take square root of input x.
 

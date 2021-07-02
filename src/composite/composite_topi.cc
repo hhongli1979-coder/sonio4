@@ -172,6 +172,30 @@ void CommonMaximumGrad(TVMArgs args, TVMRetValue *rv, bool ge) {
 
 TVM_REGISTER_GLOBAL("Abs").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::abs); });
 
+TVM_REGISTER_GLOBAL("Asinh").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::asinh);
+});
+
+TVM_REGISTER_GLOBAL("Acosh").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::acosh);
+});
+
+TVM_REGISTER_GLOBAL("LogicalNot").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::logical_not);
+});
+
+TVM_REGISTER_GLOBAL("LogicalAnd").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::logical_and);
+});
+
+TVM_REGISTER_GLOBAL("LogicalOr").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::logical_or);
+});
+
+TVM_REGISTER_GLOBAL("NotEqual").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::not_equal);
+});
+
 TVM_REGISTER_GLOBAL("Round").set_body([](TVMArgs args, TVMRetValue *rv) {
   auto call = [](const air::Tensor &tensor) {
     std::string name = "T_round_" + tensor->op->name;

@@ -164,6 +164,38 @@ def atan(x):
     return tvm.compute(x.shape, lambda *i: tvm.atan(x(*i)))
 
 @tvm.tag_scope(tag=tag.ELEMWISE)
+def asinh(x):
+    """Take asinh of input x.
+
+    Parameters
+    ----------
+    x : tvm.Tensor
+        Input argument.
+
+    Returns
+    -------
+    y : tvm.Tensor
+        The result.
+    """
+    return tvm.compute(x.shape, lambda *i: tvm.asinh(x(*i)))
+
+@tvm.tag_scope(tag=tag.ELEMWISE)
+def acosh(x):
+    """Take acosh of input x.
+
+    Parameters
+    ----------
+    x : tvm.Tensor
+        Input argument.
+
+    Returns
+    -------
+    y : tvm.Tensor
+        The result.
+    """
+    return tvm.compute(x.shape, lambda *i: tvm.acosh(x(*i)))
+
+@tvm.tag_scope(tag=tag.ELEMWISE)
 def floor(x):
     """Take floor of input x.
 

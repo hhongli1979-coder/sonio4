@@ -116,7 +116,9 @@ namespace poly {
   X(pow)                          \
   X(isnan)                        \
   X(load_im2col_c1_buf)           \
-  X(tanh)
+  X(tanh)                         \
+  X(asinh)                        \
+  X(acosh)                        \
 
 #define GENERATE_ENUM(ENUM) ENUM,
 
@@ -166,6 +168,8 @@ const std::map<std::string, PolyOpType> POLY_SUPPORTED_OPS = {
   {"isnan", PolyOpType::isnan},
   {"load_im2col_c1_buf", PolyOpType::load_im2col_c1_buf},
   {"tanh", PolyOpType::tanh},
+  {"asinh", PolyOpType::asinh},
+  {"acosh", PolyOpType::acosh},
 };
 
 unsigned int WrappedStrtol(const std::string &str);

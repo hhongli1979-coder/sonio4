@@ -168,6 +168,7 @@ TVM_REGISTER_GLOBAL("topi.sin")
 .set_body([](TVMArgs args, TVMRetValue *rv) {
   *rv = sin(args[0]);
   });
+
 TVM_REGISTER_GLOBAL("topi.tanh")
 .set_body([](TVMArgs args, TVMRetValue *rv) {
   *rv = tanh(args[0]);
@@ -176,6 +177,16 @@ TVM_REGISTER_GLOBAL("topi.tanh")
 TVM_REGISTER_GLOBAL("topi.atan")
 .set_body([](TVMArgs args, TVMRetValue *rv) {
   *rv = atan(args[0]);
+  });
+
+TVM_REGISTER_GLOBAL("topi.asinh")
+.set_body([](TVMArgs args, TVMRetValue *rv) {
+  *rv = asinh(args[0]);
+  });
+
+TVM_REGISTER_GLOBAL("topi.acosh")
+.set_body([](TVMArgs args, TVMRetValue *rv) {
+  *rv = acosh(args[0]);
   });
 
 TVM_REGISTER_GLOBAL("topi.sigmoid")
