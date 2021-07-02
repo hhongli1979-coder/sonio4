@@ -14,6 +14,11 @@
  * limitations under the License.
  */
 
+#include <memory>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
 #include "composite/optimize/optimize.h"
 
 namespace akg {
@@ -85,7 +90,7 @@ class DimensionPeeler {
   std::vector<Peeling> GetPeelSpace(int limit_depth = 0, std::unordered_set<int> *limit_range = nullptr);
   Stmt GetPeelBody(const Peeling &peeling);
   std::vector<int> GetPeelDims(FunctionRef tensor, const Peeling &peeling);
-  std::unordered_set<std::string> GetPeelTensors(const Peeling &peeling);
+  std::unordered_map<std::string, std::vector<int>> GetPeelTensors(const Peeling &peeling);
 
  private:
   struct Axis {

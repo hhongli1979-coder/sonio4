@@ -15,6 +15,7 @@
  */
 #ifndef COMPOSITE_UTIL_H_
 #define COMPOSITE_UTIL_H_
+#include <map>
 #include "tvm.h"
 #include "picojson.h"
 
@@ -78,7 +79,7 @@ using NodeMap = std::unordered_map<NodeRef, NodeRef, NodeHash, NodeEqual>;
 
 struct PeelInfo {
   std::map<int, int> peels;
-  std::unordered_set<std::string> peeled_tensors;
+  std::unordered_map<std::string, std::vector<int>> peeled_tensors;
   Array<NodeRef> real_peeled_tensors;
 };
 struct BuildOpt {

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <sstream>
 #include <pass/utils.h>
 #include "build_module.h"
 #include "composite/util.h"
@@ -24,8 +25,40 @@
 #include "composite/dump.h"
 #include "composite/sync_process.h"
 #include "dimension_peeling.h"
+#include "codegen/pass_mgr.h"
 
 namespace akg {
+namespace {
+constexpr auto kBlockIdxX = "blockIdx.x";
+constexpr auto kThreadExtent = "thread_extent";
+}  // namespace
+
+void DumpLowerData(const LowerData &data) {
+  std::stringstream ss;
+
+  ss << "args: " << std::endl;
+  for (auto arg : data.args_) {
+    ss << arg << std::endl;
+  }
+
+  ss << "arg_list_0: " << std::endl;
+  for (auto arg_list : data.arg_list_0_) {
+    ss << arg_list << std::endl;
+  }
+
+  ss << "binds: " << std::endl;
+  for (auto iter : data.binds_) {
+    ss << iter.first << ": " << iter.second << std::endl;
+  }
+
+  ss << "binds_0: " << std::endl;
+  for (auto iter : data.binds_0_) {
+    ss << iter.first << ": " << iter.second << std::endl;
+  }
+
+  std::cout << ss.str();
+}
+
 class Emitter : public IRVisitor {
  public:
   Emitter(BuildOpt &opt) : opt_(opt) {}
@@ -746,6 +779,139 @@ class AddPeelInfoForLoop : public IRMutator {
   Map<Tensor, Buffer> extern_buffer_;
 };
 
+class VarSubstitute : public IRMutator {
+ public:
+  explicit VarSubstitute(const Buffer b) : buffer_{b} {}
+  ~VarSubstitute() override = default;
+
+  Expr Mutate_(const Load *op, const Expr &e) final {
+    auto name = op->buffer_var.get()->name_hint;
+    if (name == buffer_->name) {
+      return Load::make(op->type, buffer_->data, op->index, op->predicate);
+    }
+    return IRMutator::Mutate_(op, e);
+  }
+
+  Stmt Mutate_(const Store *op, const Stmt &s) final {
+    auto name = op->buffer_var.get()->name_hint;
+    if (name == buffer_->name) {
+      return Store::make(buffer_->data, op->value, op->index, op->predicate);
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+ private:
+  Buffer buffer_;
+};
+
+class AddInnerForAndBlockInfo : public IRMutator {
+ public:
+  AddInnerForAndBlockInfo(const PeelInfo &peel_info, int block_dim, const Map<Tensor, Buffer> &extern_buffer,
+                          const std::unordered_map<std::string, NodeRef> &outputs2args)
+      : peel_info_(peel_info), block_dim_(block_dim), extern_buffer_(extern_buffer) {
+    block_var_ = Variable::make(Int(32), kBlockIdxX);
+    inner_size_ = peel_info_.peels.begin()->second / block_dim_;
+    for (auto &iter : outputs2args) {
+      outputs_map_[iter.second.as<BufferNode>()->name] = iter.first;
+    }
+  }
+
+  Stmt Run(Stmt &s) {
+    for (const auto &it : extern_buffer_) {
+      s = VarSubstitute(it.second).Mutate(s);
+    }
+
+    // Modify index.
+    if (block_dim_ > 1 || inner_size_ > 1) {
+      s = this->Mutate(s);
+    }
+    // Add inner For.
+    if (inner_size_ > 1) {
+      s = For::make(loop_var_, 0, inner_size_, ForType::Serial, DeviceAPI::None, s);
+    }
+    // Add block info.
+    if (block_dim_ > 1) {
+      Expr block_ext = make_const(Int(32), block_dim_);
+      IterVar block_iv = IterVarNode::make(Range(make_const(Int(32), 0), block_ext), block_var_,
+                                           air::IterVarType::kThreadIndex, kBlockIdxX);
+      s = AttrStmt::make(block_iv, kThreadExtent, block_ext, s);
+    }
+    return s;
+  }
+
+  bool IsPeeledTensor(const std::string &name) {
+    for (auto &tensor : peel_info_.real_peeled_tensors) {
+      if (tensor.as<BufferNode>()->name == name) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Expr CalcOffset(Expr index, const std::string &name) {
+    auto iter = peel_info_.peeled_tensors.find(name);
+    if (iter == peel_info_.peeled_tensors.end()) {
+      auto name_iter = outputs_map_.find(name);
+      CHECK(name_iter != outputs_map_.end()) << name << " and its real name does not exist in peeled_tensors!";
+      iter = peel_info_.peeled_tensors.find(name_iter->second);
+    }
+    CHECK(iter != peel_info_.peeled_tensors.end()) << name << " does not exist in peeled_tensors!";
+    std::vector<int> dims = iter->second;
+    // TODO(tronzhang): Maybe multiple dims should be support.
+    CHECK_EQ(dims.size(), 1);
+    Array<Expr> shape;
+    for (auto &tensor : peel_info_.real_peeled_tensors) {
+      if (tensor.as<BufferNode>()->name == name) {
+        shape = tensor.as<BufferNode>()->shape;
+        break;
+      }
+    }
+
+    auto dim = dims.begin();
+    int base = 1;
+    for (size_t i = *dim + 1; i < shape.size(); ++i) {
+      base *= shape[i].as<IntImm>()->value;
+    }
+
+    Expr offset(0);
+    if (inner_size_ > 1) {
+      offset = Mul::make(loop_var_, Expr(base));
+    }
+    if (block_dim_ > 1) {
+      offset = Add::make(Mul::make(block_var_, Expr(base * inner_size_)), offset);
+    }
+    return Add::make(index, offset);
+  }
+
+  Expr Mutate_(const Load *op, const Expr &e) final {
+    auto name = op->buffer_var.get()->name_hint;
+    if (IsPeeledTensor(name)) {
+      auto index_offset = CalcOffset(op->index, name);
+      return Load::make(op->type, op->buffer_var, index_offset, op->predicate);
+    }
+    return IRMutator::Mutate_(op, e);
+  }
+
+  Stmt Mutate_(const Store *op, const Stmt &s) final {
+    auto name = op->buffer_var.get()->name_hint;
+    if (IsPeeledTensor(name)) {
+      auto index_offset = CalcOffset(op->index, name);
+      return Store::make(op->buffer_var, op->value, index_offset, op->predicate);
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+ private:
+  PeelInfo peel_info_;
+  int block_dim_{1};
+  Map<Tensor, Buffer> extern_buffer_;
+  std::unordered_map<std::string, std::string> outputs_map_;
+  Var loop_var_{"inner_peel"};
+  int inner_size_{1};
+  Var block_var_;
+  Expr offset_;
+};
+
 class CompositeJsonListAscend : public CompositeJsonList {
  public:
   CompositeJsonListAscend(const Array<NodeRef> &json_str_node, const Array<NodeRef> &inputs,
@@ -779,7 +945,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
       for (auto &kv : parsed_peeling) {
         peel_info.peels.insert(kv);
       }
-      for (auto &item : peeled_tensors_) LOG(INFO) << item;
+      for (auto &item : peeled_tensors_) LOG(INFO) << item.first;
       peel_info.peeled_tensors = peeled_tensors_;
     }
     stitched_ir = AddPeelInfoForLoopAndData(stitched_ir, final_data_, peel_info);
@@ -803,11 +969,11 @@ class CompositeJsonListAscend : public CompositeJsonList {
     return new_binds;
   }
 
-  void GetPeeledTensors(LowerData &data, PeelInfo &peel_info) {
+  void GetPeeledTensors(LowerData &data, PeelInfo &peel_info, std::unordered_map<std::string, NodeRef> &outputs2args) {
     for (auto &t : peel_info.peeled_tensors) {
-      auto real_tensor = t;
-      if (outputs2args_.count(t)) {
-        real_tensor = outputs2args_[t].as<BufferNode>()->name;
+      auto real_tensor = t.first;
+      if (outputs2args.count(t.first)) {
+        real_tensor = outputs2args[t.first].as<BufferNode>()->name;
       }
       for (auto &arg : data.arg_list_0_) {
         auto buffer = arg.as<BufferNode>();
@@ -817,7 +983,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
         }
       }
     }
-    for (auto &t : peel_info.peeled_tensors) LOG(INFO) << t;
+    for (auto &t : peel_info.peeled_tensors) LOG(INFO) << t.first;
     for (auto &t : peel_info.real_peeled_tensors) LOG(INFO) << t;
   }
   void AddPeelInfoForData(LowerData &data, PeelInfo &peel_info) {
@@ -888,7 +1054,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     }
   }
   Stmt AddPeelInfoForLoopAndData(Stmt &s, LowerData &data, PeelInfo &peel_info) {
-    GetPeeledTensors(data, peel_info);
+    GetPeeledTensors(data, peel_info, outputs2args_);
     AddPeelInfoForData(data, peel_info);
     s = AddPeelInfoForLoop(peel_info, data.binds_0_).Run(s);
     DumpStmt2File("stitch_info/" + merge_name_ + "_after_add_loop.cc", s);
@@ -982,6 +1148,14 @@ class CompositeJsonListAscend : public CompositeJsonList {
     return Downcast<Stmt>(node_ref);
   }
 
+  Stmt AddPeelInfoAndBlockAttr(Stmt &s, LowerData &data, PeelInfo &peel_info,
+                               std::unordered_map<std::string, NodeRef> &outputs2args, int block) {
+    GetPeeledTensors(data, peel_info, outputs2args);
+    AddPeelInfoForData(data, peel_info);
+    s = AddInnerForAndBlockInfo(peel_info, block, data.binds_0_, outputs2args).Run(s);
+    return s;
+  }
+
   Stmt String2LowerStmt(const StringImm *json_str, const Map<std::string, NodeRef> &attrs) override {
     CHECK(json_str);
     picojson::value v = String2Json(json_str->value);
@@ -989,8 +1163,16 @@ class CompositeJsonListAscend : public CompositeJsonList {
     info.opt.stitch_ir_idx_ = each_ir_idx_;
     info.opt.stitch = false;
     info.opt.fold_dim = true;
-    // Should check "block_plan" to do loop split, and tensors just contain body part.
+
+    if (attrs.find("peeling") != attrs.end()) {
+      auto peeling = attrs["peeling"].as<StringImm>();
+      CHECK(peeling != nullptr);
+      info.opt.peeling = peeling->value;
+    }
+    peeled_tensors_.clear();
     ExtractBuildInfo(v, info);
+    peeled_tensors_.insert(info.opt.peel_info.peeled_tensors.begin(), info.opt.peel_info.peeled_tensors.end());
+
     // ensure merge_name_ is the same as original json name
     if (merge_name_.empty()) merge_name_ = info.kernel_name;
     Array<Operation> ops;
@@ -1005,13 +1187,45 @@ class CompositeJsonListAscend : public CompositeJsonList {
     auto node_ref = LowerStmt(sch, info.args, shape_vars, distinct_name, info.in_binds, attrs, false, poly_, false,
                               "cce", config, &args, &arg_list_0, &binds, &binds_0, &split_index, true);
     auto stmt = Downcast<Stmt>(node_ref);
+
     LowerData data(info.args, arg_list_0, binds, binds_0, shape_vars, distinct_name, false, true, false, "cce", config);
-    node_ref = LowerAscend(stmt, data, LowerStage::BEGIN, LowerStage::BEFORE_REWRITE);
 
     if (attrs.find("block_plan") != attrs.end()) {
-      // Add body loop and add block attribute.
-    }
+      node_ref = LowerAscend(stmt, data, LowerStage::BEGIN, LowerStage::FLATTEN);
+      stmt = Downcast<Stmt>(node_ref);
 
+      PeelInfo peel_info;
+      CHECK(attrs.find("peeling") != attrs.end());
+      auto peeling = attrs["peeling"].as<StringImm>();
+      CHECK(peeling);
+      auto parsed_peeling = Str2Peeling(peeling->value);
+      CHECK(!parsed_peeling.empty());
+      for (auto item : parsed_peeling) {
+        peel_info.peels.insert(item);
+      }
+      peel_info.peeled_tensors = peeled_tensors_;
+
+      std::unordered_map<std::string, NodeRef> tmp_outputs2args;
+      size_t count = 0;
+      for (const auto &x : data.arg_list_0_) {
+        auto buffer = x.as<BufferNode>();
+        CHECK(buffer) << "arg must be a BufferNode";
+        if (std::find(info.input_names.begin(), info.input_names.end(), buffer->name) == std::end(info.input_names)) {
+          CHECK(count < info.output_names.size());
+          tmp_outputs2args[info.output_names[count]] = x;
+          count++;
+        }
+      }
+
+      auto block_plan = attrs["block_plan"].as<IntImm>();
+      CHECK(block_plan);
+      int block = block_plan->value;
+      stmt = AddPeelInfoAndBlockAttr(stmt, data, peel_info, tmp_outputs2args, block);
+      stmt = NEXT_PASS(CanonicalSimplify, stmt);
+      node_ref = LowerAscend(stmt, data, LowerStage::BEFORE_MULTICORE, LowerStage::BEFORE_REWRITE);
+    } else {
+      node_ref = LowerAscend(stmt, data, LowerStage::BEGIN, LowerStage::BEFORE_REWRITE);
+    }
     lower_datas_.emplace_back(data);
 
     size_t count = 0;
@@ -1126,7 +1340,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     return BuildRstNode::make(rst, merge_name_);
   }
 
-  std::unordered_set<std::string> peeled_tensors_;
+  std::unordered_map<std::string, std::vector<int>> peeled_tensors_;
   std::vector<LowerData> stitch_lower_datas_;
   std::vector<LowerData> lower_datas_;
   LowerData final_data_;
