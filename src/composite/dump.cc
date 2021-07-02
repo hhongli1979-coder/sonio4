@@ -160,21 +160,15 @@ class DumpToJsonVisitor : public IRVisitor {
       picojson::object input;
       if (auto c = args[i].as<Call>()) {
         auto input_name = c->name;
-        input["tensor_name"] = picojson::value(input_name);
-        input["format"] = picojson::value(GetFormatFromAttr(input_name));
-        input["data_type"] = picojson::value(type2string(c->type));
-        input["shape"] = picojson::value(ParseArray(c->args));
+        input = ParseTensor(input_name, c->type, c->args);
         // Gather json inputs
         if (io_.find(input_name) != io_.end()) {
           io_[input_name] = input;
         }
       } else {
-        input["tensor_name"] = picojson::value("value_input_" + std::to_string(i));
-        input["format"] = picojson::value("DefaultFormat");
-        input["data_type"] = picojson::value(type2string(args[i].type()));
-        picojson::array shape{picojson::value(int64_t(1))};
-        input["shape"] = picojson::value(shape);
-        input["value"] = ParseConst(args[i]);
+        std::string input_name = "value_input_" + std::to_string(i);
+        Array<Expr> shape{IntImm::make(Int(32), 1)};
+        input = ParseTensor(input_name, args[i].type(), shape, args[i]);
       }
       picojson::array input_list{picojson::value(input)};
       input_desc.push_back(picojson::value(input_list));
@@ -186,10 +180,7 @@ class DumpToJsonVisitor : public IRVisitor {
     picojson::object output;
     CHECK(op->func.defined());
     auto output_name = op->func->func_name();
-    output["tensor_name"] = picojson::value(output_name);
-    output["format"] = picojson::value(GetFormatFromAttr(output_name));
-    output["data_type"] = picojson::value(type2string(call->type));
-    output["shape"] = picojson::value(ParseArray(op->args));
+    output = ParseTensor(output_name, call->type, op->args);
     // Gather json outputs
     if (io_.find(output_name) != io_.end()) {
       io_[output_name] = output;
@@ -246,20 +237,6 @@ class DumpToJsonVisitor : public IRVisitor {
     }
   }
 
-  picojson::array ParseArray(const Array<Expr> &array) {
-    picojson::array ret;
-    for (const auto &it : array) {
-      if (it.as<StringImm>() != nullptr) {
-        ret.push_back(picojson::value(it.as<StringImm>()->value));
-      } else if (it.as<IntImm>() != nullptr) {
-        ret.push_back(picojson::value(it.as<IntImm>()->value));
-      } else {
-        LOG(FATAL) << "Not parsed type " << it << " in " << array;
-      }
-    }
-    return ret;
-  }
-
   picojson::value ParseConst(const Expr &e) {
     picojson::value v;
     if (e.as<StringImm>() != nullptr) {
@@ -268,9 +245,18 @@ class DumpToJsonVisitor : public IRVisitor {
       v = picojson::value(e.as<IntImm>()->value);
     } else if (e.as<FloatImm>() != nullptr) {
       v = picojson::value(e.as<FloatImm>()->value);
+    } else {
+      LOG(FATAL) << "Not parsed type " << e;
     }
-    LOG(WARNING) << "Not parsed type " << e;
     return v;
+  }
+
+  picojson::array ParseArray(const Array<Expr> &array) {
+    picojson::array ret;
+    for (const auto &it : array) {
+      ret.push_back(ParseConst(it));
+    }
+    return ret;
   }
 
   picojson::array ParseAttr() {
@@ -283,19 +269,31 @@ class DumpToJsonVisitor : public IRVisitor {
       auto name = it.first;
       auto value = it.second;
       cur_attr["name"] = picojson::value(name);
-      if (value.as<StringImm>() != nullptr) {
-        cur_attr["value"] = picojson::value(value.as<StringImm>()->value);
-      } else if (value.as<IntImm>() != nullptr) {
-        cur_attr["value"] = picojson::value(value.as<IntImm>()->value);
-      } else if (value.as<air::ArrayNode>() != nullptr) {
+      if (value.as<air::ArrayNode>() != nullptr) {
         auto v = Downcast<Array<Expr>>(value);
         cur_attr["value"] = picojson::value(ParseArray(v));
+      } else if (value.as<ExprNode>() != nullptr) {
+        auto v = Downcast<Expr>(value);
+        cur_attr["value"] = ParseConst(v);
       } else {
         LOG(FATAL) << "Not parsed type " << value << " in op attr " << op_attr_;
       }
       attr.push_back(picojson::value(cur_attr));
     }
     return attr;
+  }
+
+  picojson::object ParseTensor(const std::string &name, const air::DataType &type, const Array<Expr> &shape,
+                               Expr value = Expr()) {
+    picojson::object tensor;
+    tensor["tensor_name"] = picojson::value(name);
+    tensor["format"] = picojson::value(GetFormatFromAttr(name));
+    tensor["data_type"] = picojson::value(type2string(type));
+    tensor["shape"] = picojson::value(ParseArray(shape));
+    if (value.defined()) {
+      tensor["value"] = ParseConst(value);
+    }
+    return tensor;
   }
 
   std::string GetFormatFromAttr(const std::string &name) {
@@ -317,7 +315,7 @@ class DumpToJsonVisitor : public IRVisitor {
   const Map<std::string, NodeRef> &build_info_;           // passed in from outside
   std::vector<std::string> input_names_;                  // json inputs name, get from build_info_
   std::vector<std::string> output_names_;                 // json outputs name, get from build_info_
-  Map<std::string, NodeRef> op_attr_;                     // attr of current op
+  Map<std::string, NodeRef> op_attr_;                     // attr of current op in json["op_desc"]
   picojson::array op_desc_;                               // json["op_desc"]
   std::unordered_map<std::string, picojson::object> io_;  // inputs, outputs map
   picojson::array input_desc_;                            // json["input_desc"]
