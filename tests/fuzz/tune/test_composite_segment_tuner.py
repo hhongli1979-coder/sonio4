@@ -119,7 +119,7 @@ def get_repo(repo, keys, default=None):
     return repo
 
 
-def recored_parallel_repo(desc, repo_path, args_and_plan):
+def record_parallel_repo(desc, repo_path, args_and_plan):
     desc_json = json.loads(desc)
     compute, shape, dtype = generate_trait(desc_json)
     should_export = True
@@ -160,7 +160,7 @@ def recored_parallel_repo(desc, repo_path, args_and_plan):
     return
 
 
-def recored_stitch_repo(desc, repo_path, tuning_info):
+def record_stitch_repo(desc, repo_path, tuning_info):
     desc_dict = json.loads(desc)
     compute, shape, dtype = generate_trait(desc_dict)
     should_export = True
@@ -284,7 +284,7 @@ def tune_parallel_segment(desc_in: str, repo_path: str):
                     best_tuned_info["args"] = {}
         candidates.append((peel_size, peel_spaces, best_tuned_info))
     block_fusion_pans = plan_block(candidates)
-    recored_parallel_repo(desc_in, repo_path,
+    record_parallel_repo(desc_in, repo_path,
                           [(tuned_info, plan) for [_, _, tuned_info], plan in
                            zip(candidates, block_fusion_pans)])
 
@@ -297,7 +297,7 @@ def get_max_alloc(alloc_map):
     return max
 
 
-def get_block_condidate_space(space):
+def get_block_candidate_space(space):
     peel_spaces = []
     for peel_str in space:
         peel_list = [int(s) for s in peel_str.split(" ")]
@@ -335,7 +335,7 @@ def tune_stitch_segment(desc_in: str, repo_path: str):
     peeling_spaces = [p.get_peeling_space() for p in peels]
     best_tuning_info = {"run_time": float("inf"), "attrs": None}
     peeling_spaces = reduce(lambda x, y: set(x).intersection(set(y)), peeling_spaces)
-    peeling_spaces = get_block_condidate_space(peeling_spaces)
+    peeling_spaces = get_block_candidate_space(peeling_spaces)
     peeling_spaces = remove_buffer_exceed_space(peeling_spaces, max_alloc)
     print(peeling_spaces)
     for idx, peeling in enumerate(peeling_spaces):
@@ -374,7 +374,7 @@ def tune_stitch_segment(desc_in: str, repo_path: str):
                 logging.warning(traceback.format_exc())
     if best_tuning_info["run_time"] != float("inf"):
         logging.info("Tuning finished, best tuning info: {}".format(best_tuning_info))
-        recored_stitch_repo(desc_in, repo_path, best_tuning_info)
+        record_stitch_repo(desc_in, repo_path, best_tuning_info)
     else:
         logging.info("Tuning finished, but can not find a best tuning info for current json!")
 
@@ -385,7 +385,7 @@ def tune_composite_segment(json_str, repo_path=""):
         tune_parallel_segment(json_str, repo_path)
     elif "buffer_stitch" in desc:
         tune_stitch_segment(json_str, repo_path)
-recored_stitch_repo
+
 
 def tune_single_file(input_file, repo_path):
     if not input_file.endswith(".info") and not input_file.endswith(".json"):
