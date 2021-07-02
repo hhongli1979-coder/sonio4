@@ -323,12 +323,8 @@ class UserConfig {
   bool GetPragmaAnalyzeReuseBuffer() const { return pragma_analyze_reuse_buffer_; }
   bool GetPragmaAllowTailTiling() const { return pragma_allow_tail_tiling_; }
   bool GetPragmaAnalyzeMulticore() const { return pragma_analyze_multicore_; }
-<<<<<<< HEAD
   int GetEnableMulticore() const { return enable_multicore_; }
-  bool GetPruneTuningSpace() const { return prune_tuning_space_; }
-=======
   int GetPruneTuningSpaceLevel() const { return prune_tuning_space_level_; }
->>>>>>> 54c1942bf1d9ba5be19bd72f1b06d65557a8f1ea
   bool GetTileCheckCoincident() const { return tile_check_coincident_; }
   void SetTileCheckCoincident(const bool tile_check_coincident) { tile_check_coincident_ = tile_check_coincident; }
   int GetMaxUnrollLoop() const { return max_unroll_loop_; }
