@@ -352,7 +352,7 @@ std::vector<int> DimensionPeeler::GetPeelDims(FunctionRef tensor, const Peeling 
 
 std::vector<int64_t> DimensionPeeler::GetDivisors(int64_t n) {
   std::vector<int64_t> res;
-  for (int64_t div = n; div > 0; --div) {
+  for (int64_t div = n; div > 1; --div) {
     if (n % div == 0) {
       res.push_back(div);
     }
