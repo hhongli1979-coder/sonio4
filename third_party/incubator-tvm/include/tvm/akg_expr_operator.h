@@ -18,7 +18,7 @@
  */
 
 /*
- * 2021.7.9 - Add asin, acos.
+ * 2021.7.9 - Add asin, acos, asinh, acosh.
  */
 
 #ifndef AKG_EXPR_OPERATOR_H_
@@ -38,6 +38,9 @@ namespace air {
 
 AKG_DECLARE_INTRIN_UNARY(asin);
 AKG_DECLARE_INTRIN_UNARY(acos);
+AKG_DECLARE_INTRIN_UNARY(asinh);
+AKG_DECLARE_INTRIN_UNARY(acosh);
+
 
 }  // namespace air
 #endif  // AKG_EXPR_OPERATOR_H_
