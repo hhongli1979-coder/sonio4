@@ -19,6 +19,7 @@
 #include "poly/scop.h"
 #include "poly/schedule_pass/transfer_stmt.h"
 #include "poly/schedule_pass/try_mark_scalar_stmt.h"
+#include "poly/schedule_tree_util.h"
 #include "poly/reduce_manager.h"
 
 #include <cmath>
@@ -180,6 +181,11 @@ isl::schedule TileOuterBand::RunCuda(const isl::schedule sch) {
   isl::schedule tiling_schedule = sch;
   InitDimensionInfo(tiling_schedule);
   MergeTilingInfo();
+  if (!IsTilableFromDependences(sch)) {
+    scop_info_.user_config_.SetBlockConfig("1 1 1");
+    scop_info_.user_config_.SetEnableAkgReduceLib(false);
+    return sch;
+  }
 
   isl::schedule_node root = sch.get_root();
 
@@ -210,6 +216,53 @@ isl::schedule TileOuterBand::RunCuda(const isl::schedule sch) {
   pass_info_.tile_sizes_ = tile_sizes_;
 
   return final_schedule;
+}
+
+bool TileOuterBand::IsTilableFromDependences(const isl::schedule sch) {
+  isl::schedule_node node = sch.get_root();
+  if (!node.has_children()) {
+    return false;
+  }
+
+  node = node.child(0);
+  // If the type of the outermost node is band_node, the current tree is tilable.
+  if (!node.isa<isl::schedule_node_sequence>() && !node.isa<isl::schedule_node_set>()) {
+    return true;
+  }
+
+  int child_node_size = static_cast<int>(node.n_children());
+  std::vector<isl::union_set> nonscalar_list;
+  isl::union_set scalar_set = isl::union_set::empty(node.ctx());
+  for (int i = 0; i < child_node_size; ++i) {
+    auto child_node = node.child(i);
+    if (!child_node.isa<isl::schedule_node_filter>() || !child_node.has_children()) {
+      continue;
+    }
+    child_node = child_node.child(0);
+    isl::union_set node_domain = CollectDomain(child_node).universe();
+    if (child_node.isa<isl::schedule_node_leaf>()) {
+      scalar_set = scalar_set.unite(node_domain);
+      continue;
+    }
+    nonscalar_list.push_back(node_domain);
+  }
+  // If the type of the outermost node is set_node, the current tree is tilable.
+  // If there is only one filter with non-scalar statements, the current tree is tilable.
+  if (node.isa<isl::schedule_node_set>() || nonscalar_list.size() <= 1) {
+    return true;
+  }
+
+  auto dependences = pass_info_.dependences_;
+  // If there are multiple filters containing non-scalar statements, and these statements depend on each other, the
+  // current tree is not tilable.
+  for (int i = 0; i < static_cast<int>(nonscalar_list.size()); ++i) {
+    auto nonscalar_dependent_stmt = dependences.intersect_range(nonscalar_list[i]).domain().universe();
+    if (nonscalar_dependent_stmt.subtract(nonscalar_list[i]).subtract(scalar_set).n_set() > 0) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 isl::schedule TileOuterBand::RunNpu(const isl::schedule sch) {
@@ -906,7 +959,8 @@ isl::schedule_node TileOuterBand::TileBandAndCollectMark(isl::schedule_node node
  ***************************************************************************/
 isl::schedule_node TileOuterBand::MarkOuterPermutableCuda(isl::schedule_node node) {
   // check tilable or not, and return the node if not
-  if (IsOuterTilable(node) <= 0) return node;
+  // do not tile for scalar statements
+  if (IsOuterTilable(node) <= 0 || node.isa<isl::schedule_node_leaf>()) return node;
 
   // make sure the node is a band node and has multiple members, insert empty band if not
   if (!node.isa<isl::schedule_node_band>() || (!node.as<isl::schedule_node_band>().member_get_coincident(0) &&
@@ -923,6 +977,7 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCuda(isl::schedule_node nod
 #endif
 
   // get tile size
+  node = node.insert_mark(BLOCK_MAPPING_MARKER).child(0);
   node = SetTileSizeAndTile(node, TILE_WITH_C1);
 
   // tile matmul operator

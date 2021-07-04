@@ -68,6 +68,9 @@ class MappingOuterBand : public SchedulePass {
   SyncCandidate *CountSyncNumberAmongLoop(SyncCandidate *head);
   int GetBestSyncStartPoint(bool is_outer);
 
+  // If the current sequence node does not contain band nodes, there is no need to insert synchronization.
+  bool IsNeedSync(const isl::schedule_node &node);
+
  private:
   PassInfo &pass_info_;
   ScopInfo &scop_info_;

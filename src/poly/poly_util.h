@@ -387,6 +387,7 @@ constexpr auto PROMOTE_SHARED_TO_GLOBAL = "promote_shared_to_global";
 
 constexpr auto PROMOTE_VECTORIZATION = "promote_vectorization";
 constexpr auto SKIP_MARKER = "skip";
+constexpr auto BLOCK_MAPPING_MARKER = "block_mapping";
 constexpr auto MAP_TO_WARP = "map_to_warp";
 constexpr auto THREAD_MARKER = "thread_marker";
 constexpr auto BLOCK_MARKER = "block_marker";

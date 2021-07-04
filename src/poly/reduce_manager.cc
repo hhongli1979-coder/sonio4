@@ -143,8 +143,9 @@ bool ReduceManager::SplitReduceStatements(isl::schedule_node &node, isl::union_s
   // Check the rest statements are sequential after splitting reduction dependent and independent statements from
   // reduction statements
   if (!AreSequentialStatements(reduction_indenpendent_stmt, domain.subtract(reduction_indenpendent_stmt),
-                               dependences) ||
-      !AreSequentialStatements(domain.subtract(reduction_dependent_stmt), reduction_dependent_stmt, dependences)) {
+                               active_dependences) ||
+      !AreSequentialStatements(domain.subtract(reduction_dependent_stmt), reduction_dependent_stmt,
+                               active_dependences)) {
     return false;
   }
 

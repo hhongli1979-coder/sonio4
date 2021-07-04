@@ -778,7 +778,7 @@ def _update_attrs_gpu(kernel_info, attrs, poly):
     return attrs
 
 def _update_attrs_ascend(desc_d, attr):
-    attr["pragma_reschedule"] = 1
+    attr["pragma_disable_schedule_whole_component"] = 1
     attr["pragma_rmselfdep"] = _pragma_rmselfdep(desc_d)
     attr["enable_auto_inline"] = _enable_auto_inline(desc_d)
     return attr
