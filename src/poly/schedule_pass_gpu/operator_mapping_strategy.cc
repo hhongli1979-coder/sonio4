@@ -234,6 +234,10 @@ isl::schedule ReduceMappingStrategy::DetectAndMarkReduce(const isl::schedule &sc
       return node;
     }
 
+    if (node.tree_depth() <= 2 || GetMarkerName(node.ancestor(2), BLOCK_MAPPING_MARKER).empty()) {
+      return node;
+    }
+
     auto band_node_domain = band_node.get_partial_schedule().domain();
     StatementMap all_statements = scop_info_.analysis_result_.GetStatementMap();
     isl::union_map reduce_statement_map = isl::union_map::empty(node.ctx());

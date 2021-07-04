@@ -95,6 +95,7 @@ class TileOuterBand : public SchedulePass {
   isl::schedule_node InsertPromoteMarker(const isl::schedule_node node);
   void ResetWarpMappingConfig();
   isl::schedule_node MatmulTile(const isl::schedule_node &node);
+  bool IsTilableFromDependences(const isl::schedule sch);
 
  private:
   PassInfo &pass_info_;

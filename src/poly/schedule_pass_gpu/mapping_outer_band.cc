@@ -320,6 +320,30 @@ isl::schedule_node MappingOuterBand::MapSequenceNode(const isl::schedule_node &o
   return node;
 }
 
+bool MappingOuterBand::IsNeedSync(const isl::schedule_node &node) {
+  if (!node.isa<isl::schedule_node_sequence>()) {
+    return false;
+  }
+
+  int leaf_size = 0;
+  int child_number = static_cast<int>(node.n_children());
+  for (int i = 0; i < child_number; ++i) {
+    auto child_node = node.child(i);
+    if (!child_node.isa<isl::schedule_node_filter>()) {
+      return false;
+    }
+
+    if (child_node.child(0).isa<isl::schedule_node_leaf>()) {
+      ++leaf_size;
+    }
+  }
+
+  if (leaf_size == child_number) {
+    return false;
+  }
+  return true;
+}
+
 isl::schedule MappingOuterBand::DoThreadMapping(const isl::schedule &sch) {
   auto final_schedule = sch;
   auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
@@ -392,8 +416,7 @@ isl::schedule MappingOuterBand::DoThreadMapping(const isl::schedule &sch) {
     }
     node = MapSequenceNode(node, thread_record);
 
-    auto need_sync = node.isa<isl::schedule_node_sequence>();
-    if (need_sync) {
+    if (IsNeedSync(node)) {
       if (is_reduce_stmt && node.has_parent() && !GetMarkerName(node.parent(), INSERT_SYNC).empty()) {
         node = node.parent().del();
         node = DoThreadSynchronization(node);
@@ -413,68 +436,74 @@ isl::schedule MappingOuterBand::DoThreadMapping(const isl::schedule &sch) {
 }
 
 isl::schedule MappingOuterBand::DoBlockMapping(const isl::schedule &sch) {
-  isl::schedule_node root = sch.get_root();
-  isl::schedule_node node = GetOuterBand(root);
-  auto band_node = node.as<isl::schedule_node_band>();
-  if (!band_node || !band_node.permutable()) {
-    LOG(WARNING) << "No permutable outer band node to map block.";
-    return sch;
-  }
+  auto MapOuterBand = [this](isl::schedule_node node) -> isl::schedule_node {
+    if (!node.isa<isl::schedule_node_band>() || !node.as<isl::schedule_node_band>().permutable()) {
+      return node;
+    }
 
-  // Step 1. Determine max num dimension of blocks that can be mapped.
-  auto block_cfg = scop_info_.user_config_.GetBlockConfig();
-  CHECK(block_cfg != nullptr) << "block config is null";
-  auto n_block_map = (scop_info_.user_config_.GetEnableAkgReduceLib() || scop_info_.user_config_.EnableStitchFusion())
-                       ? band_node.n_member()
-                       : CountConsecutiveCoincident(band_node);
-  n_block_map = std::min(block_cfg->MaxDim(), n_block_map);
-  n_block_map = std::min(block_cfg->bound, n_block_map);
-  if (n_block_map < 1) {
-    return sch;
-  }
-  // For scalar case that do not consider coincidence (reset during restart in pass mgr), there is usually only one
-  // member in outer band and we can map the maximal block size to that member.
-  bool need_shift = n_block_map < block_cfg->bound && !scop_info_.user_config_.GetConsiderCoincidence();
-  std::unordered_map<size_t, size_t> map_idx_shift;
-  if (need_shift) {
-    auto new_idx = 0;
-    for (size_t i = 0; i < block_cfg->bound; ++i) {
-      if (block_cfg->GetAt(i).second > block_cfg->GetAt(new_idx).second) {
-        new_idx = i;
+    if (!node.has_parent() || GetMarkerName(node.parent(), BLOCK_MAPPING_MARKER).empty()) {
+      return node;
+    }
+
+    node = node.parent().del();
+    auto band_node = node.as<isl::schedule_node_band>();
+
+    // Step 1. Determine max num dimension of blocks that can be mapped.
+    auto block_cfg = scop_info_.user_config_.GetBlockConfig();
+    CHECK(block_cfg != nullptr) << "block config is null";
+    auto n_block_map = (scop_info_.user_config_.GetEnableAkgReduceLib() || scop_info_.user_config_.EnableStitchFusion())
+                         ? band_node.n_member()
+                         : CountConsecutiveCoincident(band_node);
+    n_block_map = std::min(block_cfg->MaxDim(), n_block_map);
+    n_block_map = std::min(block_cfg->bound, n_block_map);
+    if (n_block_map < 1) {
+      return node;
+    }
+    // For scalar case that do not consider coincidence (reset during restart in pass mgr), there is usually only one
+    // member in outer band and we can map the maximal block size to that member.
+    bool need_shift = n_block_map < block_cfg->bound && !scop_info_.user_config_.GetConsiderCoincidence();
+    std::unordered_map<size_t, size_t> map_idx_shift;
+    if (need_shift) {
+      auto new_idx = 0;
+      for (size_t i = 0; i < block_cfg->bound; ++i) {
+        if (block_cfg->GetAt(i).second > block_cfg->GetAt(new_idx).second) {
+          new_idx = i;
+        }
+      }
+      if (scop_info_.analysis_result_.GetEnabledAutoTiling()) {
+        // for auto configs, simply exchange the value of configs idx, for example:
+        // [before] bx = 1(map), by = 1024; [after] bx = 1024(map), by = 1
+        block_cfg->SwapConfig(0, new_idx);
+      } else {
+        // for manual configs, we need to use the user-specifed config idx, so that we can record the shifted idx and it
+        // will be used in CreateAndInsertMapFilter, for example:
+        // [before] bx = 1(map), by = 1024; [after] bx = 1, by = 1024(map);
+        map_idx_shift.insert({0, new_idx});
+        map_idx_shift.insert({new_idx, 0});
       }
     }
-    if (scop_info_.analysis_result_.GetEnabledAutoTiling()) {
-      // for auto configs, simply exchange the value of configs idx, for example:
-      // [before] bx = 1(map), by = 1024; [after] bx = 1024(map), by = 1
-      block_cfg->SwapConfig(0, new_idx);
+
+    // Step 2. Map outer-most band for c1 tile as usual (and do not check extent when c0 tile is applied manually).
+    if (scop_info_.user_config_.GetEnableAkgReduceLib()) {
+      // reduce operator
+      ReduceMappingStrategy reduce_op(pass_info_, scop_info_);
+      if (scop_info_.user_config_.GetEnableAtomicAdd() && reduce_op.NeedAtomicAdd(band_node, n_block_map)) {
+        reduce_op.MarkAtomicAddTensor(band_node);
+      }
+      node = reduce_op.MapBlockHelper(node, block_cfg, n_block_map, map_idx_shift.empty(), map_idx_shift);
+    } else if (scop_info_.user_config_.GetEnableConvTensorCore()) {
+      // conv operator
+      ConvMappingStrategy conv_op(pass_info_, scop_info_);
+      node = conv_op.ResetConvBlockMappingConfig(node, block_cfg, map_idx_shift.empty());
     } else {
-      // for manual configs, we need to use the user-specifed config idx, so that we can record the shifted idx and it
-      // will be used in CreateAndInsertMapFilter, for example:
-      // [before] bx = 1(map), by = 1024; [after] bx = 1, by = 1024(map);
-      map_idx_shift.insert({0, new_idx});
-      map_idx_shift.insert({new_idx, 0});
+      // others operator
+      OperatorMappingStrategy others_op(pass_info_, scop_info_);
+      node = others_op.MapBlockHelper(node, block_cfg, n_block_map, map_idx_shift.empty(), map_idx_shift);
     }
-  }
+    return node;
+  };
 
-  // Step 2. Map outer-most band for c1 tile as usual (and do not check extent when c0 tile is applied manually).
-  if (scop_info_.user_config_.GetEnableAkgReduceLib()) {
-    // reduce operator
-    ReduceMappingStrategy reduce_op(pass_info_, scop_info_);
-    if (scop_info_.user_config_.GetEnableAtomicAdd() && reduce_op.NeedAtomicAdd(band_node, n_block_map)) {
-      reduce_op.MarkAtomicAddTensor(band_node);
-    }
-    node = reduce_op.MapBlockHelper(node, block_cfg, n_block_map, map_idx_shift.empty(), map_idx_shift);
-  } else if (scop_info_.user_config_.GetEnableConvTensorCore()) {
-    // conv operator
-    ConvMappingStrategy conv_op(pass_info_, scop_info_);
-    node = conv_op.ResetConvBlockMappingConfig(node, block_cfg, map_idx_shift.empty());
-  } else {
-    // others operator
-    OperatorMappingStrategy others_op(pass_info_, scop_info_);
-    node = others_op.MapBlockHelper(node, block_cfg, n_block_map, map_idx_shift.empty(), map_idx_shift);
-  }
-
-  auto final_schedule = node.get_schedule();
+  auto final_schedule = sch.get_root().map_descendant_bottom_up(MapOuterBand).get_schedule();
   return final_schedule;
 }
 

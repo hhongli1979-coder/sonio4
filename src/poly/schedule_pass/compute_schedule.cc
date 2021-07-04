@@ -41,7 +41,7 @@ void ComputeSchedule::SetIslOptions() {
   int status = isl_options_set_schedule_unit_max_var_coefficient_sum(ctx, 1);
   CHECK(status == isl_stat_ok);
 
-  if (scop_info_.user_config_.GetComputeReschedule()) {
+  if (scop_info_.user_config_.GetDisableScheduleWholeComponent()) {
     status = isl_options_set_schedule_whole_component(ctx, 0);
     CHECK(status == isl_stat_ok);
   } else {
