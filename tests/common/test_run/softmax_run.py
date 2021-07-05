@@ -94,4 +94,5 @@ def softmax_compile(shape, dtype, axis, kernel_name, attrs, tuning=False):
         build_shape = var_shape
     else:
         build_shape = shape
+    attrs['pragma_reschedule'] = 0
     return utils.op_build_test(softmax.softmax, [build_shape], [dtype], op_attrs=[axis], kernel_name=kernel_name, attrs=attrs, tuning=tuning)
