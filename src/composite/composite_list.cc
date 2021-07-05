@@ -166,8 +166,45 @@ class CompositeJsonList {
         poly_(poly),
         target_(target) {}
 
+  Module Build() {
+    CHECK(!json_str_node_.empty());
+    std::vector<Stmt> block_irs;
+    // Build each segment alone.
+    for (; block_json_idx_ < json_str_node_.size(); ++block_json_idx_) {
+      auto &block_json = json_str_node_[block_json_idx_];
+      auto attrs = Downcast<Map<std::string, NodeRef>>(attrs_list_[block_json_idx_]);
+      auto json_type = GetJsonType(block_json);
+      switch (json_type) {
+        case NORMAL_JSON: {
+          ++each_ir_idx_;
+          auto single_ir = String2LowerStmt(block_json.as<StringImm>(), attrs);
+          block_irs.push_back(single_ir);
+          break;
+        }
+        case STITCHING_JSON: {
+          CheckFoldDim(block_json);
+          auto stitched_ir = StitchFusion(block_json, attrs);
+          stitched_ir = ElimDuplicateInputs(inputs_).Run(stitched_ir);
+          block_irs.push_back(stitched_ir);
+          break;
+        }
+        default:
+          CHECK(0) << "UNSUPPORTED JSON{" << json_type << "}: " << block_json;
+          break;
+      }
+    }
+
+    // Postprocess for segments: 1. Merge segments; 2. Process sync stmt; 3. Eliminate duplicate inputs.
+    auto res_ir = MergeStmts(block_irs);
+    auto build_rst = PostprocessToBuildRst(res_ir);
+    return BuildToModule(build_rst, target_);
+  }
+
+ protected:
   virtual Stmt String2LowerStmt(const StringImm *json_str, const Map<std::string, NodeRef> &attrs) = 0;
   virtual Stmt StitchFusion(const NodeRef &block_json, Map<std::string, NodeRef> &attrs) = 0;
+  virtual Stmt MergeStmts(std::vector<Stmt> &block_irs) = 0;
+  virtual NodeRef PostprocessToBuildRst(Stmt &stmt) = 0;
 
   enum JsonType { NORMAL_JSON, STITCHING_JSON, UNKNOWN };
   JsonType GetJsonType(const NodeRef &json) {
@@ -202,45 +239,6 @@ class CompositeJsonList {
       }
     }
   }
-
-  Module Build() {
-    CHECK(!json_str_node_.empty());
-    std::vector<Stmt> block_irs;
-    // Build each segment alone.
-    for (; block_json_idx_ < json_str_node_.size(); ++block_json_idx_) {
-      auto &block_json = json_str_node_[block_json_idx_];
-      auto attrs = Downcast<Map<std::string, NodeRef>>(attrs_list_[block_json_idx_]);
-      auto json_type = GetJsonType(block_json);
-      switch (json_type) {
-        case NORMAL_JSON: {
-          ++each_ir_idx_;
-          auto single_ir = String2LowerStmt(block_json.as<StringImm>(), attrs);
-          block_irs.push_back(single_ir);
-          break;
-        }
-        case STITCHING_JSON: {
-          CheckFoldDim(block_json);
-          auto stitched_ir = StitchFusion(block_json, attrs);
-          stitched_ir = ElimDuplicateInputs(inputs_).Run(stitched_ir);
-          block_irs.push_back(stitched_ir);
-          break;
-        }
-        case UNKNOWN:
-        default:
-          CHECK(0) << "UNSUPPORTED JSON{" << json_type << "}: " << block_json;
-          break;
-      }
-    }
-
-    // Postprocess for segments: 1. Merge segments; 2. Process sync stmt; 3. Eliminate duplicate inputs.
-    auto res_ir = MergeStmts(block_irs);
-    auto build_rst = PostprocessToBuildRst(res_ir);
-    return BuildToModule(build_rst, target_);
-  }
-
- protected:
-  virtual Stmt MergeStmts(std::vector<Stmt> &block_irs) = 0;
-  virtual NodeRef PostprocessToBuildRst(Stmt &stmt) = 0;
 
   void GetRealOutputs() {
     auto outputs_name = GetNames(outputs_);
@@ -614,26 +612,8 @@ class CompositeJsonListAscend : public CompositeJsonList {
     GetRealOutputs();
     auto stitched_ir = StitchFusionAscend(stitch_irs, merge_name_, stitch_buffer, real_outputs_);
     MergeLowerData(stitch_lower_datas_);
-    auto config = GetConfig();
-    Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
-    final_data_.arg_list_0_ = ordered_args;
-    final_data_.binds_0_ = FixBinds(final_data_.binds_0_, ordered_args);
-    final_data_.name = merge_name_;
-
-    PeelInfo peel_info;
-    if (attrs.find("peeling") != attrs.end()) {
-      auto peeling = attrs["peeling"].as<StringImm>();
-      CHECK(peeling);
-      auto parsed_peeling = Str2Peeling(peeling->value);
-      CHECK(!parsed_peeling.empty());
-      for (auto &kv : parsed_peeling) {
-        peel_info.peels.insert(kv);
-      }
-      for (auto &item : peeled_tensors_) LOG(INFO) << item.first;
-      peel_info.peeled_tensors = peeled_tensors_;
-    }
-    stitched_ir = AddPeelInfoForLoopAndData(stitched_ir, final_data_, peel_info);
-    // todo: it's better to add attrs to lowerdata
+    FixLowerDataForStitch();
+    stitched_ir = AddPeelInfoForLoopAndData(stitched_ir, final_data_, attrs);
     g_attrs.Set(kEnableMulticore, Expr(1));
     stitched_ir =
       Downcast<Stmt>(LowerAscend(stitched_ir, final_data_, LowerStage::FLATTEN, LowerStage::BEFORE_REWRITE));
@@ -641,7 +621,14 @@ class CompositeJsonListAscend : public CompositeJsonList {
     return stitched_ir;
   }
 
-  Map<Tensor, Buffer> FixBinds(const Map<Tensor, Buffer> &origin_binds, const Array<NodeRef> &ordered_args) {
+  void FixLowerDataForStitch() {
+    Array<NodeRef> ordered_args = ReorderArgs(inputs_, outputs_, all_args_, outputs2args_);
+    final_data_.arg_list_0_ = ordered_args;
+    final_data_.binds_0_ = FixBinds(final_data_.binds_0_, ordered_args);
+    final_data_.name = merge_name_;
+  }
+
+  static Map<Tensor, Buffer> FixBinds(const Map<Tensor, Buffer> &origin_binds, const Array<NodeRef> &ordered_args) {
     Map<Tensor, Buffer> new_binds;
     for (auto &arg : ordered_args) {
       for (auto &kv : origin_binds) {
@@ -653,7 +640,8 @@ class CompositeJsonListAscend : public CompositeJsonList {
     return new_binds;
   }
 
-  void GetPeeledTensors(LowerData &data, PeelInfo &peel_info, std::unordered_map<std::string, NodeRef> &outputs2args) {
+  static void GetPeeledTensors(LowerData &data, PeelInfo &peel_info,
+                               std::unordered_map<std::string, NodeRef> &outputs2args) {
     for (auto &t : peel_info.peeled_tensors) {
       auto real_tensor = t.first;
       if (outputs2args.count(t.first)) {
@@ -667,9 +655,8 @@ class CompositeJsonListAscend : public CompositeJsonList {
         }
       }
     }
-    for (auto &t : peel_info.peeled_tensors) LOG(INFO) << t.first;
-    for (auto &t : peel_info.real_peeled_tensors) LOG(INFO) << t;
   }
+
   void AddPeelInfoForData(LowerData &data, PeelInfo &peel_info) {
     Array<NodeRef> out_args;
     Map<Tensor, Buffer> out_binds;
@@ -680,7 +667,6 @@ class CompositeJsonListAscend : public CompositeJsonList {
       }
       if (!found) out_binds.Set(kv.first, kv.second);
     }
-    LOG(INFO) << out_binds;
 
     Map<Buffer, Buffer> buffer_replace;
     for (const auto &x : data.arg_list_0_) {
@@ -712,13 +698,12 @@ class CompositeJsonListAscend : public CompositeJsonList {
         out_args.push_back(x);
       }
     }
-    LOG(INFO) << data.arg_list_0_;
-    LOG(INFO) << data.binds_0_;
     data.arg_list_0_ = out_args;
     data.binds_0_ = out_binds;
-    LOG(INFO) << data.arg_list_0_;
-    LOG(INFO) << data.binds_0_;
+    ReplaceBufferForALLArgsAndOutputs2args(buffer_replace);
+  }
 
+  void ReplaceBufferForALLArgsAndOutputs2args(Map<Buffer, Buffer> &buffer_replace) {
     Array<NodeRef> new_args;
     for (auto &arg : all_args_) {
       CHECK(arg->IsInstance<BufferNode>());
@@ -737,7 +722,22 @@ class CompositeJsonListAscend : public CompositeJsonList {
       }
     }
   }
-  Stmt AddPeelInfoForLoopAndData(Stmt &s, LowerData &data, PeelInfo &peel_info) {
+  PeelInfo GetPeelInfoFromAttrs(const Map<std::string, NodeRef> &attrs) {
+    PeelInfo peel_info;
+    if (attrs.find("peeling") != attrs.end()) {
+      auto peeling = attrs["peeling"].as<StringImm>();
+      CHECK(peeling);
+      auto parsed_peeling = Str2Peeling(peeling->value);
+      CHECK(!parsed_peeling.empty());
+      for (auto &kv : parsed_peeling) {
+        peel_info.peels.insert(kv);
+      }
+      peel_info.peeled_tensors = peeled_tensors_;
+    }
+return peel_info;
+}
+  Stmt AddPeelInfoForLoopAndData(Stmt &s, LowerData &data, Map<std::string, NodeRef> &attrs) {
+    PeelInfo peel_info = GetPeelInfoFromAttrs(attrs);
     GetPeeledTensors(data, peel_info, outputs2args_);
     AddPeelInfoForData(data, peel_info);
     s = AddPeelInfoForLoop(peel_info, data.binds_0_).Run(s);
@@ -754,6 +754,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     }
     return stitch_buffer;
   }
+
   std::vector<Stmt> LowerStitchIRs(const NodeRef &block_json, const Map<std::string, NodeRef> &attrs) {
     stitch_lower_datas_.clear();
     auto split = Evaluate::make(Expr("===========split=========="));
@@ -785,6 +786,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
     }
     return stitch_irs;
   }
+
   Stmt String2LowerBeforeFlattern(const StringImm *json_str, const Map<std::string, NodeRef> &attrs, bool stitch) {
     CHECK(json_str);
     picojson::value v = String2Json(json_str->value);
@@ -878,17 +880,6 @@ class CompositeJsonListAscend : public CompositeJsonList {
       node_ref = LowerAscend(stmt, data, LowerStage::BEGIN, LowerStage::FLATTEN);
       stmt = Downcast<Stmt>(node_ref);
 
-      PeelInfo peel_info;
-      CHECK(attrs.find("peeling") != attrs.end());
-      auto peeling = attrs["peeling"].as<StringImm>();
-      CHECK(peeling);
-      auto parsed_peeling = Str2Peeling(peeling->value);
-      CHECK(!parsed_peeling.empty());
-      for (auto item : parsed_peeling) {
-        peel_info.peels.insert(item);
-      }
-      peel_info.peeled_tensors = peeled_tensors_;
-
       std::unordered_map<std::string, NodeRef> tmp_outputs2args;
       size_t count = 0;
       for (const auto &x : data.arg_list_0_) {
@@ -904,6 +895,7 @@ class CompositeJsonListAscend : public CompositeJsonList {
       auto block_plan = attrs["block_plan"].as<IntImm>();
       CHECK(block_plan);
       int block = block_plan->value;
+      PeelInfo peel_info = GetPeelInfoFromAttrs(attrs);
       stmt = AddPeelInfoAndBlockAttr(stmt, data, peel_info, tmp_outputs2args, block);
       stmt = NEXT_PASS(CanonicalSimplify, stmt);
       node_ref = LowerAscend(stmt, data, LowerStage::BEFORE_MULTICORE, LowerStage::BEFORE_REWRITE);

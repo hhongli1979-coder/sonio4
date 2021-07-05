@@ -16,7 +16,6 @@
 
 #include "composite/composite.h"
 
-#include <pass/utils.h>
 #include "build_module.h"
 #include "composite/util.h"
 #include "composite/parser.h"
@@ -26,7 +25,7 @@
 namespace akg {
 class Emitter : public IRVisitor {
  public:
-  Emitter(BuildOpt &opt) : opt_(opt) {}
+  explicit Emitter(BuildOpt &opt) : opt_(opt) {}
 
  private:
   void Visit_(const AttrStmt *op) override {
@@ -59,7 +58,7 @@ class Emitter : public IRVisitor {
       op_name = "BatchMatMul";
     }
     const auto *topi_f = air::runtime::Registry::Get(op_name);
-    if (topi_f == nullptr && opt_.target != "") {
+    if (topi_f == nullptr && !opt_.target.empty()) {
       std::string target = opt_.target;
       target[0] = std::toupper(target[0]);
       topi_f = air::runtime::Registry::Get(target + op_name);
@@ -210,7 +209,7 @@ void ExtractBuildInfo(const picojson::value &input_json, BuildInfo &info) {
   CollectBuildInfo(info);
 }
 
-NodeRef CompositeWithJsonToFunc(const std::string &json_str, Map<std::string, NodeRef> attrs) {
+NodeRef CompositeWithJsonToFunc(const std::string &json_str, const Map<std::string, NodeRef>& attrs) {
   picojson::value v = String2Json(json_str);
   BuildInfo info;
   ExtractBuildInfo(v, info);
