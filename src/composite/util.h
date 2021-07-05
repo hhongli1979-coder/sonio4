@@ -29,6 +29,7 @@ constexpr auto THREAD_IDX_Z = "threadIdx.z";
 constexpr auto BLOCKIDX = "blockIdx.";
 constexpr auto THREADIDX = "threadIdx.";
 constexpr auto BLOCKIDX_LEN = 9;
+constexpr auto THREADIDX_LEN = 10;
 constexpr auto SHARED = "shared";
 constexpr auto ALLOC = "ALLOC";
 constexpr auto MEM_LIMIT = 49152;
@@ -224,7 +225,7 @@ class StmtToGraph : public IRVisitor {
   StmtToGraph(const FuncRefList &input_funcs, const FuncRefList &output_funcs) {
     g_.input_funcs = input_funcs;
     g_.output_funcs = output_funcs;
-  };
+  }
 
  private:
   void Visit_(const Provide *op) override {
@@ -528,6 +529,33 @@ inline std::string GetDumpIRFlag() {
 
   return (*f)().operator std::string();
 }
+
+akg::BuildConfig GetConfig();
+
+class VarSubstitute : public IRMutator {
+ public:
+  explicit VarSubstitute(const Buffer b) : buffer_{b} {}
+  ~VarSubstitute() override = default;
+
+  Expr Mutate_(const Load *op, const Expr &e) final {
+    auto name = op->buffer_var.get()->name_hint;
+    if (name == buffer_->name) {
+      return Load::make(op->type, buffer_->data, op->index, op->predicate);
+    }
+    return IRMutator::Mutate_(op, e);
+  }
+
+  Stmt Mutate_(const Store *op, const Stmt &s) final {
+    auto name = op->buffer_var.get()->name_hint;
+    if (name == buffer_->name) {
+      return Store::make(buffer_->data, op->value, op->index, op->predicate);
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+ private:
+  Buffer buffer_;
+};
 }  // namespace akg
 
 #endif  // COMPOSITE_UTIL_H_

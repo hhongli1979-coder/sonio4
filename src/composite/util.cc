@@ -400,4 +400,10 @@ FuncShape GetInputsChangeShape(const FunctionRef &output, Graph &g, const Array<
 }
 }  // namespace BroadcastReshapeUtil
 
+akg::BuildConfig GetConfig() {
+  akg::BuildConfig config = akg::BuildConfig::Current();
+  CHECK(config.defined());
+  config->dump_pass_ir = getenv(GetDumpIRFlag().c_str()) != nullptr;
+  return config;
+}
 }  // namespace akg
