@@ -19,8 +19,6 @@
 #include "composite/composite.h"
 #include "build_module.h"
 #include "composite/util.h"
-#include "composite/parser.h"
-#include "composite/optimize/optimize.h"
 #include "composite/block_fusion.h"
 #include "composite/stitch_fusion.h"
 #include "composite/dump.h"
