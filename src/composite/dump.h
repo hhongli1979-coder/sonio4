@@ -21,6 +21,7 @@
 #include <codegen/util.h>
 #include "composite/util.h"
 #include "stitch_fusion.h"
+#include "build_module.h"
 
 namespace akg {
 class DumpManager {
@@ -88,6 +89,7 @@ void DumpStitchInfo(const std::string &kernel_name, StitchAttrInfo &store_attr,
 void DumpIRAttr(const std::string &kernel_name, const IrAttrInfo &attr, size_t index);
 void DumpHeader(std::ofstream &of, const std::string &str);
 void DumpBuildInfo(const BuildInfo &info);
+void DumpLowerData(const LowerData &data);
 }  // namespace akg
 
 #endif  // COMPOSITE_DUMP_H_
