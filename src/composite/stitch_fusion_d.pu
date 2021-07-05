@@ -1,0 +1,73 @@
+@startuml
+title stitch_fusion_d
+box graph_kernel
+    participant graph_split
+    participant gen_json
+end box
+box akg
+    participant build_module
+    participant composite
+    participant optimize
+    participant lower_begin_flatten
+    participant stitch_fusion
+    participant lower_flatten_rewrite
+    participant lower_rewrite_lowerfunc
+end box
+
+graph_split -> gen_json: stitch_node
+note left
+    融合规则？
+    参考ascend图层
+    融合策略不支持的场景
+end note
+
+gen_json --> build_module: json
+build_module -> composite: split_json
+composite -> optimize: split_json
+loop each json
+optimize -> optimize 
+note right
+    在轴折叠后执行
+    stitch轴剥离 (从切分知识库获取剥离信息)
+    stitch轴：多核循环轴*stitchbuffer循环轴
+end note
+end
+optimize -> composite: peel_space 
+note left #red
+    tuning config
+end note
+
+composite -> lower_begin_flatten: peeled_stmt
+note right #red
+    each peeled_stmt auto-tuning
+end note
+loop each peeled_stmt
+lower_begin_flatten -> lower_begin_flatten
+note right
+    多核设置为１
+end note
+end
+lower_begin_flatten -> composite : irs 
+note left
+    1.收集ir里的inter_tensor,用于后续替换L1
+    2.这里不再考虑内存复用，
+    统一给storagerewrite做
+end note
+
+composite -> stitch_fusion: irs 
+note right
+    1.添加stitch loop(此时包含多核循环，依靠后面的多核pass发射)
+    2.添加stitch axis到global buffer
+    3.修改inter tensor为L1(需要考虑inter tensor同时为最终输出)
+    4.添加L1 realize
+    <color green><b>5.workspace:如果L1 buffer大小超出限制，使用workspace
+end note
+
+stitch_fusion-> lower_flatten_rewrite: stitched_ir 
+note right
+    1.flatten前需要对args和binds进行修正
+    2.统一不同ir中用到的同一input
+    3.允许多核
+end note
+lower_flatten_rewrite-> lower_rewrite_lowerfunc: blockfusion_ir 
+@endmul

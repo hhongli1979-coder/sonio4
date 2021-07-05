@@ -25,6 +25,7 @@
 #include "composite/optimize/typecast_inserter.h"
 #include "composite/optimize/ops_combine.h"
 #include "composite/optimize/intrin_rewriter.h"
+#include "composite/optimize/peel_stitch_axis.h"
 #include "composite/optimize/complex_expander.h"
 #include "composite/optimize/delete_cast.h"
 #include "composite/optimize/transdata_rewriter.h"
@@ -70,9 +71,11 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
   if (info.opt.target == "cuda") {
     pm.RegisterPass(std::make_shared<DeleteCast>());
   }
-  // intrin rewrite in ascend
   if (info.opt.target == "aicore") {
+    // intrin rewrite
     pm.RegisterPass(std::make_shared<IntrinRewriter>());
+    // stict axis peel
+    pm.RegisterPass(std::make_shared<PeelStitchAxis>(pm.info_));
   }
   // expand complex op
   pm.RegisterPass(std::make_shared<ComplexExpander>());
