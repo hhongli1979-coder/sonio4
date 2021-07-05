@@ -732,8 +732,8 @@ class CompositeJsonListAscend : public CompositeJsonList {
       }
       peel_info.peeled_tensors = peeled_tensors_;
     }
-return peel_info;
-}
+    return peel_info;
+  }
   Stmt AddPeelInfoForLoopAndData(Stmt &s, LowerData &data, Map<std::string, NodeRef> &attrs) {
     PeelInfo peel_info = GetPeelInfoFromAttrs(attrs);
     GetPeeledTensors(data, peel_info, outputs2args_);

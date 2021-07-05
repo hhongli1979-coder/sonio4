@@ -461,9 +461,6 @@ Stmt StitchFusionAscend(std::vector<Stmt> &stitch_irs, const std::string &kernel
   auto stmt = Block::make(stitch_irs);
   stmt = StitchMutateAscend(stitch_buffer, real_outputs).Run(stmt);
   DumpStmt2File("stitch_info/" + kernel_name + "_after_stitch.cc", stmt);
-  //  stmt = Simplify(stmt);
-  //  stmt = RemoveNoOp(stmt);
-  //  DumpStmt2File("stitch_info/" + kernel_name + "_after_stitch_simplify.cc", stmt);
   return stmt;
 }
 }  // namespace akg

@@ -209,7 +209,7 @@ void ExtractBuildInfo(const picojson::value &input_json, BuildInfo &info) {
   CollectBuildInfo(info);
 }
 
-NodeRef CompositeWithJsonToFunc(const std::string &json_str, const Map<std::string, NodeRef>& attrs) {
+NodeRef CompositeWithJsonToFunc(const std::string &json_str, const Map<std::string, NodeRef> &attrs) {
   picojson::value v = String2Json(json_str);
   BuildInfo info;
   ExtractBuildInfo(v, info);
