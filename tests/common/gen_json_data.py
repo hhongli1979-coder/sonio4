@@ -74,13 +74,15 @@ def reduce_str(inputs, output, attr, op_type):
     keepdims = False
     axis_value = get_attr(attr, "axis")
     if axis_value:
-        axis = list(axis_value) if isinstance(axis_value, (list, tuple)) else [axis_value]
+        axis = list(axis_value) if isinstance(
+            axis_value, (list, tuple)) else [axis_value]
     keepdims_value = get_attr(attr, "keep_dims")
     keepdims = keepdims_value if keepdims_value else keepdims
 
     if axis == []:
         s = "%s = np.%s(%s.astype(np.float32) if %s.dtype == np.float16 else %s, keepdims=%s).astype(%s.dtype)" % (
-            output[0]['tensor_name'], op_type, get_input(inputs[0][0]), get_input(inputs[0][0]),
+            output[0]['tensor_name'], op_type, get_input(
+                inputs[0][0]), get_input(inputs[0][0]),
             get_input(inputs[0][0]), keepdims, get_input(inputs[0][0]))
     else:
         s = "%s = np.%s(%s.astype(np.float32) if %s.dtype == np.float16 else %s, axis=tuple(%s), keepdims=%s).astype(%s.dtype); %s = np.reshape(%s, %s) " %\
@@ -94,9 +96,11 @@ def cast_str(inputs, output, attr):
     """gen cast string"""
     dst_type = get_attr(attr, "dst_type")
     if inputs[0][0].get('value', None) is not None:
-        s = "%s = np.array(%s).astype(np.%s)" % (output[0]['tensor_name'], get_input(inputs[0][0]), dst_type)
+        s = "%s = np.array(%s).astype(np.%s)" % (
+            output[0]['tensor_name'], get_input(inputs[0][0]), dst_type)
     else:
-        s = "%s = %s.astype(np.%s)" % (output[0]['tensor_name'], get_input(inputs[0][0]), dst_type)
+        s = "%s = %s.astype(np.%s)" % (
+            output[0]['tensor_name'], get_input(inputs[0][0]), dst_type)
     return s
 
 
@@ -174,6 +178,7 @@ def trans_data_fractal2two(input_, src_format, dst_format, shape_origin):
             bench_mark = bench_mark[:, :, shape_origin[0], :shape_origin[1]]
     return bench_mark
 
+
 def get_trans_data_str(input_name, output_name, ori_shape, src_format, dst_format):
 
     support_formats = [("DefaultFormat", "FRACTAL_NZ"),
@@ -194,8 +199,10 @@ def get_trans_data_str(input_name, output_name, ori_shape, src_format, dst_forma
                                                     output_name, trans_data_fractal2two.__name__, input_name,
                                                     src_format, dst_format, ori_shape)
     else:
-        raise ValueError("src_format(%s) and dst_format(%s) is not supported!" % (src_format, dst_format))
+        raise ValueError("src_format(%s) and dst_format(%s) is not supported!" % (
+            src_format, dst_format))
     return res
+
 
 def trans_data_dsl(inputs, output, attr):
     src_format = get_attr(attr, "src_format")
@@ -213,26 +220,34 @@ def np_matmul_str(inputs, output, attr):
     input_1 = inputs[1][0]
     res = ""
     if input_0['data_type'] == "float16":
-        tmp = "%s = %s.astype(np.float32)" % (get_input(input_0), get_input(input_0))
+        tmp = "%s = %s.astype(np.float32)" % (
+            get_input(input_0), get_input(input_0))
         res = res + tmp + "\n"
     if input_1['data_type'] == "float16":
-        tmp = "%s = %s.astype(np.float32)" % (get_input(input_1), get_input(input_1))
+        tmp = "%s = %s.astype(np.float32)" % (
+            get_input(input_1), get_input(input_1))
         res = res + tmp + "\n"
-    
+
     if trans_a and trans_b:
         res += "%s = np.dot(np.swapaxes(%s, -1, -2), np.swapaxes(%s, -1, -2))" %\
-              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+            (output[0]['tensor_name'], get_input(
+                inputs[0][0]), get_input(inputs[1][0]))
     elif trans_a:
         res += "%s = np.dot(np.swapaxes(%s, -1, -2), %s)" %\
-              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+            (output[0]['tensor_name'], get_input(
+                inputs[0][0]), get_input(inputs[1][0]))
     elif trans_b:
         res += "%s = np.dot(%s, np.swapaxes(%s, -1, -2))" %\
-              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+            (output[0]['tensor_name'], get_input(
+                inputs[0][0]), get_input(inputs[1][0]))
     else:
         res += "%s = np.dot(%s, %s)" %\
-              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+            (output[0]['tensor_name'], get_input(
+                inputs[0][0]), get_input(inputs[1][0]))
     if output[0]['data_type'] == "float16":
-        res += "\n" + "%s = %s.astype(np.float16)" % (output[0]['tensor_name'], output[0]['tensor_name'])
+        res += "\n" + \
+            "%s = %s.astype(np.float16)" % (
+                output[0]['tensor_name'], output[0]['tensor_name'])
     return res
 
 
@@ -241,17 +256,22 @@ def batchmatmul_str(inputs, output, attr):
     trans_b = get_attr(attr, "transpose_b")
     if trans_a and trans_b:
         res = "%s = np.matmul(np.swapaxes(%s, -1, -2), np.swapaxes(%s, -1, -2))" %\
-              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+              (output[0]['tensor_name'], get_input(
+                  inputs[0][0]), get_input(inputs[1][0]))
     elif trans_a:
         res = "%s = np.matmul(np.swapaxes(%s, -1, -2), %s)" %\
-              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+              (output[0]['tensor_name'], get_input(
+                  inputs[0][0]), get_input(inputs[1][0]))
     elif trans_b:
         res = "%s = np.matmul(%s, np.swapaxes(%s, -1, -2))" %\
-              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+              (output[0]['tensor_name'], get_input(
+                  inputs[0][0]), get_input(inputs[1][0]))
     else:
         res = "%s = np.matmul(%s, %s)" %\
-              (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]))
+              (output[0]['tensor_name'], get_input(
+                  inputs[0][0]), get_input(inputs[1][0]))
     return res
+
 
 def convert_fracal_shape(ori_shape, fractal):
     ori_shape = tuple(ori_shape)
@@ -260,14 +280,15 @@ def convert_fracal_shape(ori_shape, fractal):
     if fractal == "zZ":
         return ori_shape[:-4] + (ori_shape[-4] * ori_shape[-2], ori_shape[-3] * ori_shape[-1])
 
+
 def matmul_str(inputs, output, attr):
 
     left_format = get_attr(attr, "left_format")
     if left_format == None:
-        left_format = get_attr(attr, "pri_format") 
+        left_format = get_attr(attr, "pri_format")
     right_format = get_attr(attr, "right_format")
     if right_format == None:
-        right_format = get_attr(attr, "pri_format") 
+        right_format = get_attr(attr, "pri_format")
     trans_a = get_attr(attr, "transpose_a")
     trans_b = get_attr(attr, "transpose_b")
     left_input = inputs[0][0]
@@ -282,11 +303,13 @@ def matmul_str(inputs, output, attr):
     res = ''
     if left_format == 'FRACTAL_NZ':
         left_ori_shape = convert_fracal_shape(left_input['shape'], "zN")
-        left_trans_str = get_trans_data_str(left_input_name, left_input_name, left_ori_shape, left_format, 'DefaultFormat')
+        left_trans_str = get_trans_data_str(
+            left_input_name, left_input_name, left_ori_shape, left_format, 'DefaultFormat')
         res = res + left_trans_str + "\n"
     if right_format == 'FRACTAL_NZ':
         right_ori_shape = convert_fracal_shape(right_input['shape'], "zN")
-        right_trans_str = get_trans_data_str(right_input_name, right_input_name, right_ori_shape, right_format, 'DefaultFormat')
+        right_trans_str = get_trans_data_str(
+            right_input_name, right_input_name, right_ori_shape, right_format, 'DefaultFormat')
         res = res + right_trans_str + "\n"
     has_batch = (len(left_input['shape']) > 4)
     if has_batch:
@@ -297,124 +320,133 @@ def matmul_str(inputs, output, attr):
 
     has_bias = (len(inputs) > 2)
     if has_bias:
-        bias=inputs[2][0]
-        bias_shape = right_ori_shape[-2] if trans_b else right_ori_shape[-1] 
-        if bias['shape'][0] != bias_shape:
-            res += "%s = random_gaussian([%s, ], miu=1, sigma=0.1).astype(np.%s) \n" % (get_input(bias), str(bias_shape), bias['data_type'])
-
-        res += "%s = np.add(%s, %s)\n" % (output_name, output_name, get_input(bias))
+        bias = inputs[2][0]
+        bias_shape = right_ori_shape[-2] if trans_b else right_ori_shape[-1]
+        if bias['shape'][-1] != bias_shape:
+            res += "%s = np.broadcast_to(%s, %s)\n" % (get_input(bias),
+                                                       get_input(bias), [bias_shape])
+        res += "%s = np.add(%s, %s)\n" % (output_name,
+                                          output_name, get_input(bias))
     if output_format != 'DefaultFormat':
-        output_trans_str = get_trans_data_str(output_name, output_name, output_shape, 'DefaultFormat', output_format)
+        output_trans_str = get_trans_data_str(
+            output_name, output_name, output_shape, 'DefaultFormat', output_format)
         res = res + output_trans_str + "\n"
     func_name = "matmul_func"
     params = [get_input(i[0]) for i in inputs]
     func = func_pack(func_name, res, params, output_name)
-    return func + "%s = %s(%s)\n" %(output_name, func_name, ','.join(params)) 
+    return func + "%s = %s(%s)\n" % (output_name, func_name, ','.join(params))
+
 
 def func_pack(func_name, func_body, params, ret):
     lines = func_body.split('\n')
     body_lines = ['\t' + line for line in lines]
-    func_header = 'def ' + func_name + '(' + ','.join(params) + '):\n' 
-    new_body = '\n'.join(body_lines) + '\n\treturn '+ ret + '\n'
+    func_header = 'def ' + func_name + '(' + ','.join(params) + '):\n'
+    new_body = '\n'.join(body_lines) + '\n\treturn ' + ret + '\n'
     return func_header + new_body
-    
+
+
 op_dsl = {
     "ReduceSum": lambda inputs, output, attr: reduce_str(inputs, output, attr, "sum"),
     "ReduceMax": lambda inputs, output, attr: reduce_str(inputs, output, attr, "max"),
     "ReduceMin": lambda inputs, output, attr: reduce_str(inputs, output, attr, "min"),
     "Tanh": lambda inputs, output, attr: "%s = np.tanh(%s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Mul": lambda inputs, output, attr: "%s = np.multiply(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "Pow": lambda inputs, output, attr: "%s = np.power(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "Sub": lambda inputs, output, attr: "%s = np.subtract(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "TensorAdd": lambda inputs, output, attr: "%s = np.add(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "Add": lambda inputs, output, attr: "%s = np.add(%s, %s)" %
     (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "Rsqrt": lambda inputs, output, attr: "%s = 1.0/np.sqrt(%s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Neg": lambda inputs, output, attr: "%s = np.negative(%s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Exp": lambda inputs, output, attr: "%s = np.exp(%s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0])),
     "RealDiv": lambda inputs, output, attr: "%s = np.divide(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "Minimum": lambda inputs, output, attr: "%s = np.minimum(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "Maximum": lambda inputs, output, attr: "%s = np.maximum(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "Log": lambda inputs, output, attr: "%s = np.log(%s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Sqrt": lambda inputs, output, attr: "%s = np.sqrt(%s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Cast": lambda inputs, output, attr: cast_str(inputs, output, attr),
     "Reshape": lambda inputs, output, attr: "%s = np.reshape(%s, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0]), output[0]['shape']),
+    (output[0]['tensor_name'], get_input(
+        inputs[0][0]), output[0]['shape']),
     "OneHot": lambda inputs, output, attr: "%s = np.one_hot(%s, %s, %s, %s, %s, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]), get_input(inputs[2][0]),
-        attr[0]['value'], attr[1]['value'], inputs[0][0]['data_type']),
+    (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]), get_input(inputs[2][0]),
+     attr[0]['value'], attr[1]['value'], inputs[0][0]['data_type']),
     "ZerosLike": lambda inputs, output, attr: "%s = np.zeros_like(%s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0])),
     "AddN": lambda inputs, output, attr: "%s = %s" %
-        (output[0]['tensor_name'], ' + '.join([get_input(inputs[0][i])
+    (output[0]['tensor_name'], ' + '.join([get_input(inputs[0][i])
                                            for i in range(0, len(inputs[0]))])),
     "Tile": lambda inputs, output, attr: "%s = np.tile(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_attr(attr, "multiples")),
     "Reciprocal": lambda inputs, output, attr: "%s = np.divide(1.0, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Equal": lambda inputs, output, attr: "%s = np.equal(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "GreaterEqual": lambda inputs, output, attr: "%s = np.greater_equal(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "Select": lambda inputs, output, attr: "%s = np.where(%s, %s, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0]),
-        get_input(inputs[1][0]), get_input(inputs[2][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0]),
+     get_input(inputs[1][0]), get_input(inputs[2][0])),
     "InplaceAssign": lambda inputs, output, attr: "%s = %s; %s = %s" %
-        (get_input(inputs[0][0]), get_input(inputs[1][0]),
-        output[0]['tensor_name'], get_input(inputs[2][0])),
+    (get_input(inputs[0][0]), get_input(inputs[1][0]),
+     output[0]['tensor_name'], get_input(inputs[2][0])),
     "Greater": lambda inputs, output, attr: "%s = np.greater(%s, %s)" %
-        (output[0]['tensor_name'], get_input(
+    (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
     "SelectGT": lambda inputs, output, attr: "%s = np.where(%s > %s, %s, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]),
-        get_input(inputs[2][0]), get_input(inputs[3][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]),
+     get_input(inputs[2][0]), get_input(inputs[3][0])),
     "SelectLT": lambda inputs, output, attr: "%s = np.where(%s < %s, %s, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]),
-        get_input(inputs[2][0]), get_input(inputs[3][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]),
+     get_input(inputs[2][0]), get_input(inputs[3][0])),
     "Abs": lambda inputs, output, attr: "%s = np.absolute(%s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0])),
     "LessEqual": lambda inputs, output, attr: "%s = np.less_equal(%s, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0])),
+    (output[0]['tensor_name'], get_input(
+        inputs[0][0]), get_input(inputs[1][0])),
     "Less": lambda inputs, output, attr: "%s = np.less(%s, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0])),
+    (output[0]['tensor_name'], get_input(
+        inputs[0][0]), get_input(inputs[1][0])),
     "EquivFormat": lambda inputs, output, attr: "%s = %s" %
-        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    (output[0]['tensor_name'], get_input(inputs[0][0])),
     "ExpandDims": lambda inputs, output, attr: "%s = np.expand_dims(%s, %s)" %
-        (output[0]['tensor_name'], get_input(inputs[0][0]), get_attr(attr, "axis")),
+    (output[0]['tensor_name'], get_input(
+        inputs[0][0]), get_attr(attr, "axis")),
     "Transpose": lambda inputs, output, attr: transpose_str(inputs, output, attr),
     "TransData": trans_data_dsl,
     "BroadcastTo": lambda inputs, output, attr: broadcast_str(inputs, output, attr),
     "BatchMatMul": lambda inputs, output, attr: matmul_str(inputs, output, attr),
     "Assign": lambda inputs, output, attr: "%s = %s; %s = %s" %
-        (get_input(inputs[0][0]), get_input(inputs[1][0]), output[0]['tensor_name'],
-        get_input(inputs[1][0])), 
+    (get_input(inputs[0][0]), get_input(inputs[1][0]), output[0]['tensor_name'],
+     get_input(inputs[1][0])),
     "MatMul": lambda inputs, output, attr: matmul_str(inputs, output, attr),
     "Conv2D": lambda inputs, output, attr: conv_2d_str(inputs, output, attr)
 }
+
 
 def conv_2d_str(inputs, output, attr):
     support_list = {"float16": 'np.float16', "float32": 'np.float32'}
@@ -442,7 +474,8 @@ def conv_2d_str(inputs, output, attr):
     res += ("out_shape = (n, out_h, out_w, out_c)\n")
     res += ("shape_data_pad = (n, h + p_t + p_b, w + p_l + p_r, c)\n")
 
-    res += ("data_pad = np.zeros(shape_data_pad).astype({})\n").format(support_list[dtype])
+    res += ("data_pad = np.zeros(shape_data_pad).astype({})\n").format(
+        support_list[dtype])
     if has_pad:
         res += ("data_pad[:, p_t:p_t+h, p_l:p_l+w, :] = {}\n".format(shape_data_name))
     else:
@@ -450,12 +483,14 @@ def conv_2d_str(inputs, output, attr):
 
     res += ("whd = (kh - 1) * d_h + 1\n")
     res += ("wwd = (kw - 1) * d_w + 1\n")
-    res += ("{} = np.zeros(out_shape).astype({})\n").format(output_name, support_list[out_dtype])
+    res += ("{} = np.zeros(out_shape).astype({})\n").format(output_name,
+                                                            support_list[out_dtype])
     res += ("for i in range(out_h):\n")
     res += ("    for j in range(out_w):\n")
     res += ("        for f in range(out_c):\n")
     res += ("            {}[:, i, j, f] = np.sum(data_pad[:, i*s_h:i*s_h+whd:d_h, j*s_w:j*s_w+wwd:d_w, :].astype('float32') *{}[f, :, :, :].astype('float32'),axis=(1, 2, 3))\n".format(output_name, shape_filter_name))
     return res
+
 
 def gen_json_data(op_desc, with_compute=True):
     """Generating test data for composite json"""
@@ -482,6 +517,11 @@ def gen_json_data(op_desc, with_compute=True):
     # Collect input which should be processed by atomic clean.
     clean_input = []
     sum_out = None
+
+    # Fix matmul bias shape
+    bias_name = None
+    fixed_bias_shape = []
+
     for op in desc["op_desc"]:
         if op["name"] == "ReduceSum":
             for a in op["attr"]:
@@ -493,26 +533,41 @@ def gen_json_data(op_desc, with_compute=True):
                 continue
             if op["input_desc"][1][0]["tensor_name"] == sum_out:
                 clean_input.append(op["input_desc"][0][0]["tensor_name"])
+        elif (op["name"] == "MatMul" or op["name"] == 'BatchMatMul') and len(op["input_desc"]) > 2:
+            bias = op["input_desc"][-1][0]
+            bias_name = bias["tensor_name"]
+            bias_ori_shape = bias["shape"]
+            if bias_ori_shape[-1] % 16 == 0:
+                fixed_bias_shape = bias_ori_shape
+            else:
+                fixed_bias_shape = [bias_ori_shape[i]
+                                    for i in range(len(bias_ori_shape) - 1)]
+                fixed_bias_shape.append(
+                    int((bias_ori_shape[-1] + 16) / 16) * 16)
 
     input_mean_value = precheck(desc)
     for input_desc in desc["input_desc"] if desc["input_desc"] is not None else []:
         shape = [1] if not input_desc[0]["shape"] else input_desc[0]["shape"]
         dtype = input_desc[0]["data_type"]
         tensor_name = input_desc[0]["tensor_name"]
+        if tensor_name == bias_name:
+            shape = fixed_bias_shape
         if tensor_name in clean_input:
             item = np.zeros(shape).astype(dtype)
         else:
-            item = random_gaussian(shape, miu=input_mean_value, sigma=0.1).astype(dtype)
+            item = random_gaussian(
+                shape, miu=input_mean_value, sigma=0.1).astype(dtype)
         input_for_mod.append(item)
         input_order[tensor_name] = idx
         input_dict[tensor_name] = item
         p.out("%s = np.array(input_dict.get('%s'))" % (tensor_name, tensor_name),
-            new_line=False if idx == 0 else True)
+              new_line=False if idx == 0 else True)
         idx += 1
 
     inplace_assign_write = []
     fake_output_tensors = []
-    elemwise_op_list = ["TensorAdd", "Add", "RealDiv", "Mul", "Minimum", "Maximum", "Sub"]
+    elemwise_op_list = ["TensorAdd", "Add",
+                        "RealDiv", "Mul", "Minimum", "Maximum", "Sub"]
     for op in desc["op_desc"]:
         dsl_fun = op_dsl.get(op["name"], None)
         if op["name"] in ("InplaceAssign", "Assign"):
@@ -522,10 +577,11 @@ def gen_json_data(op_desc, with_compute=True):
                     if attr["name"] == "fake_output":
                         fake_output = attr["value"]
                 if fake_output:
-                    fake_output_tensors.append(op["output_desc"][0]["tensor_name"])
+                    fake_output_tensors.append(
+                        op["output_desc"][0]["tensor_name"])
             inplace_assign_write.append(op["input_desc"][0][0]["tensor_name"])
-        elif op["name"] in elemwise_op_list and "format" in op["output_desc"][0]and \
-             op["output_desc"][0]["format"] =="FRACTAL_NZ":
+        elif op["name"] in elemwise_op_list and "format" in op["output_desc"][0] and \
+                op["output_desc"][0]["format"] == "FRACTAL_NZ":
             need_reshape = False
             if op["input_desc"][0][0]["format"] == "DefaultFormat" and \
                op["input_desc"][1][0]["format"] == "FRACTAL_NZ":
@@ -533,14 +589,15 @@ def gen_json_data(op_desc, with_compute=True):
                 default_tensor = op["input_desc"][0][0]
                 need_reshape = True
             elif op["input_desc"][0][0]["format"] == "FRACTAL_NZ" and \
-                 op["input_desc"][1][0]["format"] == "DefaultFormat":
+                    op["input_desc"][1][0]["format"] == "DefaultFormat":
                 fractal_tensor = op["input_desc"][0][0]
                 default_tensor = op["input_desc"][1][0]
                 need_reshape = True
             if need_reshape:
                 shape_fractal = fractal_tensor["shape"]
                 shape_default = default_tensor["shape"]
-                orig_shape = shape_fractal[:-4] + [shape_fractal[-3] * shape_fractal[-2]] + [shape_fractal[-4] * shape_fractal[-1]]
+                orig_shape = shape_fractal[:-4] + [shape_fractal[-3] *
+                                                   shape_fractal[-2]] + [shape_fractal[-4] * shape_fractal[-1]]
                 shape_tmp = []
                 shape_new = []
                 for i in range(len(shape_default) - 2):
@@ -552,16 +609,19 @@ def gen_json_data(op_desc, with_compute=True):
                 if shape_tmp[-2] == 1 and shape_tmp[-1] == 1:
                     shape_new.extend([1, 1, 1, 1])
                 elif shape_tmp[-2] == 1 and shape_tmp[-1] == shape_default[-1]:
-                    shape_new.extend([shape_fractal[-4], 1, 1, shape_fractal[-1]])
+                    shape_new.extend(
+                        [shape_fractal[-4], 1, 1, shape_fractal[-1]])
                 elif shape_tmp[-2] == shape_default[-2] and shape_tmp[-1] == 1:
-                    shape_new.extend([1, shape_fractal[-3], shape_fractal[-2], 1])
+                    shape_new.extend(
+                        [1, shape_fractal[-3], shape_fractal[-2], 1])
                 if "value" in default_tensor:
                     sent_reshape_tensor = "%s = np.full(%s, %s, np.%s)" \
                         % (default_tensor["tensor_name"], shape_new, default_tensor["value"],
                            default_tensor["data_type"])
                 else:
                     if np.zeros(shape_default).size != np.zeros(shape_new).size:
-                        raise ValueError("It is error to reshape %s to %s!" % (shape_default, shape_new))
+                        raise ValueError("It is error to reshape %s to %s!" % (
+                            shape_default, shape_new))
                     sent_reshape_tensor = "%s = np.reshape(%s, %s)" \
                         % (default_tensor["tensor_name"], default_tensor["tensor_name"], tuple(shape_new))
                 p.out(sent_reshape_tensor, True)
@@ -610,4 +670,3 @@ def gen_json_data(op_desc, with_compute=True):
         return input_for_mod, expect, output_indexes
     else:
         return input_for_mod, None, output_indexes
-
