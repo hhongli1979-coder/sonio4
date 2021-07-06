@@ -21,6 +21,11 @@
 * \brief Registration of TVM operators and schedules
 * \file topi.cc
 */
+
+/*
+ * 2021.07.06 - Add asin, acos.
+ */
+
 #define TOPI_REDUCE_ATLEAST1D 0
 
 #include <tvm/runtime/packed_func.h>
@@ -168,6 +173,17 @@ TVM_REGISTER_GLOBAL("topi.sin")
 .set_body([](TVMArgs args, TVMRetValue *rv) {
   *rv = sin(args[0]);
   });
+
+TVM_REGISTER_GLOBAL("topi.acos")
+.set_body([](TVMArgs args, TVMRetValue *rv) {
+  *rv = acos(args[0]);
+  });
+
+TVM_REGISTER_GLOBAL("topi.asin")
+.set_body([](TVMArgs args, TVMRetValue *rv) {
+  *rv = asin(args[0]);
+  });
+
 TVM_REGISTER_GLOBAL("topi.tanh")
 .set_body([](TVMArgs args, TVMRetValue *rv) {
   *rv = tanh(args[0]);

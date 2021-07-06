@@ -19,6 +19,7 @@
 
 # 2019.12.30 - Add new param 'name' in tvm.compute.
 # 2020.08.10 - Add new operators of isinf and isfinite.
+# 2021.07.06 - Add asin, acos.
 
 from __future__ import absolute_import as _abs
 import tvm
@@ -146,6 +147,38 @@ def sin(x):
     """
     return tvm.compute(x.shape, lambda *i: tvm.sin(x(*i)))
 
+@tvm.tag_scope(tag=tag.ELEMWISE)
+def acos(x):
+    """Take acos of input x.
+
+    Parameters
+    ----------
+    x : tvm.Tensor
+        Input argument.
+
+    Returns
+    -------
+    y : tvm.Tensor
+        The result.
+    """
+    return tvm.compute(x.shape, lambda *i: tvm.acos(x(*i)))
+
+
+@tvm.tag_scope(tag=tag.ELEMWISE)
+def asin(x):
+    """Take asin of input x.
+
+    Parameters
+    ----------
+    x : tvm.Tensor
+        Input argument.
+
+    Returns
+    -------
+    y : tvm.Tensor
+        The result.
+    """
+    return tvm.compute(x.shape, lambda *i: tvm.asin(x(*i)))
 
 @tvm.tag_scope(tag=tag.ELEMWISE)
 def atan(x):

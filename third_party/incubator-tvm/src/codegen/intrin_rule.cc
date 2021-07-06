@@ -21,6 +21,11 @@
  * \file intrin_rule_default.cc
  * \brief Default intrinsic rules.
  */
+
+/*
+ * 2021.07.06 - Add asin, acos.
+ */
+
 #include "intrin_rule.h"
 
 namespace air {
@@ -43,6 +48,12 @@ TVM_REGISTER_GLOBAL("tvm.intrin.rule.default.cos")
 .set_body(DispatchExtern<FloatSuffix>);
 
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.default.sin")
+.set_body(DispatchExtern<FloatSuffix>);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.default.acos")
+.set_body(DispatchExtern<FloatSuffix>);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.default.asin")
 .set_body(DispatchExtern<FloatSuffix>);
 
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.default.atan")

@@ -322,6 +322,16 @@ op_dsl = {
     "ReduceSum": lambda inputs, output, attr: reduce_str(inputs, output, attr, "sum"),
     "ReduceMax": lambda inputs, output, attr: reduce_str(inputs, output, attr, "max"),
     "ReduceMin": lambda inputs, output, attr: reduce_str(inputs, output, attr, "min"),
+    "Sin": lambda inputs, output, attr: "%s = np.sin(%s)" %
+        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    "Cos": lambda inputs, output, attr: "%s = np.cos(%s)" %
+        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    "Asin": lambda inputs, output, attr: "%s = np.arcsin(%s)" %
+        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    "ACos": lambda inputs, output, attr: "%s = np.arccos(%s)" %
+        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    "Sign": lambda inputs, output, attr: "%s = np.sign(%s)" %
+        (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Tanh": lambda inputs, output, attr: "%s = np.tanh(%s)" %
         (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Mul": lambda inputs, output, attr: "%s = np.multiply(%s, %s)" %

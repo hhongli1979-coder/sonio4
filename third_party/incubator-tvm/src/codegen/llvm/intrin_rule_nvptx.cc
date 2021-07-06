@@ -20,6 +20,11 @@
 /*!
  * \file intrin_rule_nvptx.cc
  */
+
+/*
+ * 2021.07.06 - Add asin, acos.
+ */
+
 #ifdef TVM_LLVM_VERSION
 
 #include <tvm/ir.h>
@@ -85,6 +90,12 @@ TVM_REGISTER_GLOBAL("tvm.intrin.rule.nvptx.cos")
 .set_body(DispatchExternLibDevice);
 
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.nvptx.sin")
+.set_body(DispatchExternLibDevice);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.nvptx.acos")
+.set_body(DispatchExternLibDevice);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.nvptx.asin")
 .set_body(DispatchExternLibDevice);
 
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.nvptx.atan")

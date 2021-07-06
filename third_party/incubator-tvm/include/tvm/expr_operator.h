@@ -29,6 +29,7 @@
 /*
  * 2019.12.30 - Add new operator for expr.
  * 2020.08.10 - Add isinf, isfinite, infinity.
+ * 2021.07.06 - Add asin, acos.
  */
 
 #ifndef TVM_EXPR_OPERATOR_H_
@@ -636,6 +637,8 @@ TVM_DECLARE_INTRIN_UNARY(log);
 TVM_DECLARE_INTRIN_UNARY(popcount);
 TVM_DECLARE_INTRIN_UNARY(cos);
 TVM_DECLARE_INTRIN_UNARY(sin);
+TVM_DECLARE_INTRIN_UNARY(acos);
+TVM_DECLARE_INTRIN_UNARY(asin);
 TVM_DECLARE_INTRIN_UNARY(atan);
 
 // Implementation details after this

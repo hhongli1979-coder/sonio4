@@ -21,6 +21,11 @@
  * \file elemwise.h
  * \brief Elementwise op constructions
  */
+
+/*
+ * 2021.07.06 - Add asin, acos.
+ */
+
 #ifndef TOPI_ELEMWISE_H_
 #define TOPI_ELEMWISE_H_
 
@@ -56,6 +61,8 @@ TOPI_DECLARE_UNARY_OP(trunc);
 TOPI_DECLARE_UNARY_OP(abs);
 TOPI_DECLARE_UNARY_OP(cos);
 TOPI_DECLARE_UNARY_OP(sin);
+TOPI_DECLARE_UNARY_OP(acos);
+TOPI_DECLARE_UNARY_OP(asin);
 TOPI_DECLARE_UNARY_OP(atan);
 TOPI_DECLARE_UNARY_OP(isnan);
 

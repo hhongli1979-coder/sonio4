@@ -17,6 +17,7 @@
 """Expression Intrinsics and math functions in TVM."""
 # pylint: disable=redefined-builtin
 # 2020.08.10 - Add new operators.
+# 2021.07.06 - Add asin, acos.
 from __future__ import absolute_import as _abs
 
 from ._ffi.function import register_func as _register_func
@@ -304,6 +305,36 @@ def sin(x):
         The result.
     """
     return call_pure_intrin(x.dtype, "sin", x)
+
+def acos(x):
+    """Take acos of input x.
+
+    Parameters
+    ----------
+    x : Expr
+        Input argument.
+
+    Returns
+    -------
+    y : Expr
+        The result.
+    """
+    return call_pure_intrin(x.dtype, "acos", x)
+
+def asin(x):
+    """Take asin of input x.
+
+    Parameters
+    ----------
+    x : Expr
+        Input argument.
+
+    Returns
+    -------
+    y : Expr
+        The result.
+    """
+    return call_pure_intrin(x.dtype, "asin", x)
 
 def atan(x):
     """Take atan of input x.
