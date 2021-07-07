@@ -21,6 +21,10 @@
 * \brief Registration of TVM operators and schedules
 * \file topi.cc
 */
+
+/*!
+* Add atan2, expm1
+*/
 #define TOPI_REDUCE_ATLEAST1D 0
 
 #include <tvm/runtime/packed_func.h>
@@ -697,6 +701,16 @@ TVM_REGISTER_GLOBAL("topi.cuda.schedule_lrn")
 TVM_REGISTER_GLOBAL("topi.cuda.schedule_l2_normalize")
 .set_body([](TVMArgs args, TVMRetValue *rv) {
   *rv = topi::cuda::schedule_l2_normalize(args[0], args[1]);
+  });
+
+TVM_REGISTER_GLOBAL("topi.atan2")
+.set_body([](TVMArgs args, TVMRetValue *rv) {
+  *rv = atan2(args[0], args[1]);
+  });
+
+TVM_REGISTER_GLOBAL("topi.expm1")
+.set_body([](TVMArgs args, TVMRetValue *rv) {
+  *rv = expm1(args[0]);
   });
 
 /*! \brief Builder function for instantiating schedules. */

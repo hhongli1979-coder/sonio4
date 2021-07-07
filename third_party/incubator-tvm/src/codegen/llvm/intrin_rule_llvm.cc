@@ -94,6 +94,12 @@ TVM_REGISTER_GLOBAL("tvm.intrin.rule.llvm.cos")
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.llvm.sin")
 .set_body(DispatchLLVMPureIntrin<::llvm::Intrinsic::sin, 1>);
 
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.llvm.atan2")
+.set_body(DispatchLLVMPureIntrin<::llvm::Intrinsic::atan2, 2>);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.llvm.expm1")
+.set_body(DispatchLLVMPureIntrin<::llvm::Intrinsic::expm1, 1>);
+
 }  // namespace llvm
 }  // namespace codegen
 }  // namespace air

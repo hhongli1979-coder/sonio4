@@ -29,6 +29,7 @@
 /*
  * 2019.12.30 - Add new operator for expr.
  * 2020.08.10 - Add isinf, isfinite, infinity.
+ * 2021.07.07 - Add atan2, expm1.
  */
 
 #ifndef TVM_EXPR_OPERATOR_H_
@@ -624,7 +625,11 @@ TVM_DLL Expr trunc(Expr x);
 #define TVM_DECLARE_INTRIN_UNARY(OpName)                                \
   inline Expr OpName(Expr x) {                                          \
     return ir::Call::make(x.type(), #OpName, {x}, ir::Call::PureIntrinsic); \
-  }                                                                     \
+  }
+#define TVM_DECLARE_INTRIN_BINARY(OpName)                                \
+  inline Expr OpName(Expr x, Expr y) {                                   \
+    return ir::Call::make(x.type(), #OpName, {x, y}, ir::Call::PureIntrinsic); \
+  }
 
 TVM_DECLARE_INTRIN_UNARY(exp);
 TVM_DECLARE_INTRIN_UNARY(erf);
@@ -637,6 +642,8 @@ TVM_DECLARE_INTRIN_UNARY(popcount);
 TVM_DECLARE_INTRIN_UNARY(cos);
 TVM_DECLARE_INTRIN_UNARY(sin);
 TVM_DECLARE_INTRIN_UNARY(atan);
+TVM_DECLARE_INTRIN_BINARY(atan2);
+TVM_DECLARE_INTRIN_UNARY(expm1);
 
 // Implementation details after this
 inline bool is_const(const Expr& x) {

@@ -17,6 +17,7 @@
 """Expression Intrinsics and math functions in TVM."""
 # pylint: disable=redefined-builtin
 # 2020.08.10 - Add new operators.
+# 2021.07.07 - Add atan2, expm1
 from __future__ import absolute_import as _abs
 
 from ._ffi.function import register_func as _register_func
@@ -716,6 +717,38 @@ def trace(args, trace_action="tvm.default_trace_action"):
     call_args.insert(0, trace_action)
     return _make.Call(
         args[-1].dtype, "tvm_call_trace_packed", call_args, _Call.Intrinsic, None, 0)
+
+def atan2(x, y):
+    """Take atan2 of input x and input y.
+
+    Parameters
+    ----------
+    x : Expr
+        Input argument.
+    y : Expr
+        Input argument.
+
+    Returns
+    -------
+    z : Expr
+        The result.
+    """
+    return call_pure_intrin(x.dtype, "atan2", x, y)
+
+def expm1(x):
+    """Take expm1 of input x.
+
+    Parameters
+    ----------
+    x : Expr
+        Input argument.
+
+    Returns
+    -------
+    y : Expr
+        The result.
+    """
+    return call_pure_intrin(x.dtype, "expm1", x)
 
 # opencl pattern for exp
 register_intrin_rule("opencl", "exp", _rule_float_direct, override=True)
