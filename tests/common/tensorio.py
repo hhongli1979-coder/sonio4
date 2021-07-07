@@ -23,12 +23,7 @@ from tests.common.gen_random import random_gaussian
 
 
 def dump_tensor(tensor, file_path):
-    rank = len(tensor.shape)
-    t = (rank,) + tensor.shape
-    desc = struct.pack('I%dI' % rank, *t)
-    with open(file_path, 'wb') as f:
-        f.write(desc)
-        f.write(tensor.tobytes())
+    np.save(file_path + ".npy", tensor)
 
 
 def load_tensor(file_path, dtype=None):
