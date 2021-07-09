@@ -523,6 +523,10 @@ def mod_launch(mod, args, outputs=(-1,), tuning=False, device_id=-1, expect=None
     gc.collect()
     if device_id == -1:
         device_id = int(os.environ.get("DEVICE_ID", 0))
+        if not os.environ.get("DEVICE_ID"):
+          logging.info("No DEVICE_ID been set")
+    logging.info("device_id: %s" % device_id)
+
     if mod.imported_modules[0].type_key == CUDA:
         ctx = akg.tvm.context(CUDA, device_id)
         mod_args = [akg.tvm.nd.array(a, ctx) for a in args]

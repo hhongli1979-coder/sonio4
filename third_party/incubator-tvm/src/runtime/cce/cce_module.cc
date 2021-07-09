@@ -178,6 +178,7 @@ class CceWrappedFunc {
 		  size_t shape_arg_size) const {
     int device_id;
     CCE_CALL(rtGetDevice(&device_id));
+    LOG(INFO) << "rtGetDevice: " << device_id;
 
     if (fcache_[device_id] == nullptr) {
       fcache_[device_id] = m_->GetFuncStub(device_id, func_name_);
