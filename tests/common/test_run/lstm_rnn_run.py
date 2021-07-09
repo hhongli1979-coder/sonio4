@@ -33,8 +33,6 @@ def lstmcell_run(shape, dtype, kernel_name="lstmcell", attrs={}):
     c_prev_shape = (batch_size, hidden_size,)
     h_prev_shape = (batch_size, hidden_size,)
     x_shape = (batch_size, input_size,)
-
-    print("lstmcell - ")
     op_attrs = []
 
     if 'tuning' in attrs.keys():
@@ -69,13 +67,7 @@ def lstmcell_run(shape, dtype, kernel_name="lstmcell", attrs={}):
 
         assert_res = True
         assert_res &= compare_tensor(h, expect_h, rtol=5e-02, atol=5e-02, equal_nan=True)
-        print("act_h_output = ", h)
-        print("expect_h_output = ", expect_h)
-        print("LSTM_cell assert_res_h = ", assert_res)
         assert_res &= compare_tensor(c, expect_c, rtol=5e-02, atol=5e-02, equal_nan=True)
-        print("act_c_output = ", c)
-        print("expect_c_output = ", expect_c)
-        print("LSTM_cell assert_res = ", assert_res)
         # input("Press ENTER...")
 
         return (x, h_prev, c_prev, W_ih, W_hh, b_ih, b_hh), (h, c), (expect_h, expect_c), assert_res
@@ -113,8 +105,6 @@ def rnn_tanh_cell_run(shape, dtype, kernel_name="rnn_tanh_cell", attrs={}):
     b_shape = (hidden_size,)
     h_prev_shape = (batch_size, hidden_size,)
     x_shape = (batch_size, input_size,)
-
-    print("rnn_tanh_cell - ")
     op_attrs = []
 
     if 'tuning' in attrs.keys():
@@ -141,7 +131,6 @@ def rnn_tanh_cell_run(shape, dtype, kernel_name="rnn_tanh_cell", attrs={}):
         assert_res = compare_tensor(h, expect, rtol=5e-02, atol=5e-02, equal_nan=True)
         # print("act_h_output = ", h)
         # print("expect_h_output = ", expect)
-        print("RNN_tanh_cell assert_res = ", assert_res)
 
         return (x, h_prev, W_ih, W_hh, b_ih, b_hh), h, expect, assert_res
 
@@ -170,8 +159,6 @@ def rnn_relu_cell_run(shape, dtype, kernel_name="rnn_relu_cell", attrs={}):
     b_shape = (hidden_size,)
     h_prev_shape = (batch_size, hidden_size,)
     x_shape = (batch_size, input_size,)
-
-    print("rnn_relu6_cell - ")
     op_attrs = []
 
     if 'tuning' in attrs.keys():
@@ -198,7 +185,6 @@ def rnn_relu_cell_run(shape, dtype, kernel_name="rnn_relu_cell", attrs={}):
         assert_res = compare_tensor(h, expect, rtol=5e-02, atol=5e-02, equal_nan=True)
         # print("act_h_output = ", h)
         # print("expect_h_output = ", expect)
-        print("RNN_relu6_cell assert_res = ", assert_res)
 
         return (x, h_prev, W_ih, W_hh, b_ih, b_hh), h, expect, assert_res
 

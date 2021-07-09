@@ -26,10 +26,6 @@ def trace_extract_run(shape, dtype, attrs):
     #result_tvm
     acu_output=utils.mod_launch(mod,(inputs, output), expect=exp_output)
     # 4) compare result
-    print('----result----')
-    print(acu_output)
-    print('----compare---')
-    print(exp_output)
     TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
 
     return inputs,acu_output,exp_output,TestCase_Result

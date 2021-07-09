@@ -87,7 +87,6 @@ def unsorted_segment_max_run(shape, ids_shape, num_segments, dtype, attrs):
         begin = datetime.datetime.now()
         output = utils.mod_launch(mod, (input, output), expect=expect)
         end = datetime.datetime.now()
-        print((begin - end).seconds)
         return (input, segment_ids), output, expect, compare_tensor(output, expect, rtol=5e-03, equal_nan=True)
 
 

@@ -58,8 +58,6 @@ def compare_5D(out_data, expect):
     if continueErr > maxContinue:
         maxContinue = continueErr
         maxEnd = lastErr
-    print("error num: %d/%d (%.2f%%)" % (error, count, 100.0 * error / count))
-    print("longest error range: [%d, %d]" % (maxEnd - maxContinue + 1, maxEnd))
 
     if maxContinue >= 16:
         assert_res = False
@@ -101,10 +99,7 @@ def conv_input_ad_run(fmap_shape, filter_shape, pad_, stride_, dilation_, attrs=
 
     input_file = os.environ.get("RANDOM_DATA_DISK_PATH", "")
     expect_file = input_file + "/" + gen_kernel_name([dx_input_shapes], [conv_dtype], op_attrs=[fmap_shape, filter_shape, pad_, stride_, dilation_, attrs], kernel_name='conv_input_ad') + ".bin"
-
-    print("gen_data begin.")
     fmap_data, filter_data, expect = gen_data_dx(fmap_shape, filter_shape, pad_, stride_, dilation_, expect_file, attrs=attrs)
-    print("gen_data finished.")
 
     out_data = np.full(expect.shape, 0, 'float16')
     np_input = (fmap_data, filter_data)
@@ -186,9 +181,7 @@ def conv_input_ad_reuse_forward_run(fmap_shape, filter_shape, pad_, stride_, dil
     for i in range(len(tmp1)):
         if (np.abs(tmp1[i] - tmp2[i]) > 0.05):
             ind.append(i)
-    print("Len of bad indices: ", len(ind))
     assert_res &= (len(ind) == 0)
-    print("Test result for conv_input_ad = ", assert_res)
 
     return input_01, out_data_01, expect_01, assert_res
 
@@ -305,8 +298,6 @@ def gen_data_dx(fmap_shape, filter_shape, pad_, stride_, dilation_, expect_file,
     p_left = w_w - pad_left - 1
     p_bottom = in_h + pad_top - stride_h * ((in_h + pad_top + pad_bottom - w_h) // stride_h + 1)
     p_right = in_w + pad_left - stride_w * ((in_w + pad_left + pad_right - w_w) // stride_w + 1)
-
-    print("Data gen ...")
     x = random_gaussian(x_shape, miu=1, sigma=0.1).astype(np.float16)
     w = random_gaussian(w_shape, miu=1, sigma=0.1).astype(np.float16)
 

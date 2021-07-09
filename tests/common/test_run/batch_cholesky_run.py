@@ -32,7 +32,6 @@ def batch_cholesky_run(shape, dtype, attrs):
     #result_tvm
     acu_output=utils.mod_launch(mod,(inputs, output), expect=exp_output)
     #4) compare result
-    print("-------hhhhhhhhhhhhhhhhhhhhhhhhh")
     # print(acu_output[255,:])
     # for i in range(shape[0]):
     #     for j in range(i):
@@ -115,5 +114,4 @@ def gen_data(dtype, shape):
     # 3)
     # inputs and output to hold the data
     output = np.full(shape, np.nan, dtype)
-    print("************hhhhhhhhhhhhhhhhhhhhhhhhh*********", shape)
     return exp_output, inputs, output

@@ -57,5 +57,4 @@ def proposal_sort_run(shape, topk: int, dtype, kernel_name, attrs):
         data, expect, output = np_proposal_sort(shape, topk, dtype)
         output = utils.mod_launch(mod, (data, output), expect=expect)
         test_case_result = compare_tensor(output, expect, rtol=5e-03, equal_nan=True)
-        print(" ========== PASS ============")
         return data, output, expect, test_case_result

@@ -53,5 +53,4 @@ def gen_data(dtype, shape):
     # 3)
     # inputs and output to hold the data
     output = np.full(shape, np.nan, dtype)
-    print("************hhhhhhhhhhhhhhhhhhhhhhhhh*********", shape)
     return exp_output, inputs, output

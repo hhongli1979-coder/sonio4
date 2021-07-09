@@ -43,7 +43,6 @@ def fused_layer_norm_grad_execute(shape, begin_norm_axis, begin_params_axis, dty
                                               'outputs': (-3, -2, -1),
                                               'tuning': False}
         else:
-            print('------------gen mod 1')
             return mod
 
     dbeta, dgamma, dx, dy, gamma, mean, out_dbeta, out_dgamma, out_dx, variance, x = gen_data(begin_norm_axis,

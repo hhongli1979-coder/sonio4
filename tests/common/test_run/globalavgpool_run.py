@@ -57,7 +57,6 @@ def gen_data(c, dshape, dtype, h, n, pool_type, w):
     # Result_Numpy
     input = np.random.poisson(1, size=dshape).astype(dtype)
     exp_output = np.mean(input, axis=(2, 3), keepdims=True)
-    print("-------------exp_output-------------: ", exp_output)
     # inputs and output to hold the data
     A = akg.tvm.placeholder((n, c, h, w), name='A', dtype="float16")
     B = akg.topi.nn.global_pool(A, pool_type=pool_type)

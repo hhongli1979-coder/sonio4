@@ -57,8 +57,6 @@ def conv_backprop_filter_naive(x, w, y, pad_, stride_):
 
 def gen_data_dw(x_shape, w_shape, pad_, stride_, dilation_, expect_file, attrs=None):
     block_size = 16
-
-    print("Data gen ...")
     fp32_mad = False
     if (fp32_mad):
         mmad_dtype = np.float32
@@ -138,8 +136,6 @@ def compare_4D(out_data, expect):
     if continueErr > maxContinue:
         maxContinue = continueErr
         maxEnd = lastErr
-    print("error num: %d/%d (%.2f%%)" % (error, count, 100.0 * error / count))
-    print("longest error range: [%d, %d]" % (maxEnd - maxContinue + 1, maxEnd))
 
     if maxContinue >= 16:
         assert_res = False
@@ -180,9 +176,7 @@ def conv_filter_ad_run(fmap_shape, filter_shape, pad_, stride_, dilation_,  attr
     input_file = os.environ.get("RANDOM_DATA_DISK_PATH", "")
     expect_file = input_file + "/" + gen_kernel_name([dw_input_shapes], [conv_dtype],
                               op_attrs=[fmap_shape, filter_shape, pad_, stride_, dilation_], kernel_name='conv_filter_ad') + ".bin"
-    print("gen_data begin.")
     dy_data, dx_data, expect = gen_data_dw(x_shape, w_shape, pad_, stride_, dilation_, expect_file, attrs=attrs)
-    print("gen_data finished.")
 
     out_data = np.full(expect.shape, 0, 'float32')
     np_input = (dy_data, dx_data)

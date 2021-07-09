@@ -128,13 +128,10 @@ def triplet_loss_ad_run(shape, dtype, margin=12.0, kernel_name="triplet_loss_gra
 
 def gen_data(d_neg1, d_pos1, dtype, grad, input_id, output_forward):
     if (input_id == 0):
-        print("Testing Autodiff for gradient wrt. anchor_output")
         expect = 2.0 * np.transpose(grad * output_forward * np.transpose((d_pos1 - d_neg1), (1, 0)), (1, 0))
     elif (input_id == 1):
-        print("Testing Autodiff for gradient wrt. positive_output")
         expect = -2.0 * np.transpose(grad * output_forward * np.transpose(d_pos1, (1, 0)), (1, 0))
     else:
-        print("Testing Autodiff for gradient wrt. negative_output")
         expect = 2.0 * np.transpose(grad * output_forward * np.transpose(d_neg1, (1, 0)), (1, 0))
     output = np.full(expect.shape, np.nan, dtype)
     return expect, output

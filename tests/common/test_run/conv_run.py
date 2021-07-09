@@ -52,14 +52,10 @@ def conv_run(fmap_shape, filter_shape, pad, stride, dilation, use_bias=False, at
     partial_dynamic = 0  # fn fc1 fh fw wN wC
     if attrs.get("dynamic"):
         all_dynamic = 1
-        print("=================all dynamic==================")
     if attrs.get("partial_dynamic"):
         partial_dynamic = 1
-        print("=================partial dynamic==================")
     dynamic = partial_dynamic or all_dynamic
 
-    if not dynamic:
-        print("=================static shape==================")
     if dynamic:
         fmap_shape_real = fmap_shape
         filter_shape_real = filter_shape

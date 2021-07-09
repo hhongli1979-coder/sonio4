@@ -122,9 +122,7 @@ def conv_ad_v2_run(case_num, fmap_shape, filter_shape, pad_, stride_, dilation_,
         for i in range(len(tmp1)):
             if (np.abs(tmp1[i] - tmp2[i]) > 0.05):
                 ind.append(i)
-        print("Len of bad indices: ", len(ind))
         assert_res &= (len(ind) == 0)
-        print("Test result for backward_DATA = ", assert_res)
 
         # Test the kernel generated for backward_WEIGHT
         X_shape = (in_n, in_c, in_h, in_w)
@@ -157,7 +155,6 @@ def conv_ad_v2_run(case_num, fmap_shape, filter_shape, pad_, stride_, dilation_,
         Conv_trans = utils.mod_launch(mod_weight, (X_trans, H_trans, Conv_trans))
 
         assert_res &= compare_5D(Conv_trans, expect_02)
-        print("Test result for backward_DATA and WEIGHT = ", assert_res)
 
         return input_02, out_data_02, expect_02, assert_res
 

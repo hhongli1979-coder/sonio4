@@ -146,8 +146,6 @@ def gen_data(fmap_shape, filter_shape, pad_, stride_, dilation_, expect_file, at
     p_left = w_w - pad_left - 1
     p_bottom = in_h + pad_top - stride_h * ((in_h + pad_top + pad_bottom - w_h) // stride_h + 1)
     p_right = in_w + pad_left - stride_w * ((in_w + pad_left + pad_right - w_w) // stride_w + 1)
-
-    print("Data gen ...")
     x = random_gaussian(x_shape, miu=1, sigma=0.1).astype(np.float16)
     w = random_gaussian(w_shape, miu=1, sigma=0.1).astype(np.float16)
 

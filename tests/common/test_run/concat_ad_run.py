@@ -51,7 +51,6 @@ def concat_ad_run(shapes, dtype, axis, attrs):
         # build the cce kernel
         with akg.build_config(add_lower_pass=utils.debug_mode(0), dump_pass_ir=True):
             mod = akg.build(s, opvars, "cce", name=kernel_name, attrs=attrs, polyhedral=True)
-        print(mod.imported_modules[0].get_source())
 
         args, expect, head_data, inputs = gen_data(dtype, head, shapes)
         output = utils.mod_launch(mod, tuple(args), expect=expect)

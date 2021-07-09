@@ -29,7 +29,6 @@ def diag_combine_matrix_run(shape, dtype, attrs):
         TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
         return inputs,acu_output,exp_output,TestCase_Result
     else:
-        print(len(shape))
         input_shape = []
         input_dtype = []
         for val in shape:

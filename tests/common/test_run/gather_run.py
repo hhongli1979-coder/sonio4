@@ -69,5 +69,4 @@ def gather_run(params_shape, indices_shape, params_dtype, indices_dtype, axis, a
         output = np.full(output_shape, np.nan, params_dtype)
         output = utils.mod_launch(mod, (params, indices, output), expect=bench_mark)
         compare_res = compare_tensor(output, bench_mark, rtol=5e-03, equal_nan=True)
-        print(" ========== PASS ============")
         return (params, indices), output, bench_mark, compare_res

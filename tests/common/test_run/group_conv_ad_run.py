@@ -56,8 +56,6 @@ def compare(out_data, expect):
     if continueErr > maxContinue:
         maxContinue = continueErr
         maxEnd = lastErr
-    print("error num: %d/%d (%.2f%%)" % (error, count, 100.0 * error / count))
-    print("longest error range: [%d, %d]" % (maxEnd - maxContinue + 1, maxEnd))
 
     if (100.0 * error / count) >= 5.0:
         assert_res = False
@@ -111,13 +109,9 @@ def group_conv_ad_run(N, H, W, CI, CO, group, KH, KW, PAD_H, PAD_W, SH, SW, cutH
                     np_H_strided_NCHW[i0, i1, i2 * SH, i3 * SW] = np_H_NCHW[i0, i1, i2, i3]
     np_H_strided_5D = NCHW_to_5D(np_H_strided_NCHW, block_size)
     out_H_strided = np.full(np_H_strided_5D.shape, 0, 'float16')
-
-    print("Start launching StridingHead module...")
     start1 = time.time()
     out_H_strided = utils.mod_launch(mod_head_strided, [np_H_5D, out_H_strided])
     end1 = time.time()
-    print("StridingHead with shape = ", np_H_5D.shape, " calculated in ", end1 - start1)
-    print("MaxError of StridingHead = ", np.max(np.abs(out_H_strided - np_H_strided_5D)))
     assert_res &= (np.max(np.abs(out_H_strided - np_H_strided_5D)) < 1e-3)
 
 
@@ -133,13 +127,9 @@ def group_conv_ad_run(N, H, W, CI, CO, group, KH, KW, PAD_H, PAD_W, SH, SW, cutH
     np_B_fractal = NCHW_to_Fractal(np_B_NCHW, block_size)
     np_B_flipped_fractal = NCHW_to_Fractal(np_B_flipped_NCHW, block_size)
     out_B_flip = np.full(np_B_flipped_fractal.shape, 0, 'float16')
-
-    print("Start launching GroupFlip module...")
     start1 = time.time()
     out_B_flip = utils.mod_launch(mod_B_group_flip, [np_B_fractal, out_B_flip])
     end1 = time.time()
-    print("GroupFlip with shape = ", np_B_fractal.shape, " calculated in ", end1 - start1)
-    print("MaxError of GroupFlip = ", np.max(np.abs(out_B_flip - np_B_flipped_fractal)))
     assert_res &= (np.max(np.abs(out_B_flip - np_B_flipped_fractal)) < 1e-3)
 
 
@@ -151,13 +141,9 @@ def group_conv_ad_run(N, H, W, CI, CO, group, KH, KW, PAD_H, PAD_W, SH, SW, cutH
     np_A_5D = NCHW_to_5D(np_A_NCHW, block_size)
     np_A_transposeNC_regroup_5D = NCHW_to_5D(np_A_transposeNC_regroup_NCHW, block_size)
     out_A_transposeNC = np.full(np_A_transposeNC_regroup_5D.shape, 0, 'float16')
-
-    print("Start launching TransposeNC module...")
     start1 = time.time()
     out_A_transposeNC = utils.mod_launch(mod_transposed_NC, [np_A_5D, out_A_transposeNC])
     end1 = time.time()
-    print("TransposeNC with shape = ", np_A_5D.shape, " calculated in ", end1 - start1)
-    print("MaxError of TransposeNC = ", np.max(np.abs(out_A_transposeNC - np_A_transposeNC_regroup_5D)))
     assert_res &= (np.max(np.abs(out_A_transposeNC - np_A_transposeNC_regroup_5D)) < 1e-3)
 
 
@@ -165,13 +151,9 @@ def group_conv_ad_run(N, H, W, CI, CO, group, KH, KW, PAD_H, PAD_W, SH, SW, cutH
     np_H_transposeNC_NCHW = np.transpose(np_H_NCHW, (1, 0, 2, 3))
     np_H_transposeNC_fractal = NCHW_to_Fractal(np_H_transposeNC_NCHW, block_size)
     out_H_transposeNC_convert = np.full(np_H_transposeNC_fractal.shape, 0, 'float16')
-
-    print("Start launching TransposeNC_convert module...")
     start1 = time.time()
     out_H_transposeNC_convert = utils.mod_launch(mod_transposed_convert, [np_H_5D, out_H_transposeNC_convert])
     end1 = time.time()
-    print("TransposeNC_Convert with shape = ", np_H_5D.shape, " calculated in ", end1 - start1)
-    print("MaxError of TransposeNC_convert = ", np.max(np.abs(out_H_transposeNC_convert - np_H_transposeNC_fractal)))
     assert_res &= (np.max(np.abs(out_H_transposeNC_convert - np_H_transposeNC_fractal)) < 1e-3)
 
 
@@ -179,16 +161,12 @@ def group_conv_ad_run(N, H, W, CI, CO, group, KH, KW, PAD_H, PAD_W, SH, SW, cutH
     start1 = time.time()
     expected1 = akg.topi.testing.conv2d_nchw_python(np_H_strided_NCHW, np_B_flipped_NCHW, (1, 1), (KH - 1 - PAD_H, KW - 1 - PAD_W), group)
     end1 = time.time()
-    print("Expected dX with shape = ", expected1.shape, " calculated in ", end1 - start1)
     expected1_5D = NCHW_to_5D(expected1, block_size)
     out_dX = np.full(expected1_5D.shape, 0, 'float16')
-
-    print("Start launching module...")
     start1 = time.time()
     out_dX = utils.mod_launch(mod_data, [out_H_strided, out_B_flip, out_dX], expect=expected1_5D)
 
     end1 = time.time()
-    print("GroupConv2D for dX with shape = ", out_dX.shape, " calculated in ", end1 - start1)
     assert_res &= compare(out_dX, expected1_5D)
 
 
@@ -196,15 +174,11 @@ def group_conv_ad_run(N, H, W, CI, CO, group, KH, KW, PAD_H, PAD_W, SH, SW, cutH
     start1 = time.time()
     expected2 = akg.topi.testing.conv2d_nchw_python(np_A_transposeNC_regroup_NCHW, np_H_transposeNC_NCHW, (SH, SW), (PAD_H, PAD_W), group)
     end1 = time.time()
-    print("Expected dW with shape = ", expected2.shape, " calculated in ", end1 - start1)
     expected2_5D = expected2.reshape((CI // group, CO // block_size, block_size, KH, KW)).transpose([0, 1, 3, 4, 2])
     out_dW = np.full(expected2_5D.shape, 0, 'float16')
-
-    print("Start launching module...")
     start1 = time.time()
     out_dW = utils.mod_launch(mod_weights, [out_A_transposeNC, out_H_transposeNC_convert, out_dW], expect=expected1_5D)
     end1 = time.time()
-    print("GroupConv2D for dW with shape = ", out_dW.shape, " calculated in ", end1 - start1)
 
     assert_res &= compare(out_dW, expected2_5D)
 
