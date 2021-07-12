@@ -18,7 +18,7 @@
  */
 
 /*
- * 2021.7.9 - Add acos.
+ * 2021.7.9 - Add asin, acos.
  */
 
 #ifndef AKG_TOPI_ELEMWISE_H_
@@ -34,6 +34,7 @@
 namespace topi {
 using namespace air;
 
+TOPI_DECLARE_UNARY_OP(asin);
 TOPI_DECLARE_UNARY_OP(acos);
 TOPI_DECLARE_UNARY_OP(isinf);
 TOPI_DECLARE_UNARY_OP(isfinite);
