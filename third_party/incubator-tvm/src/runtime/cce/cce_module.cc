@@ -202,6 +202,12 @@ class CceWrappedFunc {
       raw_args[i] = *ptr;
     }
 
+    auto result_launch_before = rtGetLastError();
+    if (result_launch_before != RT_ERROR_NONE) {
+      std::cout << "cce launch before error, errono=" << result_launch_before << std::endl;
+      LOG(FATAL) << "cce launch before error, errono=" << result_launch_before;
+    }
+
     rtError_t result;
 
     if (shape_arg_size == 0) {
@@ -227,6 +233,18 @@ class CceWrappedFunc {
       result = rtKernelLaunch(fcache_[device_id], blockDim, raw_args, static_cast<uint32_t>(args_size), l2ctrl, strm);
 #endif
       akg::RecordCore(blockDim, true);
+    }
+
+    auto result_sync = rtStreamSynchronize(strm);
+    if (result_sync != RT_ERROR_NONE) {
+      std::cout << "cce rtStreamSynch error, errono=" << result_sync << std::endl;
+      LOG(FATAL) << "cce rtStreamSynch error, errono=" << result_sync;
+    }
+
+    auto result_launch_after = rtGetLastError();
+    if (result_launch_after != RT_ERROR_NONE) {
+      std::cout << "cce launch before error, errono=" << result_launch_after << std::endl;
+      LOG(FATAL) << "cce launch before error, errono=" << result_launch_after;
     }
 
 #ifdef USE_CCE_PROFILING    

@@ -125,3 +125,5 @@ rtError_t rtGetDevice(int32_t *device) {
   *device = 0;
   return RT_ERROR_NONE;
 }
+
+rtError_t rtGetLastError() { return RT_ERROR_NONE; }
