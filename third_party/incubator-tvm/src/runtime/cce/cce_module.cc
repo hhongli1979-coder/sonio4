@@ -229,6 +229,11 @@ class CceWrappedFunc {
       akg::RecordCore(blockDim, true);
     }
 
+    auto result_sync = rtStreamSynchronize(strm);
+    if (result_sync != RT_ERROR_NONE) {
+      LOG(FATAL) << "cce StreamSynchronize error, errono=" << result_sync;
+    }
+
 #ifdef USE_CCE_PROFILING    
     uint32_t stream_id;
     uint32_t task_id;
