@@ -18,7 +18,7 @@
  */
 
 /*
- * 2021.7.9 - Add acos.
+ * 2021.7.9 - Add asin, acos.
  */
 
 #ifndef AKG_EXPR_OPERATOR_H_
@@ -36,6 +36,7 @@ namespace air {
     return ir::Call::make(x.type(), #OpName, {x}, ir::Call::PureIntrinsic); \
   }                                                                     \
 
+AKG_DECLARE_INTRIN_UNARY(asin);
 AKG_DECLARE_INTRIN_UNARY(acos);
 
 }  // namespace air

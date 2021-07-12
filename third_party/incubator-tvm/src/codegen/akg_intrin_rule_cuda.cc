@@ -18,7 +18,7 @@
  */
 
 /*
- * 2021.7.9 - Add acos.
+ * 2021.7.9 - Add asin, acos.
  */
 
 #include "intrin_rule.h"
@@ -42,6 +42,7 @@ struct AkgCUDAMath {
   }
 };
 
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.asin")
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.acos")
 .set_body(DispatchExtern<AkgCUDAMath>);
 }  // namespace intrin

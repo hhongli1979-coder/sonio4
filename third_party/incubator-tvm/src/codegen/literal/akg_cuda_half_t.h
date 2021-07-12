@@ -18,7 +18,7 @@
  */
 
 /*
- * 2021.7.9 - Add acos.
+ * 2021.7.9 - Add asin, acos.
  */
 
 #ifndef AKG_CODEGEN_LITERAL_CUDA_HALF_T_H_
@@ -42,6 +42,11 @@ static inline __device__ __host__ half hpow(half x, half y) {
 static inline __device__ __host__ half htanh(half x) {
   float tmp_x = __half2float(x);
   float result = tanhf(tmp_x);
+  return __float2half(result);
+}
+static inline __device__ __host__ half hasin(half x) {
+  float tmp_x = __half2float(x);
+  float result = asinf(tmp_x);
   return __float2half(result);
 }
 static inline __device__ __host__ half hacos(half x) {
