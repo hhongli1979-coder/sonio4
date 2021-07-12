@@ -485,3 +485,39 @@ def reinterpret(x, dtype):
         The result.
     """
     return cpp.reinterpret(x, dtype)
+
+
+@tvm.tag_scope(tag=tag.ELEMWISE)
+def atan2(x, y):
+    """Take atan2 of input x and input y.
+
+    Parameters
+    ----------
+    x : tvm.Tensor
+        Input argument.
+    y : tvm.Tensor
+        Input argument.
+
+    Returns
+    -------
+    z : tvm.Tensor
+        The result.
+    """
+    return tvm.compute(x.shape, lambda *i: tvm.atan2(x(*i), y(*i)))
+
+
+@tvm.tag_scope(tag=tag.ELEMWISE)
+def expm1(x):
+    """Take expm1 of input x
+
+    Parameters
+    ----------
+    x : tvm.Tensor
+        Input argument.
+
+    Returns
+    -------
+    y : tvm.Tensor
+        The result.
+    """
+    return tvm.compute(x.shape, lambda *i: tvm.expm1(x(*i)))

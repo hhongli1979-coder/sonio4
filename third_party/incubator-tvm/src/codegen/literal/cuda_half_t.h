@@ -296,6 +296,22 @@ static inline __device__ __host__ half htanh(half x) {
   float result = tanhf(tmp_x);
   return __float2half(result);
 }
+static inline __device__ __host__ half hatan(half x) {
+  float tmp_x = __half2float(x);
+  float result = atan(tmp_x);
+  return __float2half(result);
+}
+static inline __device__ __host__ half hatan2(half lhs, half rhs) {
+  float l = __half2float(lhs);
+  float r = __half2float(rhs);
+  float result = atan2(l, r);
+  return __float2half(result);
+}
+static inline __device__ __host__ half hexpm1(half x) {
+  float tmp_x = __half2float(x);
+  float result = expm1(tmp_x);
+  return __float2half(result);
+}
 )";
 
 #endif  // TVM_CODEGEN_LITERAL_CUDA_HALF_T_H_

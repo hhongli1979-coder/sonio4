@@ -44,6 +44,17 @@ using namespace air;
       }, name, tag);                                            \
   }
 
+// Binary intrinsic operators
+#define TOPI_DECLARE_BINARY_OP(OpName)                          \
+  inline Tensor OpName(const Tensor& x,                         \
+                       const Tensor& y,                         \
+                       std::string name = "T_" #OpName,         \
+                       std::string tag = kElementWise) {        \
+    return compute(x->shape, [&](const Array<Var>& i) {         \
+        return ::air::OpName(x(i), y(i));                       \
+      }, name, tag);                                            \
+  }
+
 TOPI_DECLARE_UNARY_OP(exp);
 TOPI_DECLARE_UNARY_OP(erf);
 TOPI_DECLARE_UNARY_OP(sigmoid);
@@ -58,6 +69,8 @@ TOPI_DECLARE_UNARY_OP(cos);
 TOPI_DECLARE_UNARY_OP(sin);
 TOPI_DECLARE_UNARY_OP(atan);
 TOPI_DECLARE_UNARY_OP(isnan);
+TOPI_DECLARE_BINARY_OP(atan2);
+TOPI_DECLARE_UNARY_OP(expm1);
 
 /*
  * \brief Fast_tanh_float implementation from Eigen
