@@ -43,6 +43,7 @@ struct AkgCUDAMath {
 };
 
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.asin")
+.set_body(DispatchExtern<AkgCUDAMath>);
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.acos")
 .set_body(DispatchExtern<AkgCUDAMath>);
 }  // namespace intrin
