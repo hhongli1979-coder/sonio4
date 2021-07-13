@@ -125,7 +125,10 @@ namespace poly {
   X(load_im2col_c1_buf)           \
   X(tanh)                         \
   X(asinh)                        \
-  X(acosh)
+  X(acosh)                        \
+  X(elewise_single_atan)          \
+  X(elewise_binary_atan2)         \
+  X(elewise_single_expm1)         \
 
 #define GENERATE_ENUM(ENUM) ENUM,
 
@@ -184,6 +187,9 @@ const std::map<std::string, PolyOpType> POLY_SUPPORTED_OPS = {
   {"tanh", PolyOpType::tanh},
   {"asinh", PolyOpType::asinh},
   {"acosh", PolyOpType::acosh},
+  {"atan", PolyOpType::elewise_single_atan},
+  {"atan2", PolyOpType::elewise_binary_atan2},
+  {"expm1", PolyOpType::elewise_single_expm1},
 };
 
 unsigned int WrappedStrtol(const std::string &str);

@@ -19,6 +19,7 @@
 
 /*
  * 2021.7.9 - Add asin, acos, asinh, acosh.
+ * 2021.7.11 - Add atan2, expm1
  */
 
 #ifndef AKG_TOPI_ELEMWISE_H_
@@ -34,12 +35,25 @@
 namespace topi {
 using namespace air;
 
+// Binary intrinsic operators
+#define TOPI_DECLARE_BINARY_OP(OpName)                          \
+  inline Tensor OpName(const Tensor& x,                         \
+                       const Tensor& y,                         \
+                       std::string name = "T_" #OpName,         \
+                       std::string tag = kElementWise) {        \
+    return compute(x->shape, [&](const Array<Var>& i) {         \
+        return ::air::OpName(x(i), y(i));                       \
+      }, name, tag);                                            \
+  }
+
 TOPI_DECLARE_UNARY_OP(asin);
 TOPI_DECLARE_UNARY_OP(acos);
 TOPI_DECLARE_UNARY_OP(isinf);
 TOPI_DECLARE_UNARY_OP(isfinite);
 TOPI_DECLARE_UNARY_OP(asinh);
 TOPI_DECLARE_UNARY_OP(acosh);
+TOPI_DECLARE_BINARY_OP(atan2);
+TOPI_DECLARE_UNARY_OP(expm1);
 
 }  // namespace topi
 #endif  // AKG_TOPI_ELEMWISE_H_

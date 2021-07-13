@@ -493,7 +493,7 @@ TVM_REGISTER_GLOBAL("Greater").set_body([](TVMArgs args, TVMRetValue *rv) {
   TOPI_TWO_INPUTS_CALL(args, rv, topi::greater);
 });
 
-TVM_REGISTER_GLOBAL("Less").set_body([](TVMArgs args, TVMRetValue *rv) { 
+TVM_REGISTER_GLOBAL("Less").set_body([](TVMArgs args, TVMRetValue *rv) {
   TOPI_TWO_INPUTS_CALL(args, rv, topi::less); }
 );
 
@@ -957,6 +957,22 @@ TVM_REGISTER_GLOBAL("AicoreBatchMatMul").set_body([](TVMArgs args, TVMRetValue *
   }
 
   *rv = c_tensor;
+});
+
+TVM_REGISTER_GLOBAL("Atan").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::atan);
+});
+
+TVM_REGISTER_GLOBAL("Atan2").set_body([](TVMArgs args, TVMRetValue *rv) {                                                                          \
+  auto inputs = args[0].operator Array<NodeRef>();                                   \
+  CHECK_EQ(inputs.size(), 2);
+  Tensor x_tensor = Downcast<Tensor>(inputs[0]);
+  Tensor y_tensor = Downcast<Tensor>(inputs[1]);
+  *rv = topi::atan2(x_tensor, y_tensor);
+});
+
+TVM_REGISTER_GLOBAL("Expm1").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::expm1);
 });
 
 }  // namespace akg
