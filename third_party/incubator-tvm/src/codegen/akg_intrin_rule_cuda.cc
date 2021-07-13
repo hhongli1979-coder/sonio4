@@ -18,7 +18,7 @@
  */
 
 /*
- * 2021.7.9 - Add asin, acos.
+ * 2021.7.9 - Add asin, acos, asinh, acosh.
  */
 
 #include "intrin_rule.h"
@@ -46,6 +46,13 @@ TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.asin")
 .set_body(DispatchExtern<AkgCUDAMath>);
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.acos")
 .set_body(DispatchExtern<AkgCUDAMath>);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.asinh")
+.set_body(DispatchExtern<AkgCUDAMath>);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.acosh")
+.set_body(DispatchExtern<AkgCUDAMath>);
+
 }  // namespace intrin
 }  // namespace codegen
 }  // namespace air

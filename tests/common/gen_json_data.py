@@ -429,7 +429,11 @@ op_dsl = {
         (get_input(inputs[0][0]), get_input(inputs[1][0]), output[0]['tensor_name'],
         get_input(inputs[1][0])), 
     "MatMul": lambda inputs, output, attr: matmul_str(inputs, output, attr),
-    "Conv2D": lambda inputs, output, attr: conv_2d_str(inputs, output, attr)
+    "Conv2D": lambda inputs, output, attr: conv_2d_str(inputs, output, attr),
+    "Asinh": lambda inputs, output, attr: "%s = np.arcsinh(%s)" %
+        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    "Acosh": lambda inputs, output, attr: "%s = np.arccosh(%s)" %
+        (output[0]['tensor_name'], get_input(inputs[0][0])),
 }
 
 def conv_2d_str(inputs, output, attr):
