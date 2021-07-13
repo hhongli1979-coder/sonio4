@@ -36,11 +36,17 @@ namespace air {
     return ir::Call::make(x.type(), #OpName, {x}, ir::Call::PureIntrinsic); \
   }                                                                     \
 
+#define AKG_DECLARE_INTRIN_BINARY(OpName)                               \
+  inline Expr OpName(Expr x, Expr y) {                                  \
+    return ir::Call::make(x.type(), #OpName, {x, y}, ir::Call::PureIntrinsic); \
+  }                                                                     \
+
 AKG_DECLARE_INTRIN_UNARY(asin);
 AKG_DECLARE_INTRIN_UNARY(acos);
 AKG_DECLARE_INTRIN_UNARY(asinh);
 AKG_DECLARE_INTRIN_UNARY(acosh);
-
+AKG_DECLARE_INTRIN_BINARY(atan2);
+AKG_DECLARE_INTRIN_UNARY(expm1);
 
 }  // namespace air
 #endif  // AKG_EXPR_OPERATOR_H_
