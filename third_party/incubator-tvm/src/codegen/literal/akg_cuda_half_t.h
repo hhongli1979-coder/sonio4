@@ -67,6 +67,7 @@ static inline __device__ __host__ half hacosh(half x) {
   float tmp_x = __half2float(x);
   float result = acoshf(tmp_x);
   return __float2half(result);
+}
 static inline __device__ __host__ half hatan(half x) {
   float tmp_x = __half2float(x);
   float result = atan(tmp_x);
