@@ -19,6 +19,7 @@ import json
 import logging
 import inspect
 import numpy as np
+import scipy as sp
 from tests.common.gen_random import random_gaussian
 from tests.common.test_utils import precheck
 
@@ -364,6 +365,18 @@ op_dsl = {
     "RealDiv": lambda inputs, output, attr: "%s = np.divide(%s, %s)" %
         (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
+    "Div": lambda inputs, output, attr: "%s = np.divide(%s, %s)" %
+        (output[0]['tensor_name'], get_input(
+        inputs[0][0]), get_input(inputs[1][0])),
+    "FloorDiv": lambda inputs, output, attr: "%s = np.floor_divide(%s, %s)" %
+        (output[0]['tensor_name'], get_input(
+        inputs[0][0]), get_input(inputs[1][0])),
+    "Mod": lambda inputs, output, attr: "%s = np.mod(%s, %s)" %
+        (output[0]['tensor_name'], get_input(
+        inputs[0][0]), get_input(inputs[1][0])),
+    "FloorMod": lambda inputs, output, attr: "%s = np.mod(%s, %s)" %
+        (output[0]['tensor_name'], get_input(
+        inputs[0][0]), get_input(inputs[1][0])),
     "Minimum": lambda inputs, output, attr: "%s = np.minimum(%s, %s)" %
         (output[0]['tensor_name'], get_input(
         inputs[0][0]), get_input(inputs[1][0])),
@@ -437,6 +450,10 @@ op_dsl = {
     "Atan2": lambda inputs, output, attr: "%s = np.arctan2(%s)" %
         (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0])),
     "Expm1": lambda inputs, output, attr: "%s = np.expm1(%s)" %
+        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    "Erf": lambda inputs, output, attr: "%s = sp.special.erf(%s)" %
+        (output[0]['tensor_name'], get_input(inputs[0][0])),
+    "Floor": lambda inputs, output, attr: "%s = np.floor(%s)" %
         (output[0]['tensor_name'], get_input(inputs[0][0])),
 }
 
