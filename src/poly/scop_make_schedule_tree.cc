@@ -188,7 +188,8 @@ class ScopMakeScheduleTree final : protected IRVisitor {
       if (!elem_tensors.empty()) {
         auto left = elem_tensors[0].as<Call>();
         auto right = elem_tensors[1].as<Call>();
-        if ((left || right) && (matmul_map.find(left->name) != matmul_map.end() || matmul_map.find(right->name) != matmul_map.end())) {
+        if ((left || right) &&
+            (matmul_map.find(left->name) != matmul_map.end() || matmul_map.find(right->name) != matmul_map.end())) {
           if (op->func->func_name() != accumulator) {
             scop_info_.analysis_result_.RecordMatrixMatmulMap(op->func->func_name(), MATRIX_ELSE);
             scop_info_.analysis_result_.RecordMatrixMatmulMajor(op->func->func_name(), ROW_MAJOR);
@@ -510,7 +511,7 @@ class ScopMakeScheduleTree final : protected IRVisitor {
     }
 
     SetMmaModeForTensor(tensor_a_name, tensor_b_name);
-    
+
     scop_info_.user_config_.SetEnableMatmul(true);
     scop_info_.user_config_.SetEnableTensorCore(true);
     scop_info_.user_config_.SetEnableTensorCoreUsePoly(true);

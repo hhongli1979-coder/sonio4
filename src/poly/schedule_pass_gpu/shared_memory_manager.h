@@ -36,11 +36,13 @@ class SharedMemoryManager : public SchedulePass {
     if (!scop_info.user_config_.GetSharedTensors().empty()) {
       configed_tensors_ = Split(scop_info.user_config_.GetSharedTensors(), " ");
     }
-    unroll_copies_ = false;
   };
   ~SharedMemoryManager() {}
 
   virtual isl::schedule Run(isl::schedule sch);
+  isl::schedule RunReduce(isl::schedule_node &root);
+  isl::schedule RunElemwise(isl::schedule_node &root);
+  isl::schedule RunMatmul(isl::schedule_node &root);
 
   isl::schedule_node HoistSharedMemoryOnDepth(const isl::schedule_node &root, size_t &remain_memory, size_t depth);
 
@@ -83,17 +85,22 @@ class SharedMemoryManager : public SchedulePass {
 
   isl::schedule_node HoistSharedMemoryOnMark(const isl::schedule_node &root, size_t &remain_memory, size_t depth);
 
+  void PrepareInfoForPromotion(const isl::schedule_node &root);
+
  private:
   ScopInfo &scop_info_;
   isl::schedule schedule_;
   int depth_{1};
   bool use_config_{false};
   std::vector<std::string> configed_tensors_;
-  bool unroll_copies_;
   bool bank_conflict_{false};
-  bool hoist_tensor_c_ = true;
+  bool hoist_tensor_c_{false};
   bool shared_inversed_thread_map_{false};
   int shared_vector_align_{0};
+  bool is_reduce_{false};
+  bool is_matmul_{false};
+  bool enable_one_dim_{false};
+  bool unroll_shared_{false};
 };
 
 }  // namespace poly

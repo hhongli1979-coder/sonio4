@@ -33,6 +33,53 @@ isl::schedule SharedMemoryManager::Run(isl::schedule sch) {
   schedule_ = sch;
   auto root = sch.get_root();
 
+  PrepareInfoForPromotion(root);
+
+  if (scop_info_.user_config_.GetEnableAkgReduceLib()) {
+    return RunReduce(root);
+  } else if (scop_info_.user_config_.GetEnableMatmul()) {
+    return RunMatmul(root);
+  } else {
+    return RunElemwise(root);
+  }
+}
+
+isl::schedule SharedMemoryManager::RunReduce(isl::schedule_node &root) {
+  is_reduce_ = true;
+  // collect all bands at the given depth in the schedule tree
+  size_t remain_memory = common::SHARED_MEMORY_SIZE;
+  root = HoistSharedMemoryOnDepth(root, remain_memory, depth_).root();
+  root = MapCopiesToThreads(root, unroll_shared_);
+  schedule_ = root.get_schedule();
+  schedule_ = InsertContextNode(schedule_, scop_info_);
+
+  return schedule_;
+}
+isl::schedule SharedMemoryManager::RunElemwise(isl::schedule_node &root) {
+  // collect all bands at the given depth in the schedule tree
+  size_t remain_memory = common::SHARED_MEMORY_SIZE;
+  root = HoistSharedMemoryOnDepth(root, remain_memory, depth_).root();
+  root = MapCopiesToThreads(root, unroll_shared_);
+  schedule_ = root.get_schedule();
+  schedule_ = InsertContextNode(schedule_, scop_info_);
+
+  return schedule_;
+}
+
+isl::schedule SharedMemoryManager::RunMatmul(isl::schedule_node &root) {
+  is_matmul_ = true;
+  // collect all bands at the given depth in the schedule tree
+  size_t remain_memory = akg::common::ADVANCED_SHARED_MEMORY_SIZE;
+  root = HoistSharedMemoryOnMark(root, remain_memory, depth_).root();
+  root = MapCopiesToThreads(root, unroll_shared_);
+  schedule_ = root.get_schedule();
+  schedule_ = InsertMarkerForThreadGroup(schedule_, WRITE_ID_NAME, PROMOTE_SHARED_TO_GLOBAL);
+  schedule_ = InsertContextNode(schedule_, scop_info_);
+
+  return schedule_;
+}
+
+void SharedMemoryManager::PrepareInfoForPromotion(const isl::schedule_node &root) {
   // Update the variable/tensor to share
   if (!scop_info_.user_config_.GetSharedTensors().empty()) {
     configed_tensors_ = Split(scop_info_.user_config_.GetSharedTensors(), " ");
@@ -51,26 +98,11 @@ isl::schedule SharedMemoryManager::Run(isl::schedule sch) {
   bank_conflict_ = scop_info_.user_config_.GetEnableBankConflict();
   shared_inversed_thread_map_ = scop_info_.user_config_.GetSharedInversedThreadMap();
   shared_vector_align_ = scop_info_.user_config_.GetSharedVectorAlign();
-
-  // collect all bands at the given depth in the schedule tree
-  size_t remain_memory = common::SHARED_MEMORY_SIZE;
-
-  if (scop_info_.user_config_.GetEnableMatmul()) {
-    remain_memory = akg::common::ADVANCED_SHARED_MEMORY_SIZE;
-    root = HoistSharedMemoryOnMark(root, remain_memory, depth_).root();
-  } else {
-    root = HoistSharedMemoryOnDepth(root, remain_memory, depth_).root();
+  if (scop_info_.user_config_.GetVectorLoadType()) {
+    scop_info_.user_config_.SetEnableOneDimThread(true);
+    enable_one_dim_ = true;
   }
-  bool unroll_shared = scop_info_.user_config_.GetUnrollShared();
-  root = MapCopiesToThreads(root, unroll_shared);
-  schedule_ = root.get_schedule();
-  if (scop_info_.user_config_.GetEnableMatmul()) {
-    schedule_ = InsertMarkerForThreadGroup(schedule_, WRITE_ID_NAME, PROMOTE_SHARED_TO_GLOBAL);
-  }
-
-  schedule_ = InsertContextNode(schedule_, scop_info_);
-
-  return schedule_;
+  unroll_shared_ = scop_info_.user_config_.GetUnrollShared();
 }
 
 isl::schedule_node SharedMemoryManager::HoistSharedMemoryOnMark(const isl::schedule_node &root, size_t &remain_memory,
@@ -132,40 +164,12 @@ isl::schedule_node SharedMemoryManager::MapCopiesToThreads(isl::schedule_node &r
     }
 
     auto band_node = GetCanMappingNode(node);
-    std::string atomic_type = InAtomicTensors(node);
+
     auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
 
-    if (shared_inversed_thread_map_) {
-      // Pretille - To make a vectorize loop more apparent with only the information of the mapping
-      const auto &domain = band_node.as<isl::schedule_node_band>().get_partial_schedule().domain();
-      const isl::id &current_computing_id_shared = domain.unwrap().range().set_list().get_at(0).get_tuple_id();
-
-      std::vector<size_t> tensor_size;
-      for (BufferDefInfo &buffer_info : scop_info_.analysis_result_.buffer_def_infos_) {
-        if (current_computing_id_shared == buffer_info.dst_tensor_id) {
-          tensor_size = buffer_info.sizes;
-        }
-      }
-      // Reverse because thread is innermost map
-      std::reverse(tensor_size.begin(), tensor_size.end());
-
-      auto ctx = band_node.ctx();
-      const auto &space = band_node.as<isl::schedule_node_band>().get_space();
-      const auto n_member = band_node.as<isl::schedule_node_band>().n_member();
-      isl::multi_val tile_size = isl::multi_val::zero(space);
-      for (size_t i = 0; i < n_member; ++i) {
-        const size_t size = tensor_size[i] / thread_cfg->GetAt(i).second;
-        tile_size = tile_size.set_val(n_member - 1 - i, isl::val(ctx, size != 0 ? size : 1));
-      }
-      band_node = TileBand(band_node, tile_size);
-    }
-
     auto mapping_cfg = thread_cfg;
-    if (scop_info_.user_config_.GetVectorLoadType() || scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
-      scop_info_.user_config_.SetEnableOneDimThread(true);
-    }
 
-    if (scop_info_.user_config_.GetEnableOneDimThread()) {
+    if (enable_one_dim_) {
       mapping_cfg = GetCurrentConfig(band_node);
 
       bool use_thread_cfg = true;
@@ -220,20 +224,23 @@ isl::schedule_node SharedMemoryManager::MapCopiesToThreads(isl::schedule_node &r
 
     Mapping mapping;
     band_node = MapInnerDimToThreads(band_node, mapping_cfg, mapping, true, false);
-    auto InsertAtomicMarker = [atomic_type, this](isl::schedule_node atomic_node) -> isl::schedule_node {
-      if (atomic_type != "" && atomic_node.has_children() && atomic_node.child(0).isa<isl::schedule_node_filter>()) {
-        atomic_node =
-          atomic_node.child(0).child(0).insert_mark(isl::id(atomic_node.ctx(), AtomicMarker("_" + atomic_type)));
-        scop_info_.analysis_result_.RecordAtomicMarkers(AtomicMarker("_" + atomic_type));
-        atomic_node = atomic_node.parent().parent();
+    if (is_reduce_) {
+      std::string atomic_type = InAtomicTensors(node);
+      auto InsertAtomicMarker = [atomic_type, this](isl::schedule_node atomic_node) -> isl::schedule_node {
+        if (atomic_type != "" && atomic_node.has_children() && atomic_node.child(0).isa<isl::schedule_node_filter>()) {
+          atomic_node =
+            atomic_node.child(0).child(0).insert_mark(isl::id(atomic_node.ctx(), AtomicMarker("_" + atomic_type)));
+          scop_info_.analysis_result_.RecordAtomicMarkers(AtomicMarker("_" + atomic_type));
+          atomic_node = atomic_node.parent().parent();
+        }
+        return atomic_node;
+      };
+      if (band_node.isa<isl::schedule_node_mark>()) {
+        band_node = InsertAtomicMarker(band_node);
+      } else if (band_node.has_children() && band_node.child(0).isa<isl::schedule_node_mark>()) {
+        band_node = InsertAtomicMarker(band_node.child(0));
+        band_node = band_node.parent();
       }
-      return atomic_node;
-    };
-    if (band_node.isa<isl::schedule_node_mark>()) {
-      band_node = InsertAtomicMarker(band_node);
-    } else if (band_node.has_children() && band_node.child(0).isa<isl::schedule_node_mark>()) {
-      band_node = InsertAtomicMarker(band_node.child(0));
-      band_node = band_node.parent();
     }
 
     if (has_split) {
@@ -333,20 +340,22 @@ isl::schedule_node SharedMemoryManager::ManageToShareBelow(const isl::schedule &
   auto partial_sched = LocalSchedule(node);
 
   // Collect block config.
-  auto cfg = scop_info_.user_config_.GetBlockConfig();
+  auto cfg_block = scop_info_.user_config_.GetBlockConfig();
   isl::union_set mapping;
-  for (auto it : scop_info_.user_config_.GetReplaceConfig()) {
-    auto cfg = it.second;
-    if (cfg->type == MappingType::REPLACE_BLOCKS) {
-      if (mapping.is_null()) {
-        mapping = GatherMappingsTo(root_node, cfg);
-      } else {
-        mapping = mapping.intersect(GatherMappingsTo(root_node, cfg));
+  if (is_matmul_) {
+    for (auto it : scop_info_.user_config_.GetReplaceConfig()) {
+      auto cfg = it.second;
+      if (cfg->type == MappingType::REPLACE_BLOCKS) {
+        if (mapping.is_null()) {
+          mapping = GatherMappingsTo(root_node, cfg);
+        } else {
+          mapping = mapping.intersect(GatherMappingsTo(root_node, cfg));
+        }
       }
     }
   }
   if (mapping.is_null()) {
-    mapping = GatherMappingsTo(root_node, cfg);
+    mapping = GatherMappingsTo(root_node, cfg_block);
   }
 
   auto out_sched = partial_sched.intersect_domain(mapping);
@@ -356,17 +365,12 @@ isl::schedule_node SharedMemoryManager::ManageToShareBelow(const isl::schedule &
 
 std::set<std::string> SharedMemoryManager::AnalysisReduceTensors() {
   std::set<std::string> id_sets;
-  if (!scop_info_.user_config_.GetEnableAkgReduceLib()) {
-    return id_sets;
-  }
-
   /*************************************************
    * In order to enable cuda atomic operator, add
    * these tensors for shared memory promotion list
    *************************************************/
   auto atomic_tensors = scop_info_.analysis_result_.GetAtomicTensors();
   if (!atomic_tensors.empty()) {
-    id_sets.clear();
     for (const auto &item : atomic_tensors) {
       if (id_sets.count(item.tensor_name) == 0) {
         id_sets.emplace(item.tensor_name);
@@ -424,7 +428,7 @@ void SharedMemoryManager::CreateClusterList(const isl::schedule_node &node, cons
   std::set_difference(read_sets.begin(), read_sets.end(), write_sets.begin(), write_sets.end(),
                       std::inserter(id_sets, id_sets.begin()));
 
-  if (scop_info_.user_config_.GetEnableAkgReduceLib()) {
+  if (is_reduce_) {
     id_sets = AnalysisReduceTensors();
   }
 
@@ -436,7 +440,7 @@ void SharedMemoryManager::CreateClusterList(const isl::schedule_node &node, cons
     }
   }
 
-  if (scop_info_.user_config_.GetEnableMatmul()) {
+  if (is_matmul_) {
     auto tensors = GetMatmulTensorsName(scop_info_);
     if (id_sets.count(tensors[MATRIX_A]) == 0) {
       id_sets.emplace(tensors[MATRIX_A]);
@@ -451,7 +455,7 @@ void SharedMemoryManager::CreateClusterList(const isl::schedule_node &node, cons
   }
 
   for (const auto &item : tensor_list) {
-    if (scop_info_.user_config_.GetEnableMatmul()) {
+    if (is_matmul_) {
       if (!hoist_tensor_c_) {
         if (!IsTensorAB(item.get_name(), scop_info_)) {
           continue;
@@ -501,7 +505,7 @@ void SharedMemoryManager::GatherBufferFootprintDefInfo(const isl::schedule_node 
 
   isl::id tensor_id = tensor_info.tensor_id;
 
-  if (scop_info_.user_config_.GetEnableMatmul() && tensor_id.get_name() == GetMatmulTensorsName(scop_info_)[MATRIX_C]) {
+  if (is_matmul_ && tensor_id.get_name() == GetMatmulTensorsName(scop_info_)[MATRIX_C]) {
     sizes.back() += 8;
   }
 
@@ -544,18 +548,6 @@ isl::schedule_node SharedMemoryManager::HoistClusters(const isl::schedule_node &
     }
     auto id = buffer_info.tensor_id;
 
-    if (scop_info_.user_config_.GetEnableMatmul()) {
-      if (!hoist_tensor_c_) {
-        if (!IsTensorAB(id.get_name(), scop_info_)) {
-          continue;
-        }
-      } else {
-        if (IsTensorAB(id.get_name(), scop_info_)) {
-          continue;
-        }
-      }
-    }
-
     auto box_sizes = fp_cluster->GetFixedBoxSizes();
     if (box_sizes.size() == 0) {
       LOG(FATAL) << "Can not manage a scalar tensor";
@@ -567,7 +559,8 @@ isl::schedule_node SharedMemoryManager::HoistClusters(const isl::schedule_node &
     size_t byte = Bytes(id);
     size_t memory_requirement = approximation_size * byte;
     bool use_reuse_filter = true;
-    if (InAtomicTensors(buffer_info.tensor_id.name()) || InReduceTensors(buffer_info.tensor_id.name())) {
+    if (InAtomicTensors(buffer_info.tensor_id.name()) || InReduceTensors(buffer_info.tensor_id.name()) || is_matmul_ ||
+        scop_info_.user_config_.HasTranspose()) {
       use_reuse_filter = false;
     }
     bool is_injective = !ReuseTensorCluster(*fp_cluster, partial_sched_mupa);
@@ -575,8 +568,6 @@ isl::schedule_node SharedMemoryManager::HoistClusters(const isl::schedule_node &
     if (memory_requirement < remaining_memory) {
       bool need_shared_memory =
         !use_reuse_filter || !is_injective || CoalescingAccessWay(root_node, res_node, *fp_cluster);
-      need_shared_memory |= scop_info_.user_config_.GetEnableMatmul();
-      need_shared_memory |= scop_info_.user_config_.HasTranspose();
       if (!need_shared_memory) {
         continue;
       }
@@ -603,13 +594,11 @@ isl::schedule_node SharedMemoryManager::HoistToBlockThreadMemory(isl::schedule_n
                                                                  bool force_last_extension_odd) {
   auto out_schedule = LocalSchedule(tree);
   auto active_domains = CollectDomain(tree);
-
   isl::id dst_tensor_id = GpuDstId(type, tensor_id);
   auto sizes = cluster.GetFixedBoxSizes();
   if (force_last_extension_odd) {
     sizes = OptimizeSharedDimension(sizes);
   }
-
   auto res_node = PlaceOuterDataCopyBelow(scop_info_, tree, cluster, tensor_id, dst_tensor_id, out_schedule,
                                           schedule_.get_domain().get_space());
   return res_node;
@@ -659,28 +648,9 @@ bool SharedMemoryManager::CoalescingAccessWay(const isl::schedule_node &root, co
 
 void SharedMemoryManager::UpdateDepth(const isl::schedule_node &root) {
   auto outer_band = GetOuterBand(root);
-  auto cfg = scop_info_.user_config_.GetBlockConfig();
   if (outer_band.isa<isl::schedule_node_band>()) {
-    auto block_depth = cfg->bound + 1;
-    auto outer_band_depth = outer_band.as<isl::schedule_node_band>().n_member();
-    block_depth = std::min<int>(block_depth, outer_band_depth);
-    if (block_depth > outer_band_depth && !UnderThreadMarker(block_depth)) {
-      depth_ = block_depth;
-    } else {
-      depth_ = outer_band_depth;
-    }
+    depth_ = outer_band.as<isl::schedule_node_band>().n_member();
   }
-}
-
-bool SharedMemoryManager::UnderThreadMarker(size_t depth) {
-  isl::schedule_node root = this->schedule_.get_root();
-  auto bands = BandsContainingScheduleDepth(root, depth);
-  for (auto item : bands) {
-    if (IsAncestorMapToThread(item)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 std::string SharedMemoryManager::InAtomicTensors(isl::schedule_node &node) {
