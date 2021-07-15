@@ -77,12 +77,32 @@ class CceDeviceAPI final : public DeviceAPI {
     }
   }
 
+  const size_t kMemAlignSize = 512;
+  const size_t kAlignBytes = 32;
+  const size_t DYNAMIC_MEM_ALIGN_SIZE = 512;
+
+  size_t AlignMemorySize(size_t size) const {
+  if (size == 0) {
+    return DYNAMIC_MEM_ALIGN_SIZE;
+  }
+    return ((size + DYNAMIC_MEM_ALIGN_SIZE - 1) / DYNAMIC_MEM_ALIGN_SIZE) * DYNAMIC_MEM_ALIGN_SIZE;
+  }
+
+  size_t GetCommonAlignSize(size_t input_size) {
+    return (input_size + kMemAlignSize + kAlignBytes - 1) / kMemAlignSize * kMemAlignSize;
+  }
+
+  size_t MallocMemSize(size_t size) {
+    auto align_size = GetCommonAlignSize(size);
+    return AlignMemorySize(align_size);
+  }
+
   void* AllocDataSpace(TVMContext ctx, size_t size, size_t alignment, TVMType type_hint) final {
     void* ptr = nullptr;
 
     // alignment check here
     CCE_CALL(rtSetDevice(ctx.device_id));
-    CCE_CALL(rtMalloc(&ptr, size + 32, RT_MEMORY_HBM));
+    CCE_CALL(rtMalloc(&ptr, MallocMemSize(size), RT_MEMORY_HBM));
 
     return ptr;
   }
