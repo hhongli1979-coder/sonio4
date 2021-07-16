@@ -296,6 +296,11 @@ static inline __device__ __host__ half htanh(half x) {
   float result = tanhf(tmp_x);
   return __float2half(result);
 }
+static inline __device__ __host__ half hfabs(half x) {
+  if (x < __float2half(0.0)) return -x;
+  return x;
+}
+static int32_t const inff = 0x7F800000; // flt32 infinity
 )";
 
 #endif  // TVM_CODEGEN_LITERAL_CUDA_HALF_T_H_
