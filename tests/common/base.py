@@ -50,6 +50,7 @@ class TestBase(object):
         return True
 
     def teardown(self):
+        time.sleep(10)
         self._log.info("TestBase:{0} Teardown".format(self.casename))
         return
 
