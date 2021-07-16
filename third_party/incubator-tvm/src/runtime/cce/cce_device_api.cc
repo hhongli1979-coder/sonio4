@@ -88,6 +88,7 @@ class CceDeviceAPI final : public DeviceAPI {
   }
 
   void FreeDataSpace(TVMContext ctx, void* ptr) final {
+    LOG(INFO) << "FreeDataSpace " << ptr << " for: " << ctx;
     if (ptr != nullptr) {
       CCE_CALL(rtSetDevice(ctx.device_id));
       CCE_CALL(rtFree(ptr));
