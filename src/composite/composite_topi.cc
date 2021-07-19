@@ -202,6 +202,26 @@ TVM_REGISTER_GLOBAL("Tanh").set_body([](TVMArgs args, TVMRetValue *rv) {
   TOPI_ONE_INPUT_CALL(args, rv, call);
 });
 
+TVM_REGISTER_GLOBAL("Cos").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::cos);
+});
+
+TVM_REGISTER_GLOBAL("Sin").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::sin);
+});
+
+TVM_REGISTER_GLOBAL("ACos").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::acos);
+});
+
+TVM_REGISTER_GLOBAL("Asin").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::asin);
+});
+
+TVM_REGISTER_GLOBAL("Sign").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::sign);
+});
+
 TVM_REGISTER_GLOBAL("TensorAdd").set_body([](TVMArgs args, TVMRetValue *rv) {
   TOPI_TWO_INPUTS_CALL(args, rv, topi::add);
 });

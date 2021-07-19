@@ -20,6 +20,11 @@
 /*!
  * \file intrin_rule_llvm.cc
  */
+
+/*
+ * 2021.07.06 - Add asin, acos.
+ */
+
 #ifdef TVM_LLVM_VERSION
 
 #include "intrin_rule_llvm.h"
@@ -93,6 +98,12 @@ TVM_REGISTER_GLOBAL("tvm.intrin.rule.llvm.cos")
 
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.llvm.sin")
 .set_body(DispatchLLVMPureIntrin<::llvm::Intrinsic::sin, 1>);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.llvm.acos")
+.set_body(DispatchLLVMPureIntrin<::llvm::Intrinsic::acos, 1>);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.llvm.asin")
+.set_body(DispatchLLVMPureIntrin<::llvm::Intrinsic::asin, 1>);
 
 }  // namespace llvm
 }  // namespace codegen

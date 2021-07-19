@@ -21,6 +21,11 @@
  * \file intrin_rule_cuda.cc
  * \brief CUDA intrinsic rules.
  */
+
+/*
+ * 2021.07.06 - Add asin, acos.
+ */
+
 #include "intrin_rule.h"
 
 namespace air {
@@ -102,6 +107,12 @@ TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.cos")
 
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.sin")
 .set_body(DispatchExtern<CUDAFastMath>);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.acos")
+.set_body(DispatchExtern<CUDAMath>);
+
+TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.asin")
+.set_body(DispatchExtern<CUDAMath>);
 
 TVM_REGISTER_GLOBAL("tvm.intrin.rule.cuda.atan")
 .set_body(DispatchExtern<CUDAMath>);

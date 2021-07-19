@@ -23,6 +23,7 @@
 
 /*
  * 2019.12.30 - Add new conditions for call types.
+ * 2021.07.06 - Add asin, acos.
  */
 
 #include <tvm/base.h>
@@ -191,7 +192,7 @@ Expr Let::make(Var var, Expr value, Expr body) {
 
 const char* Call::vectorizable_intrinsics[] = {
     "floor", "ceil", "sign", "trunc", "fabs", "round", "exp", "tanh", "sqrt",
-    "log", "sin", "cos", "pow", ir::Call::shift_left, ir::Call::shift_right,
+    "log", "sin", "cos", "asin", "acos", "pow", ir::Call::shift_left, ir::Call::shift_right,
     ir::Call::likely, ir::Call::popcount
 };
 

@@ -55,6 +55,10 @@ namespace poly {
   X(elewise_single_VS_add)        \
   X(elewise_single_VS_mul)        \
   X(elewise_single_rec)           \
+  X(elewise_single_sin)           \
+  X(elewise_single_cos)           \
+  X(elewise_single_asin)          \
+  X(elewise_single_acos)          \
   X(elewise_single_log)           \
   X(elewise_single_exp)           \
   X(elewise_single_sqrt)          \
@@ -123,6 +127,10 @@ namespace poly {
 enum class PolyOpType : int { FOREACH(GENERATE_ENUM) };
 
 const std::map<std::string, PolyOpType> POLY_SUPPORTED_OPS = {
+  {"sin", PolyOpType::elewise_single_sin},
+  {"cos", PolyOpType::elewise_single_cos},
+  {"asin", PolyOpType::elewise_single_sin},
+  {"acos", PolyOpType::elewise_single_cos},
   {"log", PolyOpType::elewise_single_log},
   {"exp", PolyOpType::elewise_single_exp},
   {"sqrt", PolyOpType::elewise_single_sqrt},
