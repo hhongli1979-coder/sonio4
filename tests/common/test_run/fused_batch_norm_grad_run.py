@@ -110,7 +110,6 @@ def fused_bn_grad_5D_run_1(shape, dtype, kernel_name, attrs):
     expects = get_expect(*inputs)
     rtol, atol = get_rtol_atol("fused_batch_norm_grad", dtype)
     results = list(map(lambda x, y: np.allclose(x, y, rtol=rtol, atol=atol), outputs, expects))
-    print("results", results)
     return inputs, outputs, expects, all(results)
 
 def fused_bn_grad_5D_run_2(shape, dtype, eps, kernel_name, attrs):
@@ -159,7 +158,6 @@ def fused_bn_grad_5D_run_2(shape, dtype, eps, kernel_name, attrs):
     expects = get_expect(*inputs, *bng2_opattrs)
     rtol, atol = get_rtol_atol("fused_batch_norm_grad", dtype)
     results = list(map(lambda x, y: np.allclose(x, y, rtol=rtol, atol=atol), outputs, expects))
-    print("results", results)
     return inputs, outputs, expects, all(results)
 
 def fused_bn_grad_5D_run_3(shape, dtype, kernel_name, attrs):
@@ -194,7 +192,6 @@ def fused_bn_grad_5D_run_3(shape, dtype, kernel_name, attrs):
     expects = get_expect(*inputs)
     rtol, atol = get_rtol_atol("fused_batch_norm_grad", dtype)
     results = list(map(lambda x, y: np.allclose(x, y, rtol=rtol, atol=atol), outputs, expects))
-    print("results", results)
     return inputs, outputs, expects, all(results)
 
 def fused_bn_grad_5D_all_run(shape, dtype, eps, kernel_name, attrs):
@@ -249,7 +246,6 @@ def fused_bn_grad_5D_all_run(shape, dtype, eps, kernel_name, attrs):
     expects = benchmark(*inputs, eps, "NC1HWC0", None)
     rtol, atol = get_rtol_atol("fused_batch_norm_grad", dtype)
     results = list(map(lambda x, y: np.allclose(x, y, rtol=rtol, atol=atol), outputs, expects))
-    print("results", results)
     return inputs, outputs, expects, all(results)
 
 
@@ -292,7 +288,6 @@ def fused_batch_norm_grad_run(shape, dtype, eps, data_format, axis, kernel_name,
 
         rtol, atol = get_rtol_atol("fused_batch_norm_grad", dtype)
         results = list(map(lambda x, y: np.allclose(x, y, rtol=rtol, atol=atol), outputs, expects))
-        print("results", results)
         return (dy, data, gamma), outputs, expects, all(results)
 
 

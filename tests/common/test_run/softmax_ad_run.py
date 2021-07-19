@@ -60,7 +60,6 @@ def softmax_ad_run(shape, dtype, axis, kernel_name, optimized, attrs):
         else:
             mod = utils.op_build_test(softmax_ad.softmax_ad, [shape, shape], [dtype, dtype], kernel_name="softmax_ad",
                                       op_attrs=[axis], attrs=attrs)
-        print(mod.imported_modules[0].get_source())
 
         output = utils.mod_launch(mod, [input_head, inputs, output], expect=expect)
         return [input_head, inputs], output, expect, np.allclose(output, expect, rtol=5e-03, atol=0.1, equal_nan=True)

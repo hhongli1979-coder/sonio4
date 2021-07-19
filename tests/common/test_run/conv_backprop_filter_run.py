@@ -57,7 +57,6 @@ def conv_backprop_filter_naive(x, w, y, pad_, stride_):
 
 
 def gen_data(x_shape, w_shape, pad_, stride_, dilation_, expect_file, attrs=None):
-    print("Data gen ...")
     block_size = 16
 
     x = random_gaussian(x_shape, miu=0.5, sigma=0.01).astype(np.float16)
@@ -130,11 +129,8 @@ def conv_backprop_filter_run(fmap_shape, filter_shape, pad_, stride_, dilation_,
     expect_file = input_file + "/" + gen_kernel_name([input_shape], [conv_dtype],
                               op_attrs=[fmap_shape, filter_shape, pad_, stride_, dilation_],
                               kernel_name='conv_backprop_filter') + ".bin"
-
-    print("gen_data begin.")
     dy_data, dx_data, expect = gen_data(x_shape, w_shape, pad_, stride_, dilation_, expect_file, attrs=attrs)
     assert (dy_data.shape == y_shape_nc1hwc0)
-    print("gen_data finished.")
 
     out_data = np.full(expect.shape, 0, 'float32')
     input = (dy_data, dx_data)

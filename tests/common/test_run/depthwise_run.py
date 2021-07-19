@@ -94,11 +94,6 @@ def depthwise_run(N, H, W, CI, k_ch, KH, KW, PAD_H, PAD_W, SH, SW, attrs=None):
                             count += 1
         if continueErr > maxContinue:
             maxContinue = continueErr
-            maxEnd = lastErr
-            print("error num: {0:d}/{1:d} ({2:.2f}%%".format(error, count,
-                                                             100.0 * error / count))
-            print("longest error range: [{0:d}, {1:d}]".format(maxEnd - maxContinue + 1,
-                                                               maxEnd))
 
         if maxContinue >= 16:
             assert_res = False
@@ -111,7 +106,6 @@ def depthwise_run(N, H, W, CI, k_ch, KH, KW, PAD_H, PAD_W, SH, SW, attrs=None):
     except Exception as e:
 
         msg = str(e)
-        print(msg)
 
     with open(LOG_FILE_NAME, "a") as fout:
         fout.write(msg + "\n")

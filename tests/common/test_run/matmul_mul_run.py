@@ -21,7 +21,6 @@ from akg.ms.cce import mul
 def matmul_mul(x, y, c,  b, out_dtype, left_format="zZ", right_format="nZ", out_format="zN", transpose_x=False, transpose_y=False, attrs={}):
     matmul_res, attrs = matmul.matmul(x, y, b, out_dtype, left_format, right_format, out_format, transpose_x, transpose_y, attrs=None)
     attr = {}
-    print(matmul_res.shape)
     res = mul.Mul(matmul_res, matmul_res.shape ,c, c.shape)
     return res, attrs
 

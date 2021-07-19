@@ -191,7 +191,6 @@ def lstm_backward_data_c(np_input, hx, cx, w_ih, w_hh, b_ih, b_hh, gradc):
 def lstmcell_grad_h_run(shape, dtype, kernel_name="lstm_grad_h", attrs={}):
 
     shapes = init_lstmcell_shapes(shape)
-    print("lstmcell_grad_h - shapes:", shapes)
     mod = utils.op_build_test(lstmcell_grad_h,
                               shapes, [dtype, dtype, dtype, dtype, dtype, dtype, dtype, dtype, dtype],
                               op_attrs=[], kernel_name='lstmcell_grad_h', attrs=attrs)
@@ -209,7 +208,6 @@ def lstmcell_grad_h_run(shape, dtype, kernel_name="lstm_grad_h", attrs={}):
 def lstmcell_grad_c_run(shape, dtype, kernel_name="lstm_grad_c", attrs={}):
 
     shapes = init_lstmcell_shapes(shape)
-    print("lstmcell_grad_c - shapes:", shapes)
     mod = utils.op_build_test(lstmcell_grad_c,
                               init_lstmcell_shapes(shape), [dtype, dtype, dtype, dtype, dtype, dtype, dtype, dtype],
                               op_attrs=[], kernel_name='lstmcell_grad_c', attrs=attrs)
@@ -244,7 +242,6 @@ def lstmcell_h_ad_run(shape, dtype, kernel_name="lstmcell_h_ad", attrs={}):
 
     batch_size, input_size, hidden_size = shape
     shapes = init_lstmcell_shapes(shape)
-    print("lstmcell_h_ad - shapes:", shapes)
 
     if 'tuning' in attrs.keys():
         t = attrs.get("tuning", False)
@@ -273,12 +270,8 @@ def lstmcell_h_ad_run(shape, dtype, kernel_name="lstmcell_h_ad", attrs={}):
             act_output = tensor_list[input_id]
             act_output = utils.mod_launch(mod, (np_input, hx, cx, w_ih, w_hh, b_ih, b_hh, gradh, act_output),
                                           expect=expected_tensor_list[input_id])
-            print("act_output =\n", act_output)
-            print("expect_output =\n", expected_tensor_list[input_id])
 
             assert_res = compare_tensor(act_output, expected_tensor_list[input_id], rtol=5e-02, atol=5e-3, equal_nan=True)
-            print("LSTM_cell_h input_id = ", input_id, "; assert_res = ", assert_res)
-            print("Max error = ", np.max(np.abs(act_output - expected_tensor_list[input_id])))
             # input("Press ENTER...")
 
         return None, None, None, True
@@ -297,7 +290,6 @@ def lstmcell_c_ad_run(shape, dtype, kernel_name="lstmcell_c_ad", attrs={}):
 
     batch_size, input_size, hidden_size = shape
     shapes = init_lstmcell_shapes(shape)
-    print("lstmcell_c_ad - shapes:", shapes)
 
     if 'tuning' in attrs.keys():
         t = attrs.get("tuning", False)
@@ -324,12 +316,8 @@ def lstmcell_c_ad_run(shape, dtype, kernel_name="lstmcell_c_ad", attrs={}):
                 dtype, shapes)
             act_output = tensor_list[input_id]
             act_output = utils.mod_launch(mod, (np_input, hx, cx, w_ih, w_hh, b_ih, b_hh, gradc, act_output))
-            print("act_output =\n", act_output)
-            print("expect_output =\n", expected_tensor_list[input_id])
 
             assert_res &= compare_tensor(act_output, expected_tensor_list[input_id], rtol=1e-02, atol=1e-2, equal_nan=True)
-            print("LSTM_cell_c input_id = ", input_id, "; assert_res = ", assert_res)
-            print("Max error = ", np.max(np.abs(act_output - expected_tensor_list[input_id])))
             # input("Press ENTER...")
 
         return None, None, None, True
@@ -381,7 +369,6 @@ def init_rnncell_data(shapes, dtype):
 
 def rnn_tanh_cell_ad_run(shape, dtype, kernel_name="rnncell_tanh_ad", attrs={}):
     shapes = init_rnncell_shapes(shape)
-    print("rnncell_tanh_ad - shapes:", shapes)
     assert_res = True
 
     if 'tuning' in attrs.keys():
@@ -409,7 +396,6 @@ def rnn_tanh_cell_ad_run(shape, dtype, kernel_name="rnncell_tanh_ad", attrs={}):
             act_output = tensor_list[input_id]
             act_output = utils.mod_launch(mod, (np_input, hidden, w_ih, w_hh, b_ih, b_hh, grad, act_output))
             compare_result_tensor = compare_tensor(act_output, expected_tensor_list[input_id], rtol=5e-02, atol=1e-4, equal_nan=True)
-            print("RNN_cell input_id = ", input_id, "; assert_res = ", compare_result_tensor)
             assert_res = assert_res & compare_result_tensor
 
         return None, None, None, assert_res
@@ -435,7 +421,6 @@ def gen_rnn_tanh_cell_ad_data(dtype, shapes):
 
 def rnn_tanh_cell_grad_run(shape, dtype, kernel_name="rnn_tanh_cell_grad", attrs={}):
     shapes = init_rnncell_shapes(shape)
-    print("rnn_tanh_cell_grad - shapes:", shapes)
     mod = utils.op_build_test(rnn_tanh_cell_grad, shapes, [dtype, dtype, dtype, dtype, dtype, dtype, dtype],
                               op_attrs=[], kernel_name='rnn_tanh_cell_grad', attrs=attrs)
 
@@ -445,7 +430,6 @@ def rnn_tanh_cell_grad_run(shape, dtype, kernel_name="rnn_tanh_cell_grad", attrs
 
 def rnn_relu_cell_grad_run(shape, dtype, kernel_name="rnn_relu_cell_grad", attrs={}):
     shapes = init_rnncell_shapes(shape)
-    print("rnn_relu_cell_grad - shapes:", shapes)
 
     input, hidden, w_ih, w_hh, b_ih, b_hh, grad, dinput, dhidden, dw_ih, dw_hh, db_ih, db_hh = init_rnncell_data(shapes, dtype)
 
@@ -458,7 +442,6 @@ def rnn_relu_cell_grad_run(shape, dtype, kernel_name="rnn_relu_cell_grad", attrs
 
 def rnn_relu_cell_ad_run(shape, dtype, kernel_name="rnncell_tanh_ad", attrs={}):
     shapes = init_rnncell_shapes(shape)
-    print("rnncell_tanh_ad - shapes:", shapes)
     assert_res = True
 
     if 'tuning' in attrs.keys():
@@ -486,11 +469,8 @@ def rnn_relu_cell_ad_run(shape, dtype, kernel_name="rnncell_tanh_ad", attrs={}):
                 dtype, shapes)
             act_output = tensor_list[input_id]
             act_output = utils.mod_launch(mod, (np_input, np_hidden, w_ih, w_hh, b_ih, b_hh, grad, act_output))
-            print("act_output = ", act_output)
-            print("expect_output = ", expected_tensor_list[input_id])
 
             assert_res &= compare_tensor(act_output, expected_tensor_list[input_id], rtol=5e-02, atol=1e-4, equal_nan=True)
-            print("RNN_cell input_id = ", input_id, "; assert_res = ", assert_res)
 
         return None, None, None, True
 

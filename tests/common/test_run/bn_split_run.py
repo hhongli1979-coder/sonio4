@@ -146,7 +146,6 @@ def gen_data(shape, dtype, momentum, eps, part_num=0):
     out_buffers = [out_buffer1, out_buffer2, out_buffer3]
 
     expects = (expects3[0], expects2[1], expects2[2], expects1[0], expects2[0])
-    print("INFO data seed: ", seed_tmp)
 
     return inputs, out_buffers, expects
 

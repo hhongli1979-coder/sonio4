@@ -87,8 +87,6 @@ def focalloss_ad_run2(shape, dtype, attrs):
     logits_pld = akg.tvm.placeholder(shape, dtype=dtype, name='logits')
     labels_pld = akg.tvm.placeholder(shape, dtype='int32', name='labels')
     d_labels, d_logits, head = focalloss_ad.focalloss_ad(labels_pld, logits_pld)
-    print("autodiff d_logits:\n", akg.tvm.PrintTensorRecursively(d_logits))
-    print("autodiff d_labels:\n", akg.tvm.PrintTensorRecursively(d_labels))
 
     # build autodiff kernels
     io = [labels_pld, logits_pld, head, d_labels, d_logits]

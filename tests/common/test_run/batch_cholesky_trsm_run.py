@@ -31,12 +31,6 @@ def batch_cholesky_trsm_run(shape1, shape2, dtype, attrs):
     # dim = shape1[1]
     # acu_output[0,:,:] = np.linalg.solve(acu_output[0,:,:], np.identity(dim))
     #acu_output = acu_output[0]
-    print("====")
-    print(inputs1[0,:,:])
-    print("====")
-    print(acu_output[0,:,:])
-    print("====")
-    print(exp_output[0,:,:])
 
     TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
     return inputs1,acu_output,exp_output,TestCase_Result
@@ -63,6 +57,5 @@ def gen_data(dtype, shape1, shape2):
         exp_output[batch_idx, :, :] = batch_exp_out
 
     output = np.full(shape1, np.nan, dtype)
-    print("************hhhhhhhhhhhhhhhhhhhhhhhhh*********", shape1)
     return exp_output, inputs1, inputs2, output
 

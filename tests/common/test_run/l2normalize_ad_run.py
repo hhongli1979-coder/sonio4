@@ -21,7 +21,6 @@ from tests.common.gen_random import random_gaussian
 def jacobian(head, x, reduce_sum, dtype):
     shape = x.shape
     jac = np.full(shape, np.nan, dtype)
-    print(shape)
     if(len(shape) == 1):
         for i in range(shape[0]):
             sum = 0

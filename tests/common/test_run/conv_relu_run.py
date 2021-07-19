@@ -91,20 +91,12 @@ def conv_relu_run(fmap_shape, filter_shape, pad_, stride_, dilation_,
                             count += 1
         if continueErr > maxContinue:
             maxContinue = continueErr
-            maxEnd = lastErr
-        print
-        "error num: %d/%d (%.2f%%)" % (error, count, 100.0 * error / count)
-        print
-        "longest error range: [%d, %d]" % (maxEnd - maxContinue + 1, maxEnd)
-        sys.stdout.flush()
         if maxContinue >= 16:
             os._exit(-1)
         np.testing.assert_allclose(actual, expect, rtol=5e-03, equal_nan=True, verbose=True)
-        print("\n\n******************** test ok *****************\n\n")
     except BaseException as e:
         np.savetxt("actual.txt", out_data.reshape(data_len))
         np.savetxt("expect.txt", expect.reshape(data_len))
-        print(str(e))
 
     return input, out_data, expect, compare_tensor(out_data, expect, rtol=5e-03, equal_nan=True)
 

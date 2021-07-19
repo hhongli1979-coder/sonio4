@@ -27,10 +27,6 @@ def diag_split_matrix_run(shape, dtype, attrs):
         mod = utils.op_build_test(SecondOrder_diag_split_matrix.diag_split_matrix_4608, [shape], [dtype], kernel_name='trace', attrs=attrs)
         exp_output, inputs, out1, out2 = gen_data1(dtype, shape)
         acu_output1, acu_output2 = utils.mod_launch(mod, (inputs, out1, out2), (-2, -1), expect=exp_output)
-        print("=====",dim," compare====")
-        print(acu_output1.shape)
-        print(acu_output2.shape)
-        print("=====",dim," compare====")
         acu_output = np.concatenate((acu_output1, acu_output2), axis = 0 )
         TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
         return inputs,acu_output,exp_output,TestCase_Result
@@ -38,10 +34,6 @@ def diag_split_matrix_run(shape, dtype, attrs):
         mod = utils.op_build_test(SecondOrder_diag_split_matrix.diag_split_matrix_576, [shape], [dtype], kernel_name='trace', attrs=attrs)
         exp_output1, exp_output2, inputs, out1, out2 = gen_data3(dtype, shape)
         acu_output1, acu_output2 = utils.mod_launch(mod, (inputs, out1, out2), (-2, -1), expect=exp_output1)
-        print("=====",dim," compare====")
-        print(acu_output1.shape)
-        print(acu_output2.shape)
-        print("=====",dim," compare====")
         # acu_output = np.concatenate((acu_output1, acu_output2), axis = 0 )
         TestCase_Result=np.allclose(acu_output1, exp_output1, rtol=5e-03, equal_nan=True)
         TestCase_Result=np.allclose(acu_output2, exp_output2, rtol=5e-03, equal_nan=True)
@@ -50,9 +42,6 @@ def diag_split_matrix_run(shape, dtype, attrs):
         mod = utils.op_build(SecondOrder_diag_split_matrix.diag_split_matrix_small, [shape], [dtype], kernel_name='trace01', attrs=attrs)
         exp_output, inputs, out1 = gen_data2(dtype, shape)
         acu_output = utils.mod_launch(mod, (inputs, out1), expect=exp_output)
-        print("=====",dim," compare====")
-        print(acu_output.shape)
-        print("=====",dim," compare====")
         TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
         return inputs,acu_output,exp_output,TestCase_Result
 

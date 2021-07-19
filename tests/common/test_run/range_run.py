@@ -32,7 +32,6 @@ def range_run(start, limit, delta, dtype, attrs):
     kernel_name = "range"
     with akg.build_config(add_lower_pass=utils.debug_mode(0), dump_pass_ir=True):
         mod = akg.build(sch, [t_range], "cce", name=kernel_name, attrs=attrs, polyhedral=True)
-        print(mod.imported_modules[0].get_source())
     # Generate data for testing the op
     expect = np.asarray(list(range(start, limit, delta)))
 

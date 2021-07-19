@@ -75,7 +75,6 @@ def double_fivethou_compare(actual, bench_mark, r_tol=5e-3, equal_nan=True):
     fail_rate = 1.0 * fail_num / (1.0 * total_num)
     res = False
     if fail_rate < 5e-3:
-        print("Failed rate: {0} / {1} = {2}".format(fail_num, total_num, fail_rate))
         res = result_compare(actual, bench_mark, r_tol=r_tol)
     return res
 
@@ -147,9 +146,6 @@ def batchmatmul_execute(bs, m, n, k, bias_shape, dtype, trans_a, trans_b, kernel
         launch_args.append(block_dim)
     output = utils.mod_launch(mod, launch_args, outputs=outputs, expect=expect)
     rtol, atol = get_rtol_atol("batchmatmul", dtype)
-    print("-----------------")
-    print(output.dtype)
-    print(expect.dtype)
     res = compare_tensor(output, expect, rtol=rtol, atol=atol, equal_nan=True)
     # if not res:
     #     res = utils.double_fivethou_compare(output, expect, r_tol=5e-3, equal_nan=True)

@@ -44,10 +44,7 @@ def group_conv_run(N, H, W, CI, CO, group, KH, KW, PAD_H, PAD_W, SH, SW, cutH, c
         fo.write(B_pack_np.astype(np.float16, copy=True).copy())
     with open('output_nobias.bin', 'wb') as fo:
         fo.write(C_pack_np.astype(np.float16, copy=True).copy())
-
-    print("Run!!\n" * 8)
     actual = utils.mod_launch(mod, [A_pack_np, B_pack_np, out_np], expect=C_pack_np)
-    print("Runtime pass!!\n" * 8)
 
     expect = C_pack_np
 
@@ -88,21 +85,13 @@ def group_conv_run(N, H, W, CI, CO, group, KH, KW, PAD_H, PAD_W, SH, SW, cutH, c
         if continueErr > maxContinue:
             maxContinue = continueErr
             maxEnd = lastErr
-            print("error num: {0:d}/{1:d} ({2:.2f}%%".format(error, count,
-                                                             100.0 * error / count))
-            print("longest error range: [{0:d}, {1:d}]".format(maxEnd - maxContinue + 1,
-                                                               maxEnd))
-
         if maxContinue >= 16:
             assert_res = False
         else:
             assert_res = True
-
         np.testing.assert_allclose(actual, expect, rtol=5e-01, equal_nan=True, verbose=True)
         msg = "All correct!"
-
     except Exception as e:
-
         msg = str(e)
         print(msg)
 
