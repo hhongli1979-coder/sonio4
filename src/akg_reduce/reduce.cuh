@@ -69,11 +69,11 @@ __inline__ __device__ void AkgReduce(const ReduceOp op,         // The operator
  * @tparam ReduceType         Types of reduce: ALL_REDUCE(0), REDUCE2D_X(1), REDUCE2D_Y(2)
  */
 template <typename T, size_t BlockDimX, size_t BlockDimY, int ReduceType>
-__inline__ __device__ void AkgFindArgIndex(T *shared_array,       // Temp array in shared memory
-                                           int *index_array,      // The array stores Max/Min value's index
-                                           const T local_value,   // Max/Min value in current thread
-                                           const int sharedmem_x, // Shared memory size of x axis
-                                           int *output_array      // The output array with ArgMax/Min
+__inline__ __device__ void AkgFindArgIndex(T *shared_array,            // Temp array in shared memory
+                                           const int local_index,      // A value stores Max/Min value's index in a thread
+                                           const T local_value,        // Max/Min value in current thread
+                                           const int sharedmem_x,      // Shared memory size of x axis
+                                           int *output_array           // The output array with ArgMax/Min
 ) {
   const int tx = (blockDim.x * threadIdx.y + threadIdx.x) % BlockDimX;
   const int ty = (blockDim.x * threadIdx.y + threadIdx.x) / BlockDimX;
@@ -83,7 +83,7 @@ __inline__ __device__ void AkgFindArgIndex(T *shared_array,       // Temp array 
   if (ReduceType == ALL_REDUCE || ReduceType == REDUCE2D_X) {
     T target = ((volatile T *)shared_array)[ty * sharedmem_x]; // equivalent to ty * BlockDimX
     if (local_value == target) {
-      ((volatile int *)output_array)[ty] = index_array[tid];
+      ((volatile int *)output_array)[ty] = local_index;
     }
   }
 
@@ -91,7 +91,7 @@ __inline__ __device__ void AkgFindArgIndex(T *shared_array,       // Temp array 
   if (ReduceType == REDUCE2D_Y) {
     T target = ((volatile T *)shared_array)[tx];
     if (local_value == target) {
-      ((volatile int *)output_array)[tx] = index_array[tid];
+      ((volatile int *)output_array)[tx] = local_index;
     }
   }
   __syncthreads();
