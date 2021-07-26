@@ -30,6 +30,7 @@
 #include "composite/optimize/delete_cast.h"
 #include "composite/optimize/transdata_rewriter.h"
 #include "composite/optimize/clean_zero_align.h"
+#include "composite/optimize/replace_TOT.h"
 
 namespace akg {
 Stmt Optimize(Stmt &s, BuildInfo &info) {
@@ -57,6 +58,10 @@ Stmt Optimize(Stmt &s, BuildInfo &info) {
   // fold dimension for multi-dim shape
   if (info.opt.fold_dim) {
     pm.RegisterPass(std::make_shared<FoldDimension>(pm.info_));
+  }
+  // replace Tensor Of Tensor ops by identity such as Gather
+  if (info.opt.target == "cuda") {
+    pm.RegisterPass(std::make_shared<ReplaceTOT>(pm.info_));
   }
   // inplace_assign
   pm.RegisterPass(std::make_shared<InplaceAssignOpt>(pm.info_));

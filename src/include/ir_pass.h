@@ -85,6 +85,14 @@ Stmt InjectDoubleBufferScopeOnGpu(Stmt stmt);
 Stmt InjectTransferBufferScope(Stmt stmt);
 
 /*!
+ * \brief Recover the TOT tensor.
+ * \param stmt The statement to be transformed.
+ * \param tot_info Info about the tot.
+ * \return Transformed stmt.
+ */
+Stmt RecoverTOT(const Stmt &stmt, const Map<std::string, NodeRef> &tot_info, const Buffer &buf, const Tensor &t);
+
+/*!
  * \brief  Rearrange the buffer of shared memory to eliminate the bank conflict.
  *
  * \param expr The statement to be rearranged.
