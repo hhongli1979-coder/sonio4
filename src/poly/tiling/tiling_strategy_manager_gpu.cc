@@ -272,6 +272,9 @@ std::pair<int64_t, int64_t> GemmStrategy::GetDivisibleFactorForMN(int64_t shape_
 
 void ReduceStrategy::AddGpuConstraint() {
   reduce_axes_ = analyzer_->GetAxesOfAttr(AT_REDUCE_AXIS);
+  if (reduce_axes_.empty()) {
+    return;
+  }
   size_t depth = 0;
   auto HasTranspose = [this](const AttrInfo &info) {
     std::string key = info.attr_key;
@@ -283,7 +286,7 @@ void ReduceStrategy::AddGpuConstraint() {
       has_transpose_ = std::any_of(axis->attrs.begin(), axis->attrs.end(), HasTranspose);
     }
 
-    if (axis == analyzer_->RootAxis()) {
+    if (axis == analyzer_->RootAxis() || axis->is_inner) {
       return;
     }
     ++depth;
@@ -471,7 +474,8 @@ void ReduceStrategy::AkgReduceLibStrategyOnGpu() {
   int proposal = use_local ? 8 : 32;
   auto default_elem_per_thread = possible_reduce_blocks > 1
                                    ? std::max(std::min<int>(proposal, (possible_blocks / min_blocks + 1) / 2 * 2), 1)
-                                   : IsHalfReduce() ? 64 : SpItemPerThread::FULL;
+                                 : IsHalfReduce() ? 64
+                                                  : SpItemPerThread::FULL;
 
   auto original_ept = default_elem_per_thread;
   // try to increase thread loop (no more than twice as original)
@@ -1050,8 +1054,9 @@ void GpuStrategy::InnerThreadOuterBlock() {
     auto SkipMapping = [this, &axis, &shape, &ss, &inner_dim, &thread_dim]() {
       axis->thread_constraints.map_extent_ = 1;
       auto tile = inner_dim < thread_dim ? elem_per_thread_[inner_dim] : 1;
-      tile = tile == SpItemPerThread::AUTO ? std::min(axis->thread_constraints.item_process_, max_elem_per_thread_)
-                                           : tile == SpItemPerThread::FULL ? std::min(shape, max_elem_per_thread_) : 1;
+      tile = tile == SpItemPerThread::AUTO   ? std::min(axis->thread_constraints.item_process_, max_elem_per_thread_)
+             : tile == SpItemPerThread::FULL ? std::min(shape, max_elem_per_thread_)
+                                             : 1;
       auto tile_min = axis->c1_constraints.tile_min_.as<IntImm>()->value;
       auto tile_extent = axis->c1_constraints.tile_extent_.as<IntImm>()->value;
       if (tile_min == tile_extent && tile_extent != MIN_TILE) {
@@ -1579,8 +1584,9 @@ void GpuStrategy::InjectiveSpeedup() {
   auto parallel_size = GetProposalParallelSize();
   auto proposal_blocks = parallel_size.first;
   auto proposal_threads = parallel_size.second;
-  auto proposal_elem_per_thread =
-    coaleasced_size < warp_sizes_ ? 1 : total_blocks < proposal_blocks * 8 ? min_elem_for_io_bound_ : 8;
+  auto proposal_elem_per_thread = coaleasced_size < warp_sizes_        ? 1
+                                  : total_blocks < proposal_blocks * 8 ? min_elem_for_io_bound_
+                                                                       : 8;
 
   auto shrinked_threads = std::min<int64_t>(total_threads / proposal_threads, proposal_blocks / total_blocks);
   auto shrinked_blocks = total_blocks / proposal_blocks;
@@ -2162,6 +2168,14 @@ std::pair<int64_t, int64_t> ConvStrategy::GetDivisibleFactorForMN(int64_t shape_
   return std::make_pair(1, 1);
 }
 
+void ShiftAxisStrategy::AddGpuConstraint() {
+  TileEntirely();
+  for (auto axis : shifted_axes_) {
+    axis->block_constraints.map_extent_ = 1;
+    axis->thread_constraints.map_extent_ = 1;
+  }
+}
+
 // No constraint found in cuda
 
 void ModStrategy::AddGpuConstraint() {}
@@ -2179,8 +2193,6 @@ void PassDownAttrStrategy::AddGpuConstraint() {}
 void DynamicShapeLimitStrategy::AddGpuConstraint() {}
 
 void DynamicBoundStrategy::AddGpuConstraint() {}
-
-void ShiftAxisStrategy::AddGpuConstraint() {}
 
 void ModShiftAxisStrategy::AddGpuConstraint() {}
 
