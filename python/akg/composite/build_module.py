@@ -48,6 +48,12 @@ def should_enable_atomic_add(kernel_info):
                 return True
     return False
 
+def has_identity_tot(kernel_info):
+    for op in kernel_info["op_desc"]:
+        if op["name"] == "Gather":
+            return True
+    return false
+
 class Graph():
     def __init__(self, output):
         self.tensors = set(output)
@@ -820,6 +826,8 @@ def _update_attrs_gpu(kernel_info, attrs, poly):
         elif "enable_akg_reduce_lib" not in attrs.keys():
             attrs["enable_akg_reduce_lib"] = True
 
+        if "has_identity_tot" not in attrs.keys() and has_identity_tot(kernel_info):
+            attrs["has_identity_tot"] = True
         if "pragma_enable_matmul" not in attrs.keys() and should_enable_tensor_core(kernel_info):
             attrs['pragma_enable_matmul'] = True
             attrs['enable_auto_inline'] = False
@@ -972,6 +980,8 @@ def _build(desc_s, desc_d, attrs=None, poly=True, use_repo=True):
         attrs["enable_atomic_add"] = should_enable_atomic_add(desc_d)
         if not poly:
             attrs["enable_atomic_add"] = False
+    if "enable_elementwise_flatten" not in attrs.keys():
+        attrs["enable_elementwise_flatten"] = False
     if backend == 'cuda':
         return _build_to_module_gpu(desc_s, desc_d, attrs, poly)
     else:
