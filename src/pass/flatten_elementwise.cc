@@ -238,6 +238,8 @@ class ShapeChecker : public IRVisitor {
           if (!EqualArray(op->value.as<Cast>()->value.as<Call>()->args, reshapeArgs)) {
             isElementwiseOp_ = false;
           }
+        } else if (op->func->func_name() == "identity_tot") {
+          isElementwiseOp_ = false;
         } else {
           IRVisitor::Visit(op->value);
         }

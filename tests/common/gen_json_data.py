@@ -442,6 +442,8 @@ op_dsl = {
         (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0])),
     "Expm1": lambda inputs, output, attr: "%s = np.expm1(%s)" %
         (output[0]['tensor_name'], get_input(inputs[0][0])),
+    "Gather": lambda inputs, output, attr: "%s = np.take(%s, %s, %s)" %
+        (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]), get_attr(attr, "axis")),
 }
 
 def conv_2d_str(inputs, output, attr):

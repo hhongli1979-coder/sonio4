@@ -118,6 +118,15 @@ def cimag(inputs, attrs):
         return in_tensor(*out_index)
     return tvm.compute(out_shape, fcompute, name = "imag")
 
+@tvm.register_func("IdentityTot")
+def identity(inputs, attrs):
+    in_tensor = inputs[0]
+    out_shape = in_tensor.shape[:]
+    def fcompute(*index):
+        out_index = [x for x in index]
+        return in_tensor(*out_index)
+    return tvm.compute(out_shape, fcompute, name = "identity_tot")
+
 @tvm.register_func("Complex")
 def complex(inputs, attrs):
     def mix_func(dst, real, imag):
