@@ -973,6 +973,8 @@ def _build(desc_s, desc_d, attrs=None, poly=True, use_repo=True):
         if not poly:
             attrs["enable_atomic_add"] = False
     if backend == 'cuda':
+        if 'compute_capability' in desc_d:
+            attrs['compute_capability'] = desc_d['compute_capability']
         return _build_to_module_gpu(desc_s, desc_d, attrs, poly)
     else:
         return _build_to_module(desc_s, desc_d, attrs, use_repo)
