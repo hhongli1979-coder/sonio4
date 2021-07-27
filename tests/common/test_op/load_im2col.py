@@ -362,4 +362,5 @@ def load_im2col(tensor_fmap, kernel, stride, pad):
     if not large_tensor(tensor_fmap) and ((Ho.value * Wo.value) % block_size > 0 or has_pad(pad)):
         load_im2col_dsl_output = load_im2col_dsl_no_padding(load_im2col_dsl_input, fmap_shape_NC1HWCO, kernel, pad, stride)
     attrs = get_attrs()
+    attrs['dim'] = load_im2col_set_dim(tensor_fmap, kernel, stride, pad)[0]
     return load_im2col_dsl_output, attrs
