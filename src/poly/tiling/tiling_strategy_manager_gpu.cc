@@ -303,14 +303,13 @@ void ReduceStrategy::AddGpuConstraint() {
   if (reduce_length <= 32) {
     analyzer_->scop_info_.user_config_.SetEnableAkgReduceLib(false);
   }
-  if (analyzer_->scop_info_.user_config_.GetEnableAkgReduceLib()) {
-    AkgReduceLibStrategyOnGpu();
-  } else {
-    SimpleStrategyOnGpu();
+  if (!analyzer_->scop_info_.user_config_.GetEnableAkgReduceLib()) {
+    DisableReduceMapping();
   }
+  AkgReduceLibStrategyOnGpu();
 }
 
-void ReduceStrategy::SimpleStrategyOnGpu() {
+void ReduceStrategy::DisableReduceMapping() {
   bool is_tuning = analyzer_->scop_info_.user_config_.GetIsTuning();
   for (auto axis : reduce_axes_) {
     axis->block_constraints.map_extent_ = MIN_TILE;
