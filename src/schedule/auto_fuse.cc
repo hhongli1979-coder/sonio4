@@ -188,6 +188,14 @@ class FuseCheck {
     auto reduce_axis = reduce_op->reduce_axis;
     auto source = reduce->source[0];
     auto source_call = source.as<Call>();
+    if (reduce_op->tag == "comm_reduce_idx") {
+      unsigned int i = 0;
+      while ((source_call == nullptr) && (i < reduce->source.size())) {
+        i++;
+        source = reduce->source[i];
+        source_call = source.as<Call>();
+      }
+    }
     CHECK(source_call->func.defined());
     auto source_tensor = Downcast<Operation>(source_call->func).output(0);
     auto source_shape = source_tensor->shape;
@@ -612,9 +620,11 @@ class FuseMutator {
       IterVar fused_reduce_axis;
       sch_[tensor].fuse(compute_op->reduce_axis, &fused_reduce_axis);
       // reduce by the fused_reduce_axis
-      auto data_rf = sch_.rfactor(tensor, fused_reduce_axis);
-      if (data_rf.size() == 1) {
-        sch_[data_rf[0]].compute_inline();
+      if (compute_op->tag != "comm_reduce_idx") {
+        auto data_rf = sch_.rfactor(tensor, fused_reduce_axis);
+        if (data_rf.size() == 1) {
+          sch_[data_rf[0]].compute_inline();
+        }
       }
     }
     // fuse axis of op

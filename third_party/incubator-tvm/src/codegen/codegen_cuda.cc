@@ -601,8 +601,9 @@ void CodeGenCUDA::VisitExpr_(const Call *op, std::ostream& os) {
       return;
     }
 
-    if ((op->name == AKG_REDUCE) || (op->name == AKG_ATOMIC_RETURN) ||
-        (op->name == PARIS_REDUCE) || (op->name == PARIS_ATOMIC_RETURN)) {
+    if ((op->name == AKG_REDUCE) || (op->name == AKG_FIND_ARG_INDEX) ||
+        (op->name == AKG_ATOMIC_RETURN) || (op->name == PARIS_REDUCE) ||
+        (op->name == PARIS_ATOMIC_RETURN)) {
       CHECK_GE(op->args.size(), 2);
       os << op->name << "<";
       Expr template_arg0 = op->args[0];

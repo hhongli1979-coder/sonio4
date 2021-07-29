@@ -28,6 +28,7 @@ namespace poly {
 struct ReduceData {
   Expr init_value;
   const Provide *origin_reduce_stmt_;
+  const Provide *related_reduce_stmt_;
 
   std::string reduce_stmt_index_;
   std::string scalar_tensor_name_;
@@ -44,6 +45,10 @@ struct ReduceData {
   std::map<std::string, Tensor> scalar_tensor_;
   Tensor shared_tensor_;
   std::vector<Stmt> stmts_;
+
+  bool is_common_reduce_{true};
+  bool is_index_reduce_{false};
+  int reduce_stmt_order_{0};
 };
 
 class ReduceInfoCollect : public IRVisitor {
@@ -70,7 +75,12 @@ class ReduceInfoCollect : public IRVisitor {
       if (AkgSupportedReduceOp.count(strs[REDUCE_FLAG_TYPE_POS])) {
         reduce_data.reduce_op_ = AKG_REDUCE_LIB_SPACE;
         reduce_data.reduce_op_ += "::";
-        reduce_data.reduce_op_ += strs[REDUCE_FLAG_TYPE_POS];
+        if ((strs[REDUCE_FLAG_TYPE_POS] == AKG_REDUCE_ARGMIN) || (strs[REDUCE_FLAG_TYPE_POS] == AKG_REDUCE_ARGMAX)) {
+          // Use "MinOp/MaxOp" in reduce_lib for "ArgMinOp/ArgMaxOp"
+          reduce_data.reduce_op_ += strs[REDUCE_FLAG_TYPE_POS].erase(0, 3);
+        } else {
+          reduce_data.reduce_op_ += strs[REDUCE_FLAG_TYPE_POS];
+        }
       }
       CHECK(!reduce_data.reduce_op_.empty()) << "reduce op should not be empty!";
       if (reduce_data.reduce_op_.find("SumOp") != std::string::npos) {
@@ -109,7 +119,6 @@ class ReduceInfoCollect : public IRVisitor {
         }
       }
 
-      MakeAkgReduceFuncName(reduce_data);
       SetScalarTensorBind(reduce_data, reduce_data.scalar_tensor_name_);
       if (reduce_data.reduce_op_.find("SumOp") != std::string::npos) {
         SetScalarTensorBind(reduce_data, reduce_data.scalar_kht_name_);
@@ -127,7 +136,40 @@ class ReduceInfoCollect : public IRVisitor {
 
   void Visit_(const Provide *op) {
     if (in_reduce_area_) {
-      reduce_datas_[cur_reduce_stmt_].origin_reduce_stmt_ = op;
+      visited_order_ += 1;
+      auto reduce_data = reduce_datas_[cur_reduce_stmt_];
+      reduce_data.origin_reduce_stmt_ = op;
+      reduce_data.reduce_stmt_order_ = visited_order_;
+
+      if (auto select = op->value.as<Select>()) {
+        reduce_data.is_common_reduce_ = false;
+        if (auto gt = select->condition.as<GT>()) {
+          if (gt->b.as<Call>()->func->func_name() != op->func->func_name()) {
+            reduce_data.is_index_reduce_ = true;
+          }
+        } else if (auto lt = select->condition.as<LT>()) {
+          if (lt->b.as<Call>()->func->func_name() != op->func->func_name()) {
+            reduce_data.is_index_reduce_ = true;
+          }
+        }
+      }
+
+      if (reduce_data.is_index_reduce_) {
+        if (visited_order_ == 1) {
+          reduce_idx_stmt_ = cur_reduce_stmt_;
+        } else if (visited_order_ == 2) {
+          reduce_data.related_reduce_stmt_ = reduce_value_op_;
+        }
+      } else if (!reduce_data.is_common_reduce_) {
+        if (visited_order_ == 1) {
+          reduce_value_op_ = op;
+        } else if (visited_order_ == 2) {
+          reduce_datas_[reduce_idx_stmt_].related_reduce_stmt_ = op;
+        }
+      }
+
+      MakeAkgReduceFuncName(reduce_data);
+      reduce_datas_[cur_reduce_stmt_] = reduce_data;
     }
     IRVisitor::Visit_(op);
   }
@@ -154,6 +196,9 @@ class ReduceInfoCollect : public IRVisitor {
     if (scop_info_.user_config_.GetReduceLibType() == REDUCE_LIB_TYPE_ORIGIN) {
       reduce_lib_namespace = AKG_REDUCE_LIB_SPACE;
       reduce_lib_name = AKG_REDUCE_LIB_NAME;
+      if (reduce_data.is_index_reduce_) {
+        reduce_lib_name = AKG_REDUCE_INDEX_LIB_NAME;
+      }
     } else if (scop_info_.user_config_.GetReduceLibType() == REDUCE_LIB_TYPE_PARIS) {
       reduce_lib_namespace = PARIS_REDUCE_LIB_SPACE;
       reduce_lib_name = PARIS_REDUCE_LIB_NAME;
@@ -164,17 +209,19 @@ class ReduceInfoCollect : public IRVisitor {
     std::string ret = reduce_lib_namespace;
     ret += "::";
     ret += reduce_lib_name;
-
     reduce_data.akg_reduce_api_ = ret;
+
     ret = "";
-
-    std::string op = reduce_data.reduce_op_;
-    ret += op;
-    ret += ", ";
-
+    // Index-reduce lib does not need reduce_op_type 
+    if (!reduce_data.is_index_reduce_) {
+      std::string op = reduce_data.reduce_op_;
+      ret += op;
+      ret += ", ";
+    }
     ret += std::to_string(tx);
     ret += ", ";
     ret += std::to_string(ty);
+
     std::string reduce_type = "";
     if (by == 1 && ty == 1) {
       reduce_type = AKG_ALL_REDUCE;
@@ -230,11 +277,15 @@ class ReduceInfoCollect : public IRVisitor {
   std::map<std::string, ReduceData> reduce_datas_;
   std::string cur_reduce_stmt_{""};
   bool reduce_valid_{false};
+  std::string reduce_idx_stmt_;
+  int visited_order_{0};
+  const Provide *reduce_value_op_;
 };
 
 class AkgReduceStmtChange : public air::ir::IRMutator {
  public:
-  explicit AkgReduceStmtChange(Tensor t, Array<Expr> args, std::string name) : t(t), args(args), name(name) {}
+  explicit AkgReduceStmtChange(Tensor t, Array<Expr> args, std::string name, bool is_index_reduce) : t(t), args(args),
+    name(name), is_index_reduce(is_index_reduce) {}
   ~AkgReduceStmtChange() override = default;
 
   Expr Mutate_(const Call *op, const Expr &e) final {
@@ -254,10 +305,26 @@ class AkgReduceStmtChange : public air::ir::IRMutator {
     return stmt;
   }
 
+  // For index-reduce ops: mutate `GreaterThan` and `LessThan` to `Equal` to find the index whose value is equal to
+  //  the min/max value found in the current buffer
+Expr Mutate_(const Select *op, const Expr &e) {
+  if (is_index_reduce) {
+    auto cond = op->condition;
+    if (auto greater = cond.as<GT>()) {
+      cond = EQ::make(greater->a, greater->b);
+    } else if (auto less = cond.as<LT>()) {
+      cond = EQ::make(less->a, less->b);
+    }
+    return Select::make(cond, op->true_value, op->false_value);
+  }
+  return IRMutator::Mutate_(op, e);
+}
+
  private:
   Tensor t;
   Array<Expr> args;
   std::string name;
+  bool is_index_reduce{false};
 };
 
 class ReduceStmtEmit : public IRMutator {
@@ -278,7 +345,25 @@ class ReduceStmtEmit : public IRMutator {
       }
       stmt =
         InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, reduce_data.shared_compute_name_), MEM_TYPE_SHARED);
-      return stmt;
+      
+      // Common reduce
+      if (reduce_data.is_common_reduce_) {
+        return stmt;
+      }
+      // Reduce Index (ArgMin/ArgMax): The order of statements should be changed to:
+      // first, find the extreme value, and second, find the corresponding index.
+      // So, if the index stmt is visited first, it will be saved and put after the value stmt.
+      if ((reduce_data.reduce_stmt_order_ == 1) && (reduce_data.is_index_reduce_)) {
+        saved_reduce_stmt_ = stmt;
+        return Evaluate::make(0);
+      } else if ((reduce_data.reduce_stmt_order_ == 2) && (!reduce_data.is_index_reduce_)) {
+        stmt = Block::make(stmt, Evaluate::make(
+          Call::make(Int(32), "tvm_storage_sync", {StringImm::make("shared")}, Call::Intrinsic)
+        ));
+        return Block::make(stmt, saved_reduce_stmt_);
+      } else {
+        return stmt;
+      }
     }
     return IRMutator::Mutate_(op, s);
   }
@@ -326,7 +411,7 @@ class ReduceStmtEmit : public IRMutator {
       args_scalar.push_back(Expr(0));
 
       Stmt stmt = AkgReduceStmtChange(reduce_data.scalar_tensor_[reduce_data.scalar_tensor_name_], args_scalar,
-                                      reduce_data.promoted_tensor_name_for_reduce_)
+                                      reduce_data.promoted_tensor_name_for_reduce_, reduce_data.is_index_reduce_)
                     .Mutate(s);
 
       if (reduce_data.reduce_op_.find("SumOp") != std::string::npos) {
@@ -386,46 +471,61 @@ class ReduceStmtEmit : public IRMutator {
     Expr template_arg0 = make_const(reduce_data.reduce_data_type_info_, 1);
     CHECK(!reduce_data.akg_reduce_template_arg_.empty());
     Expr template_arg1 = StringImm::make(reduce_data.akg_reduce_template_arg_);
+    
+    Array<Expr> args_for_reduce_op_call;
+    Expr reduce_op_call = Call::make(Int(32), reduce_data.reduce_op_, args_for_reduce_op_call, Call::Extern);
 
-    Array<Expr> args_a1;
-    Expr a1 = Call::make(Int(32), reduce_data.reduce_op_, args_a1, Call::Extern);
+    auto provide = reduce_data.origin_reduce_stmt_;
+    CHECK(provide);
+    Expr output_call = Call::make(provide->value.type(), provide->func->func_name(), provide->args, Call::Halide, provide->func, 0);
+    output_call = Call::make(output_call.type(), "&", {output_call}, Call::Extern);
 
-    auto p = reduce_data.origin_reduce_stmt_;
-    CHECK(p);
-    Expr a2 = Call::make(p->value.type(), p->func->func_name(), p->args, Call::Halide, p->func, 0);
-    a2 = Call::make(a2.type(), "&", {a2}, Call::Extern);
-
-    Tensor tensor = scop_info_.FindTensor(reduce_data.shared_compute_name_);
+    Tensor shared_t = scop_info_.FindTensor(reduce_data.shared_compute_name_);
     auto bind = scop_info_.user_config_.GetBind();
-    Buffer buffer;
+    Buffer shared_buffer;
     for (auto &i : bind) {
       if (!i.first.defined()) continue;
-      if (i.first == tensor) {
-        buffer = i.second;
+      if (i.first == shared_t) {
+        shared_buffer = i.second;
       }
     }
 
-    CHECK(buffer.defined());
+    CHECK(shared_buffer.defined());
 
-    Tensor tt = reduce_data.scalar_tensor_[reduce_data.scalar_tensor_name_];
+    Tensor scalar_t = reduce_data.scalar_tensor_[reduce_data.scalar_tensor_name_];
     Array<Expr> args;
     args.push_back(Expr(0));
-    Expr a4 = Call::make(tt->dtype, tt->op->func_name(), args, Call::Halide, tt->op, 0);
+    Expr scalar_call = Call::make(scalar_t->dtype, scalar_t->op->func_name(), args, Call::Halide, scalar_t->op, 0);
 
     auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
     CHECK(thread_cfg);
     int tx = thread_cfg->GetX().second;
     int ty = thread_cfg->GetY().second;
-    Expr a5 = Expr(tx);
-
-    Stmt stmt = Evaluate::make(
-      Call::make(Int(32), func_name, {template_arg0, template_arg1, a1, a2, buffer->data, a4, a5}, Call::Extern));
-
+    Expr thread_x_used = Expr(tx);
+    
+    Stmt stmt;
+    // For reduce index ops (ArgMin/ArgMax), the index func requires the output of  the value func.
+    if (reduce_data.is_index_reduce_) {
+      auto saved = reduce_data.related_reduce_stmt_;
+      CHECK(saved);
+      auto saved_value = Call::make(
+        saved->value.type(), saved->func->func_name(), provide->args, Call::Halide, saved->func, 0);
+      template_arg0 = make_const(saved->value.type(), 1);
+      stmt = Evaluate::make(Call::make(
+        Int(32), func_name,
+        {template_arg0, template_arg1, shared_buffer->data, scalar_call, saved_value, thread_x_used, output_call},
+        Call::Extern));
+    } else {
+      stmt = Evaluate::make(Call::make(
+        Int(32), func_name,
+        {template_arg0, template_arg1, reduce_op_call, output_call, shared_buffer->data, scalar_call, thread_x_used},
+        Call::Extern));
+    }
     stmt = AttrStmt::make(Expr("INFO"), REDUCE_LIB_TYPE_FLAG, scop_info_.user_config_.GetReduceLibType(), stmt);
 
     int size = tx * ty;
-    stmt = AttrStmt::make(buffer->data, air::ir::attr::storage_scope, Expr(MEM_TYPE_SHARED),
-                          Allocate::make(buffer->data, buffer->dtype, {Expr(size)}, const_true(), stmt));
+    stmt = AttrStmt::make(shared_buffer->data, air::ir::attr::storage_scope, Expr(MEM_TYPE_SHARED),
+                          Allocate::make(shared_buffer->data, shared_buffer->dtype, {Expr(size)}, const_true(), stmt));
     return stmt;
   }
 
@@ -471,7 +571,7 @@ class ReduceStmtEmit : public IRMutator {
   int block_depth_{1};
   bool reduce_start_{false};
   bool reduce_end_{false};
-  Stmt rest_part_;
+  Stmt saved_reduce_stmt_;
 };
 
 class ConditionExprMod : public air::ir::IRMutator {

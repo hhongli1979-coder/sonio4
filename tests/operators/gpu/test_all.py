@@ -52,6 +52,7 @@ from tests.operators.gpu.test_ms_reduce_and import test_ms_reduce_and
 from tests.operators.gpu.test_ms_reduce_or import test_ms_reduce_or
 from tests.operators.gpu.test_ms_cumsum import test_ms_cumsum
 from tests.operators.gpu.test_ms_cumprod import test_ms_cumprod
+from tests.operators.gpu.test_ms_argmin import test_ms_argmin
 from tests.operators.gpu.test_ms_conv import test_ms_conv
 from tests.operators.gpu.test_ms_gather import test_ms_gather
 from tests.operators.gpu.test_ms_gather_nd import test_ms_gather_nd
@@ -386,6 +387,15 @@ def fused_gather_gather_add_mul_max_exp_scatter_add(poly_sch, fuzz_shape=None, m
     test_fused_gather_gather_add_mul_max_exp_scatter_add((19717, 8, 1), (108365, ), (1,), (108365, ),
                                                           'float32', 'int32', 0, poly_sch=True)
 
+def argmin(poly_sch, fuzz_shape=None, mind_trick_str=''):
+    # test fail cases:
+    test_ms_argmin((9, 1024, 1024), "float32", axis=2, poly_sch=poly_sch) # reduce-x
+    test_ms_argmin((9, 1024, 1024), "float32", axis=1, poly_sch=poly_sch) # reduce-y
+    test_ms_argmin((9*1024,), "float32", poly_sch=poly_sch) # all-reduce
+    # compile fail cases:
+    # test_ms_argmin((256, 1024), "float32", poly_sch=poly_sch) # cannot fuse reduce_axis
+
+
 def fused_pad(poly_sch, fuzz_shape=None, mind_trick_str=''):
     test_fused_pad((7, 7, 3, 64), (0, 0, 0, 0), (0, 0, 1, 0),
                    layout='NHWC', pad_value=0.0, poly_sch=poly_sch)
@@ -500,7 +510,9 @@ if __name__ == '__main__':
               "log": log, "max": maximum, "min": minimum, "mul": mul, "neg": neg, "pow": pow,
               "reciprocal": reciprocal, "round": round, "rsqrt": rsqrt, "select": select, "sqrt": sqrt,
               "sub": sub, "reduce_max": reduce_max, "reduce_min": reduce_min, "reduce_and":reduce_and,
-              "reduce_or":reduce_or, "reduce_sum": reduce_sum, "reduce_prod":reduce_prod, "expand_dims": expand_dims, "one_hot": one_hot,
+              "reduce_or":reduce_or, "reduce_sum": reduce_sum, "reduce_prod":reduce_prod,
+              "cumsum": cumsum, "cumprod": cumprod, "argmin": argmin, "argmax": argmax,
+              "expand_dims": expand_dims, "one_hot": one_hot,
               "reshape": reshape, "tile": tile, "trans_data": trans_data,
               "conv": conv, "gather":gather, "gather_nd":gather_nd,
               "tensor_scatter_add":tensor_scatter_add,

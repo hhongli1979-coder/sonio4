@@ -1437,6 +1437,13 @@ std::string AnalysisResult::GetReduceOpType(isl::id reduce_stmt) {
   if (const auto add = provide->value.as<Add>()) {
     return IsPureReduceSum(add, provide->func->func_name()) ? AKG_REDUCE_SUM : AKG_REDUCE_UNSUPPORTED;
   }
+  if (const auto select = provide->value.as<Select>()) {
+    if (select->condition.as<LT>()) {
+      return AKG_REDUCE_ARGMIN;
+    } else if (select->condition.as<GT>()) {
+      return AKG_REDUCE_ARGMAX;
+    }
+  }
   return std::string();
 }
 
