@@ -541,6 +541,34 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
       g_attrs.Set(kEnablePolySch, air::make_const(Int(32), false));
     }
     // Phase 1
+    // tot_info comes from replace_TOT
+    Map<std::string, NodeRef> tot_info;
+    tot_info.Set("gatherNum", make_const(Int(32), 1));
+    tot_info.Set("gatherAxis", make_const(UInt(32), 0));
+    tot_info.Set("gatherIndex", StringImm::make("input_1"));
+    tot_info.Set("gatherInput0", StringImm::make("input_0"));
+    tot_info.Set("gatherIndexSize", make_const(Int(32), 108365));
+    tot_info.Set("gatherIndexIntBits", Expr(32)); // int32 or int64
+    if (tot_info.at("gatherNum").as<IntImm>()->value == 1) {
+      Array<Expr> shape{Expr(tot_info.at("gatherIndexSize").as<IntImm>()->value)};
+      auto new_buf = decl_buffer(shape, Int(32), tot_info.at("gatherIndex").as<StringImm>()->value);
+      auto new_tensor = placeholder(shape, Int(32), tot_info.at("gatherIndex").as<StringImm>()->value);
+      stmt = NEXT_PASS(RecoverTOT, stmt, tot_info, new_buf, new_tensor);
+      Array<NodeRef> arg_new;
+      for (size_t i = 0; i < arg_list_0->size(); ++i) {
+        if ((Downcast<Buffer>((*arg_list_0)[i]))->name == tot_info.at("gatherInput0").as<StringImm>()->value) {
+          arg_new.push_back((*arg_list_0)[i]);
+          arg_new.push_back(new_buf);
+          continue;
+        }
+        arg_new.push_back((*arg_list_0)[i]);
+      }
+      *arg_list_0 = arg_new;
+      PassMgr::SetArgs(*arg_list_0);
+      binds_0->Set(new_tensor, new_buf);
+    }
+
+    // binds_0 add new_tensor:new_buffer
     stmt = NEXT_PASS(ReconstructLayout, stmt);
     stmt = NEXT_PASS(RemoveFakeOp, stmt);
     stmt = NEXT_PASS(RewriteForTensorCore, stmt, new_sch, *binds_0);
