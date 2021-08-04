@@ -554,7 +554,16 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
       auto new_buf = decl_buffer(shape, Int(32), tot_info.at("gatherIndex").as<StringImm>()->value);
       auto new_tensor = placeholder(shape, Int(32), tot_info.at("gatherIndex").as<StringImm>()->value);
       stmt = NEXT_PASS(RecoverTOT, stmt, tot_info, new_buf, new_tensor);
-      arg_list_0->push_back(new_buf);
+      Array<NodeRef> arg_new;
+      for (size_t i = 0; i < arg_list_0->size(); ++i) {
+        if ((Downcast<Buffer>((*arg_list_0)[i]))->name == tot_info.at("gatherInput0").as<StringImm>()->value) {
+          arg_new.push_back((*arg_list_0)[i]);
+          arg_new.push_back(new_buf);
+          continue;
+        }
+        arg_new.push_back((*arg_list_0)[i]);
+      }
+      *arg_list_0 = arg_new;
       PassMgr::SetArgs(*arg_list_0);
       binds_0->Set(new_tensor, new_buf);
     }
