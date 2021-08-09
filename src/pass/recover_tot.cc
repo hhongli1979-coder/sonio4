@@ -50,10 +50,10 @@ class TotMutator : public IRMutator {
   ------------------
   */
   Expr Mutate_(const Call *op, const Expr &e) final {
-    if (op->name == tot_info_.at("gatherInput0").as<StringImm>()->value) {
+    if (op->name == tot_info_.at("gather_input0").as<StringImm>()->value) {
       Array<Expr> new_args;
       for (size_t i = 0; i < op->args.size(); ++i) {
-        if (i == tot_info_.at("gatherAxis").as<UIntImm>()->value) {
+        if (i == tot_info_.at("gather_axis").as<UIntImm>()->value) {
           new_args.push_back(
             Call::make(new_t_->dtype, new_t_->op->name, Array<Expr>{op->args[i]}, Call::CallType::Halide, new_t_->op));
           continue;

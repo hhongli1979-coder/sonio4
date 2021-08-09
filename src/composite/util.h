@@ -85,10 +85,13 @@ struct PeelInfo {
   std::unordered_map<std::string, std::vector<int>> peeled_tensors;
   Array<NodeRef> real_peeled_tensors;
 };
-struct TOTInfo {
-  bool has_gather{false};
-  int64_t gather_axis{0};
-  std::string gather_indices;
+struct TotInfo {
+  size_t gather_num{0};
+  std::vector<std::string> gather_input0; // name
+  std::vector<std::string> gather_input1; // index tensor name
+  std::vector<Expr> gather_input1_size; // one dimension shape
+  std::vector<Integer> gather_input1_bits; // int32 or int64
+  std::vector<size_t> gather_axis;
 };
 struct BuildOpt {
   FuncExprMap inplaces;          // the tensors which should be in bind
@@ -107,7 +110,7 @@ struct BuildOpt {
   FuncRefList input_funcs;
   FuncRefList output_funcs;
 
-  TOTInfo TOT_info;
+  TotInfo tot_info;
   bool enable_dump{true};
 };
 inline std::ostream &operator<<(std::ostream &os, const BuildOpt &x) {

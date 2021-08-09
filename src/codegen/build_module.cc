@@ -545,19 +545,21 @@ NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeR
     // Phase 1
     // tot_info comes from replace_TOT
     Map<std::string, NodeRef> tot_info;
-    tot_info.Set("gatherNum", make_const(Int(32), 1));
-    tot_info.Set("gatherAxis", make_const(UInt(32), 0));
-    tot_info.Set("gatherIndex", StringImm::make("input_1"));
-    tot_info.Set("gatherInput0", StringImm::make("input_0"));
-    tot_info.Set("gatherIndexSize", make_const(Int(32), 108365));
-    if (tot_info.at("gatherNum").as<IntImm>()->value == 1) {
-      Array<Expr> shape{Expr(tot_info.at("gatherIndexSize").as<IntImm>()->value)};
-      auto new_buf = decl_buffer(shape, Int(32), tot_info.at("gatherIndex").as<StringImm>()->value);
-      auto new_tensor = placeholder(shape, Int(32), tot_info.at("gatherIndex").as<StringImm>()->value);
+    tot_info.Set("gather_num", make_const(Int(32), 1));
+    tot_info.Set("gather_input0", StringImm::make("input_0"));
+    tot_info.Set("gather_input1", StringImm::make("input_1"));
+    tot_info.Set("gather_input1_size", Expr(108365));
+    tot_info.Set("gather_input1_bits", Integer(32));
+    tot_info.Set("gather_axis", make_const(UInt(32), 0));
+    if (tot_info.at("gather_num").as<IntImm>()->value == 1) {
+      Array<Expr> shape{tot_info.at("gather_input1_size").as<UIntImm>()->value};
+      air::DataType type = Int(tot_info.at("gather_input1_bits").as<IntImm>()->value);
+      auto new_buf = decl_buffer(shape, type, tot_info.at("gather_input1").as<StringImm>()->value);
+      auto new_tensor = placeholder(shape, type, tot_info.at("gather_input1").as<StringImm>()->value);
       stmt = NEXT_PASS(RecoverTOT, stmt, tot_info, new_tensor);
       Array<NodeRef> arg_new;
       for (size_t i = 0; i < arg_list_0->size(); ++i) {
-        if ((Downcast<Buffer>((*arg_list_0)[i]))->name == tot_info.at("gatherInput0").as<StringImm>()->value) {
+        if ((Downcast<Buffer>((*arg_list_0)[i]))->name == tot_info.at("gather_input0").as<StringImm>()->value) {
           arg_new.push_back((*arg_list_0)[i]);
           arg_new.push_back(new_buf);
           continue;

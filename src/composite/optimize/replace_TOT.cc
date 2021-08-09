@@ -49,11 +49,19 @@ class ReplaceOps : public IRMutator {
     if (call == nullptr || call->name != "Gather") {
       return IRMutator::Mutate_(op, s);
     }
+    ++inf_.opt.tot_info.gather_num;
     Array<Expr> Gather_args = call->args;
+    auto input0 = Gather_args[0].as<Call>();
+    inf_.opt.tot_info.gather_input0.push_back(input0->name);
     auto indices_tensor = Gather_args[1].as<Call>();
-    inf_.opt.TOT_info.has_gather = true;
-    inf_.opt.TOT_info.gather_axis = axis_;
-    inf_.opt.TOT_info.gather_indices = indices_tensor->name;
+    inf_.opt.tot_info.gather_input1.push_back(indices_tensor->name);
+    inf_.opt.tot_info.gather_input1_size.push_back(indices_tensor->args[0]);
+    if (indices_tensor->type.bits() == 32) {
+      inf_.opt.tot_info.gather_input1_bits.push_back(Integer(32));
+    } else if (indices_tensor->type.bits() == 64) {
+      inf_.opt.tot_info.gather_input1_bits.push_back(Integer(64));
+    }
+    inf_.opt.tot_info.gather_axis.push_back(axis_);
     std::vector<std::string> old_inp_names(inf_.input_names);
     inf_.input_names.clear();
     for (auto name : old_inp_names) {
