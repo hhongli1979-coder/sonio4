@@ -40,11 +40,91 @@ def _compilewithjson_to_module(kernel_info, attrs):
     if 'process' in kernel_info:
         processor = kernel_info['process']
     if processor not in supported_processors:
-        logging.error("supported processors: {}, current processor: {}".format(supported_processors, processor))
+        logging.error("supported processors: {}, current processor: {}".format(
+            supported_processors, processor))
         return False
 
     if processor == 'cuda' and 'compute_capability' in kernel_info:
         attrs['compute_capability'] = kernel_info['compute_capability']
+
+    if "op_desc" in kernel_info and kernel_info['op_desc'] is not None:
+        op_desc = kernel_info['op_desc'][0]
+        op_desc_attr = []
+        source_str = ""
+        op_imply_path = ""
+        func_name = ""
+        func_kernel = None
+
+        # check info for UserDefined op
+        if 'attr' in op_desc:
+            for ext_arg in op_desc["attr"]:
+                attr_name = ext_arg['name']
+                if attr_name == "func_source_str":
+                    source_str = ext_arg['value']
+                elif attr_name == "op_imply_path":
+                    op_imply_path = ext_arg['value']
+                elif attr_name == "func_name":
+                    func_name = ext_arg['value']
+                elif not (attr_name == "akg"):
+                    # store the rest of op attr for op build
+                    op_desc_attr.append(ext_arg)
+
+        if len(source_str) > 0:
+            func_mod = compile(source_str, "", "exec")
+            func_name_start = source_str.find("def ") + 4
+            func_name_end = source_str.find("(", func_name_start)
+            func_name = source_str[func_name_start:func_name_end]
+            exec(func_mod)
+            func_kernel = locals()[func_name]
+
+            # determine the type of the source
+            # will influence how the function is compiled or called in kernel exec
+            if "ir_builder" in source_str:
+                source_type = "ir_builder"
+            elif "script" in source_str:
+                source_type = "hybrid"
+            else:
+                source_type = "tvm_compute"
+
+            op_attrs = []
+            ir_builder_attrs = {}
+            # for ir builder, it takes the attrs as a dict
+            # for the rest types, they take the attrs as a list
+            for ext_arg in op_desc_attr:
+                if source_type == "ir_builder":
+                    ir_builder_attrs[ext_arg['name']] = ext_arg['value']
+                else:
+                    op_attrs.append(ext_arg['value'])
+
+            op_build_attrs = {"target": processor,
+                              "source_type": source_type,
+                              "source_str": source_str,
+                              "ir_builder_attrs": ir_builder_attrs}
+
+        elif len(op_imply_path) > 0 and len(func_name) > 0:
+            if os.path.isfile(op_imply_path):
+                custom_mod_name = Path(op_imply_path).resolve().stem
+                mod_spec = importlib.util.spec_from_file_location(
+                    custom_mod_name, op_imply_path)
+                custom_mod = importlib.util.module_from_spec(mod_spec)
+                mod_spec.loader.exec_module(custom_mod)
+                func_kernel = getattr(custom_mod, func_name, None)
+            else:
+                logging.error("Can't find file under path: %s",
+                              str(op_imply_path))
+            op_build_attrs = {"target": processor}
+
+        if func_kernel is not None:
+            input_shapes = []
+            input_types = []
+            for input_desc in op_desc['input_desc']:
+                input_shapes.append(input_desc[0]['shape'])
+                input_types.append(input_desc[0]['data_type'])
+            dump_ir = os.getenv(get_dump_ir_flag()) == "on"
+            dump_code = os.getenv(get_dump_code_flag()) == "on"
+            utils.op_build(func_kernel, input_shapes, input_types, op_attrs, kernel_info['op'], dump_ir=dump_ir,
+                           attrs=op_build_attrs, dump_code=dump_code, )
+            return True
 
     if 'composite' in kernel_info and kernel_info['composite'] is True:
         try:
@@ -141,7 +221,8 @@ def _compilewithjson_to_module(kernel_info, attrs):
         output = [output]
 
     tsr = tsr + [i for i in output if utils.TensorUtils.is_output_value(i)]
-    build_res = op_build([op_name], output, tsr, schedule_func, processor, kernel_info['op'], attrs)
+    build_res = op_build([op_name], output, tsr, schedule_func,
+                         processor, kernel_info['op'], attrs)
     if not build_res:
         return False
     return True

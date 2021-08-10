@@ -95,7 +95,11 @@ def script(pyfunc=None, intrinsics=None, capture=None):
             if _is_tvm_arg_types(args):
                 _patch_intrins_to_calls(intrinsics=intrinsics)
                 _patch_intrins_to_runtime(intrinsics=intrinsics)
-                src = _pruned_source(func)
+                # src = _pruned_source(func)
+                if capture.get("source_str"):
+                    src = capture["source_str"]
+                else:
+                    src = _pruned_source(func)
                 op = source_to_op(src, args, func.__globals__, closure_vars)
                 _unpatch_intrins_from_runtime(intrinsics=intrinsics)
                 _unpatch_intrins_from_calls(intrinsics=intrinsics)
