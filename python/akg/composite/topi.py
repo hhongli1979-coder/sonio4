@@ -349,6 +349,57 @@ def conv2d_nhwc(inputs, attrs):
     )
     return output
 
+
+def fuse_shape(shape, axis):
+    """
+    These two functions realize auto-fuse for ir-builder.
+    eg. Given a tensor with shape = [a,b,c,d,e] whose 3rd axis is special (eg. reduce axis).
+        fused_len = fuse_shape(shape, axis=2)
+        with ib.for_range(0, fused_len, name) as fused_var:
+            i1, i2 = split_index(fused_var, shape, axis=2)
+            with ib.for_range(0, shape[2], name) as k:
+                index = i1 + [k] + i2  
+                ...
+    Only one or no special axis is supported.
+    Inputs:
+        shape: (tuple or list) shape of tensor
+        axis: (int or None) the special axis
+    Output:
+        fused_var: loop_var from 0 to Prod(all axes except for axis-k)
+    """
+    fused_len = 1
+    for i in range(len(shape)):
+        if i != axis:
+            fused_len *= shape[i]
+    return fused_len
+
+def split_index(fused_var, shape, axis):
+    """
+    Inputs:  
+        fused_var: loop_var from 0 to Prod(all axes except for axis-k)
+        shape: (tuple or list) shape of tensor
+        axis: (int or None) the special axis
+    Outputs:
+        i1: (tuple) all loop vars before axis-k (when axis-k is not None)
+        i2: (tuple) all loop vars after axis-k
+    """
+    # indices after axis-k
+    i2 = []
+    pre = fused_var
+    for i in reversed(range(axis+1, len(shape))):
+        i2.insert(0, pre % shape[i])
+        pre = pre // shape[i]
+    if axis == None:
+        return i2
+    # indices before axis-k
+    i1 = [pre % shape[axis - 1]] if axis != 0 else []
+    pre = pre // shape[axis - 1]
+    for i in reversed(range(axis - 1)):
+        i1.insert(0, pre % shape[i])
+        pre = pre // shape[i]
+    return i1, i2
+
+
 @tvm.register_func("CumSum")
 def cumsum(inputs, attrs):
     if len(inputs) != 1:
