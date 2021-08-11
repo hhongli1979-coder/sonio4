@@ -42,10 +42,13 @@ Stmt String2LowerStmtSimple(const StringImm *json_str, const Map<std::string, No
   CHECK(sch_create != nullptr);
   Schedule sch = (*sch_create)(info.tensors, sch_name, poly);
   auto config = GetConfig();
-  Array<NodeRef> args, shape_vars, arg_list_0;
+  Array<NodeRef> args, arg_list_0;
   Map<Tensor, Buffer> binds, binds_0;
-  auto stmt = LowerStmt(sch, info.args, shape_vars, info.kernel_name + "_check", info.in_binds, attrs, false, poly,
-                        false, "cuda", config, &args, &arg_list_0, &binds, &binds_0, &split_index, true);
+  auto pair = LowerInitSchedule(sch, info.args, info.kernel_name + "_check", info.in_binds, attrs, poly, "cuda", config,
+                                &args, &arg_list_0, &binds, &binds_0, &split_index);
+  Stmt new_stmt = Downcast<Stmt>(pair.first);
+  Schedule new_sch = Downcast<Schedule>(pair.second);
+  auto stmt = LowerCuda(new_stmt, new_sch, false, poly, false, "cuda", config, &args, &arg_list_0, &binds, &binds_0);
   return Downcast<Stmt>(stmt);
 }
 
@@ -344,12 +347,16 @@ class CompositeJsonListGpu : public CompositeJsonList {
     auto config = GetConfig();
     // use each_ir_idx_ to distinct different subgraph
     std::string distinct_name = info.kernel_name + "_" + std::to_string(each_ir_idx_);
-    Array<NodeRef> args, shape_vars, arg_list_0;
+    Array<NodeRef> args, arg_list_0;
     Map<Tensor, Buffer> binds, binds_0;
     std::vector<size_t> split_index;
     auto new_attrs = SetSharedMemoryTensors(attrs, info, alloc_map);
-    auto stmt = LowerStmt(sch, info.args, shape_vars, distinct_name, info.in_binds, new_attrs, false, poly_, false,
-                          "cuda", config, &args, &arg_list_0, &binds, &binds_0, &split_index, true);
+    auto pair = LowerInitSchedule(sch, info.args, distinct_name, info.in_binds, new_attrs, poly_, "cuda", config, &args,
+                                  &arg_list_0, &binds, &binds_0, &split_index, true);
+    Stmt new_stmt = Downcast<Stmt>(pair.first);
+    Schedule new_sch = Downcast<Schedule>(pair.second);
+    auto stmt = LowerCuda(new_stmt, new_sch, false, poly_, false, "cuda", config, &args, &arg_list_0, &binds, &binds_0);
+
     size_t count = 0;
     for (const auto &x : arg_list_0) {
       auto buffer = x.as<BufferNode>();
@@ -755,8 +762,9 @@ class CompositeJsonListAscend : public CompositeJsonList {
     Array<NodeRef> args, shape_vars, arg_list_0;
     Map<Tensor, Buffer> binds, binds_0;
     std::vector<size_t> split_index;
-    auto node_ref = LowerStmt(sch, info.args, shape_vars, distinct_name, info.in_binds, attrs, false, poly_, false,
-                              "cce", config, &args, &arg_list_0, &binds, &binds_0, &split_index, true);
+    auto pair = LowerInitSchedule(sch, info.args, distinct_name, info.in_binds, attrs, poly_, "cce", config, &args,
+                                  &arg_list_0, &binds, &binds_0, &split_index, true);
+    auto node_ref = pair.first;
     auto stmt = Downcast<Stmt>(node_ref);
     LowerData data(info.args, arg_list_0, binds, binds_0, shape_vars, distinct_name, false, true, false, "cce", config);
     node_ref = LowerAscend(stmt, data, LowerStage::BEGIN, LowerStage::BEFORE_FLATTEN);
@@ -813,8 +821,9 @@ class CompositeJsonListAscend : public CompositeJsonList {
     Array<NodeRef> args, shape_vars, arg_list_0;
     Map<Tensor, Buffer> binds, binds_0;
     std::vector<size_t> split_index;
-    auto node_ref = LowerStmt(sch, info.args, shape_vars, distinct_name, info.in_binds, attrs, false, poly_, false,
-                              "cce", config, &args, &arg_list_0, &binds, &binds_0, &split_index, true);
+    auto pair = LowerInitSchedule(sch, info.args, distinct_name, info.in_binds, attrs, poly_, "cce", config, &args,
+                                  &arg_list_0, &binds, &binds_0, &split_index, true);
+    auto node_ref = pair.first;
     auto stmt = Downcast<Stmt>(node_ref);
 
     LowerData data(info.args, arg_list_0, binds, binds_0, shape_vars, distinct_name, false, true, false, "cce", config);

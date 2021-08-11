@@ -46,12 +46,17 @@ class MemoryAllocationException : public std::exception {
   uint64_t alloc_bits_{0};
 };
 
-NodeRef LowerStmt(Schedule sch, const Array<NodeRef> &in_args, const Array<NodeRef> &shape_vars,
-                  const std::string &name, const Map<Tensor, Buffer> &in_binds,
-                  const Map<std::string, NodeRef> &in_attrs, bool simple_mode, bool polyhedral, bool tuning,
+NodeRef LowerCuda(Stmt stmt, const Schedule sch, bool simple_mode, bool polyhedral, bool tuning,
                   const std::string &target, const BuildConfig &config, Array<NodeRef> *args,
-                  Array<NodeRef> *arg_list_0, Map<Tensor, Buffer> *binds, Map<Tensor, Buffer> *binds_0,
-                  std::vector<size_t> *split_index, bool lower_list = false);
+                  Array<NodeRef> *arg_list_0, Map<Tensor, Buffer> *binds, Map<Tensor, Buffer> *binds_0);
+
+std::pair<NodeRef, NodeRef> LowerInitSchedule(Schedule sch, const Array<NodeRef> &in_args, const std::string &name,
+                                              const Map<Tensor, Buffer> &in_binds,
+                                              const Map<std::string, NodeRef> &in_attrs, bool polyhedral,
+                                              const std::string &target, const BuildConfig &config,
+                                              Array<NodeRef> *args, Array<NodeRef> *arg_list_0,
+                                              Map<Tensor, Buffer> *binds, Map<Tensor, Buffer> *binds_0,
+                                              std::vector<size_t> *split_index, bool lower_list = false);
 
 NodeRef LowerFunc(Stmt &stmt, const std::string &name, const BuildConfig &config, const Array<NodeRef> &all_args);
 
@@ -117,8 +122,8 @@ class LowerData {
   ~LowerData() = default;
   LowerData(const Array<NodeRef> &args, const Array<NodeRef> &arg_list_0, const Map<Tensor, Buffer> &binds,
             const Map<Tensor, Buffer> &binds_0, const Array<NodeRef> &shape_vars, const std::string &name,
-            bool simple_mode, bool polyhedral, bool tuning, const std::string &target,
-            const BuildConfig &config, bool get_feature = false)
+            bool simple_mode, bool polyhedral, bool tuning, const std::string &target, const BuildConfig &config,
+            bool get_feature = false)
       : args_(args),
         arg_list_0_(arg_list_0),
         binds_(binds),
