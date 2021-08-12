@@ -65,7 +65,7 @@ def conv_backprop_input_run(fmap_shape, filter_shape, pad_, stride_, dilation_, 
 
     flag_w = os.environ.get("WRITE_TO_DISK", "No")
     if flag_w == "Yes":
-        return input, out_data, expect, True
+        raise ValueError('flag_w == "Yes"')
 
     mod = utils.op_build_test(conv_backprop_input.conv_backprop_input, [input_shape], [conv_dtype],
                               op_attrs=[fmap_shape, filter_shape, pad_, stride_, dilation_, attrs],
@@ -169,10 +169,7 @@ def gen_data(fmap_shape, filter_shape, pad_, stride_, dilation_, expect_file, at
                                        [p_top, p_bottom, p_left, p_right], [stride_h, stride_w])
 
     if flag_w == "Yes":
-        # write expect to file
-        with open(expect_file, "w+") as file:
-            dx.tofile(file)
-            file.close()
+        raise ValueError('flag_w == "Yes"')
 
     # reshape
     C0 = block_size

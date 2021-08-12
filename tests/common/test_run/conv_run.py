@@ -46,6 +46,8 @@ def conv_run(fmap_shape, filter_shape, pad, stride, dilation, use_bias=False, at
         input_shape = [(IN, IC // C0, IH, IW, C0), (WC // C0 * WH * WW, WN // 16, 16, C0)]
 
     input_file = os.environ.get("RANDOM_DATA_DISK_PATH", "")
+    if input_file:
+        raise ValueError("RANDOM_DATA_DISK_PATH: %s" % input_file)
     expect_file = input_file + "/" + gen_kernel_name([input_shape], [conv_dtype], op_attrs=[fmap_shape, filter_shape, pad, stride, dilation, use_bias, attrs], kernel_name='conv') + ".bin"
 
     all_dynamic = 0      # kh kw pad stride
@@ -152,7 +154,7 @@ def conv_run(fmap_shape, filter_shape, pad, stride, dilation, use_bias=False, at
 
     flag_w = os.environ.get("WRITE_TO_DISK", "No")
     if flag_w == "Yes":
-        return input, out_data, expect, True
+        raise ValueError('flag_w == "Yes"')
 
     if not dynamic:
         args = input
@@ -235,9 +237,6 @@ def gen_data(fm_shape, w_shape, pad, stride, dilation, bias, expect_file):
         out = out.astype(np.float16)
 
     if flag_w == "Yes":
-        # write expect to file
-        with open(expect_file, "w+") as file:
-            out.tofile(file)
-            file.close()
+        raise ValueError("flag_w: %s" % flag_w)
 
     return conv_tensor_4d_to_5d(x, w, b, out)

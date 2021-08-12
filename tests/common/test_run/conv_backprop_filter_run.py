@@ -83,10 +83,7 @@ def gen_data(x_shape, w_shape, pad_, stride_, dilation_, expect_file, attrs=None
         dw = conv_backprop_filter_naive(x.astype(np.float32), w.astype(np.float32), y.astype(np.float32), pad_, stride_)
 
     if flag_w == "Yes":
-        # write expect to file
-        with open(expect_file, "w+") as file:
-            dw.tofile(file)
-            file.close()
+        raise ValueError('flag_w == "Yes"')
 
     # reshape
     C0 = block_size
@@ -127,6 +124,8 @@ def conv_backprop_filter_run(fmap_shape, filter_shape, pad_, stride_, dilation_,
     input_shape = [y_shape_nc1hwc0, input_shape_nc1hwc0]
 
     input_file = os.environ.get("RANDOM_DATA_DISK_PATH", "")
+    if input_file:
+        raise ValueError("RANDOM_DATA_DISK_PATH %s" % input_file)
     expect_file = input_file + "/" + gen_kernel_name([input_shape], [conv_dtype],
                               op_attrs=[fmap_shape, filter_shape, pad_, stride_, dilation_],
                               kernel_name='conv_backprop_filter') + ".bin"
@@ -141,7 +140,7 @@ def conv_backprop_filter_run(fmap_shape, filter_shape, pad_, stride_, dilation_,
 
     flag_w = os.environ.get("WRITE_TO_DISK", "No")
     if flag_w == "Yes":
-        return input, out_data, expect, True
+        raise ValueError('flag_w == "Yes"')
 
     mod = utils.op_build_test(conv_backprop_filter.conv_backprop_filter, [input_shape], [conv_dtype],
                               op_attrs=[fmap_shape, filter_shape, pad_, stride_, dilation_],
