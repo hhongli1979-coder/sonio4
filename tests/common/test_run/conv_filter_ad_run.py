@@ -88,10 +88,7 @@ def gen_data_dw(x_shape, w_shape, pad_, stride_, dilation_, expect_file, attrs=N
         dw = conv_backprop_filter_naive(x.astype(np.float32), w.astype(np.float32), y.astype(np.float32), pad_, stride_)
 
     if flag_w == "Yes":
-        # write expect to file
-        with open(expect_file, "w+") as file:
-            dw.tofile(file)
-            file.close()
+        raise ValueError("flag_w: %s" % flag_w)
 
     # reshape
     C0 = block_size
@@ -189,7 +186,7 @@ def conv_filter_ad_run(fmap_shape, filter_shape, pad_, stride_, dilation_,  attr
 
     flag_w = os.environ.get("WRITE_TO_DISK", "No")
     if flag_w == "Yes":
-        return np_input, out_data, expect, True
+        raise ValueError("flag_w: %s" % flag_w)
 
     mod = utils.op_build_test(conv_filter_ad.conv_filter_ad, [dw_input_shapes], [conv_dtype],
                               op_attrs=[fmap_shape, filter_shape, pad_, stride_, dilation_], kernel_name='conv_filter_ad', attrs=attrs, dump_code = True)

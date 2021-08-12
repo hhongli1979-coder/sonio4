@@ -100,6 +100,8 @@ def conv_input_ad_run(fmap_shape, filter_shape, pad_, stride_, dilation_, attrs=
     dx_input_shapes = [y_5D_shape, kernel_shape_fractal]
 
     input_file = os.environ.get("RANDOM_DATA_DISK_PATH", "")
+    if input_file:
+        raise ValueError("RANDOM_DATA_DISK_PATH %s" % input_file)
     expect_file = input_file + "/" + gen_kernel_name([dx_input_shapes], [conv_dtype], op_attrs=[fmap_shape, filter_shape, pad_, stride_, dilation_, attrs], kernel_name='conv_input_ad') + ".bin"
 
     print("gen_data begin.")
@@ -111,7 +113,7 @@ def conv_input_ad_run(fmap_shape, filter_shape, pad_, stride_, dilation_, attrs=
 
     flag_w = os.environ.get("WRITE_TO_DISK", "No")
     if flag_w == "Yes":
-        return np_input, out_data, expect, True
+        raise ValueError('flag_w == "Yes"')
 
 
     mod = utils.op_build_test(conv_input_ad.conv_input_ad, [dx_input_shapes], [conv_dtype],
@@ -326,10 +328,7 @@ def gen_data_dx(fmap_shape, filter_shape, pad_, stride_, dilation_, expect_file,
         dx = calculate_conv_backprop_input(x, w, dout, [p_top, p_bottom, p_left, p_right], [stride_h, stride_w])
 
     if flag_w == "Yes":
-        # write expect to file
-        with open(expect_file, "w+") as file:
-            dx.tofile(file)
-            file.close()
+        raise ValueError("flag_w: %s" % flag_w)
 
     # reshape
     C0 = block_size
