@@ -80,7 +80,7 @@ do
             if [[ "${OPTARG}" == "gpu" ]]; then
                 CMAKE_ARGS="${CMAKE_ARGS} -DUSE_CUDA=ON -DUSE_RPC=ON"
             elif [[ "${OPTARG}" == "ascend" ]]; then
-                CMAKE_ARGS="${CMAKE_ARGS} -DUSE_CCE_RT=1"
+                CMAKE_ARGS="${CMAKE_ARGS} -DUSE_CCE_RT=1 -DUSE_AKG_LOG=1"
             else
                 echo "Unknown parameter ${OPTARG}!"
                 usage
