@@ -39,6 +39,7 @@ import akg.tvm
 from akg.tvm import autotvm
 from akg.tvm import rpc
 from akg.tvm import _api_internal
+from akg.tvm.hybrid import script
 from akg.build_module import help_tiling_level
 from akg.utils import result_analysis as ra_util
 from akg.utils import format_transform as ft_util
@@ -1070,8 +1071,21 @@ def op_build(op_func, input_shapes, input_types, op_attrs=None, kernel_name="",
 
     # backup inputs because the tensor names may be updated inside op_func
     inputs_backup = recursive_copy(inputs)
-
-    output = op_func(*args)
+    if attrs and attrs.get("source_type") == "ir_builder":
+        ir_builder_attrs = attrs["ir_builder_attrs"] if attrs.get(
+            "source_str") else {}
+        output = op_func(args, ir_builder_attrs)
+    elif attrs and attrs.get("source_type") == "hybrid":
+        if attrs.get("source_str"):
+            capture = locals()
+            capture["source_str"] = attrs["source_str"]
+            hybrid_func = script(op_func, capture=capture)
+            output = hybrid_func(*args)
+        else:
+            raise Exception(
+                "ERROR: No source str provided for hybrid function in json!")
+    else:
+        output = op_func(*args)
 
     # restore inputs to make sure that tensor names are not changed by op_func
     inputs = inputs_backup
