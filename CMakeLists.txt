@@ -246,14 +246,21 @@ if(USE_CCE_RT OR USE_KC_AIR)
   list(REMOVE_ITEM COMPILER_SRCS ${RUNTIME_STUB_SRC})
 endif()
 
+if(USE_CCE_PROFILING)
+  file (
+    GLOB
+    CCE_PROFILING_SRCS
+    ${AKG_SOURCE_DIR}/src/profiler/ascend/*.cc)
+  list(APPEND COMPILER_SRCS ${CCE_PROFILING_SRCS})
+  include_directories(AFTER "${AKG_SOURCE_DIR}/src/profiler/ascend")
+endif()
+
 if (USE_CCE_RT)
   file(
     GLOB
     ASCEND_SRCS
-    ${AKG_SOURCE_DIR}/src/profiler/ascend/*.cc
     ${AKG_SOURCE_DIR}/src/runtime/ascend/*.cc)
   list(APPEND COMPILER_SRCS ${ASCEND_SRCS})
-  include_directories(AFTER "${AKG_SOURCE_DIR}/src/profiler/ascend")
   include_directories(AFTER "${AKG_SOURCE_DIR}/src/runtime/ascend")
 endif()
 
