@@ -22,6 +22,8 @@
 namespace akg {
 namespace ir {
 namespace poly {
+constexpr auto THREAD_STR = "T";
+constexpr auto BLOCK_STR = "B";
 
 /*
  * Mapping the outer band to blocks and threads to enable parallelism in Gpu.
@@ -43,7 +45,8 @@ class MappingOuterBand : public SchedulePass {
 
   // custom mapping
   isl::schedule DoCustomMapping(const isl::schedule &sch);
-  isl::schedule_node MapCustomHelper(const isl::schedule_node orig_node, const bool is_inner, MappingCfg *mapping_cfg);
+  isl::schedule_node MapCustomHelper(const isl::schedule_node orig_node, const bool is_inner, MappingCfg *mapping_cfg,
+                                     std::unordered_map<int, std::string> custom_mapping_cfg);
   std::unordered_map<int, std::string> GetRequiredMappingCfg(MappingCfg *mapping_cfg);
 
   size_t NumMappedDescendant(const RoadMap &thread_roadmap, const isl::schedule_node parent);
