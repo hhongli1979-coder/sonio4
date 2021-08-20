@@ -35,8 +35,7 @@ def gen_data(shape1, dtype1, shape2, dtype2):
 
     return params, indices, expect
 
-def test_ms_gather_nd(shape1, dtype1, shape2, dtype2, axis, poly_sch=False):
-    # op_attrs = [axis]
+def test_ms_gather_nd(shape1, dtype1, shape2, dtype2, poly_sch=False):
     if poly_sch:
         mod = utils.op_build_test(gather_nd.gather_nd,
                                                                [shape1, shape2], [dtype1, dtype2], #op_attrs=op_attrs,
