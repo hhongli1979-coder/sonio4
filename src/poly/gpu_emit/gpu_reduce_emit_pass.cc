@@ -28,7 +28,7 @@ namespace poly {
 struct ReduceData {
   Expr init_value;
   const Provide *origin_reduce_stmt_;
-  const Provide *related_reduce_stmt_;
+  const std::string related_reduce_stmt_;
 
   std::string reduce_stmt_index_;
   std::string scalar_tensor_name_;
@@ -153,18 +153,15 @@ class ReduceInfoCollect : public IRVisitor {
           }
         }
       }
-
-      if (reduce_data.is_index_reduce_) {
+      
+      // For reduce-index op (ArgMin/ArgMax), the index stmt and the value stmt are dependant
+      // and are stored as each other's related stmt.
+      if (!reduce_data.is_common_reduce_) {
         if (visited_order_ == 1) {
-          reduce_idx_stmt_ = cur_reduce_stmt_;
+          visited_reduce_stmt_ = cur_reduce_stmt_;
         } else if (visited_order_ == 2) {
-          reduce_data.related_reduce_stmt_ = reduce_value_op_;
-        }
-      } else if (!reduce_data.is_common_reduce_) {
-        if (visited_order_ == 1) {
-          reduce_value_op_ = op;
-        } else if (visited_order_ == 2) {
-          reduce_datas_[reduce_idx_stmt_].related_reduce_stmt_ = op;
+          reduce_data.related_reduce_stmt_ = visited_reduce_stmt_;
+          reduce_datas_[visited_reduce_stmt].related_reduce_stmt_ = cur_reduce_stmt_;
         }
       }
 
@@ -277,9 +274,9 @@ class ReduceInfoCollect : public IRVisitor {
   std::map<std::string, ReduceData> reduce_datas_;
   std::string cur_reduce_stmt_{""};
   bool reduce_valid_{false};
-  std::string reduce_idx_stmt_;
+  std::string visited_reduce_stmt_;
   int visited_order_{0};
-  const Provide *reduce_value_op_;
+  //std::string reduce_value_stmt_{""}; Problem
 };
 
 class AkgReduceStmtChange : public air::ir::IRMutator {
@@ -307,18 +304,21 @@ class AkgReduceStmtChange : public air::ir::IRMutator {
 
   // For index-reduce ops: mutate `GreaterThan` and `LessThan` to `Equal` to find the index whose value is equal to
   //  the min/max value found in the current buffer
-Expr Mutate_(const Select *op, const Expr &e) {
-  if (is_index_reduce) {
-    auto cond = op->condition;
-    if (auto greater = cond.as<GT>()) {
-      cond = EQ::make(greater->a, greater->b);
-    } else if (auto less = cond.as<LT>()) {
-      cond = EQ::make(less->a, less->b);
+  Expr Mutate_(const Select *op, const Expr &e) {
+    auto expr = IRMutator::Mutate_(op, e);
+    auto new_op = expr.as<Select>();
+    CHECK(new_op);
+    if (is_index_reduce) {
+      auto cond = op->condition;
+      if (auto greater = cond.as<GT>()) {
+        cond = EQ::make(greater->a, greater->b);
+      } else if (auto less = cond.as<LT>()) {
+        cond = EQ::make(less->a, less->b);
+      }
+      return Select::make(cond, op->true_value, op->false_value);
     }
-    return Select::make(cond, op->true_value, op->false_value);
+    return expr;
   }
-  return IRMutator::Mutate_(op, e);
-}
 
  private:
   Tensor t;
@@ -337,31 +337,49 @@ class ReduceStmtEmit : public IRMutator {
       Stmt stmt = IRMutator::Mutate_(op, s);
       CHECK(!cur_reduce_stmt_.empty());
       auto reduce_data = reduce_datas_[cur_reduce_stmt_];
-      stmt = InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, reduce_data.scalar_tensor_name_), MEM_TYPE_LOCAL);
+      if (reduce_data.is_common_reduce_ || reduce_data.is_index_reduce_) {
+        stmt = InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, reduce_data.scalar_tensor_name_), MEM_TYPE_LOCAL);
+      }
       if (reduce_data.reduce_op_.find("SumOp") != std::string::npos) {
         stmt = InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, reduce_data.scalar_kht_name_), MEM_TYPE_LOCAL);
         stmt = InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, reduce_data.scalar_khy_name_), MEM_TYPE_LOCAL);
         stmt = InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, reduce_data.scalar_khc_name_), MEM_TYPE_LOCAL);
       }
-      stmt =
-        InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, reduce_data.shared_compute_name_), MEM_TYPE_SHARED);
       
       // Common reduce
       if (reduce_data.is_common_reduce_) {
+        stmt =
+          InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, reduce_data.shared_compute_name_), MEM_TYPE_SHARED);
         return stmt;
       }
-      // Reduce Index (ArgMin/ArgMax): The order of statements should be changed to:
+
+      // For reduce-index op (ArgMin/ArgMax): The order of statements should be changed to:
       // first, find the extreme value, and second, find the corresponding index.
       // So, if the index stmt is visited first, it will be saved and put after the value stmt.
-      if ((reduce_data.reduce_stmt_order_ == 1) && (reduce_data.is_index_reduce_)) {
+      if ((reduce_data.reduce_stmt_order_ == 1) {
         saved_reduce_stmt_ = stmt;
         return Evaluate::make(0);
-      } else if ((reduce_data.reduce_stmt_order_ == 2) && (!reduce_data.is_index_reduce_)) {
-        stmt = Block::make(stmt, Evaluate::make(
-          Call::make(Int(32), "tvm_storage_sync", {StringImm::make("shared")}, Call::Intrinsic)
-        ));
-        return Block::make(stmt, saved_reduce_stmt_);
-      } else {
+      } else if ((reduce_data.reduce_stmt_order_ == 2) {
+        if (reduce_data.is_index_reduce_)) {
+          stmt = Block::make(Evaluate::make(
+            Call::make(Int(32), "tvm_storage_sync", {StringImm::make("shared")}, Call::Intrinsic)
+          ), stmt);
+          stmt = Block::make(saved_reduce_stmt_, stmt);
+          auto related = reduce_datas_[reduce_data.related_reduce_stmt_];
+          stmt =
+            InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, related.scalar_tensor_name_), MEM_TYPE_LOCAL);
+          stmt =
+            InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, related.shared_compute_name_), MEM_TYPE_SHARED);
+        } else {
+          stmt = Block::make(stmt, Evaluate::make(
+            Call::make(Int(32), "tvm_storage_sync", {StringImm::make("shared")}, Call::Intrinsic)
+          ));
+          stmt = Block::make(stmt, saved_reduce_stmt_);
+          stmt =
+            InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, reduce_data.scalar_tensor_name_), MEM_TYPE_LOCAL);
+          stmt =
+            InsertRealizeWithMemType(stmt, isl::id(scop_info_.ctx_, reduce_data.shared_compute_name_), MEM_TYPE_SHARED);
+        }
         return stmt;
       }
     }
@@ -412,8 +430,13 @@ class ReduceStmtEmit : public IRMutator {
 
       Stmt stmt = AkgReduceStmtChange(reduce_data.scalar_tensor_[reduce_data.scalar_tensor_name_], args_scalar,
                                       reduce_data.promoted_tensor_name_for_reduce_, reduce_data.is_index_reduce_)
-                    .Mutate(s);
-
+                                      .Mutate(s);
+      if (reduce_data.is_index_reduce_) {
+        auto related = reduce_datas_[reduce_data.related_reduce_stmt_];
+        stmt = AkgReduceStmtChange(related.scalar_tensor_[related.scalar_tensor_name_], args_scalar,
+                                      related.promoted_tensor_name_for_reduce_, reduce_data.is_index_reduce_)
+                                      .Mutate(stmt);
+      }
       if (reduce_data.reduce_op_.find("SumOp") != std::string::npos) {
         auto pro = stmt.as<Provide>();
         CHECK(pro);
@@ -460,7 +483,6 @@ class ReduceStmtEmit : public IRMutator {
     stmt = TensorSubstitute2(stmt, t->op->func_name(), t->op, t->value_index);
     stmt = Realize::make(t->op, t->value_index, t->dtype, bounds, const_true(1), stmt);
     stmt = AttrStmt::make(t->op, air::ir::attr::realize_scope, Expr(mem), stmt);
-
     return stmt;
   }
 
@@ -506,11 +528,13 @@ class ReduceStmtEmit : public IRMutator {
     Stmt stmt;
     // For reduce index ops (ArgMin/ArgMax), the index func requires the output of  the value func.
     if (reduce_data.is_index_reduce_) {
-      auto saved = reduce_data.related_reduce_stmt_;
-      CHECK(saved);
-      auto saved_value = Call::make(
-        saved->value.type(), saved->func->func_name(), provide->args, Call::Halide, saved->func, 0);
-      template_arg0 = make_const(saved->value.type(), 1);
+      auto related = reduce_datas_[reduce_data.related_reduce_stmt_];
+      Tensor saved_t = related.scalar_tensor_[related.scalar_tensor_name_];
+      Array<Expr> args;
+      args.push_back(Expr(0));+
+      Expr saved_value = Call::make(
+        saved_t->value.type(), saved_t->op->func_name(), args, Call::Halide, saved_t->op, 0);
+      template_arg0 = make_const(saved_t->dtype, 1);
       stmt = Evaluate::make(Call::make(
         Int(32), func_name,
         {template_arg0, template_arg1, shared_buffer->data, scalar_call, saved_value, thread_x_used, output_call},

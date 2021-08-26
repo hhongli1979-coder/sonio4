@@ -619,6 +619,15 @@ bool IsEqualNode(const isl::schedule_node node1, const isl::schedule_node node2)
       return false;
     }
     return IsEqualNode(filter_node1.child(0), filter_node2.child(0));
+  } else if (node1.isa<isl::schedule_node_sequence>()) {
+    isl::schedule_node_sequence seq_node1 = node1.as<isl::schedule_node_sequence>();
+    isl::schedule_node_sequence seq_node2 = node2.as<isl::schedule_node_sequence>();
+    if (seq_node1.n_children() != seq_node2.n_children()) {
+      return false;
+    }
+    for (int i = 0; i < static_cast<int>(seq_node1.n_children()); ++i) {
+      return IsEqualNode(seq_node1.child(i), seq_node2.child(i));
+    }
   }
   return true;
 }

@@ -53,6 +53,7 @@ from tests.operators.gpu.test_ms_reduce_or import test_ms_reduce_or
 from tests.operators.gpu.test_ms_cumsum import test_ms_cumsum
 from tests.operators.gpu.test_ms_cumprod import test_ms_cumprod
 from tests.operators.gpu.test_ms_argmin import test_ms_argmin
+from tests.operators.gpu.test_ms_argmax import test_ms_argmax
 from tests.operators.gpu.test_ms_conv import test_ms_conv
 from tests.operators.gpu.test_ms_gather import test_ms_gather
 from tests.operators.gpu.test_ms_gather_nd import test_ms_gather_nd
@@ -394,6 +395,14 @@ def argmin(poly_sch, fuzz_shape=None, mind_trick_str=''):
     test_ms_argmin((9*1024,), "float32", poly_sch=poly_sch) # all-reduce
     # compile fail cases:
     # test_ms_argmin((256, 1024), "float32", poly_sch=poly_sch) # cannot fuse reduce_axis
+
+def argmax(poly_sch, fuzz_shape=None, mind_trick_str=''):
+    # test fail cases:
+    test_ms_argmax((9, 1024, 1024), "float32", axis=2, poly_sch=poly_sch) # reduce-x
+    test_ms_argmax((9, 1024, 1024), "float32", axis=1, poly_sch=poly_sch) # reduce-y
+    test_ms_argmax((9*1024,), "float32", poly_sch=poly_sch) # all-reduce
+    # compile fail cases:
+    # test_ms_argmax((256, 1024), "float32", poly_sch=poly_sch) # cannot fuse reduce_axis
 
 
 def fused_pad(poly_sch, fuzz_shape=None, mind_trick_str=''):

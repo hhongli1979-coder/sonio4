@@ -16,7 +16,7 @@
 
 #ifndef AKG_REDUCE_H
 #define AKG_REDUCE_H
-#include "./utils/util.cuh"
+#include "./utils/utils.cuh"
 #include "./algorithm/reduce_impl.cuh"
 #include "./operators/reduce_operators.cuh"
 

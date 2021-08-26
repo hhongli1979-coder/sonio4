@@ -71,6 +71,9 @@ isl::schedule ReduceManager::InsertReduceMarker(const isl::schedule &sch) {
       return node;
     }
 
+    std::string final_reduce_marker_name = "";
+    bool is_first_name = true;
+
     for (auto it = all_reduce_map.begin(); it != all_reduce_map.end();) {
       isl::union_map reduce_statement_map = it->second.stmt_map;
       isl::id reduce_id = it->first;
@@ -87,8 +90,17 @@ isl::schedule ReduceManager::InsertReduceMarker(const isl::schedule &sch) {
       all_reduce_map.erase(it++);
       std::string reduce_marker_name =
         REDUCE_MARKER + op_type + reduce_id.get_name() + "_" + std::to_string(GetReduceId());
-      auto reduce_node = band_node.insert_mark(reduce_marker_name);
-      return reduce_node;
+      // auto reduce_node = band_node.insert_mark(reduce_marker_name);
+      // return reduce_node;
+      if (is_first_name) {
+        final_reduce_marker_name = reduce_marker_name;
+        is_first_name = false;
+      } else {
+        final_reduce_marker_name += reduce_marker_name;
+      }
+    }
+    if (!final_reduce_marker_name.empty()) {
+      return band_node.insert_mark(final_reduce_marker_name);
     }
     return band_node;
   };
@@ -260,18 +272,30 @@ isl::schedule_node ReduceManager::ReorderStatements(const isl::schedule_node &no
     filter_list = filter_list.is_null() ? first_uset : filter_list.add(isl::union_set(s));
   };
 
+  // if (split) {
+  //   order_node = order_node.child(0);
+  //   middle = CollectDomain(order_node);
+  //   middle.foreach_set(AddToFilterList);
+  //   order_node = order_node.insert_sequence(filter_list);
+  //   order_node = order_node.parent();
+  //   return order_node;
+  // } problem
+
   if (!before.is_empty() && after.is_empty()) {
     middle = middle.subtract(before);
     filter_list = isl::union_set_list(before);
     middle.foreach_set(AddToFilterList);
+    // filter_list = filter_list.add(middle);
   } else if (before.is_empty() && !after.is_empty()) {
     middle = middle.subtract(after);
     middle.foreach_set(AddToFilterList);
+    // filter_list = filter_list.add(middle);
     filter_list = filter_list.add(after);
   } else {
     middle = middle.subtract(before).subtract(after);
     filter_list = isl::union_set_list(before);
-    middle.foreach_set(AddToFilterList);
+    // middle.foreach_set(AddToFilterList);
+    filter_list = filter_list.add(middle);
     filter_list = filter_list.add(after);
   }
 

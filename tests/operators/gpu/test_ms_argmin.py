@@ -16,6 +16,8 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.math_gpu.argmin import argmin
 from tests.common.gen_random import random_gaussian
+from akg.utils.result_analysis import gpu_profiling
+from akg.utils.format_transform import to_tvm_nd_array
 
 
 def gen_data(in_shape, in_dtype, axis):
@@ -42,4 +44,5 @@ def test_ms_argmin(in_shape, in_dtype, axis=None, poly_sch=False):
         print("Error cuda:========================")
         print(mod.imported_modules[0].get_source())
         raise AssertionError("Test fail")
-    return True
+    data, expect = to_tvm_nd_array([data, expect])
+    gpu_profiling(mod, data, expect, repeat_time=400)
