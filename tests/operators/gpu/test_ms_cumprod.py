@@ -39,8 +39,8 @@ def test_ms_cumprod(shape, dtype, axis=0, exclusive=False, reverse=False, poly_s
     print("Test {}".format("Pass" if ret else "Failed"))
     if not ret:
         print("Error cuda:==========================")
-        print(mod.imported_modules[0].get_soure())
+        print(mod.imported_modules[0].get_source())
         raise AssertionError("Test fail")
     data, expect = to_tvm_nd_array([data, expect])
-    gpu_profiling(mod, data, expect, 400)
+    gpu_profiling(mod, data, expect, repeat_time=400)
 

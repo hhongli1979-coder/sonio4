@@ -875,7 +875,7 @@ void GpuStrategy::AddGpuConstraint() {
   }
 
   InnerThreadOuterBlock();
-  if (template_ == Template::PURE_ELEM && need_injective_speed_up) {
+  if ((template_ == Template::PURE_ELEM || template_ == Template::PARTIAL_ELEM) && need_injective_speed_up) {
     InjectiveSpeedup();
   }
 
@@ -927,19 +927,13 @@ void GpuStrategy::VectorizationSpeedup() {
     }
   };
 
-  if (vectorization_axes.size() == 1) {
-    vectorization_axes[0]->TileRestrainToSingleValue(vectorized_bytes_, TileLevel ::CACHE0);
-    vectorization_axes[0]->thread_constraints.map_extent_ =
-      vectorization_axes[0]->thread_constraints.map_extent_ / vectorized_bytes_;
-  } else {
-    for (size_t i = 0; i < vectorization_axes.size(); ++i) {
-      if (i != vectorization_axes.size() - 1) {
-        vectorization_axes[i]->TileRestrainToSingleValue(1, TileLevel ::CACHE0);
-      } else {
-        vectorization_axes[i]->TileRestrainToSingleValue(vectorized_bytes_, TileLevel ::CACHE0);
-        vectorization_axes[i]->thread_constraints.map_extent_ =
-          vectorization_axes[i]->thread_constraints.map_extent_ / vectorized_bytes_;
-      }
+  for (size_t i = 0; i < vectorization_axes.size(); ++i) {
+    if (i != vectorization_axes.size() - 1) {
+      vectorization_axes[i]->TileRestrainToSingleValue(1, TileLevel ::CACHE0);
+    } else {
+      vectorization_axes[i]->TileRestrainToSingleValue(vectorized_bytes_, TileLevel ::CACHE0);
+      vectorization_axes[i]->thread_constraints.map_extent_ =
+        vectorization_axes[i]->thread_constraints.map_extent_ / vectorized_bytes_;
     }
   }
 
@@ -1141,6 +1135,9 @@ void GpuStrategy::BuildAxesQueue() {
     if (!axis->mc_sup && !analyzer_->scop_info_.user_config_.GetEnableAkgReduceLib()) {
       axis->block_constraints.map_extent_ = 1;
       axis->thread_constraints.map_extent_ = 1;
+      if (template_ == Template::PARTIAL_ELEM) {
+        axis->c1_constraints.tile_extent_ = 1;
+      }
       std::stringstream ss;
       ss << "Axis " << axis->index << "_" << axis->dim_axis << " Coincidence = 0 and Akg-reduce-lib not enabled, disable block/thread mapping.";
       analyzer_->GetTileLogger().AppendLog(GPU_MAPPING,  ss);
@@ -1592,9 +1589,19 @@ void GpuStrategy::DetermineTemplate() {
       has_transpose =
         axis->HasAttr(AT_TRANSPOSE, true) || (axis->HasAttr(AT_BROADCAST, true) && axis->HasAttr(AT_TRANSFORM, true));
     });
+    bool has_non_injective_axis = false;
+    analyzer_->ForEachAxisTopDown([this, &has_non_injective_axis](TileAxis *axis) {
+      if (has_non_injective_axis) {
+        return;
+      }
+      has_non_injective_axis = axis != analyzer_->RootAxis() && !axis->mc_sup &&
+        !analyzer_->scop_info_.analysis_result_.GetTensorOfTensor();
+    });
     bool is_pure_elem =
-      (analyzer_->GetAxesContainsAttr(AT_BROADCAST).empty() && analyzer_->GetAxesContainsAttr(AT_TRANSFORM).empty());
-    template_ = has_transpose ? Template::TRANSPOSE_OP : is_pure_elem ? Template::PURE_ELEM : Template::BROADCAST_OP;
+      (analyzer_->GetAxesContainsAttr(AT_BROADCAST).empty() && analyzer_->GetAxesContainsAttr(AT_TRANSFORM).empty() &&
+        !has_non_injective_axis);
+    template_ = has_transpose ? Template::TRANSPOSE_OP : is_pure_elem ? Template::PURE_ELEM :
+      has_non_injective_axis? Template::PARTIAL_ELEM : Template::BROADCAST_OP;
     return;
   }
 
@@ -1649,7 +1656,8 @@ void GpuStrategy::InjectiveSpeedup() {
   std::vector<TileAxis *> injective_axes;
   auto problem_size = 1;
   analyzer_->ForEachAxisTopDown([this, &injective_axes, &problem_size](TileAxis *axis) {
-    if (axis == analyzer_->RootAxis() || axis->range_extent.as<IntImm>() == nullptr || axis->is_inner) {
+    if (axis == analyzer_->RootAxis() || axis->range_extent.as<IntImm>() == nullptr || axis->is_inner ||
+      !axis->mc_sup) {
       return;
     }
     injective_axes.emplace_back(axis);

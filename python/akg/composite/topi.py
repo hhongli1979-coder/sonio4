@@ -374,13 +374,16 @@ def cumsum(inputs, attrs):
         with ib.for_range_n(shape[:axis], "i0") as i0:
             # axes after cumm-axis
             with ib.for_range_n(shape[axis+1:], "i1") as i1:
-                idx_0 = i0 + [0] + i1 if not reverse else i0 + [shape[axis] - 1] + i1
-                ib.store(dst, idx_0,  ib.load(data, idx_0) if not exclusive else tvm.const(0, data.dtype))
-                # iterate the cumm-axis to do cumulated sum (start from 1)
-                with ib.for_range(1, shape[axis], name="cum_idx") as m:
-                    idx_pre = i0 + [m - 1] + i1 if not reverse else i0 + [shape[axis] - m] + i1
-                    idx_cur = i0 +[m] + i1 if not reverse else i0 + [shape[axis] - 1 - m] + i1
-                    ib.store(dst, idx_cur, ib.load(dst, idx_pre) + ib.load(data, idx_cur if not exclusive else idx_pre))
+                # iterate the cumm-axis to do cumulated sum
+                with ib.for_range(0, shape[axis], name="cum_idx") as m:
+                    cond = (m == 0) if not reverse else (m == shape[axis] - 1)
+                    with ib.if_scope(cond):
+                        idx_0 = i0 + [m] + i1
+                        ib.store(dst, idx_0,  ib.load(data, idx_0) if not exclusive else tvm.const(0, data.dtype))
+                    with ib.else_scope():
+                        idx_pre = i0 + [m - 1] + i1 if not reverse else i0 + [shape[axis] - m] + i1
+                        idx_cur = i0 +[m] + i1 if not reverse else i0 + [shape[axis] - 1 - m] + i1
+                        ib.store(dst, idx_cur, ib.load(dst, idx_pre) + ib.load(data, idx_cur if not exclusive else idx_pre))
         return ib.get()
     return tvm.extern(shape, [in_tensor], lambda ins, outs : kernel_ir(ins[0], outs[0]), name=output_name,
                           dtype=in_tensor.dtype)
@@ -402,13 +405,16 @@ def cumprod(inputs, attrs):
         with ib.for_range_n(shape[:axis], "i0") as i0:
             # axes after cumm-axis
             with ib.for_range_n(shape[axis+1:], "i1") as i1:
-                idx_0 = i0 + [0] + i1 if not reverse else i0 + [shape[axis] - 1] + i1
-                ib.store(dst, idx_0, tvm.const(1, data.dtype) if exclusive else ib.load(data, idx_0))
-                # iterate the cumm-axis to do cumulated production (start from 1)
-                with ib.for_range(1, shape[axis], name="cum_idx") as m:
-                    idx_pre = i0 + [m - 1] + i1 if not reverse else i0 + [shape[axis] - m] + i1
-                    idx_cur = i0 +[m] + i1 if not reverse else i0 + [shape[axis] - 1 - m] + i1
-                    ib.store(dst, idx_cur, ib.load(dst, idx_pre) * ib.load(data, idx_pre if exclusive else idx_cur))
+                # iterate the cumm-axis to do cumulated production
+                with ib.for_range(0, shape[axis], name="cum_idx") as m:
+                    cond = (m == 0) if not reverse else (m == shape[axis] - 1)
+                    with ib.if_scope(cond):
+                        idx_0 = i0 + [m] + i1
+                        ib.store(dst, idx_0, tvm.const(1, data.dtype) if exclusive else ib.load(data, idx_0))
+                    with ib.else_scope():
+                        idx_pre = i0 + [m - 1] + i1 if not reverse else i0 + [shape[axis] - m] + i1
+                        idx_cur = i0 +[m] + i1 if not reverse else i0 + [shape[axis] - 1 - m] + i1
+                        ib.store(dst, idx_cur, ib.load(dst, idx_pre) * ib.load(data, idx_pre if exclusive else idx_cur))
         return ib.get()
     return tvm.extern(shape, [in_tensor], lambda ins, outs : kernel_ir(ins[0], outs[0]), name=output_name,
                           dtype=in_tensor.dtype)

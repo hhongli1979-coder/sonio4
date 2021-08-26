@@ -45,6 +45,8 @@ from tests.st.ops.gpu.test_ms_greater_equal import test_ms_greater_equal
 from tests.st.ops.gpu.test_ms_reciprocal import test_ms_reciprocal
 from tests.st.ops.gpu.test_ms_reduce_max import test_ms_reduce_max
 from tests.st.ops.gpu.test_ms_reduce_min import test_ms_reduce_min
+from tests.operators.gpu.test_ms_cumsum import test_ms_cumsum
+from tests.operators.gpu.test_ms_cumprod import test_ms_cumprod
 from tests.st.ops.gpu.test_ms_gather import test_ms_gather
 from tests.st.ops.gpu.test_ms_gather_nd import test_ms_gather_nd
 from tests.st.ops.gpu.test_ms_tensor_scatter_add import test_ms_tensor_scatter_add
@@ -371,6 +373,24 @@ def test_reduce_max():
     test_ms_reduce_max((9, 1024, 1024), 'float16', axis=None, keepdims=False, poly_sch=True)
     test_ms_reduce_max((9, 1024, 1024), 'float32', axis=2, keepdims=False, poly_sch=True)
     test_ms_reduce_max((9, 1024, 1024), 'float16', axis=2, keepdims=False, poly_sch=True)
+    return True
+
+
+@pytest.mark.level0
+@pytest.mark.platform_x86_gpu_training
+@pytest.mark.env_onecard
+def test_cumsum():
+    test_ms_cumsum((65, 49, 21), "float32", axis=2, poly_sch=True)
+    test_ms_cumsum((65, 49, 21), "float16", axis=1, poly_sch=True)
+    return True
+
+
+@pytest.mark.level0
+@pytest.mark.platform_x86_gpu_training
+@pytest.mark.env_onecard
+def test_cumprod():
+    test_ms_cumprod((65, 49, 21), "float32", axis=2, poly_sch=True)
+    test_ms_cumprod((65, 49, 21), "float16", axis=1, poly_sch=True)
     return True
 
 
