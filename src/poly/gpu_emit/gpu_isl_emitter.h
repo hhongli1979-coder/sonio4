@@ -112,7 +112,7 @@ struct AtomicReturnData {
 
 class AtomicReturnStmtEmit : public IRMutator {
  public:
-  explicit AtomicReturnStmtEmit(ScopInfo &scop_info) : scop_info_(scop_info) {}
+  AtomicReturnStmtEmit(const std::string &lib, const Map<Tensor, Buffer> &binds) : reduce_lib_(lib), binds_(binds) {}
 
   Stmt Mutate_(const AttrStmt *op, const Stmt &s);
 
@@ -123,7 +123,9 @@ class AtomicReturnStmtEmit : public IRMutator {
   Stmt MakeAtomicStmt();
 
  private:
-  ScopInfo &scop_info_;
+  Type GetDtypeOf(const std::string &tensor_name) const;
+  std::string reduce_lib_;
+  Map<Tensor, Buffer> binds_;
   AtomicReturnData atomic_data_;
   bool in_atomic_area_{false};
 };

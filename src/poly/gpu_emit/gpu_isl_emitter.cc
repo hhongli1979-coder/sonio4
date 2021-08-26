@@ -331,7 +331,7 @@ Stmt GpuIslEmitter::Emit(const isl::ast_node &node) {
 
   if (!info_.analysis_result_.GetTensorOfTensorStmt().empty()) {
     stmt = LowerWith(stmt);
-    stmt = AtomicReturnStmtEmit(info_).Mutate(stmt);
+    stmt = AtomicReturnStmtEmit(info_.user_config_.GetReduceLibType(), info_.user_config_.GetBind()).Mutate(stmt);
     stmt = AttrStmt::make(Expr("INFO"), REDUCE_LIB_TYPE_FLAG, info_.user_config_.GetReduceLibType(), stmt);
   }
 
@@ -604,6 +604,16 @@ Stmt GpuIslEmitter::EmitAccessNodeFromPromoteAcsProvide(isl::id var, const Node 
   return s;
 }
 
+Type AtomicReturnStmtEmit::GetDtypeOf(const std::string &tensor_name) const {
+  for (auto i : binds_) {
+    if (i.first->op->name == tensor_name) {
+      return i.second->dtype;
+    }
+  }
+  CHECK(false) << "no such tensor in binds " << tensor_name;
+  return Int(32);
+}
+
 Stmt AtomicReturnStmtEmit::Mutate_(const AttrStmt *op, const Stmt &s) {
   auto key = op->attr_key;
   if (IsStartsWith(key, REDUCE_ATOMIC_FLAG)) {
@@ -647,7 +657,7 @@ Stmt AtomicReturnStmtEmit::Mutate_(const Provide *op, const Stmt &s) {
       }
     }
     CHECK(atomic_data_.atomic_rhs_.defined()) << "atomic_data_.atomic_rhs_ is not defined";
-    atomic_data_.output_tensor_data_type_info_ = scop_info_.GetDtypeOf(op->func->func_name());
+    atomic_data_.output_tensor_data_type_info_ = GetDtypeOf(op->func->func_name());
 
     ConstructAtomicReturnFuncName();
     return MakeAtomicStmt();
@@ -658,10 +668,10 @@ Stmt AtomicReturnStmtEmit::Mutate_(const Provide *op, const Stmt &s) {
 void AtomicReturnStmtEmit::ConstructAtomicReturnFuncName() {
   std::string reduce_lib_namespace = "";
   std::string reduce_return_name = "";
-  if (scop_info_.user_config_.GetReduceLibType() == REDUCE_LIB_TYPE_ORIGIN) {
+  if (reduce_lib_ == REDUCE_LIB_TYPE_ORIGIN) {
     reduce_lib_namespace = AKG_REDUCE_LIB_SPACE;
     reduce_return_name = AKG_REDUCE_RETURN_NAME;
-  } else if (scop_info_.user_config_.GetReduceLibType() == REDUCE_LIB_TYPE_PARIS) {
+  } else if (reduce_lib_ == REDUCE_LIB_TYPE_PARIS) {
     reduce_lib_namespace = PARIS_REDUCE_LIB_SPACE;
     reduce_return_name = PARIS_REDUCE_RETURN_NAME;
   } else {
