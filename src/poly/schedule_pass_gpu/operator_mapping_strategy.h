@@ -54,6 +54,7 @@ class ReduceMappingStrategy : public OperatorMappingStrategy {
 
  private:
   isl::schedule_node InsertReduceExtension(const isl::schedule_node &node);
+  isl::schedule_node SplitReduceStmt(const isl::schedule_node &node);
 };
 
 class BatchMatmulMappingStrategy : public OperatorMappingStrategy {

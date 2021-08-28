@@ -73,6 +73,7 @@ namespace codegen {
 
 constexpr auto REDUCE_LIB_TYPE = "reduceLibType";
 constexpr auto AKG_REDUCE = "akg_reduce::AkgReduce";
+constexpr auto AKG_FIND_ARG_INDEX = "akg_reduce::AkgFindArgIndex";
 constexpr auto AKG_ATOMIC_RETURN = "akg_reduce::AkgAtomicReturn";
 constexpr auto AKG_KAHAN = "akg_reduce::AkgKahanAccumulation";
 constexpr auto PARIS_REDUCE = "paris_reduce::ParisReduce";

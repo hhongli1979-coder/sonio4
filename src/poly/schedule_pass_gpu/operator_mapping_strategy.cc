@@ -167,6 +167,33 @@ size_t ReduceMappingStrategy::MapThreadHelper(isl::schedule_node &thread_root) {
   return thread_cfg->bound;
 }
 
+isl::schedule_node ReduceMappingStrategy::SplitReduceStmt(const isl::schedule_node &node) {
+  isl::schedule_node split_node;
+  if (!GetMarkerName(node.child(0), THREAD_MARKER).empty()) {
+    split_node = node.child(0);
+  } else if (!GetMarkerName(node, THREAD_MARKER).empty()) {
+    split_node = node;
+  } else {
+    return node;
+  }
+  if (CollectDomain(split_node.child(0)).n_set() > 1) {
+    split_node = split_node.child(0);
+  } else {
+    return split_node;
+  }
+
+  isl::union_set_list filter_list;
+  auto AddToFilterList = [this, &filter_list] (const isl::set &s) -> void {
+    isl::union_set_list first_uset = isl::union_set_list(isl::union_set(s));
+    filter_list = filter_list.is_null() ? first_uset : filter_list.add(isl::union_set(s));
+  };
+
+  auto middle = CollectDomain(split_node);
+  middle.foreach_set(AddToFilterList);
+  split_node = node.insert_sequence(filter_list);
+  return split_node;
+}
+
 isl::schedule_node ReduceMappingStrategy::InsertReduceExtension(const isl::schedule_node &node) {
   auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
   CHECK(thread_cfg != nullptr) << "thread config is null";
@@ -196,13 +223,34 @@ isl::schedule_node ReduceMappingStrategy::InsertReduceExtension(const isl::sched
     return node;
   }
 
-  reduce_marker_name.erase(0, strlen(REDUCE_MARKER));
-  isl::id sync_id = isl::id(insert_node.ctx(), REDUCE_UPDATE + reduce_marker_name);
-  isl::id reduction_id = isl::id(insert_node.ctx(), REDUCE_INIT + reduce_marker_name);
+  insert_node = SplitReduceStmt(insert_node);
+  if (insert_node.isa<isl::schedule_node_sequence>()) {
+    std::string a = "reduce_marker";
+    std::vector<std::string> all_reduce_marker = common::Split(reduce_marker_name, a);
+    int child_index = 0;
+    for (auto reduce_marker : all_reduce_marker) {
+      insert_node = insert_node.as<isl::schedule_node_sequence>();
+      insert_node = insert_node.child(child_index).child(0);
+      child_index++;
+      isl::id sync_id = isl::id(insert_node.ctx(), REDUCE_UPDATE + reduce_marker);
+      isl::id reduction_id = isl::id(insert_node.ctx(), REDUCE_INIT + reduce_marker);
+      // Each reduce stmt in the marker contains a init and a update stmt.
+      // add init1 before node1 , update1 after node1
+      // add init2 before node2, update2 after node2
+      insert_node = InsertExtensionNodeBeforeOrAfter(insert_node, reduction_id, true);
+      insert_node = InsertExtensionNodeBeforeOrAfter(insert_node, sync_id, false);
+      insert_node = insert_node.parent().parent().insert_mark(REDUCE_AREA_FLAG);
+      insert_node = insert_node.ancestor(3);
+    }
+  } else {
+    reduce_marker_name.erase(0, strlen(REDUCE_MARKER));
+    isl::id sync_id = isl::id(insert_node.ctx(), REDUCE_UPDATE + reduce_marker_name);
+    isl::id reduction_id = isl::id(insert_node.ctx(), REDUCE_INIT + reduce_marker_name);
 
-  insert_node = InsertExtensionNodeBeforeOrAfter(insert_node, reduction_id, true);
-  insert_node = InsertExtensionNodeBeforeOrAfter(insert_node, sync_id, false).parent();
-  insert_node = insert_node.parent().insert_mark(REDUCE_AREA_FLAG);
+    insert_node = InsertExtensionNodeBeforeOrAfter(insert_node, reduction_id, true);
+    insert_node = InsertExtensionNodeBeforeOrAfter(insert_node, sync_id, false).parent();
+    insert_node = insert_node.parent().insert_mark(REDUCE_AREA_FLAG);
+  }
 
   return insert_node;
 }

@@ -48,9 +48,12 @@ __global__ void Reduce1DMultiBlock(int x_len, T *arr, T *output, int item_per_th
 
 
 ### 2021.1.8 
-
 - Support one-dim-mapping feature. Now you can use one-dim kernel to describe reduce-2D cases by setting the real BlockDimX, BlockDimY on the AkgReduce interface.
 
 
 ### 2020.12.31 
 - Use "shfl.down" function for warp-level reduce. (since "shfl" functions still don't support 1-btype dtype yet, we keep using "volatile shared" in bool or signed char cases).
+
+
+### 2021.7.18
+- Now we support ArgMax/Min using function AkgFindArgIndex(). You can call this func before AkgReduce, and it can match the indexs of the array that hold the Max/Min value.
