@@ -15,6 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import cholesky
+from akg.utils.op_test import compare_tensor
 
 
 def cholesky_run(shape, dtype, attrs):
@@ -34,7 +35,7 @@ def cholesky_run(shape, dtype, attrs):
         # result_tvm
         acu_output = utils.mod_launch(mod, (inputs, output), expect=exp_output)
         # 4) compare result
-        TestCase_Result = np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
+        TestCase_Result = compare_tensor(acu_output, exp_output, rtol=5e-03, equal_nan=True)
 
         return inputs, acu_output, exp_output, TestCase_Result
 

@@ -16,7 +16,7 @@ from akg.utils import kernel_exec as utils
 import numpy as np
 from tests.common.gen_random import random_gaussian
 from tests.common.test_op.add_ad import add_ad
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def add_ad_run(ashape, bshape, dtype, kernel_name="add", scale=1.0, attrs={}, polyhedral=True):

@@ -18,7 +18,7 @@ from tests.common.test_op import resize_bilinear_grad
 from tests.common.gen_random import random_gaussian
 from akg.utils import kernel_exec as utils
 import math
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def resize_bilinear_grad_run(resized_shape, original_shape, dtype, kernel_name, attrs):

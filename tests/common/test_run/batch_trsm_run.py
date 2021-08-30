@@ -15,6 +15,8 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import batch_trsm
+from akg.utils.op_test import compare_tensor
+
 def batch_trsm_run(shape1, shape2, dtype, attrs):
     mod = utils.op_build(batch_trsm.batch_trsm, [shape1, shape2], [dtype,dtype], kernel_name='batch_trsm', attrs=attrs)
     exp_output, inputs1, inputs2, output = gen_data(dtype, shape1,shape2)
@@ -36,7 +38,7 @@ def batch_trsm_run(shape1, shape2, dtype, attrs):
     print("====")
     print(exp_output[0,:,:])
 
-    TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
+    TestCase_Result=compare_tensor(acu_output, exp_output, rtol=5e-03, equal_nan=True)
     return inputs1,acu_output,exp_output,TestCase_Result
 
 

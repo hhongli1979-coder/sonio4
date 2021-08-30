@@ -15,6 +15,8 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import batch_cholesky
+from akg.utils.op_test import compare_tensor
+
 def batch_cholesky_run(shape, dtype, attrs):
     # if 'tuning' in attrs.keys():
         # t = attrs.get("tuning", False)
@@ -83,8 +85,8 @@ def batch_cholesky_run(shape, dtype, attrs):
     #             print("error ", i,j,compare[i,j], acu_output[i,j])
     #             zero_count += 1
     # print(zero_count)
-    TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
-    # TestCase_Result=np.allclose(acu_output, compare, rtol=5e-03, equal_nan=True)
+    TestCase_Result=compare_tensor(acu_output, exp_output, rtol=5e-03, equal_nan=True)
+    # TestCase_Result=compare_tensor(acu_output, compare, rtol=5e-03, equal_nan=True)
     return inputs,acu_output,exp_output,TestCase_Result
 
 

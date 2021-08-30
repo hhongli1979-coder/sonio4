@@ -17,7 +17,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import log1p
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.gen_random import random_gaussian
 
 def log1p_run(shape, dtype, kernel_name, attrs):

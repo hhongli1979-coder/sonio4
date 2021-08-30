@@ -16,6 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import SecondOrder_diag_split_matrix
 from tests.common.gen_random import random_gaussian
+from akg.utils.op_test import compare_tensor
 split_dim = 128
 
 def diag_split_matrix_run(shape, dtype, attrs):
@@ -32,7 +33,7 @@ def diag_split_matrix_run(shape, dtype, attrs):
         print(acu_output2.shape)
         print("=====",dim," compare====")
         acu_output = np.concatenate((acu_output1, acu_output2), axis = 0 )
-        TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
+        TestCase_Result=compare_tensor(acu_output, exp_output, rtol=5e-03, equal_nan=True)
         return inputs,acu_output,exp_output,TestCase_Result
     elif dim == 576:
         mod = utils.op_build_test(SecondOrder_diag_split_matrix.diag_split_matrix_576, [shape], [dtype], kernel_name='trace', attrs=attrs)
@@ -43,8 +44,8 @@ def diag_split_matrix_run(shape, dtype, attrs):
         print(acu_output2.shape)
         print("=====",dim," compare====")
         # acu_output = np.concatenate((acu_output1, acu_output2), axis = 0 )
-        TestCase_Result=np.allclose(acu_output1, exp_output1, rtol=5e-03, equal_nan=True)
-        TestCase_Result=np.allclose(acu_output2, exp_output2, rtol=5e-03, equal_nan=True)
+        TestCase_Result=compare_tensor(acu_output1, exp_output1, rtol=5e-03, equal_nan=True)
+        TestCase_Result=compare_tensor(acu_output2, exp_output2, rtol=5e-03, equal_nan=True)
         return inputs,acu_output1,exp_output1,TestCase_Result
     else:
         mod = utils.op_build(SecondOrder_diag_split_matrix.diag_split_matrix_small, [shape], [dtype], kernel_name='trace01', attrs=attrs)
@@ -53,7 +54,7 @@ def diag_split_matrix_run(shape, dtype, attrs):
         print("=====",dim," compare====")
         print(acu_output.shape)
         print("=====",dim," compare====")
-        TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
+        TestCase_Result=compare_tensor(acu_output, exp_output, rtol=5e-03, equal_nan=True)
         return inputs,acu_output,exp_output,TestCase_Result
 
 def gen_data1(dtype, shape1):

@@ -16,6 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import softmax_ad
 from tests.common.gen_random import random_gaussian
+from akg.utils.op_test import compare_tensor
 
 def softmax_grad_expect(inputs, input_head):
     inputsSub = inputs - np.max(inputs, axis=-1, keepdims=True)
@@ -63,7 +64,7 @@ def softmax_ad_run(shape, dtype, axis, kernel_name, optimized, attrs):
         print(mod.imported_modules[0].get_source())
 
         output = utils.mod_launch(mod, [input_head, inputs, output], expect=expect)
-        return [input_head, inputs], output, expect, np.allclose(output, expect, rtol=5e-03, atol=0.1, equal_nan=True)
+        return [input_head, inputs], output, expect, compare_tensor(output, expect, rtol=5e-03, atol=0.1, equal_nan=True)
 
 
 def gen_data(dtype, shape):

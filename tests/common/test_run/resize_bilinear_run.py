@@ -15,7 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import resize_bilinear
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.gen_random import random_gaussian
 
 def resize_bilinear_run(in_shape, out_shape, dtype, kernel_name, attrs):

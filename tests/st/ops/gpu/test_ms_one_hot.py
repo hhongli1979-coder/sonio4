@@ -13,7 +13,7 @@
 # limitations under the License
 from akg.utils import kernel_exec as utils
 from akg.ops.array_gpu.one_hot import one_hot
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.test_run.one_hot_run import gen_data
 
 

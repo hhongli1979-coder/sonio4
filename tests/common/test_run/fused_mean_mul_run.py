@@ -13,7 +13,7 @@
 # limitations under the License.
 
 import numpy as np
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.math import mul, mean
 from tests.common.gen_random import random_gaussian

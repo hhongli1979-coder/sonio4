@@ -13,7 +13,7 @@
 # limitations under the License.
 
 import numpy as np
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import mean_square
 from akg.utils.dsl_create import get_reduce_out_shape

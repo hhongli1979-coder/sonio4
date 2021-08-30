@@ -16,7 +16,7 @@ import numpy as np
 import itertools
 from akg.utils import kernel_exec as utils
 from akg.ops.array import one_hot
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.base import get_rtol_atol
 
 

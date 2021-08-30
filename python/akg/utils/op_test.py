@@ -29,9 +29,11 @@ import numpy as np
 from logging.handlers import TimedRotatingFileHandler
 from multiprocessing import Pool
 from itertools import repeat
-
 from akg.utils.kernel_exec import func_time_required
 from akg.utils.kernel_exec import get_profiling_mode
+from tests.common.log import Log
+from tests.common.gen_random import random_gaussian
+from akg.utils.result_analysis import count_unequal_element
 
 RANDOM_SEED_NUM = 20
 
@@ -66,7 +68,17 @@ class Log(logging.Logger):
         traceback.print_exc()
 
 
-def compare_tensor(acu_output, exp_output, rtol=1.e-5, atol=1.e-8, equal_nan=False):
+def log_fail_detail(acu_output, exp_output, rtol, atol):
+    if isinstance(exp_output, (tuple, list)):
+        for i, tmp in enumerate(exp_output):
+            count_unequal_element(tmp, acu_output[i], rtol, atol)
+    else:
+        if not isinstance(exp_output, np.ndarray):
+            exp_output = np.atleast_1d(exp_output)
+        count_unequal_element(exp_output, acu_output, rtol, atol)
+
+
+def compare_tensor(acu_output, exp_output, rtol=1.e-5, atol=1.e-8, equal_nan=False, compare_type="close"):
     """
     Output and expected result comparison method
     :param acu_output: array_like Input arrays to compare.
@@ -76,14 +88,24 @@ def compare_tensor(acu_output, exp_output, rtol=1.e-5, atol=1.e-8, equal_nan=Fal
     :param equal_nan: bool
             Whether to compare NaN's as equal.  If True, NaN's in `a` will be
             considered equal to NaN's in `b` in the output array.
+    :param compare_type: str The compare type (close or equal)
     :return: True / False
     """
-    res = np.allclose(acu_output, exp_output, rtol, atol, equal_nan)
+    if compare_type == "close":
+        res = np.allclose(acu_output, exp_output, rtol, atol, equal_nan)
+    elif compare_type == "equal":
+        res = np.array_equal(acu_output, exp_output)
+    else:
+        raise ValueError("compare_type is unknown!")
+
     if not res:
-        pandora_logger_ = Log(case_name=os.path.dirname(
-            __file__), case_path=os.getcwd())
-        pandora_logger_.log.error(
-            "This shape precision is not up to standard, compare failed.")
+        pandora_logger_ = Log(case_name=os.path.dirname(__file__), case_path=os.getcwd())
+        pandora_logger_.log.error("This shape precision is not up to standard, compare failed.")
+
+        # Currently, it is only logged when on the ascend(the "DEVICE_ID" only set on ascend)
+        # and profiling is not enabled
+        if os.environ.get("DEVICE_ID", None) is not None and not get_profiling_mode():
+            log_fail_detail(acu_output, exp_output, rtol, atol)
     return res
 
 

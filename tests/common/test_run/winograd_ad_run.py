@@ -18,7 +18,7 @@ import akg.tvm
 import akg.topi
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.winograd_ad import winograd_ad
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def winograd_ad_run(filter_shape, tile, dtype, attrs):

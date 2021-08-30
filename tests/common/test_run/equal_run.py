@@ -16,6 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.math import equal
 from tests.common.gen_random import random_gaussian
+from akg.utils.op_test import compare_tensor
 
 
 def equal_run(shapes, dtype, kernel_name, attrs, cce_path="./"):
@@ -41,10 +42,11 @@ def equal_run(shapes, dtype, kernel_name, attrs, cce_path="./"):
             benchMark2 = np.equal(inputs2[0], inputs2[1])
             output2 = np.full(benchMark2.shape, 0, bool)
             output2 = utils.mod_launch(mod, inputs2 + [output2], expect=benchMark1)
-            testPass = (np.array_equal(output1, benchMark1) and np.array_equal(output2, benchMark2))
+            testPass = compare_tensor(output1, benchMark1, compare_type="equal") and compare_tensor(
+                output2, benchMark2, compare_type="equal")
             return (inputs1, inputs2), (output1, output2), (benchMark1, benchMark2), testPass
         else:
-            return inputs1, output1, benchMark1, np.array_equal(output1, benchMark1)
+            return inputs1, output1, benchMark1, compare_tensor(output1, benchMark1, compare_type="equal")
 
 
 def gen_data(dtype, shapes):

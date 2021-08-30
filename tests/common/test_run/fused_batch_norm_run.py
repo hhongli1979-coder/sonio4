@@ -15,7 +15,7 @@
 """run file for fused_batch_norm"""
 import time
 import numpy as np
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import fused_batch_norm
 from akg import tvm

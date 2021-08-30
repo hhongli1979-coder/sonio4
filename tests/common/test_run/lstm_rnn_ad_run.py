@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from akg.utils import kernel_exec as utils
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 import numpy as np
 from tests.common.test_op.lstm_rnn_grad import lstmcell_grad_h
 from tests.common.test_op.lstm_rnn_grad import lstmcell_grad_c, rnn_tanh_cell_grad, rnn_relu_cell_grad

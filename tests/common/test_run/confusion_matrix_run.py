@@ -23,7 +23,7 @@ import akg.tvm
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import confusion_matrix
 
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def confusion_matrix_run(actual_shape, actual_dtype, predict_shape, predict_dtype, num_class,

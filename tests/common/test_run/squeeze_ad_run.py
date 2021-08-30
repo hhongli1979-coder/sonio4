@@ -15,7 +15,7 @@
 from akg.utils import kernel_exec as utils
 import numpy as np
 from tests.common.test_op.squeeze_ad import squeeze_ad
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def squeeze_ad_run(shape, axis, dtype, attrs):

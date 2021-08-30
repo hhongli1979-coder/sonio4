@@ -16,6 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.roi_align_ad import roi_align_ad
 from tests.common.gen_random import random_gaussian
+from akg.utils.op_test import compare_tensor
 
 def roi_align_ad_run(data_shape, num_rois, dtype, pooled_size, spatial_scale, sample_ratio, attrs=None):
     rois_shape = (num_rois, 5)
@@ -47,7 +48,8 @@ def roi_align_ad_run(data_shape, num_rois, dtype, pooled_size, spatial_scale, sa
                                   attrs=attrs)
         output = utils.mod_launch(mod, [head, inputs, rois, output], expect=expect)
 
-        return [head, inputs, rois], output, expect, np.allclose(output, expect, rtol=5e-03, atol=0.1, equal_nan=True)
+        return [head, inputs, rois], output, expect, compare_tensor(output, expect,
+                                                                    rtol=5e-03, atol=0.1, equal_nan=True)
 
 
 def gen_data(data_shape, dtype, e_shape, num_rois, rois_shape):

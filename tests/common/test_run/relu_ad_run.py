@@ -16,7 +16,7 @@ from akg.utils import kernel_exec as utils
 import numpy as np
 from akg.topi.util import get_const_tuple
 from akg.ops.nn.relu_ad import relu_ad
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.base import get_rtol_atol
 
 

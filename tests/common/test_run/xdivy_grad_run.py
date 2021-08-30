@@ -15,7 +15,7 @@
 """run function for xdivy_grad"""
 
 import numpy as np
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import xdivy_grad
 from tests.common.gen_random import random_gaussian

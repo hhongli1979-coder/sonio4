@@ -21,7 +21,6 @@ import datetime
 import collections
 import numpy as np
 from akg import dim
-from akg.utils.result_analysis import count_unequal_element
 from tests.common import tensorio
 from tests.common.ftp_handel import ftpHandle
 from tests.common.log import Log
@@ -293,21 +292,6 @@ class TestBase(object):
                 if not runres:
                     self._log.error("common_run :: circle {0} fail !".format(self.translate_func_name(arg)))
                     self._log.error("common_run :: CompareResult: %s", str(compare_res))
-
-                    if rtol == 0:
-                        self._log.error("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@")
-                        self._log.error("Caution: the 'rtol' and 'atol' is default $$$$$1e-4$$$$$")
-                        self._log.error("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@")
-                        rtol = atol = 1e-4
-
-                    if isinstance(expect, (tuple, list)):
-                        for i, tmp in enumerate(expect):
-                            count_unequal_element(tmp, output[i], rtol, atol)
-                    else:
-                        if not isinstance(expect, np.ndarray):
-                            expect = np.atleast_1d(expect)
-                        count_unequal_element(expect, output, rtol, atol)
-
                     if not self.collect_data(input, output, cce_file_name, ir_file_name, arg, kernel_name):
                         self._log.error("common_run :: collect data failed")
                     self.case_result = False

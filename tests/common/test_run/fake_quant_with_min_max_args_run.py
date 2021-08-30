@@ -15,7 +15,7 @@
 """run function for fake_quant_with_min_max_args"""
 
 import numpy as np
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.fake_quant_with_min_max_args import fake_quant_with_min_max_args
 from tests.common.gen_random import random_gaussian

@@ -19,7 +19,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.test_op.bessel_i1e import bessel_i1e
 from tests.common.gen_random import random_gaussian
 from tests.common.base import get_rtol_atol
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 def bessel_i1e_run(x_shape, x_dtype, attrs):
     shapes = [x_shape]

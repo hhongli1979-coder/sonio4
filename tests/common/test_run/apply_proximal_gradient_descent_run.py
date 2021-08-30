@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from akg.utils import kernel_exec as utils
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 import numpy as np
 from tests.common.test_op.apply_proximal_gradient_descent import apply_proximal_gradient_descent
 from tests.common.base import get_rtol_atol

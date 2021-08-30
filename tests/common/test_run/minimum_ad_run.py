@@ -17,7 +17,7 @@ import numpy as np
 
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import minimum_ad
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.base import get_rtol_atol
 
 def minimum_ad_run(shape, dtype, grad_x=True, grad_y=True, attrs=None):

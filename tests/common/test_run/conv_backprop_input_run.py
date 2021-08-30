@@ -18,7 +18,7 @@ from akg.utils import kernel_exec as utils
 from akg.utils import validation_check as vc_util
 from akg.ops.nn import conv_backprop_input
 from tests.common.gen_random import random_gaussian
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils.kernel_exec import gen_kernel_name
 from tests.common.base import get_rtol_atol
 

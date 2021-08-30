@@ -16,6 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import SecondOrder_trace_extract
 from tests.common.gen_random import random_gaussian
+from akg.utils.op_test import compare_tensor
 
 def trace_extract_run(shape, dtype, attrs):
     """
@@ -30,7 +31,7 @@ def trace_extract_run(shape, dtype, attrs):
     print(acu_output)
     print('----compare---')
     print(exp_output)
-    TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
+    TestCase_Result=compare_tensor(acu_output, exp_output, rtol=5e-03, equal_nan=True)
 
     return inputs,acu_output,exp_output,TestCase_Result
 

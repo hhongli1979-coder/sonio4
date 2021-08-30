@@ -16,7 +16,7 @@ import numpy as np
 from akg import tvm
 from akg.utils import kernel_exec as utils
 from akg.ops.math import sum
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.base import get_rtol_atol
 from akg.utils.result_analysis import np_bisect_sum
 from akg.utils.dsl_create import get_reduce_out_shape

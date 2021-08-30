@@ -16,6 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.math import less
 from tests.common.gen_random import random_gaussian
+from akg.utils.op_test import compare_tensor
 
 
 def less_run(shapes, dtype, kernel_name, attrs, cce_path="./"):
@@ -32,7 +33,7 @@ def less_run(shapes, dtype, kernel_name, attrs, cce_path="./"):
         mod = utils.op_build_test(less.less, shapes, [dtype, dtype], kernel_name=kernel_name, attrs=attrs)
         benchMark, inputs, output = gen_data(shapes, dtype)
         output = utils.mod_launch(mod, inputs + [output], expect=benchMark)
-        return inputs, output, benchMark, np.array_equal(output, benchMark)
+        return inputs, output, benchMark, compare_tensor(output, benchMark, compare_type="equal")
 
 
 def gen_data(shapes, dtype):

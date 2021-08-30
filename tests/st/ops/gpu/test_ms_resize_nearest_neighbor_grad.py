@@ -15,7 +15,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.nn.resize_nearest_neighbor_grad import resize_nearest_neighbor_grad
 from tests.common.gen_random import random_gaussian
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def resize_nearest_grad(grad, size, align_corners, dtype):

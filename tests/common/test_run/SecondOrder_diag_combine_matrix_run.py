@@ -16,6 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import SecondOrder_diag_combine_matrix
 from tests.common.gen_random import random_gaussian
+from akg.utils.op_test import compare_tensor
 
 def diag_combine_matrix_run(shape, dtype, attrs):
     """
@@ -26,7 +27,7 @@ def diag_combine_matrix_run(shape, dtype, attrs):
         mod = utils.op_build_test(SecondOrder_diag_combine_matrix.diag_combine_matrix_1, [shape], [dtype], kernel_name='diag_combine_matrix', attrs=attrs)
         exp_output, inputs, output = gen_data1(dtype, shape)
         acu_output = utils.mod_launch(mod, (inputs, output), expect=exp_output)
-        TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
+        TestCase_Result=compare_tensor(acu_output, exp_output, rtol=5e-03, equal_nan=True)
         return inputs,acu_output,exp_output,TestCase_Result
     else:
         print(len(shape))
@@ -39,7 +40,7 @@ def diag_combine_matrix_run(shape, dtype, attrs):
         input1, input2 = inputs
         mod = utils.op_build_test(SecondOrder_diag_combine_matrix.diag_combine_matrix_2, input_shape, input_dtype, kernel_name='diag_combine_matrix', attrs=attrs)
         acu_output = utils.mod_launch(mod, (input1, input2, output), expect=exp_output)
-        TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
+        TestCase_Result=compare_tensor(acu_output, exp_output, rtol=5e-03, equal_nan=True)
         return input1,acu_output,exp_output,TestCase_Result
 
 def gen_data1(dtype, shape):

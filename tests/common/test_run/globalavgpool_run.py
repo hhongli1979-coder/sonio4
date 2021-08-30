@@ -17,7 +17,7 @@ import akg.tvm
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import globalavgpool
 from akg.topi.util import get_const_tuple
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def globalavgpool_run(n, c, h, w, pool_type, dtype, attrs):

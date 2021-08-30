@@ -19,6 +19,7 @@ from akg.ops.nn import fused_batch_norm_grad_split
 from functools import reduce
 from tests.common.base import get_rtol_atol
 from tests.common.gen_random import random_gaussian
+from akg.utils.op_test import compare_tensor
 
 def benchmark(dy, data, mean, var, gamma, eps, data_format, axis):
     shape = data.shape
@@ -109,7 +110,7 @@ def fused_bn_grad_5D_run_1(shape, dtype, kernel_name, attrs):
                                     expect=get_expect(*inputs)))
     expects = get_expect(*inputs)
     rtol, atol = get_rtol_atol("fused_batch_norm_grad", dtype)
-    results = list(map(lambda x, y: np.allclose(x, y, rtol=rtol, atol=atol), outputs, expects))
+    results = list(map(lambda x, y: compare_tensor(x, y, rtol=rtol, atol=atol), outputs, expects))
     print("results", results)
     return inputs, outputs, expects, all(results)
 
@@ -158,7 +159,7 @@ def fused_bn_grad_5D_run_2(shape, dtype, eps, kernel_name, attrs):
                                     expect=get_expect(*inputs, *bng2_opattrs)))
     expects = get_expect(*inputs, *bng2_opattrs)
     rtol, atol = get_rtol_atol("fused_batch_norm_grad", dtype)
-    results = list(map(lambda x, y: np.allclose(x, y, rtol=rtol, atol=atol), outputs, expects))
+    results = list(map(lambda x, y: compare_tensor(x, y, rtol=rtol, atol=atol), outputs, expects))
     print("results", results)
     return inputs, outputs, expects, all(results)
 
@@ -193,7 +194,7 @@ def fused_bn_grad_5D_run_3(shape, dtype, kernel_name, attrs):
     outputs = [ utils.mod_launch(mod, (*inputs, outputs), expect=get_expect(*inputs)) ]
     expects = get_expect(*inputs)
     rtol, atol = get_rtol_atol("fused_batch_norm_grad", dtype)
-    results = list(map(lambda x, y: np.allclose(x, y, rtol=rtol, atol=atol), outputs, expects))
+    results = list(map(lambda x, y: compare_tensor(x, y, rtol=rtol, atol=atol), outputs, expects))
     print("results", results)
     return inputs, outputs, expects, all(results)
 
@@ -248,7 +249,7 @@ def fused_bn_grad_5D_all_run(shape, dtype, eps, kernel_name, attrs):
 
     expects = benchmark(*inputs, eps, "NC1HWC0", None)
     rtol, atol = get_rtol_atol("fused_batch_norm_grad", dtype)
-    results = list(map(lambda x, y: np.allclose(x, y, rtol=rtol, atol=atol), outputs, expects))
+    results = list(map(lambda x, y: compare_tensor(x, y, rtol=rtol, atol=atol), outputs, expects))
     print("results", results)
     return inputs, outputs, expects, all(results)
 
@@ -291,7 +292,7 @@ def fused_batch_norm_grad_run(shape, dtype, eps, data_format, axis, kernel_name,
         outputs = [outputs] if len(expects) == 1 else list(outputs)
 
         rtol, atol = get_rtol_atol("fused_batch_norm_grad", dtype)
-        results = list(map(lambda x, y: np.allclose(x, y, rtol=rtol, atol=atol), outputs, expects))
+        results = list(map(lambda x, y: compare_tensor(x, y, rtol=rtol, atol=atol), outputs, expects))
         print("results", results)
         return (dy, data, gamma), outputs, expects, all(results)
 

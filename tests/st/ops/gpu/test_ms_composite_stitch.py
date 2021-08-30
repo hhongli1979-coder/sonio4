@@ -18,7 +18,7 @@ from akg import composite
 from akg.utils import kernel_exec as utils
 from tests.common.gen_json_data import gen_json_data
 from tests.common.base import get_rtol_atol
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def test_composite_stitch(ci_path):

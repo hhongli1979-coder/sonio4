@@ -17,7 +17,7 @@ from tests.common.base import get_rtol_atol
 from akg.topi.util import get_const_tuple
 from akg.ops.math.exp_ad import exp_ad
 from akg.utils import kernel_exec as utils
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 def exp_ad_run(shape, dtype, attrs):
     if 'tuning' in attrs.keys():

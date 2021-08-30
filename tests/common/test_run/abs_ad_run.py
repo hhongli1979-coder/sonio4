@@ -13,7 +13,7 @@
 # limitations under the License.
 
 import numpy as np
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.topi.util import get_const_tuple
 from akg.ops.math import abs_ad
 from akg.utils import kernel_exec as utils
