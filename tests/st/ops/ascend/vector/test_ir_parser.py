@@ -18,7 +18,7 @@ import akg.tvm
 from akg.utils import kernel_exec as utils
 from tests.common.test_run.proposal_sort_run import np_proposal_sort
 from tests.common.test_op import proposal_sort
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def test_001():

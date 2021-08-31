@@ -31,7 +31,7 @@ from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array
 from tests.common.gen_json_data import gen_json_data
 from tests.common.base import get_rtol_atol
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 # Specific GPU tests
 from tests.st.ops.gpu.test_fused_bn_update import test_fused_bn_update

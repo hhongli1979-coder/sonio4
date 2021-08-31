@@ -20,7 +20,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import matmul
 from tests.common.base import get_rtol_atol
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 logging.basicConfig(level=logging.DEBUG)

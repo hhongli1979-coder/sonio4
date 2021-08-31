@@ -15,7 +15,7 @@
 from tests.common.test_run.matmul_run import extract_dim, get_converted_shapes
 from tests.common.test_op import matmul4d_ad
 import logging
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.gen_random import random_gaussian

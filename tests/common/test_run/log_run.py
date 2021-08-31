@@ -15,7 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.math import log
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.base import get_rtol_atol
 from tests.common.gen_random import random_gaussian
 def log_run(shape, dtype, kernel_name, attrs):

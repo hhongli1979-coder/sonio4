@@ -15,6 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import batch_cholesky_trsm
+from akg.utils.op_test import compare_tensor
 
 def batch_cholesky_trsm_run(shape1, shape2, dtype, attrs):
     mod = utils.op_build(batch_cholesky_trsm.batch_cholesky_trsm, [shape1, shape2], [dtype,dtype], kernel_name='batch_cholesky_trsm', attrs=attrs)
@@ -38,7 +39,7 @@ def batch_cholesky_trsm_run(shape1, shape2, dtype, attrs):
     print("====")
     print(exp_output[0,:,:])
 
-    TestCase_Result=np.allclose(acu_output, exp_output, rtol=5e-03, equal_nan=True)
+    TestCase_Result=compare_tensor(acu_output, exp_output, rtol=5e-03, equal_nan=True)
     return inputs1,acu_output,exp_output,TestCase_Result
 
 

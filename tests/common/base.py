@@ -21,7 +21,6 @@ import datetime
 import collections
 import numpy as np
 from akg import dim
-from akg.utils.result_analysis import count_unequal_element
 from tests.common import tensorio
 from tests.common.ftp_handel import ftpHandle
 from tests.common.log import Log

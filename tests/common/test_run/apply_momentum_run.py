@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from akg.utils import kernel_exec as utils
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 import numpy as np
 from akg.ops.optimizers.apply_momentum import apply_momentum
 from tests.common.base import get_rtol_atol

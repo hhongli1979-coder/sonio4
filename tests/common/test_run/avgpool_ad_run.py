@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 import numpy as np
 from akg.utils import kernel_exec as utils
 from . import avgpool_run

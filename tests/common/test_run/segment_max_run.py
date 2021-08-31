@@ -20,7 +20,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.segment_max import segment_max
 from tests.common.gen_random import random_gaussian
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def gen_segment_ids(ishape, num_segments):

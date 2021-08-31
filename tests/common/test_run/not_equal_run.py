@@ -16,7 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import not_equal
 from tests.common.gen_random import random_gaussian
-
+from akg.utils.op_test import compare_tensor
 
 def not_equal_run(shapes, dtype, kernel_name, attrs, cce_path="./"):
     if 'tuning' in attrs.keys():
@@ -41,7 +41,8 @@ def not_equal_run(shapes, dtype, kernel_name, attrs, cce_path="./"):
         output2 = np.full(benchMark2.shape, 0, bool)
         output2 = utils.mod_launch(mod, inputs2 + [output2], expect=benchMark2)
 
-        testPass = (np.array_equal(output1, benchMark1) and np.array_equal(output2, benchMark2))
+        testPass = compare_tensor(output1, benchMark1, compare_type="equal") and np.array_equal(
+            output2, benchMark2, compare_type="equal")
         return (inputs1, inputs2), (output1, output2), (benchMark1, benchMark2), testPass
 
 

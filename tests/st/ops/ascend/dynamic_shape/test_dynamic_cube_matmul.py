@@ -22,7 +22,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.test_run.matmul_run import extract_dim, get_converted_shapes
 from tests.common.test_run.matmul_run import matmul_data
 from tests.common.base import get_rtol_atol
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 logging.basicConfig(level=logging.DEBUG)
 

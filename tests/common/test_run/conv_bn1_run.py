@@ -23,7 +23,7 @@ from tests.common.gen_random import random_gaussian
 from tests.common.test_run.conv_utils import conv_param_prepare, conv_shape_4d, conv_forward_naive, conv_tensor_4d_to_5d
 from akg.utils import validation_check as vc_util
 from tests.common.base import get_rtol_atol
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def gen_data(fm_shape, w_shape, pad, stride, dilation, bias):

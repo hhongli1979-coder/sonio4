@@ -15,7 +15,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.array_gpu.tile import tile
 from tests.common.gen_random import random_gaussian
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def gen_data(shape, multiples, dtype):

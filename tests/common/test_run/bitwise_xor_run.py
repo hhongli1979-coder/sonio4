@@ -16,6 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.bitwise_xor import bitwise_xor
 from tests.common.gen_random import random_gaussian
+from akg.utils.op_test import compare_tensor
 
 
 def bitwise_xor_run(x_shape, x_dtype, y_shape, y_dtype, attrs):
@@ -25,7 +26,7 @@ def bitwise_xor_run(x_shape, x_dtype, y_shape, y_dtype, attrs):
                               kernel_name="bitwise_xor", attrs=attrs)
     benchMark, inputs, output = gen_data(x_dtype, shapes)
     output = utils.mod_launch(mod, inputs + [output], expect=benchMark)
-    return inputs, output, benchMark, np.array_equal(output, benchMark)
+    return inputs, output, benchMark, compare_tensor(output, benchMark, compare_type="equal")
 
 
 def gen_data(dtype, shapes):

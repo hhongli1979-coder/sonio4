@@ -17,7 +17,7 @@ from functools import reduce
 from akg import tvm
 from akg.utils import kernel_exec as utils
 from akg.ops.array import reshape
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.base import get_rtol_atol
 import math
 def compute_blockdim(shape):

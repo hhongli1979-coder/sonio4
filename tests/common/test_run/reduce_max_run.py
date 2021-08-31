@@ -15,7 +15,7 @@
 """reduce_max_run"""
 
 import numpy as np
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.math import reduce_max
 from akg.utils.dsl_create import get_reduce_out_shape

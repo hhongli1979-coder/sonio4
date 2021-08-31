@@ -15,6 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import logical_and
+from akg.utils.op_test import compare_tensor
 
 
 
@@ -32,7 +33,7 @@ def logical_and_run(shape1, shape2, dtype, kernel_name, attrs, cce_path="./"):
         mod = utils.op_build_test(logical_and.logical_and, [shape1, shape2], [dtype, dtype], kernel_name=kernel_name, attrs=attrs)
         expect, input1, input2, output = gen_data(shape1, shape2)
         output = utils.mod_launch(mod, (input1, input2, output), expect=expect)
-        return (input1, input2), output, expect, np.array_equal(output, expect)
+        return (input1, input2), output, expect, compare_tensor(output, expect, compare_type="equal")
 
 
 def gen_data(shape1, shape2):

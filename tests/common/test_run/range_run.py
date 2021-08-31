@@ -22,7 +22,7 @@ import akg.lang.cce
 import akg.tvm
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import range as tvm_range
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def range_run(start, limit, delta, dtype, attrs):

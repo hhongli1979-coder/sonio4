@@ -19,7 +19,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.test_op import concat_ad
 from akg.utils import validation_check as vc_util
 from tests.common.gen_random import random_gaussian
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 
 
 def concat_ad_run(shapes, dtype, axis, attrs):

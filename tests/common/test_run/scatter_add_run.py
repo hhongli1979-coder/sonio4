@@ -16,7 +16,7 @@
 import numpy as np
 from functools import reduce
 
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import scatter_add
 from tests.common.base import get_rtol_atol

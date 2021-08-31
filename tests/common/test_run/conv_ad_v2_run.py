@@ -14,7 +14,7 @@
 
 import numpy as np
 from akg.utils import kernel_exec as utils
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.test_op import conv_ad_v2
 from tests.common.test_run.conv_utils import conv_forward_naive
 from tests.common.test_run.conv_utils import random_gaussian

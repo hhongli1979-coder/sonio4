@@ -17,7 +17,7 @@ import logging
 import numpy as np
 import akg
 from akg import tvm
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.base import get_rtol_atol
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import batchmatmul

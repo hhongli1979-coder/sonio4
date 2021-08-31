@@ -16,7 +16,7 @@ from akg.utils import kernel_exec as utils
 import numpy as np
 from akg.topi.util import get_const_tuple
 from tests.common.test_op import prelu
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.gen_random import random_gaussian
 
 def prelu_run(shape, w_shape, dtype, rtol, attrs):

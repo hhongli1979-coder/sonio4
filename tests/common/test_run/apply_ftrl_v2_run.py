@@ -13,7 +13,7 @@
 # limitations under the License.
 
 from akg.utils import kernel_exec as utils
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.test_op.apply_ftrl_v2 import apply_ftrl_v2
 from tests.common.base import get_rtol_atol
 

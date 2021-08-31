@@ -28,7 +28,7 @@ def approximate_equal_run(x_shape, x_dtype, y_shape, y_dtype, tolerance=None, at
           kernel_name="approximate_equal", attrs=attrs)
     benchMark, inputs, output = gen_data(x_dtype, shapes, tolerance)
     output = utils.mod_launch(mod, inputs + [output], expect=benchMark)
-    return inputs, output, benchMark, np.array_equal(output, benchMark)
+    return inputs, output, benchMark, compare_tensor(output, benchMark, compare_type="equal")
 
 
 def gen_data(dtype, shapes, tolerance):

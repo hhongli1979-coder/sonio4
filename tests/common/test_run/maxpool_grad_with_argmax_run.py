@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_run.maxpool_ad_run import gen_data
 from akg.ops.nn.maxpool_grad_with_argmax import maxpool_grad_with_argmax

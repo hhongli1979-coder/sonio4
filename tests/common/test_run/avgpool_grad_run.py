@@ -21,7 +21,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.test_run import avgpool_run
 from tests.common.test_op import avgpool_grad
 from akg.utils.dsl_create import cal_pad_shapes_by_strategy
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.gen_random import random_gaussian
 
 

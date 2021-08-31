@@ -16,7 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import squeeze
 
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg import tvm
 
 def squeeze_run(shape, axis, dtype, kernel_name="squeeze", attrs=None):

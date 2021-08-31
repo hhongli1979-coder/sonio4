@@ -1,6 +1,6 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.test_op.col2im_compute import col2im_manual_schedule
 from tests.common.gen_random import random_gaussian
 

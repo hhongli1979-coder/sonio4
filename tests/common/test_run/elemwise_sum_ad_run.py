@@ -15,7 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.elemwise_sum_ad import elemwise_sum_ad
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.gen_random import random_gaussian
 
 def elemwise_sum_ad_run(shape, dtype, attrs, polyhedral=True):

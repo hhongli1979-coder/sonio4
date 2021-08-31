@@ -209,6 +209,7 @@ def flattened_index_to_real_index(idx, shape):
     index.reverse()
     return index
 
+
 def count_unequal_element(data_expected, data_actual, rtol, atol):
     """Function for asserting unequal elements in data_actual and data_expected."""
     if not data_expected.shape == data_actual.shape:
@@ -216,6 +217,7 @@ def count_unequal_element(data_expected, data_actual, rtol, atol):
     list_a = data_expected.flatten()
     list_b = data_actual.flatten()
     count = 0
+    log_max_count = 16
     eps = 1e-10
     all_printed = True
     for i, aa in enumerate(list_a):
@@ -225,7 +227,7 @@ def count_unequal_element(data_expected, data_actual, rtol, atol):
         is_nan = np.isnan(a) or np.isnan(b)
         is_numeric = not (is_bool or is_nan)
         if (is_bool and a != b) or (is_numeric and abs(a - b) > (atol + rtol * abs(b))) or is_nan:
-            if count < 100:
+            if count < log_max_count:
                 index = flattened_index_to_real_index(i, data_expected.shape)
                 if is_numeric:
                     b_1 = b + eps if b == 0.0 else b
@@ -240,7 +242,7 @@ def count_unequal_element(data_expected, data_actual, rtol, atol):
     if count != 0:
         if not all_printed:
             logging.error("...")
-            logging.error("Total %s mismatch detected!!!, Only print 100...", str(count))
+            logging.error("Total %s mismatch detected!!!, Only print %s..." % (str(count), log_max_count))
         else:
             logging.error("Total %s mismatch detected!!!", str(count))
 

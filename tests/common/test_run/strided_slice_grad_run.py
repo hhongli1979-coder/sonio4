@@ -16,7 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.array import strided_slice
 from tests.common.test_op import strided_slice_grad
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from tests.common.base import get_rtol_atol
 from tests.common.gen_random import random_gaussian
 def check_grad_shape(input_shape, begin, end, strides,

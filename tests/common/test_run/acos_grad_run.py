@@ -17,7 +17,7 @@ acos_grad run define
 """
 
 import numpy as np
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import acos_grad
 from tests.common.gen_random import random_gaussian

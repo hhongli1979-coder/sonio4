@@ -16,7 +16,7 @@ from tests.common.gen_random import random_gaussian
 from akg.utils import kernel_exec as utils
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.ops.math_gpu.exp import exp
 
 def gen_data(shape, dtype):

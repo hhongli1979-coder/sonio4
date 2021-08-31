@@ -17,6 +17,7 @@ import akg.topi
 import akg
 from akg.utils import kernel_exec as utils
 from tests.common.gen_random import random_gaussian
+from akg.utils.op_test import compare_tensor
 
 def bilinear_sample_nchw(inputss, indices, max_y, max_x):
     in_y = indices[2]
@@ -117,7 +118,7 @@ def roi_align_run(data_shape, num_rois, dtype, pooled_size, spatial_scale, sampl
                                     summ += val / count
                         expect[i][c][ph][pw] = summ
 
-        return [inputs, rois], output, expect, np.allclose(output, expect, rtol=5e-03, atol=0.1, equal_nan=True)
+        return [inputs, rois], output, expect, compare_tensor(output, expect, rtol=5e-03, atol=0.1, equal_nan=True)
 
 
 def gen_data(data_shape, dtype, num_rois, pooled_size, rois_shape):

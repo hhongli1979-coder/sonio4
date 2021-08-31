@@ -13,7 +13,7 @@
 # limitations under the License.
 
 import numpy as np
-from tests.common.tensorio import compare_tensor
+from akg.utils.op_test import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.fused_minimum_or_maximum_grad import fused_minimum_or_maximum_grad
 from tests.common.base import get_rtol_atol
