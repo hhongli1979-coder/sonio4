@@ -431,16 +431,20 @@ def profiling_analyse(device_id, time_before_launch):
             ["awk", "{print $2}"],
             ["head", "-n1"],
         ]
+        job_file = None
         for _ in range(200):
             p = exec_cmds_with_pipe(cmd_list)
             if p[0].decode('utf8').strip() == '':
                 time.sleep(1)
             else:
-                break
-        try:
-            job_file = p[0].decode('utf8').strip().split('/')[-2]
-        except BaseException:
-            logging.warning("failed to decode profiling result")
+                try:
+                    job_file = p[0].decode('utf8').strip().split('/')[-2]
+                    break
+                except BaseException:
+                    logging.warning("failed to decode profiling result")
+                    time.sleep(1)
+
+        if job_file is None:
             return None
         logging.debug("job file is: %s", job_file)
 
