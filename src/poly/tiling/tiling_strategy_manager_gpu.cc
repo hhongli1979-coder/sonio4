@@ -481,7 +481,7 @@ void ReduceStrategy::AkgReduceLibStrategyOnGpu() {
     injective_threads = ty_range.first * coef;
     if (total_reduce_size < warp_sizes_) {
       // we increase thread y for small reduction cases
-      while ((coef < max_coef) && (total_injective_size % injective_threads == 0) && 
+      while ((coef < max_coef) && (total_injective_size % injective_threads == 0) &&
              (total_injective_size / injective_threads > min_blocks)) {
         coef *= 2;
         injective_threads = ty_range.first * coef;
@@ -810,7 +810,8 @@ void GpuStrategy::SetCoalescedAccess() {
     return;
   }
 
-  if (analyzer_->scop_info_.user_config_.GetEnableAkgReduceLib() || analyzer_->scop_info_.user_config_.GetEnableMatmul()) {
+  if (analyzer_->scop_info_.user_config_.GetEnableAkgReduceLib() ||
+      analyzer_->scop_info_.user_config_.GetEnableMatmul()) {
     return;
   }
 
@@ -838,7 +839,6 @@ void GpuStrategy::SetCoalescedAccess() {
     return;
   }
 }
-
 
 void GpuStrategy::AddGpuConstraint() {
   ShowOptions();
@@ -868,14 +868,14 @@ void GpuStrategy::AddGpuConstraint() {
   }
   // tensor of tensor
   bool need_injective_speed_up = true;
-  if ((template_ == Template::PURE_ELEM || template_ == Template::BROADCAST_OP) &&
+  if ((template_ == Template::PURE_ELEM || template_ == Template::BROADCAST_OP || template_ == Template::EXTERN_CALL) &&
       analyzer_->scop_info_.analysis_result_.GetTensorOfTensor()) {
     SetCoalescedAccess();
     need_injective_speed_up = !NeedModifyOrderOfAxis();
   }
 
   InnerThreadOuterBlock();
-  if (template_ == Template::PURE_ELEM && need_injective_speed_up) {
+  if ((template_ == Template::PURE_ELEM || template_ == Template::EXTERN_CALL) && need_injective_speed_up) {
     InjectiveSpeedup();
   }
 
@@ -1142,8 +1142,9 @@ void GpuStrategy::BuildAxesQueue() {
       axis->block_constraints.map_extent_ = 1;
       axis->thread_constraints.map_extent_ = 1;
       std::stringstream ss;
-      ss << "Axis " << axis->index << "_" << axis->dim_axis << " Coincidence = 0 and Akg-reduce-lib not enabled, disable block/thread mapping.";
-      analyzer_->GetTileLogger().AppendLog(GPU_MAPPING,  ss);
+      ss << "Axis " << axis->index << "_" << axis->dim_axis
+         << " Coincidence = 0 and Akg-reduce-lib not enabled, disable block/thread mapping.";
+      analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
     }
   });
 }
@@ -1279,7 +1280,7 @@ void GpuStrategy::InnerThreadOuterBlock() {
   // If all axes for block mapping are element-wise, we can map them in any order
   // so we need a greedy algorithm to map the most blocks;
   // otherwise, we can simply map from outer to inner in sequence.
-  if (template_ == Template::PURE_ELEM) {
+  if (template_ == Template::PURE_ELEM || template_ == Template::EXTERN_CALL) {
     std::map<int64_t, std::vector<size_t>, std::greater<int64_t>> sorted_by_gcd;
     for (size_t i = pending_axes_.size() - 1; i >= ori_size; --i) {
       auto block_limit = i == 0 ? max_x_dim_block_ : max_y_z_dim_block_;
@@ -1595,6 +1596,10 @@ void GpuStrategy::DetermineTemplate() {
     bool is_pure_elem =
       (analyzer_->GetAxesContainsAttr(AT_BROADCAST).empty() && analyzer_->GetAxesContainsAttr(AT_TRANSFORM).empty());
     template_ = has_transpose ? Template::TRANSPOSE_OP : is_pure_elem ? Template::PURE_ELEM : Template::BROADCAST_OP;
+    if (template_ == Template::PURE_ELEM &&
+        analyzer_->scop_info_.analysis_result_.GetOpTemplate() == Template::EXTERN_CALL) {
+      template_ = Template::EXTERN_CALL;
+    }
     return;
   }
 
