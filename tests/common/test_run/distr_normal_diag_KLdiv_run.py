@@ -16,7 +16,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.prob_program.distribution import normal_diag
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def KLdiv_op(mean, scale):

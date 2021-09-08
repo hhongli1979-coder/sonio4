@@ -17,7 +17,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import axpy
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def axpy_run(shape1, shape2, alpha, dtype, attrs):
     """axpy_run implementation"""

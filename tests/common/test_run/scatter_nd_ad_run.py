@@ -16,7 +16,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.utils import validation_check as vc_util
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.test_op.scatter_nd_ad import scatter_nd_ad
 
 np.set_printoptions(precision=2)

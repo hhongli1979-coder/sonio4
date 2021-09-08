@@ -19,7 +19,7 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import apply_rms_prop
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def apply_rms_prop_run(shape, dtype, lr, momentum, rho, epsilon, attrs=None):

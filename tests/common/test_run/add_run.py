@@ -18,8 +18,8 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.math import add
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
-from tests.common.test_utils import compute_blockdim
+from akg.utils.gen_random import random_gaussian
+from akg.utils.test_utils import compute_blockdim
 
 def add_run(shape1, shape2, dtype, kernel_name="add", scale=1.0, attrs={}, polyhedral=True):
     if type(scale) is not float or not int:

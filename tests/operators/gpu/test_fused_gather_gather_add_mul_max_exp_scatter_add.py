@@ -18,7 +18,7 @@ from akg.utils import kernel_exec as utils
 from akg.ops.array_gpu.fused_gather_gather_add_mul_max_exp_scatter_add import fused_gather_gather_add_mul_max_exp_scatter_add
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 import numpy as np
 from copy import deepcopy
 

@@ -15,7 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.math import less
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def less_run(shapes, dtype, kernel_name, attrs, cce_path="./"):

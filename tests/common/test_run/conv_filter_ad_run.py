@@ -17,7 +17,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import conv_filter_ad
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 import os
 from akg.utils.kernel_exec import gen_kernel_name
 from tests.common.base import get_rtol_atol

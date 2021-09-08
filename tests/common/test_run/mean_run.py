@@ -12,18 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import math
 import numpy as np
-from akg import tvm
 from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from akg.ops.math import mean
 from akg.utils import kernel_exec as utils
 from akg.utils.result_analysis import akg_fp16_mean
 from akg.utils.dsl_create import get_reduce_out_shape
 from akg.utils.format_transform import get_bytes
-from tests.common.test_utils import process_dynamic_shape
+from akg.utils.test_utils import process_dynamic_shape
 
 def compute_blockdim(shape, axis, dtype):
     # strategy: all the shape except reduce axis can be used for multicore

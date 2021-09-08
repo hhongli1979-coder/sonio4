@@ -15,7 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.roi_align_ad import roi_align_ad
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def roi_align_ad_run(data_shape, num_rois, dtype, pooled_size, spatial_scale, sample_ratio, attrs=None):
     rois_shape = (num_rois, 5)

@@ -12,14 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import os
-
 import numpy as np
 import akg.topi
 import akg.topi.testing
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import group_conv
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def group_conv_run(N, H, W, CI, CO, group, KH, KW, PAD_H, PAD_W, SH, SW, cutH, cutCo, cutM, cutK, cutN, attrs):
     block_size = 16

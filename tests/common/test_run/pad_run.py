@@ -20,7 +20,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import pad
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def pad_run(shape, paddings, dtype, padtype, kernel_name, attrs):
     if 'tuning' in attrs.keys():

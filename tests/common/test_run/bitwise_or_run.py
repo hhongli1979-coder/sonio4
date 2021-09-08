@@ -15,7 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.bitwise_or import bitwise_or
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def bitwise_or_run(x_shape, x_dtype, y_shape, y_dtype, attrs):

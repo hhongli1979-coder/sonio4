@@ -16,7 +16,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.math import rsqrt
-from tests.common.gen_random import random_gaussian, gen_epsilon
+from akg.utils.gen_random import random_gaussian, gen_epsilon
 
 def rsqrt_run(shape, dtype, kernel_name, attrs, cce_path="./"):
     if 'tuning' in attrs.keys():

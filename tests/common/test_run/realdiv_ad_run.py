@@ -16,7 +16,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.tensorio import compare_tensor
 import numpy as np
 from tests.common.test_op.realdiv_ad import realdiv_ad
-from tests.common.gen_random import random_gaussian, gen_epsilon
+from akg.utils.gen_random import random_gaussian, gen_epsilon
 
 def realdiv_ad_run(ashape, bshape, dtype, kernel_name, attrs):
     if 'tuning' in attrs.keys():

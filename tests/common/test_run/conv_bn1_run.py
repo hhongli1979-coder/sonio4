@@ -14,12 +14,11 @@
 
 """ conv_bn1 run function """
 
-import os
 import numpy as np
 from akg.utils import kernel_exec as utils
 
 from akg.ops.nn import conv_bn1
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.test_run.conv_utils import conv_param_prepare, conv_shape_4d, conv_forward_naive, conv_tensor_4d_to_5d
 from akg.utils import validation_check as vc_util
 from tests.common.base import get_rtol_atol

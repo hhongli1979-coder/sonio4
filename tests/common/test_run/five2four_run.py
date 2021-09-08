@@ -18,7 +18,7 @@ from akg.utils import kernel_exec as utils
 from akg.ops.array import five2four
 from akg import tvm
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 import math
 def compute_blockdim(shape):
     size = 1

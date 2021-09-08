@@ -16,7 +16,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.tensorio import compare_tensor
 import numpy as np
 from tests.common.test_op import detection_four2five
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def detection_four2five_np(bs_i):
     shape_i = [bs_i, 8732 * 4]

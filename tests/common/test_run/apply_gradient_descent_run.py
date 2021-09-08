@@ -12,11 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import numpy as np
-
 from akg.utils import kernel_exec as utils
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.tensorio import compare_tensor
 from tests.common.test_op.apply_gradient_descent import apply_gradient_descent
 

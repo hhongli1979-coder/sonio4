@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.prob_program import distr_bernoulli_logprob_ad
 from scipy.stats import bernoulli, uniform
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from numpy.random import seed
 
 

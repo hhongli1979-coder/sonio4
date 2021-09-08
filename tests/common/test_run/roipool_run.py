@@ -16,7 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import roipool
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def roipool_run(shape, roibox, pooled_shape, dtype, attrs, cce_path="./"):
     mod, output_shape = roipool.roipool(shape, roibox, pooled_shape, dtype, attrs=attrs)

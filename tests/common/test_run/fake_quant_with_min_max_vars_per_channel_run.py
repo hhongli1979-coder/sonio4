@@ -18,7 +18,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import fake_quant_with_min_max_vars_per_channel
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.base import get_rtol_atol
 
 def fake_quant_with_min_max_vars_per_channel_run(shape_input, shape_min, shape_max, dtype, num_bits=8,

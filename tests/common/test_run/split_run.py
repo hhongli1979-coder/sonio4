@@ -16,7 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import split
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def split_run(shape, num_or_size_splits, split_axis, dtype, attrs):
     op_attrs = [num_or_size_splits, split_axis]

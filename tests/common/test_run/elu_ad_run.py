@@ -17,7 +17,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.test_op import elu_ad
 from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def elu_ad_execute(shape, dtype, attrs):
     exp_output, heads, inputs, args = gen_data(dtype, shape)

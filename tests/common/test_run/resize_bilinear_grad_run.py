@@ -15,7 +15,7 @@
 import akg.tvm
 import numpy as np
 from tests.common.test_op import resize_bilinear_grad
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from akg.utils import kernel_exec as utils
 import math
 from tests.common.tensorio import compare_tensor

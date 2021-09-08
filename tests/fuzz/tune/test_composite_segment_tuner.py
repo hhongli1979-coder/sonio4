@@ -31,7 +31,7 @@ from tests.prev_version_auto_tune.job import launch_json
 from tests.prev_version_auto_tune.runner import get_attr_from_config
 from akg.utils import kernel_exec as utils
 import akg.composite.peel as pt
-from tests.common.gen_json_data import gen_json_data
+from akg.utils.gen_json_data import gen_json_data
 from tests.st.composite.test_composite_json import _compare_func
 
 logging.getLogger().setLevel(logging.INFO)

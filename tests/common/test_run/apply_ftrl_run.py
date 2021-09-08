@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 import numpy as np
 from tests.common.test_op.apply_ftrl import apply_ftrl
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def apply_ftrl_run(shape, dtype, attrs=None):

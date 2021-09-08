@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 import numpy as np
 from tests.common.test_op.apply_proximal_adagrad import apply_proximal_adagrad
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.test_run.apply_proximal_gradient_descent_run import apply_proximal_gradient_descent_impl
 
 

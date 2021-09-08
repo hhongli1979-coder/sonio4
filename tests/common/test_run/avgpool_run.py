@@ -17,7 +17,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import avgpool
 from akg.utils.dsl_create import cal_pad_shapes_by_strategy
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def benchmark(input, kernel, stride, pad):
     sh, sw = stride

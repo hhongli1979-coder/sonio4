@@ -18,7 +18,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import fused_layer_norm_grad as op
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def fused_layer_norm_grad_execute(shape, begin_norm_axis, begin_params_axis, dtype, attrs):
     in_rank = len(shape)

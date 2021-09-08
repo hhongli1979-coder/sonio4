@@ -16,8 +16,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import bounding_box_encode
-import copy
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 COORDINATES_LEN = 4
 COORDINATES_PAD_LEN = 8

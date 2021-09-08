@@ -18,7 +18,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.tensorio import compare_tensor
 from tests.common.test_op import sgd
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def sgd_run(shape, dtype, nesterov=False, dampening=0.0, weight_decay=0.0, lr_mat=0.1, momt_mat=0.9, attrs=None):
     """run function for dsl function sgd."""

@@ -12,7 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import math
 import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
@@ -20,9 +19,9 @@ from tests.common.test_op import argmin
 from akg.ops.math import argmax
 from tests.common.base import get_rtol_atol
 from akg.utils.dsl_create import get_reduce_out_shape
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from akg import tvm
-from tests.common.test_utils import compute_blockdim
+from akg.utils.test_utils import compute_blockdim
 
 
 def common_run(shape, dtype, axis, attrs, method):

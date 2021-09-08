@@ -18,7 +18,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.test_op import maximum
 from akg.utils import validation_check as vc_util
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def maximum_run(shape1, shape2, dtype, attrs):
     """maximum_run"""

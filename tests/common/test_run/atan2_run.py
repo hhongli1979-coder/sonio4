@@ -18,7 +18,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import atan2
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.base import get_rtol_atol
 
 def atan2_run(shape1, dtype1, shape2, dtype2, attrs):

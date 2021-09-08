@@ -15,7 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import SecondOrder_diag_combine_matrix
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def diag_combine_matrix_run(shape, dtype, attrs):
     """

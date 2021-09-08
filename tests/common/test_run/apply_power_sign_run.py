@@ -16,7 +16,7 @@ import numpy as np
 
 from akg.utils import kernel_exec as utils
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.tensorio import compare_tensor
 from tests.common.test_op.apply_power_sign import apply_power_sign
 

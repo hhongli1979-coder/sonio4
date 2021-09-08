@@ -18,7 +18,7 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import lin_space
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def lin_space_run(shape_assist, shape_scalar,  dtype_assit, dtype_num, attrs):
     """lin_space_run implementation"""

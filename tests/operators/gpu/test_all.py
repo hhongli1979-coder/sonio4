@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License
 
-from tests.common.test_utils import gen_random_shape
+from akg.utils.test_utils import gen_random_shape
 
 from tests.operators.gpu.test_ms_add import test_ms_add
 from tests.operators.gpu.test_ms_addn import test_ms_addn
@@ -50,8 +50,6 @@ from tests.operators.gpu.test_ms_reduce_max import test_ms_reduce_max
 from tests.operators.gpu.test_ms_reduce_min import test_ms_reduce_min
 from tests.operators.gpu.test_ms_reduce_and import test_ms_reduce_and
 from tests.operators.gpu.test_ms_reduce_or import test_ms_reduce_or
-from tests.operators.gpu.test_ms_cumsum import test_ms_cumsum
-from tests.operators.gpu.test_ms_cumprod import test_ms_cumprod
 from tests.operators.gpu.test_ms_conv import test_ms_conv
 from tests.operators.gpu.test_ms_gather import test_ms_gather
 from tests.operators.gpu.test_ms_gather_nd import test_ms_gather_nd

@@ -16,7 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import floormod
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def mod_run(shape, dtype, kernel_name, attrs, cce_path="./"):
     if 'tuning' in attrs.keys():

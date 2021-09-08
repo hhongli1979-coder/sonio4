@@ -14,7 +14,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.math_gpu.less_equal import less_equal
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.tensorio import compare_tensor
 
 

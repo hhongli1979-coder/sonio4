@@ -16,8 +16,7 @@ import os
 import logging
 from akg import composite
 from akg.utils import kernel_exec as utils
-from tests.common.gen_json_data import gen_json_data
-from tests.common.base import get_rtol_atol
+from akg.utils.gen_json_data import gen_json_data
 from tests.common.tensorio import compare_tensor
 
 

@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.math import realdiv
 from akg.utils.dsl_create import produce_shapes
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def gen_expect(input1, input2):
     a, b, out_shape = produce_shapes(input1.shape, input2.shape)

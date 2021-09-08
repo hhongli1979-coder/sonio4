@@ -17,7 +17,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import clip
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def clip_run(shape, min_val, max_val, dtype, attrs):
     """clip_run"""

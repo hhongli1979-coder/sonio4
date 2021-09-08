@@ -12,10 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License
 import numpy as np
-from tests.common.gen_random import random_gaussian
 from akg.utils import kernel_exec as utils
-from akg.utils.result_analysis import gpu_profiling
-from akg.utils.format_transform import to_tvm_nd_array
 from akg.ops.array_gpu.standard_normal import standard_normal
 
 def gen_data(shape):

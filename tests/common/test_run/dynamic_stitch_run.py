@@ -14,11 +14,9 @@
 
 import numpy as np
 from tests.common.tensorio import compare_tensor
-import akg
-import akg.tvm
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import dynamic_stitch
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def dynamic_stitch_run(indices_shape, data_shape, indices_dtype, dtype, attrs):

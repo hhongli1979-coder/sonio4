@@ -17,7 +17,7 @@ import akg.topi
 import akg.topi.testing
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import depthwise
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def depthwise_run(N, H, W, CI, k_ch, KH, KW, PAD_H, PAD_W, SH, SW, attrs=None):
     conv_dtype = 'float16'

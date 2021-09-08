@@ -19,7 +19,7 @@ import akg.topi.testing
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import group_conv_ad
 import time
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def compare(out_data, expect):
     data_len = expect.size

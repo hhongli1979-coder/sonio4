@@ -18,8 +18,8 @@ from akg.utils import kernel_exec as utils
 from akg.ops.array_gpu import gather
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array
-from tests.common.gen_random import random_gaussian, gen_indices_gather
-from tests.common.test_utils import gather_np
+from akg.utils.gen_random import random_gaussian, gen_indices_gather
+from akg.utils.test_utils import gather_np
 import numpy as np
 
 

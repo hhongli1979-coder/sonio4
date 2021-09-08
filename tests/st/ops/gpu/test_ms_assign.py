@@ -14,7 +14,7 @@
 import numpy as np
 from akg.ms.gpu import assign
 from akg.utils import kernel_exec as utils
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def gen_data(dtype, ref_shape, val_shape):

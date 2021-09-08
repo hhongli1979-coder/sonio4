@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import load_im2col
 from akg.utils.result_analysis import allclose_nparray
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def load_im2col_run(fmap_shape, kernel_shape, stride, padding, dtype, attrs):
     block_size = 16
