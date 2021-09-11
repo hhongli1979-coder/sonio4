@@ -367,6 +367,16 @@ def standard_normal(poly_sch, fuzz_shape=None, mind_trick_str=''):
     test_ms_standard_normal(1, (1987, 64), poly_sch=True)
     test_ms_standard_normal(2, (5025, 64, 3), poly_sch=True)
 
+    
+def cumsum(poly_sch, fuzz_shape=None, mind_trick_str=''):
+    test_ms_cumsum((65, 49, 21), "float32", axis=2, poly_sch=poly_sch)
+    test_ms_cumsum((65, 49, 21), "float16", axis=1, poly_sch=poly_sch)
+
+
+def cumprod(poly_sch, fuzz_shape=None, mind_trick_str=''):
+    test_ms_cumprod((65, 49, 21), "float32", axis=2, poly_sch=poly_sch)
+    test_ms_cumprod((65, 49, 21), "float16", axis=1, poly_sch=poly_sch)
+
 
 def gather(poly_sch, fuzz_shape=None, mind_trick_str=''):
     test_ms_gather((19717, 8, 1), 'float32', (108365, ), 'int32', 0, poly_sch=True)
@@ -507,7 +517,8 @@ if __name__ == '__main__':
               "log": log, "max": maximum, "min": minimum, "mul": mul, "neg": neg, "pow": pow,
               "reciprocal": reciprocal, "round": round, "rsqrt": rsqrt, "select": select, "sqrt": sqrt,
               "sub": sub, "reduce_max": reduce_max, "reduce_min": reduce_min, "reduce_and":reduce_and,
-              "reduce_or":reduce_or, "reduce_sum": reduce_sum, "reduce_prod":reduce_prod, "expand_dims": expand_dims, "one_hot": one_hot,
+              "reduce_or":reduce_or, "reduce_sum": reduce_sum, "reduce_prod":reduce_prod,
+              "cumsum": cumsum, "cumprod": cumprod, "expand_dims": expand_dims, "one_hot": one_hot,
               "reshape": reshape, "tile": tile, "trans_data": trans_data,
               "conv": conv, "gather":gather, "gather_nd":gather_nd,
               "tensor_scatter_add":tensor_scatter_add,
