@@ -23,7 +23,7 @@ from akg.ops.nn.maxpool_ad import maxpool_ad_no_custom_diff_poly_all_max
 from akg.utils.dsl_create import cal_pad_shapes_by_strategy
 import itertools
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def maxpool_ad_run(shape, kernel, stride, pad, dtype, optimized, polyhedral=False, first_max=True, attrs=None):

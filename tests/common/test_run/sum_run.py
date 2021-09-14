@@ -20,7 +20,7 @@ from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
 from akg.utils.result_analysis import np_bisect_sum
 from akg.utils.dsl_create import get_reduce_out_shape
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 import math
 
 def compute_blockdim(shape):

@@ -18,7 +18,7 @@ import logging
 from tests.common.tensorio import compare_tensor
 import numpy as np
 from akg.utils import kernel_exec as utils
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 logging.basicConfig(level=logging.DEBUG)
 
 

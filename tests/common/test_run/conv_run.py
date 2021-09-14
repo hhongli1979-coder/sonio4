@@ -13,19 +13,16 @@
 # limitations under the License.
 
 import os
-import sys
-import math
 import numpy as np
 from akg import tvm
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import conv
 from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.test_run.conv_utils import conv_param_prepare, conv_shape_4d, conv_forward_naive, conv_tensor_4d_to_5d
 from akg.utils import validation_check as vc_util
 from akg.utils.kernel_exec import gen_kernel_name
-from tests.common.test_utils import compute_blockdim
 
 
 def conv_run(fmap_shape, filter_shape, pad, stride, dilation, use_bias=False, attrs=None, dump_data=False):

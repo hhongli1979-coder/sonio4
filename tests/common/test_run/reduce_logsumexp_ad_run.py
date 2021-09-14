@@ -17,7 +17,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.test_op.reduce_logsumexp_ad import reduce_logsumexp_ad
 from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from akg.utils.dsl_create import get_reduce_out_shape
 
 

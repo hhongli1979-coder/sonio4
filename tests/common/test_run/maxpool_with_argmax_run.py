@@ -21,7 +21,7 @@ from akg.ops.nn import maxpool
 from akg.utils.dsl_create import cal_pad_shapes_by_strategy, get_value
 from akg import tvm
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 import math
 def compute_blockdim(shape):
     size = 0

@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import two2fractal
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def two2fractal_execute(dim_size, format, dtype, attrs):
     # Generate data

@@ -14,14 +14,13 @@
 
 """bias_add_run"""
 
-import math
 import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import bias_add
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.base import get_rtol_atol
-from tests.common.test_utils import compute_blockdim
+from akg.utils.test_utils import compute_blockdim
 
 
 def bias_add_run(shape, data_format, dtype, attrs):

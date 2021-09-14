@@ -17,7 +17,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import batch_reindex_layer
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def batch_reindex_layer_run(shape, permut, dtype, attrs):
     """batch_reindex_layer_run"""

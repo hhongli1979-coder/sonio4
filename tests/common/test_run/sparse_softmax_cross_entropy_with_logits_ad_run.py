@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import sparse_softmax_cross_entropy_with_logits_ad
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def np_sparse_softmax_cross_entropy_with_logits_ad(shape1, dtype1, shape2, dtype2, reduction="mean", scale=1.0):
     logits = random_gaussian(shape2, miu=0, sigma=1).astype(dtype2)

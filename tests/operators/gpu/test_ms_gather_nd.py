@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License
-from copy import deepcopy
 
 from tests.common.base import get_rtol_atol
 from tests.common.tensorio import compare_tensor
@@ -19,8 +18,8 @@ from akg.utils import kernel_exec as utils
 from akg.ops.array_gpu import gather_nd
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array
-from tests.common.gen_random import random_gaussian, gen_indices_gather_nd
-from tests.common.test_utils import gather_nd_np
+from akg.utils.gen_random import random_gaussian, gen_indices_gather_nd
+from akg.utils.test_utils import gather_nd_np
 import numpy as np
 
 

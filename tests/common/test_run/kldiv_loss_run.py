@@ -16,7 +16,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.tensorio import compare_tensor
 import numpy as np
 from tests.common.test_op import kldiv_loss
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from akg.utils.dsl_create import get_reduce_out_shape
 
 

@@ -15,7 +15,7 @@
 from datetime import datetime
 import logging
 from enum import Enum
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import matmul

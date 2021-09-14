@@ -16,7 +16,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import assign
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def assign_run(ref_shape, val_shape, dtype, kernel_name, attrs, cce_path="./"):

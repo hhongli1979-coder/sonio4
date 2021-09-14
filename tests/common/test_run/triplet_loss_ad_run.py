@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 import numpy as np
 from tests.common.test_op import triplet_loss_grad
 from tests.common.test_op import triplet_loss_ad
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def triplet_loss_grad_run(shape, dtype, margin=12.0, kernel_name="triplet_loss_grad", attrs={}):
     if 'tuning' in attrs.keys():

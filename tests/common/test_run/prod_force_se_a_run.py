@@ -15,11 +15,9 @@
 from akg.utils import kernel_exec as utils
 import numpy as np
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.base import get_rtol_atol
 from akg.ms.cce import prod_force_se_a
-
-import random
 
 
 def gen_data(input_shapes):

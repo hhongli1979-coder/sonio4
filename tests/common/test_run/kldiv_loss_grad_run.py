@@ -16,7 +16,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import kldiv_loss_grad
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def kldiv_loss_grad_run(shape, dtype, kernel_name="kldiv_loss_grad", attrs=None):

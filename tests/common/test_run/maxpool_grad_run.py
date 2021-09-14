@@ -19,7 +19,7 @@ from akg.ops.nn import maxpool_grad
 from akg.utils.dsl_create import cal_pad_shapes_by_strategy
 from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def maxpool_benchmark(input, kernel, stride, pad):

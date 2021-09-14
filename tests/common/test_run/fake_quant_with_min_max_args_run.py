@@ -18,7 +18,6 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.fake_quant_with_min_max_args import fake_quant_with_min_max_args
-from tests.common.gen_random import random_gaussian
 from tests.common.base import get_rtol_atol
 
 def fake_quant_with_min_max_args_run(shape, dtype, min, max, num_bits, 

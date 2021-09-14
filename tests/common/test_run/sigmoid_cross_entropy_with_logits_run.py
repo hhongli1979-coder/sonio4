@@ -20,7 +20,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import sigmoid_cross_entropy_with_logits
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def sigmoid_cross_entropy_with_logits_run(shape1, dtype1, shape2, dtype2, kernel_name, attrs):
     if 'tuning' in attrs.keys():

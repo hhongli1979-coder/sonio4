@@ -16,7 +16,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import prelu_grad
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def prelu_grad_run(shape, w_shape, dtype, rtol, attrs):
     if 'tuning' in attrs.keys():

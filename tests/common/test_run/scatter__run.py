@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import scatter_
 from akg.utils import validation_check as vc_util
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def scatter__run(index_shape, src_shape, dim, output_shape, value, index_dtype, dtype, attrs):

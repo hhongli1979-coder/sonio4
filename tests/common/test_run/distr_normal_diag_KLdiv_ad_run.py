@@ -16,7 +16,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.prob_program import distr_normal_diag_KLdiv_ad
-from tests.common.gen_random import random_gaussian, gen_epsilon
+from akg.utils.gen_random import random_gaussian, gen_epsilon
 from tests.common.base import get_rtol_atol
 
 

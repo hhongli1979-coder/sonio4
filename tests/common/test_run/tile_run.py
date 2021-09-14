@@ -17,7 +17,7 @@ import numpy as np
 from akg.ops.array import tile
 from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def tile_execute(shape, dtype, multiples, attrs):
     if 'tuning' in attrs.keys():

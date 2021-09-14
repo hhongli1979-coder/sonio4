@@ -16,7 +16,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.tensorio import compare_tensor
 import numpy as np
 from tests.common.test_op.assign_sub import assign_sub
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def assign_sub_run(shape, dtype, attrs):
     if 'tuning' in attrs.keys():

@@ -18,10 +18,9 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import fused_batch_norm
-from akg import tvm
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
-from tests.common.test_utils import process_dynamic_shape, compute_blockdim
+from akg.utils.gen_random import random_gaussian
+from akg.utils.test_utils import process_dynamic_shape, compute_blockdim
 
 
 DYNAMIC_SETDIM_MAP = {

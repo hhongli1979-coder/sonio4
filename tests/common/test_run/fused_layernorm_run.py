@@ -17,7 +17,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.test_op import fused_layernorm as op
 from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def fused_layernorm_execute(shape_x, begin_norm_axis, begin_params_axis, dtype, attrs):
     if 'tuning' in attrs.keys():

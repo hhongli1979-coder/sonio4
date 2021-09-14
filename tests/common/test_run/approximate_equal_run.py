@@ -15,7 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op.approximate_equal import approximate_equal
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def approximate_equal_run(x_shape, x_dtype, y_shape, y_dtype, tolerance=None, attrs=None):

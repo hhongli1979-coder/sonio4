@@ -18,7 +18,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import dense
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def dense_run(batch, in_dim, out_dim, dtype, bias, attrs):
     """run function for dsl function dense."""

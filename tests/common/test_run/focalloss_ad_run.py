@@ -21,7 +21,7 @@ from tests.common.test_run.focal_loss_run import softmax as softmax_np
 from tests.common.test_run.focal_loss_run import logsoftmax as logsoftmax_np
 from tests.common.test_op.focalloss_ad import focalloss_ad
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def softmax(x):
     mv = np.max(x, axis=-1, keepdims=True)

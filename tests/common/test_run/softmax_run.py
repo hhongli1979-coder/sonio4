@@ -16,7 +16,6 @@
 sqrt run define
 """
 
-import math
 import numpy as np
 import akg
 from akg.ops.nn import softmax
@@ -24,7 +23,7 @@ from akg.utils import kernel_exec as utils
 from akg.utils.format_transform import get_bytes
 from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def compute_blockdim(shape, axis, dtype):
     # strategy: all the shape before reduce axis can be used for multicore

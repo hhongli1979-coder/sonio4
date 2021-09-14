@@ -15,7 +15,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import softmax_ad
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def softmax_grad_expect(inputs, input_head):
     inputsSub = inputs - np.max(inputs, axis=-1, keepdims=True)

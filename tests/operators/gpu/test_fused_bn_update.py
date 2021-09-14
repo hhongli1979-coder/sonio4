@@ -15,11 +15,10 @@
 """ test_fused_bn_update """
 from __future__ import absolute_import
 import numpy as np
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from akg.utils import kernel_exec as utils
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array
-from tests.common.tensorio import compare_tensor
 from tests.common.test_op.resnet.fused_bn_update import fused_bn_update
 
 def gen_data(shape, dtype):

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License
 import numpy as np
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def resize_nearest_grad(grad, size, align_corners, dtype):
     inshape = grad.shape

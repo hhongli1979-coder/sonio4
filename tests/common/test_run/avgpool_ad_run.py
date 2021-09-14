@@ -19,7 +19,7 @@ from . import avgpool_run
 from . import avgpool_grad_run
 from tests.common.test_op.avgpool_ad import avgpool_ad
 from tests.common.test_op.avgpool_ad import avgpool_ad_no_custom_diff_manual_schedule
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def avgpool_ad_run(shape, kernel, stride, pad, dtype, polyhedral=False, attrs=None):
     support_list = {"float16": np.float16, "float32": np.float32}

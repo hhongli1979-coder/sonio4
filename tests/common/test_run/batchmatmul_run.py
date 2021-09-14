@@ -12,7 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import math
 import logging
 import numpy as np
 import akg
@@ -22,7 +21,7 @@ from tests.common.base import get_rtol_atol
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import batchmatmul
 from akg.utils.result_analysis import result_compare
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 logging.basicConfig(level=logging.DEBUG)
 

@@ -16,7 +16,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import fractal2two
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def fractal2two_execute(dim_size, shape_origin, format, dtype, out_dtype, attrs):
     supportFracalList = ['zN', 'zZ']

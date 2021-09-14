@@ -15,7 +15,7 @@
 from __future__ import absolute_import
 import numpy as np
 from akg.utils import kernel_exec as utils
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array
 from tests.operators.gpu.test_fused_pattern_grad import relu_grad_np, bn_beta_grad_np, bn_gamma_grad_np

@@ -14,7 +14,7 @@
 
 from akg.utils import kernel_exec as utils
 import numpy as np
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.test_op import reduce_max_ad
 from tests.common.test_op.reduce_max_ad import reduce_max_ad
 from tests.common.test_op.reduce_max_ad import reduce_max_ad_optimized

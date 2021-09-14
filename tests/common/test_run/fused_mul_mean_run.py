@@ -16,7 +16,7 @@ import numpy as np
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.math import mul, mean
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def mul_mean(first_input, second_input, axis=None, keepdims=False):
     temp = mul.mul(first_input, second_input)

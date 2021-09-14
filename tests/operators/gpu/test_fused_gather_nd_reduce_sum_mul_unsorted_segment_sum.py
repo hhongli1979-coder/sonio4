@@ -18,9 +18,9 @@ from akg.utils import kernel_exec as utils
 from akg.ops.array_gpu import fused_gather_nd_reduce_sum_mul_unsorted_segment_sum
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 import numpy as np
-from copy import deepcopy
+
 
 def gen_data(shape1, shape2, shape3, shape4, data_type, indices_type, axis, keepdims, num):
     input1 = random_gaussian(shape1).astype(data_type)

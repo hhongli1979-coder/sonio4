@@ -18,8 +18,8 @@ from akg.utils import kernel_exec as utils
 from akg.ops.array_gpu import tensor_scatter_add
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array
-from tests.common.gen_random import random_gaussian, gen_indices_tensor_scatter_add
-from tests.common.test_utils import tensor_scatter_add_np
+from akg.utils.gen_random import gen_indices_tensor_scatter_add
+from akg.utils.test_utils import tensor_scatter_add_np
 import numpy as np
 
 

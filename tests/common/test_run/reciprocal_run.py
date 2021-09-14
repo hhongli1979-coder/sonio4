@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.math import reciprocal
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian, gen_epsilon
+from akg.utils.gen_random import random_gaussian, gen_epsilon
 
 def reciprocal_execute(shape, dtype, attrs):
     if 'tuning' in attrs.keys():

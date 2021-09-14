@@ -18,7 +18,7 @@ from akg.utils import kernel_exec as utils
 from akg.ops.math import cast
 from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
-from tests.common.test_utils import compute_blockdim
+from akg.utils.test_utils import compute_blockdim
 
 def cast_run(shape, srcType, dstType, attrs):
     op_attrs = [dstType]

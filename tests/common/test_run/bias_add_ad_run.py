@@ -20,7 +20,7 @@ from akg.ops.nn import bias_add_ad
 from akg.ms.utils import DEFAULT
 from akg.utils.result_analysis import np_bisect_sum
 from tests.common.test_op import bias_add_ad_v2
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def gen_data(data_format, dtype, shape):
     """Generate data for testing the op"""

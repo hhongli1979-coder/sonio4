@@ -14,7 +14,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.math_gpu.reduce_max import reduce_max
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def gen_data(in_shape, in_dtype, axis, keepdims):

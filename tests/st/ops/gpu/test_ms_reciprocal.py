@@ -14,7 +14,7 @@
 import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.math.reciprocal import reciprocal
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def gen_data(shape1, in_dtype):

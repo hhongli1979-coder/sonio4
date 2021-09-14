@@ -18,7 +18,7 @@ from tests.common.base import get_rtol_atol
 from akg.utils import kernel_exec as utils
 from akg.ops.nn.batch_norm_ad import batch_norm_ad
 from . import fused_batch_norm_grad_run
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def batch_norm_ad_run(shape, dtype, eps, kernel_name, attrs):
     support_list = {"float16": np.float16, "float32": np.float32}

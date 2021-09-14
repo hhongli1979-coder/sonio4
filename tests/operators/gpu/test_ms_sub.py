@@ -12,7 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License
 import numpy as np
-from tests.common.gen_random import random_gaussian
 from akg.utils import kernel_exec as utils
 from tests.common.test_run.sub_run import gen_data
 from akg.utils.result_analysis import gpu_profiling

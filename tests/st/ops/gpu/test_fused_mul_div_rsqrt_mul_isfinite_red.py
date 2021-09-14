@@ -15,7 +15,7 @@
 from __future__ import absolute_import
 import numpy as np
 from akg.utils import kernel_exec as utils
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.tensorio import compare_tensor
 from tests.common.test_op.resnet.fused_mul_div_rsqrt_mul_isfinite_red import fused_mul_div_rsqrt_mul_isfinite_red
 

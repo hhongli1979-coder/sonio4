@@ -23,8 +23,8 @@ from collections import namedtuple
 import numpy as np
 import scipy as sp
 from akg.global_configs import get_ascend_meta_path, get_cuda_meta_path
-from tests.common.gen_random import random_gaussian, gen_indices
-from tests.common.test_utils import precheck, tensor_scatter_add_np, gather_np
+from akg.utils.gen_random import random_gaussian, gen_indices
+from akg.utils.test_utils import precheck, tensor_scatter_add_np, gather_np
 
 
 def get_attr(attr_desc, attr_type):
@@ -586,10 +586,16 @@ def gen_workspace_data(kernel_name, process):
     return workspace_tensors
 
 
-def gen_json_data(op_desc, with_compute=True):
+def gen_json_data(op_desc, with_compute=True,  input_for_mod=None):
     """Generating test data for composite json"""
     desc = json.loads(op_desc)
-    input_for_mod = []
+
+    if input_for_mod is None:
+        input_for_mod = []
+        gen_input = True
+    else:
+        gen_input = False
+
     input_dict = {}
     input_order = {}
     output_indexes = []
@@ -652,15 +658,18 @@ def gen_json_data(op_desc, with_compute=True):
         shape = [1] if not input_desc[0]["shape"] else input_desc[0]["shape"]
         dtype = input_desc[0]["data_type"]
         tensor_name = input_desc[0]["tensor_name"]
-        if tensor_name in clean_input:
-            item = np.zeros(shape).astype(dtype)
-        elif tensor_name in indices_input.keys():
-            item = gen_indices(indices_input[tensor_name])
+        if gen_input or (input_for_mod is None or idx >= len(input_for_mod)):
+            if tensor_name in clean_input:
+                item = np.zeros(shape).astype(dtype)
+            else:
+                item = random_gaussian(
+                    shape, miu=input_mean_value, sigma=0.1).astype(dtype)
+            input_for_mod.append(item)
+            input_dict[tensor_name] = item
         else:
-            item = random_gaussian(shape, miu=input_mean_value, sigma=0.1).astype(dtype)
-        input_for_mod.append(item)
+            input_dict[tensor_name] = input_for_mod[idx]
+
         input_order[tensor_name] = idx
-        input_dict[tensor_name] = item
         p.out("%s = np.array(input_dict.get('%s'))" % (tensor_name, tensor_name),
             new_line=False if idx == 0 else True)
         idx += 1
@@ -732,8 +741,9 @@ def gen_json_data(op_desc, with_compute=True):
     for output_desc in desc["output_desc"]:
         shape = [1] if not output_desc["shape"] else output_desc["shape"]
         dtype = output_desc["data_type"]
-        item = np.full(shape, np.nan, dtype)
-        input_for_mod.append(item)
+        if gen_input:
+            item = np.full(shape, np.nan, dtype)
+            input_for_mod.append(item)
         tensor_name = output_desc["tensor_name"]
         if tensor_name not in fake_output_tensors:
             real_idx = idx - out_nums

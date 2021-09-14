@@ -18,7 +18,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.test_op import minimum
 from akg.utils import validation_check as vc_util
 from tests.common.tensorio import compare_tensor
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def minimum_run(shape1, shape2, dtype, attrs):
     """minimum_run"""

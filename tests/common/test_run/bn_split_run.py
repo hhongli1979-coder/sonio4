@@ -20,7 +20,7 @@ from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import fused_batch_norm_split
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def bn_benchmark(data, gamma, beta, running_mean, running_var,
                  momentum, eps, part_num: int = 0):

@@ -13,7 +13,7 @@
 # limitations under the License
 import numpy as np
 from akg.ops.math_gpu.conv_fusion import conv_fusion
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from akg.utils import kernel_exec as utils
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array

@@ -16,7 +16,7 @@ import numpy as np
 import akg.topi
 import akg
 from akg.utils import kernel_exec as utils
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def bilinear_sample_nchw(inputss, indices, max_y, max_x):
     in_y = indices[2]

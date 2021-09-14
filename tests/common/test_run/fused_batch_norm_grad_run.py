@@ -18,7 +18,7 @@ from akg.ops.nn import fused_batch_norm_grad
 from akg.ops.nn import fused_batch_norm_grad_split
 from functools import reduce
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def benchmark(dy, data, mean, var, gamma, eps, data_format, axis):
     shape = data.shape

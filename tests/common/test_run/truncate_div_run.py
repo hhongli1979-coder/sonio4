@@ -20,7 +20,7 @@ from akg.utils import kernel_exec as utils
 from tests.common.tensorio import compare_tensor
 from tests.common.base import get_rtol_atol
 from tests.common.test_op import truncate_div
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def truncate_div_run(shape1, dtype1, shape2, dtype2, attrs):

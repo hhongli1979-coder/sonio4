@@ -13,7 +13,7 @@
 # limitations under the License
 import numpy as np
 from tests.common.test_op.batch_matmul import batch_matmul
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from akg.utils import kernel_exec as utils
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array

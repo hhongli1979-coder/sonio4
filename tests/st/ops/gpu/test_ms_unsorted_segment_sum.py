@@ -13,14 +13,13 @@
 # limitations under the License
 
 import numpy as np
-from copy import deepcopy
 from tests.common.base import get_rtol_atol
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from akg.ops.array_gpu import unsorted_segment_sum
 from akg.utils.result_analysis import gpu_profiling
 from akg.utils.format_transform import to_tvm_nd_array
-from tests.common.gen_random import random_gaussian, gen_indices_unsorted_segment_sum
+from akg.utils.gen_random import random_gaussian, gen_indices_unsorted_segment_sum
 
 
 def gen_data(shape1, dtype1, shape2, dtype2, num):

@@ -17,7 +17,7 @@ from tests.common.tensorio import compare_tensor
 import numpy as np
 from akg.ops.optimizers.apply_momentum import apply_momentum
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def apply_momentum_run(shape, dtype, use_nesterov=False, grad_scale=1.0, lr_mat=0.1, momt_mat=0.9, attrs=None):
     """

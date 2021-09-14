@@ -19,7 +19,7 @@ import numpy as np
 from akg.utils import kernel_exec as utils
 from akg.ops.nn import conv
 from tests.common.test_run.conv_utils import conv_forward_naive
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def conv_relu_run(fmap_shape, filter_shape, pad_, stride_, dilation_,
                   use_bias=False, Tile=None, attrs=None):

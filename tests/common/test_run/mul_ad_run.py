@@ -15,7 +15,7 @@
 from akg.utils import kernel_exec as utils
 from tests.common.tensorio import compare_tensor
 import numpy as np
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 from tests.common.test_op.mul_ad import mul_ad
 
 

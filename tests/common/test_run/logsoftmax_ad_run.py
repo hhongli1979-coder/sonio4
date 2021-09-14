@@ -15,7 +15,7 @@
 from akg.utils import kernel_exec as utils
 import numpy as np
 from tests.common.test_op import logsoftmax_ad
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 
 def logsoftmax_ad_run(shape, dtype, axis, kernel_name, attrs=None):

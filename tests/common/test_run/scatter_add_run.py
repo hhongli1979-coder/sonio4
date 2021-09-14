@@ -14,13 +14,12 @@
 
 """scatter_add_run"""
 import numpy as np
-from functools import reduce
 
 from tests.common.tensorio import compare_tensor
 from akg.utils import kernel_exec as utils
 from tests.common.test_op import scatter_add
 from tests.common.base import get_rtol_atol
-from tests.common.gen_random import random_gaussian
+from akg.utils.gen_random import random_gaussian
 
 def scatter_add_run(shape_ref, shape_indices, dtype_ref, dtype_indices, attrs=None):
     """scatter_add_run implementation"""
