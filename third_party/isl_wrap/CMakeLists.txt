@@ -86,8 +86,11 @@ set(ISL_SOURCES
     ${ISL_DIR}/isl_version.c
     ${ISL_DIR}/isl_vertices.c
     ${ISL_DIR}/print.c
-    ${ISL_DIR}/isl_gmp.c
-    ${ISL_DIR}/isl_val_gmp.c
+    ${ISL_DIR}/isl_imath.c
+    ${ISL_DIR}/isl_val_imath.c
+    ${ISL_DIR}/imath_wrap/gmp_compat.c
+    ${ISL_DIR}/imath_wrap/imath.c
+    ${ISL_DIR}/imath_wrap/imrat.c
 )
 
 # The isl library is included in the (shared)  library.
@@ -103,9 +106,9 @@ target_include_directories(
   ${ISL_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_BINARY_DIR}
-  ${GMP_INCLUDE_DIR}
+  ${ISL_DIR}/imath_wrap
 )
-target_link_libraries(isl_fixed ${GMP_LIBRARY})
+target_link_libraries(isl_fixed)
 
 # In order to print path as relative path in log, redefine macro __FILE__ as relative path
 function(file_macro_to_relative_path target_name)
