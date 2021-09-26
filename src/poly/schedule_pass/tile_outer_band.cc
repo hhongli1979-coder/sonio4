@@ -613,74 +613,74 @@ isl::schedule_node TileOuterBand::SetIsolateLoopType(isl::schedule_node node) {
 isl::schedule_node TileOuterBand::IsolateTiles(const isl::schedule_node &original_node, isl::schedule_node tiled_node,
                                                TileType tile_type, const int *full_tile_min, const int *full_tile_max,
                                                bool isolation) {
-  if ((scop_info_.user_config_.GetIsDynamic()) && (!scop_info_.mmu_info_.IsSpecGemm())) {
-    return tiled_node;
-  } else {
-    if (scop_info_.user_config_.GetTileSizeIsVar() || (!isolation)) {
-      return tiled_node;
-    }
-  }
-  CHECK(tiled_node.isa<isl::schedule_node_band>());
-  int in, depth, dim;
-  isl::space space;
-  isl::set tiles, all;
-  isl::map map;
-  isl::set set;
-  isl::union_set opt;
-  isl::multi_aff ma1, ma2;
+  // if ((scop_info_.user_config_.GetIsDynamic()) && (!scop_info_.mmu_info_.IsSpecGemm())) {
+  //   return tiled_node;
+  // } else {
+  //   if (scop_info_.user_config_.GetTileSizeIsVar() || (!isolation)) {
+  //     return tiled_node;
+  //   }
+  // }
+  // CHECK(tiled_node.isa<isl::schedule_node_band>());
+  // int in, depth, dim;
+  // isl::space space;
+  // isl::set tiles, all;
+  // isl::map map;
+  // isl::set set;
+  // isl::union_set opt;
+  // isl::multi_aff ma1, ma2;
 
-  // If not tiled, return
-  if (original_node.is_equal(tiled_node)) return tiled_node;
+  // // If not tiled, return
+  // if (original_node.is_equal(tiled_node)) return tiled_node;
 
-  depth = tiled_node.get_schedule_depth();
-  dim = static_cast<int>(tiled_node.as<isl::schedule_node_band>().n_member());
+  // depth = tiled_node.get_schedule_depth();
+  // dim = static_cast<int>(tiled_node.as<isl::schedule_node_band>().n_member());
 
-  // compute a set "tiles" for all full tiles
-  std::tie(tiles, all) = ComputeFullTile(original_node, tiled_node);
-  if (nullptr != full_tile_min) {
-    unsigned int n_dim = tiles.n_dim();
-    for (int i = 0; i < dim; ++i) {
-      if (0 == full_tile_min[i]) continue;
-      tiles = isl::manage(
-        isl_set_lower_bound_si(tiles.copy(), isl_dim_set, (n_dim - (unsigned int)(dim - i)), full_tile_min[i]));
-    }
-  }
-  if (nullptr != full_tile_max) {
-    unsigned int n_dim = tiles.n_dim();
-    for (int i = 0; i < dim; ++i) {
-      if (MAX_STRIDE == full_tile_max[i]) continue;
-      tiles = isl::manage(
-        isl_set_upper_bound_si(tiles.copy(), isl_dim_set, (n_dim - (unsigned int)(dim - i)), full_tile_max[i]));
-    }
-  }
+  // // compute a set "tiles" for all full tiles
+  // std::tie(tiles, all) = ComputeFullTile(original_node, tiled_node);
+  // if (nullptr != full_tile_min) {
+  //   unsigned int n_dim = tiles.n_dim();
+  //   for (int i = 0; i < dim; ++i) {
+  //     if (0 == full_tile_min[i]) continue;
+  //     tiles = isl::manage(
+  //       isl_set_lower_bound_si(tiles.copy(), isl_dim_set, (n_dim - (unsigned int)(dim - i)), full_tile_min[i]));
+  //   }
+  // }
+  // if (nullptr != full_tile_max) {
+  //   unsigned int n_dim = tiles.n_dim();
+  //   for (int i = 0; i < dim; ++i) {
+  //     if (MAX_STRIDE == full_tile_max[i]) continue;
+  //     tiles = isl::manage(
+  //       isl_set_upper_bound_si(tiles.copy(), isl_dim_set, (n_dim - (unsigned int)(dim - i)), full_tile_max[i]));
+  //   }
+  // }
 
-  IsolateLevelInfo(tile_type, tiles, all);
+  // IsolateLevelInfo(tile_type, tiles, all);
 
-  map = tiles.unwrap();
-  in = static_cast<int>(map.dim(isl_dim_in));
-  auto out = map.dim(isl_dim_out);
+  // map = tiles.unwrap();
+  // in = static_cast<int>(map.dim(isl_dim_in));
+  // auto out = map.dim(isl_dim_out);
 
-  auto upos = static_cast<unsigned int>(depth - in);
-  auto udim = static_cast<unsigned int>(dim);
-  map = map.project_out(isl_dim_out, (upos + udim), out - (upos + udim));
+  // auto upos = static_cast<unsigned int>(depth - in);
+  // auto udim = static_cast<unsigned int>(dim);
+  // map = map.project_out(isl_dim_out, (upos + udim), out - (upos + udim));
 
-  space = map.get_space().range();
+  // space = map.get_space().range();
 
-  ma1 = isl::multi_aff::project_out_map(space, isl_dim_set, upos, udim);
-  ma2 = isl::multi_aff::project_out_map(space, isl_dim_set, 0, upos);
-  ma1 = ma1.range_product(ma2);
+  // ma1 = isl::multi_aff::project_out_map(space, isl_dim_set, upos, udim);
+  // ma2 = isl::multi_aff::project_out_map(space, isl_dim_set, 0, upos);
+  // ma1 = ma1.range_product(ma2);
 
-  map = map.apply_range(isl::map(ma1));
-  map = map.uncurry();
-  map = map.flatten_domain();
+  // map = map.apply_range(isl::map(ma1));
+  // map = map.uncurry();
+  // map = map.flatten_domain();
 
-  set = map.wrap();
-  set = set.set_tuple_name("isolate");
+  // set = map.wrap();
+  // set = set.set_tuple_name("isolate");
 
-  opt = tiled_node.as<isl::schedule_node_band>().get_ast_build_options();
-  opt = opt.add_set(set);
-  tiled_node = tiled_node.as<isl::schedule_node_band>().set_ast_build_options(opt);
-  tiled_node = SetIsolateLoopType(tiled_node);
+  // opt = tiled_node.as<isl::schedule_node_band>().get_ast_build_options();
+  // opt = opt.add_set(set);
+  // tiled_node = tiled_node.as<isl::schedule_node_band>().set_ast_build_options(opt);
+  // tiled_node = SetIsolateLoopType(tiled_node);
 
   return tiled_node;
 }

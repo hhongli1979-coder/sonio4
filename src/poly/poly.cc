@@ -17,6 +17,9 @@
 #include "poly/scop.h"
 namespace akg {
 namespace ir {
+
+using air::ir::LoopPartitionCCE;
+
 /*!
  * \brief Poly entry
  */
@@ -65,6 +68,8 @@ class Poly {
       }
       return;
     }
+
+    LoopPartitionCCE(stmt_, true, false, false);
 
     // optimize post poly Halide IR
     if (scop_->info_.user_config_.GetEnableFeatureLib() || scop_->info_.user_config_.GetOptimizeForNPU()) {
