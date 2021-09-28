@@ -234,7 +234,7 @@ class ReduceInfoCollect : public IRVisitor {
 
 class AkgReduceStmtChange : public air::ir::IRMutator {
  public:
-  explicit AkgReduceStmtChange(Tensor t, Array<Expr> args, std::string name) : t(t), args(args), name(name) {}
+  explicit AkgReduceStmtChange(Tensor t, Array<Expr> args, const std::string &name) : t(t), args(args), name(name) {}
   ~AkgReduceStmtChange() override = default;
 
   Expr Mutate_(const Call *op, const Expr &e) final {
@@ -257,7 +257,7 @@ class AkgReduceStmtChange : public air::ir::IRMutator {
  private:
   Tensor t;
   Array<Expr> args;
-  std::string name;
+  const std::string &name;
 };
 
 class ReduceStmtEmit : public IRMutator {
@@ -636,7 +636,7 @@ Stmt EmitForReduce(Stmt stmt, ScopInfo &scop_info) {
   }
 
   stmt = ReduceStmtEmit(col, scop_info).Mutate(stmt);
-  stmt = AtomicReturnStmtEmit(scop_info).Mutate(stmt);
+  stmt = AtomicReturnStmtEmit(scop_info.user_config_.GetReduceLibType(), scop_info.user_config_.GetBind()).Mutate(stmt);
 
   if (scop_info.user_config_.GetEnableAtomicAdd()) {
     stmt = InitStmtIndexModify(scop_info).Mutate(stmt);
