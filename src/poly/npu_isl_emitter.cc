@@ -477,12 +477,16 @@ bool NPUIslEmitter::InjectMulticore(const std::string &iter) {
       };
       CHECK(IsNumber(iter.substr(2)));
       size_t coincident_member = std::strtol(iter.substr(2).c_str(), nullptr, radix);
+      if (multicore_info.coinciden_map_depth.count(coincident_member)) {
+        multicore_info.multicore_depth = multicore_info.coinciden_map_depth.at(coincident_member);
+        return true;
+      }
       bool is_loop_in_multicore_band = (coincident_member < multicore_info.coincidence.size());
       if (is_loop_in_multicore_band) {
         should_insert_multi_core = multicore_info.coincidence[coincident_member];
         if (should_insert_multi_core) {
           ++multicore_info.multicore_depth;
-          --multicore_info.coincidence[coincident_member];
+          multicore_info.coinciden_map_depth[coincident_member] = multicore_info.multicore_depth;
         }
       }
     } else {
@@ -537,7 +541,7 @@ Stmt NPUIslEmitter::EmitFor(const isl::ast_node_for &node) {
   PopIter(iter_expr.get());
 
   if (should_insert_multi_core) {
-    CHECK_EQ(multicore_info.multicore_depth, original_multicore_info.multicore_depth + 1);
+    // CHECK_EQ(multicore_info.multicore_depth, original_multicore_info.multicore_depth + 1);
     stmt = AttrStmt::make(make_zero(Int(32)), "pragma_multi_core_depth", Expr(multicore_info.multicore_depth), stmt);
     --multicore_info.multicore_depth;
   }

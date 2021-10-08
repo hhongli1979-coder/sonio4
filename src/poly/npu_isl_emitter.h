@@ -134,6 +134,7 @@ class NPUIslEmitter : public IslEmitter {
     int multicore_depth{0};
     /* coincidence array of current band, indicating whether the loop of depth N can use multicore */
     std::vector<int> coincidence;
+    std::unordered_map<size_t, int> coinciden_map_depth;
   } multicore_info;
 };
 }  // namespace poly
