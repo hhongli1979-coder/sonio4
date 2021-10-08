@@ -283,6 +283,10 @@ void OperatorMappingStrategy::SetRequiredMappingCfg(const isl::schedule_node &no
       current_axis_pos = end_pos - current_axis_pos;
     }
 
+    if (!is_promotion_mapping_ && band_node.member_get_coincident(current_axis_pos) == 0) {
+      continue;
+    }
+
     if (current_mapping_pos >= static_cast<int>(mapping_cfg_->bound) || current_axis_pos == last_axis) {
       continue;
     }
@@ -599,12 +603,12 @@ isl::schedule_node ReduceMappingStrategy::InsertReduceExtension(const isl::sched
   std::string reduce_marker_name = "";
   if (!GetMarkerName(parent_node, REDUCE_MARKER).empty()) {
     reduce_marker_name = GetMarkerName(parent_node, REDUCE_MARKER);
-    insert_node = parent_node.del();
+    insert_node = parent_node.child(0);
   }
 
   if (!GetMarkerName(ancestor_node, REDUCE_MARKER).empty()) {
     reduce_marker_name = GetMarkerName(ancestor_node, REDUCE_MARKER);
-    insert_node = ancestor_node.del();
+    insert_node = ancestor_node.child(0);
   }
 
   if (reduce_marker_name.empty()) {
@@ -618,6 +622,10 @@ isl::schedule_node ReduceMappingStrategy::InsertReduceExtension(const isl::sched
   insert_node = InsertExtensionNodeBeforeOrAfter(insert_node, reduction_id, true);
   insert_node = InsertExtensionNodeBeforeOrAfter(insert_node, sync_id, false).parent();
   insert_node = insert_node.parent().insert_mark(REDUCE_AREA_FLAG);
+
+  if (!GetMarkerName(insert_node.ancestor(2), REDUCE_MARKER).empty()) {
+    insert_node = insert_node.ancestor(2).del();
+  }
 
   return insert_node;
 }

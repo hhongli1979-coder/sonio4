@@ -198,7 +198,8 @@ struct MappingStrategy {
   int offset{0};
 };
 
-using MappingStrategyMap = std::map<int, MappingStrategy>;
+using MappingStrategyAxisMap = std::map<int, MappingStrategy>;
+using MappingStrategyFilterMap = std::map<int, MappingStrategyAxisMap>;
 using Binds = Map<Tensor, Buffer>;
 using TimeRecords = std::vector<std::string>;
 
@@ -252,7 +253,6 @@ class UserConfig {
 
     ParseBoolAttr(attrs, "pragma_rmselfdep", &remove_self_dependence_);
     ParseBoolAttr(attrs, "pragma_force_rmselfdep", &force_remove_self_dependence_);
-    ParseBoolAttr(attrs, "pragma_reschedule", &compute_reschedule_);
     ParseBoolAttr(attrs, "pragma_disable_whole_component", &disable_whole_component_);
     ParseBoolAttr(attrs, "pragma_remove_invariant_dependence", &remove_invariant_dependence_);
     ParseBoolAttr(attrs, "pragma_disable_schedule_shift", &disable_schedule_shift_);
@@ -396,7 +396,6 @@ class UserConfig {
   bool GetRemoveSelfDependence() const { return remove_self_dependence_; }
   bool GetForceRemoveSelfDependence() const { return force_remove_self_dependence_; }
   bool GetRemoveInvariantDependence() const { return remove_invariant_dependence_; }
-  bool GetComputeReschedule() const { return compute_reschedule_; }
   bool GetDisableWholeComponent() const { return disable_whole_component_; }
   bool GetDisableScheduleShift() const { return disable_schedule_shift_; }
   bool GetEnableScheduleMaxConstant() const { return enable_schedule_max_constant_; }
@@ -509,20 +508,38 @@ class UserConfig {
   bool GetEnableOneDimThread() { return enable_one_dim_thread_; }
   void SetEnableOneDimThread(bool enable_one_dim_thread) { enable_one_dim_thread_ = enable_one_dim_thread; }
 
-  MappingStrategyMap GetInnerMappingStrategy() { return inner_mapping_strategy_; }
-  void RecordInnerMappingStrategy(const int axis_dim, const std::string inner_mapping_idx, const int offset = 0) {
+  MappingStrategyFilterMap GetInnerMappingStrategy() { return inner_mapping_strategy_; }
+  MappingStrategyAxisMap GetInnerMappingStrategy(const int filter_pos) { return inner_mapping_strategy_[filter_pos]; }
+  void RecordInnerMappingStrategy(const int axis_pos, const std::string inner_mapping_idx, const int filter_pos = 0,
+                                  const int offset = 0) {
     MappingStrategy mapping_strategy;
     mapping_strategy.mapping_idx = inner_mapping_idx;
     mapping_strategy.offset = offset;
-    inner_mapping_strategy_[axis_dim] = mapping_strategy;
+    MappingStrategyAxisMap axis_map;
+    if (inner_mapping_strategy_.count(filter_pos) == 0) {
+      axis_map[axis_pos] = mapping_strategy;
+    } else {
+      axis_map = inner_mapping_strategy_[filter_pos];
+      axis_map[axis_pos] = mapping_strategy;
+    }
+    inner_mapping_strategy_[filter_pos] = axis_map;
   }
 
-  MappingStrategyMap GetOuterMappingStrategy() { return outer_mapping_strategy_; }
-  void RecordOuterMappingStrategy(const int axis_dim, const std::string outer_mapping_idx, const int offset = 0) {
+  MappingStrategyFilterMap GetOuterMappingStrategy() { return outer_mapping_strategy_; }
+  MappingStrategyAxisMap GetOuterMappingStrategy(const int filter_pos) { return outer_mapping_strategy_[filter_pos]; }
+  void RecordOuterMappingStrategy(const int axis_pos, const std::string outer_mapping_idx, const int filter_pos = 0,
+                                  const int offset = 0) {
     MappingStrategy mapping_strategy;
     mapping_strategy.mapping_idx = outer_mapping_idx;
     mapping_strategy.offset = offset;
-    outer_mapping_strategy_[axis_dim] = mapping_strategy;
+    MappingStrategyAxisMap axis_map;
+    if (outer_mapping_strategy_.count(filter_pos) == 0) {
+      axis_map[axis_pos] = mapping_strategy;
+    } else {
+      axis_map = outer_mapping_strategy_[filter_pos];
+      axis_map[axis_pos] = mapping_strategy;
+    }
+    outer_mapping_strategy_[filter_pos] = axis_map;
   }
 
   bool GetEnableVectorization() { return enable_vectorization_; }
@@ -747,7 +764,6 @@ class UserConfig {
   bool remove_self_dependence_{true};
   bool force_remove_self_dependence_{false};
   bool remove_invariant_dependence_{true};
-  bool compute_reschedule_{false};
   bool disable_whole_component_{true};
   bool disable_schedule_shift_{false};
   bool enable_schedule_max_constant_{false};
@@ -780,8 +796,8 @@ class UserConfig {
   bool dynamic_shape_conv_full_parametric_{false};
 
   // custom mapping config
-  MappingStrategyMap inner_mapping_strategy_;
-  MappingStrategyMap outer_mapping_strategy_;
+  MappingStrategyFilterMap inner_mapping_strategy_;
+  MappingStrategyFilterMap outer_mapping_strategy_;
 
   // dump config
   int dump_tuning_level_{0};
@@ -982,8 +998,6 @@ class AnalysisResult {
   void InsertConditionalWriteBufferFootprints(const std::string &s) { conditional_write_buffer_footprints_.insert(s); }
   bool GetIsTiled() const { return is_tiled_; }
   void SetIsTiled(bool is_tiled) { is_tiled_ = is_tiled; }
-  bool GetIsCustomMapping() const { return is_custom_mapping_; }
-  void SetIsCustomMapping(bool is_custom_mapping) { is_custom_mapping_ = is_custom_mapping; }
   bool GetIsOuterBlockMapping() const { return is_outer_block_mapping_; }
   void SetIsOuterBlockMapping(bool is_outer_block_mapping) { is_outer_block_mapping_ = is_outer_block_mapping; }
   bool GetIsGpuDmaAnalysed() const { return is_gpu_dma_analysed_; }
@@ -1156,7 +1170,6 @@ class AnalysisResult {
   Mma mma_;
 
   // custom mapping
-  bool is_custom_mapping_{false};
   bool is_outer_block_mapping_{true};
 
   // All axis of each tensor

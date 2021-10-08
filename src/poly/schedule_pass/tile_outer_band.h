@@ -61,7 +61,6 @@ class TileOuterBand : public SchedulePass {
   int IsOuterTilable(const isl::schedule_node &node);
   int IsCandidate(const isl::schedule_node &node);
   bool IsPermutable(const isl::schedule_node &node, bool checkCoincident);
-  isl::schedule_node InsertEmptyPermutableBand(isl::schedule_node node);
   bool SubtreeHasPermutableBands(const isl::schedule_node &node);
   isl::multi_val ComputeBandTilesSizes(const isl::schedule_node &node, const int *tile_size);
   bool BoolNot(bool b) { return !b; }
@@ -101,7 +100,7 @@ class TileOuterBand : public SchedulePass {
   isl::schedule_node InsertPromoteMarker(const isl::schedule_node node);
   void ResetWarpMappingConfig();
   isl::schedule_node MatmulTile(const isl::schedule_node &node);
-  void CheckCustomMapping(const MappingStrategyMap &custom_mapping_map);
+  void CheckCustomMapping(const MappingStrategyFilterMap &custom_mapping_map);
   bool IsMatrixCPromoteToShared();
 
   // cpu related functions

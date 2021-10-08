@@ -40,14 +40,14 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnDepth(isl::schedule_no
   auto block_cfg = scop_info_.user_config_.GetBlockConfig();
   CHECK(block_cfg != nullptr) << "block config is null";
   auto replace_cfg = scop_info_.user_config_.GetReplaceConfig();
-  MappingStrategyMap mapping_strategy = scop_info_.user_config_.GetOuterMappingStrategy();
+  MappingStrategyAxisMap mapping_strategy = scop_info_.user_config_.GetOuterMappingStrategy(0);
   std::unordered_set<std::string> non_repeated_idx = GetNonRepeatedIdx(mapping_strategy);
   auto block_mapping = GetMappingFilterInfo(root_node, block_cfg, replace_cfg, non_repeated_idx);
 
   auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
   CHECK(thread_cfg != nullptr) << "thread config is null";
   auto thread_mapping = isl::union_set::empty(block_mapping.ctx());
-  mapping_strategy = scop_info_.user_config_.GetInnerMappingStrategy();
+  mapping_strategy = scop_info_.user_config_.GetInnerMappingStrategy(0);
   non_repeated_idx = GetNonRepeatedIdx(mapping_strategy);
   thread_mapping = GetMappingFilterInfo(root_node, thread_cfg, replace_cfg, non_repeated_idx);
 

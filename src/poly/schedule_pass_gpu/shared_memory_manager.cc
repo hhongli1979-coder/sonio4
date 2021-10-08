@@ -339,7 +339,7 @@ isl::schedule_node SharedMemoryManager::ManageToShareBelow(const isl::schedule &
   auto block_cfg = scop_info_.user_config_.GetBlockConfig();
   CHECK(block_cfg != nullptr) << "block config is null";
   auto replace_cfg = scop_info_.user_config_.GetReplaceConfig();
-  MappingStrategyMap mapping_strategy = scop_info_.user_config_.GetOuterMappingStrategy();
+  MappingStrategyAxisMap mapping_strategy = scop_info_.user_config_.GetOuterMappingStrategy(0);
   std::unordered_set<std::string> non_repeated_idx = GetNonRepeatedIdx(mapping_strategy);
   auto mapping_filter_info = GetMappingFilterInfo(root_node, block_cfg, replace_cfg, non_repeated_idx);
 
