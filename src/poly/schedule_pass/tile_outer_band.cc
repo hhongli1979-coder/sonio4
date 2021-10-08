@@ -611,6 +611,19 @@ isl::schedule_node TileOuterBand::SetIsolateLoopType(isl::schedule_node node) {
 isl::schedule_node TileOuterBand::IsolateTiles(const isl::schedule_node &original_node, isl::schedule_node tiled_node,
                                                TileType tile_type, const int *full_tile_min, const int *full_tile_max,
                                                bool isolation) {
+  bool has_cube = false;
+  unsigned int mmu_index = 0;
+  for (; mmu_index < scop_info_.analysis_result_.stmt_type_.size() - 1; ++mmu_index) {
+    if (scop_info_.analysis_result_.stmt_type_[mmu_index].second == STMT_OP_TYPE::MMU_CONV ||
+        scop_info_.analysis_result_.stmt_type_[mmu_index].second == STMT_OP_TYPE::MMU_GEMM ||
+        scop_info_.analysis_result_.stmt_type_[mmu_index].second == STMT_OP_TYPE::IM2COL_BUF) {
+      has_cube = true;
+      break;
+    }
+  }
+  if (!has_cube) {
+    return tiled_node;
+  }
   if ((scop_info_.user_config_.GetIsDynamic()) && (!scop_info_.mmu_info_.IsSpecGemm())) {
     return tiled_node;
   } else {

@@ -46,7 +46,7 @@
 
 namespace air {
 namespace ir {
-#define DEBUG_LOOP_PARTITION 0
+#define DEBUG_LOOP_PARTITION 1
 
 using akg::ir::CanProve;
 using akg::ir::GetObjPtr;
@@ -721,6 +721,51 @@ class LoopPartitioner : public IRMutator {
         return UnFoldBlocks(res, res.as<AttrStmt>()->body);
       }
       return res;
+    } else if (op->attr_key  == "pragma_multi_core_depth") {
+      std::vector<std::pair<const AttrStmt*, const For*>> attr_loop_stack;
+      Stmt body;
+      const AttrStmt *attr_op = op;
+      do {
+        body = attr_op->body;
+        auto for_op = body.as<For>();
+        attr_loop_stack.push_back(std::make_pair(attr_op, for_op));
+        if (for_op) {
+          body = for_op->body;
+        }
+        attr_op = body.as<AttrStmt>();
+      } while (attr_op && attr_op->attr_key == "pragma_multi_core_depth");
+
+      for (const auto &kv : attr_loop_stack) {
+        auto iter = kv.second;
+        if (iter == nullptr) {
+          continue;
+        }
+        auto for_op = iter;
+        hint_map_.insert(std::pair<const Variable*, IntSet>(
+        for_op->loop_var.get(), IntSet::interval(for_op->min, for_op->min + for_op->extent - 1)));
+        // relax_map_.insert(std::pair<const Variable*, IntSet>(
+        // for_op->loop_var.get(), IntSet::interval(for_op->min, for_op->min + for_op->extent - 1)));
+        auto s = TryPartition(for_op, Stmt(), for_op->loop_var, for_op->min, for_op->min + for_op->extent - 1, body, false, true);
+        if (s.defined()) {
+          body = s;
+        }
+        hint_map_.erase(for_op->loop_var.get());
+        // relax_map_.erase(for_op->loop_var.get());
+      }
+
+      Stmt res = body;
+      for (auto iter = attr_loop_stack.rbegin(); iter != attr_loop_stack.rend(); ++iter) {
+        auto attr_op = iter->first;
+        auto loop_op = iter->second;
+        if (loop_op) {
+          res = For::make(loop_op->loop_var, loop_op->min, loop_op->extent, loop_op->for_type, loop_op->device_api, res);
+        }
+        if (attr_op) {
+          res = AttrStmt::make(attr_op->node, attr_op->attr_key, attr_op->value, res);
+        }
+      }
+      return res;
+      // return IRMutator::Mutate_(op, stmt);
     } else if (op->attr_key != air::ir::attr::thread_extent) {
       Stmt res = IRMutator::Mutate_(op, stmt);
       if (!res.same_as(stmt)) {  // if there is any loop partition
@@ -771,7 +816,7 @@ class LoopPartitioner : public IRMutator {
    * \return Partitioned Stmt if succeeds else empty stmt
    * */
   Stmt TryPartition(const Node* node, const Stmt& stmt, VarExpr var, Expr min, Expr max, Stmt body,
-                    bool partition_thread_scope);
+                    bool partition_thread_scope, bool partition_multi_core_scope = false);
 
   /*!
    * \brief Try partition based on conditions involving `Modulo` or `Div` op. Invoked from
@@ -813,7 +858,7 @@ class LoopPartitioner : public IRMutator {
    * */
   Stmt TryPartitionRange(const Node* node, const Stmt& stmt, VarExpr var, Expr min, Expr max,
                          Stmt body, Map<Var, Range>& vrange, const PartitionFinder& finder,
-                         bool partition_thread_scope);
+                         bool partition_thread_scope, bool partition_multi_core_scope = false);
 
   /*!
    * \brief Returns an interval over For loop's Range where some conditions are certainly either
@@ -986,7 +1031,7 @@ Stmt LoopPartitioner::TryPartitionDivMod(const air::Node* node, const Stmt& stmt
 Stmt LoopPartitioner::TryPartitionRange(const air::Node* node, const Stmt& stmt, const VarExpr var,
                                         Expr min, Expr max, const Stmt body,
                                         Map<Var, Range>& vrange, const PartitionFinder& finder,
-                                        bool partition_thread_scope) {
+                                        bool partition_thread_scope, bool partition_multi_core_scope) {
   using namespace arith;
   min = SuperSimplify(min, vrange);
   max = SuperSimplify(max, vrange);
@@ -1100,15 +1145,18 @@ Stmt LoopPartitioner::TryPartitionRange(const air::Node* node, const Stmt& stmt,
       // stop recursing on this interval if we can't prove it has non-negative length
       post_stmt_recurse = false;
     }
-    if (!partition_thread_scope) {
-      Stmt post_body = body;
-      if (finder.partition_type_ == kEqual) {
-        // only for the kEqual, we can be 100 % sure that it will take opposite value than mid_stmt
-        post_body = ConditionEliminator(cond_set, (cond_value ? const_false() : const_true()))
-                        .Mutate(post_body);
-      }
+    Stmt post_body = body;
+    if (finder.partition_type_ == kEqual) {
+      // only for the kEqual, we can be 100 % sure that it will take opposite value than mid_stmt
+      post_body = ConditionEliminator(cond_set, (cond_value ? const_false() : const_true()))
+                      .Mutate(post_body);
+    }
+    extent = SuperSimplify(max - post_doubt_begin + 1, vrange);
+    if (partition_multi_core_scope) {
+      vrange.Set(Var{var}, Range::make_by_min_extent(post_doubt_begin, extent));
+      post_stmt = Simplify_cce(post_body, vrange);
+    } else if (!partition_thread_scope) {
       post_body = Substitute(post_body, {{Var{var}, var + post_doubt_begin}});
-      extent = SuperSimplify(max - post_doubt_begin + 1, vrange);
       post_stmt = MakeFor(node, extent, post_body, vrange);
       if (DEBUG_LOOP_PARTITION) {
         LOG(INFO) << "==========================================================" << std::endl;
@@ -1140,31 +1188,36 @@ Stmt LoopPartitioner::TryPartitionRange(const air::Node* node, const Stmt& stmt,
         simplified_body =
             ConditionEliminator(cond_set, (cond_value ? const_true() : const_false())).Mutate(body);
       }
-      Stmt new_body = Substitute(simplified_body, {{Var{var}, var + body_begin}});
-      extent = SuperSimplify(post_doubt_begin - body_begin, vrange);
-      mid_stmt = MakeFor(node, extent, new_body, vrange);
+      if (partition_multi_core_scope) {
+        vrange.Set(Var{var}, Range::make_by_min_extent(body_begin, post_doubt_begin));
+        mid_stmt = Simplify_cce(simplified_body, vrange);
+      } else {
+        Stmt new_body = Substitute(simplified_body, {{Var{var}, var + body_begin}});
+        extent = SuperSimplify(post_doubt_begin - body_begin, vrange);
+        mid_stmt = MakeFor(node, extent, new_body, vrange);
+        if (DEBUG_LOOP_PARTITION) {
+          LOG(INFO) << "==========================================================" << std::endl;
+          LOG(INFO) << "mid stmt before simplify :" << std::endl << mid_stmt << std::endl;
+          LOG(INFO) << "==========================================================" << std::endl;
+        }
+        if (const For* op = mid_stmt.as<For>()) {
+          vrange.Set(Var{op->loop_var}, Range::make_by_min_extent(0, extent));
+        }
+        mid_stmt = Simplify_cce(mid_stmt);
+      }
       if (DEBUG_LOOP_PARTITION) {
-        LOG(INFO) << "==========================================================" << std::endl;
-        LOG(INFO) << "mid stmt before simplify :" << std::endl << mid_stmt << std::endl;
-        LOG(INFO) << "==========================================================" << std::endl;
-      }
-      if (const For* op = mid_stmt.as<For>()) {
-        vrange.Set(Var{op->loop_var}, Range::make_by_min_extent(0, extent));
-      }
-      mid_stmt = Simplify_cce(mid_stmt);
-      if (DEBUG_LOOP_PARTITION) {
-        LOG(INFO) << "==========================================================" << std::endl;
-        LOG(INFO) << "mid_stmt before mutate: " << std::endl << mid_stmt << std::endl;
-        LOG(INFO) << "==========================================================" << std::endl;
-        LOG(INFO) << "{ [MID] " << std::endl;
-      }
-      mid_stmt = VisitAndMutate(mid_stmt);
-      if (DEBUG_LOOP_PARTITION) {
-        LOG(INFO) << "}" << std::endl;
-        LOG(INFO) << "==========================================================" << std::endl;
-        LOG(INFO) << "mid_stmt after mutate: " << std::endl << mid_stmt << std::endl;
-        LOG(INFO) << "==========================================================" << std::endl;
-      }
+          LOG(INFO) << "==========================================================" << std::endl;
+          LOG(INFO) << "mid_stmt before mutate: " << std::endl << mid_stmt << std::endl;
+          LOG(INFO) << "==========================================================" << std::endl;
+          LOG(INFO) << "{ [MID] " << std::endl;
+        }
+        mid_stmt = VisitAndMutate(mid_stmt);
+        if (DEBUG_LOOP_PARTITION) {
+          LOG(INFO) << "}" << std::endl;
+          LOG(INFO) << "==========================================================" << std::endl;
+          LOG(INFO) << "mid_stmt after mutate: " << std::endl << mid_stmt << std::endl;
+          LOG(INFO) << "==========================================================" << std::endl;
+        }
 
       // Recurse for each non-empty subrange
       if (pre_stmt.defined() && pre_stmt_recurse) {
@@ -1198,8 +1251,12 @@ Stmt LoopPartitioner::TryPartitionRange(const air::Node* node, const Stmt& stmt,
         }
       }
     }
+    if (!partition_multi_core_scope) {
     s = AppendStmts(pre_stmt, mid_stmt);
     s = AppendStmts(s, post_stmt);
+    } else {
+      s = IfThenElse::make(LT::make(Var{var}, post_doubt_begin), mid_stmt, post_stmt);
+    }
   } else {
     Expr cond = const_true();
     if (!CanProve(body_begin == min, vrange)) cond = cond && (var >= body_begin);
@@ -1211,7 +1268,7 @@ Stmt LoopPartitioner::TryPartitionRange(const air::Node* node, const Stmt& stmt,
 }
 
 Stmt LoopPartitioner::TryPartition(const Node* node, const Stmt& stmt, VarExpr var, Expr min,
-                                   Expr max, Stmt body, bool partition_thread_scope) {
+                                   Expr max, Stmt body, bool partition_thread_scope, bool partition_multi_core_scope) {
   if (DEBUG_LOOP_PARTITION) {
     LOG(INFO) << "========================================================================="
               << std::endl;
@@ -1234,7 +1291,7 @@ Stmt LoopPartitioner::TryPartition(const Node* node, const Stmt& stmt, VarExpr v
 
   if (!finder.partitions_.empty()) {
     return TryPartitionRange(node, stmt, std::move(var), std::move(min), std::move(max),
-                             std::move(body), vrange, finder, partition_thread_scope);
+                             std::move(body), vrange, finder, partition_thread_scope, partition_multi_core_scope);
   } else if (!finder.div_modulo_.empty()) {
     if (is_extern_op_) {
       LOG(WARNING) << "ExternOp or HybridOp has a partition-able condition based on Modulo Op. "

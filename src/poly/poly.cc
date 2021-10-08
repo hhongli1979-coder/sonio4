@@ -17,6 +17,7 @@
 #include "poly/scop.h"
 namespace akg {
 namespace ir {
+
 /*!
  * \brief Poly entry
  */
