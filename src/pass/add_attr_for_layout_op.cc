@@ -63,7 +63,6 @@ class AttrForLayoutOp : public IRMutator {
   }
 
  private:
-
   Stmt AddAttrForAtomicToT(const Provide *new_op, const Provide *op, Stmt stmt) {
     if (CheckBinary(op)) {
       return AttrStmt::make(new_op->func, "atomic_tot", Expr(GetOpReduceType(op->value)), stmt);
@@ -71,23 +70,25 @@ class AttrForLayoutOp : public IRMutator {
     return stmt;
   }
 
-  bool CheckBinary(const Provide *op) {
+  bool CheckBinary(const Provide* op) {
     CHECK(op);
-    if (GetBinaryOpName(op->value).defined()) {
+    if (GetOpReduceType(op->value) != AKG_REDUCE_UNSUPPORTED) {
       auto array = GetBinaryOpExprChildren(op->value);
       return CheckValidBinaryExprForToT(array[0], array[1], op);
     }
     return false;
   }
 
-  bool CheckValidBinaryExprForToT(Expr a, Expr b, const Provide *op) {
+  bool CheckValidBinaryExprForToT(Expr a, Expr b, const Provide* op) {
+    CHECK(op);
     auto func_name = op->func->func_name();
     auto call_a = a.as<Call>();
     auto call_b = b.as<Call>();
     if (call_a && call_b && (call_a->name == func_name || call_b->name == func_name)) {
-      return true;
+       return true;
     }
-    return false;
+    is_csr_elemwise_ = ContainsHalideCall(op->args);
+    return is_csr_elemwise_;
   }
 
   // in args
@@ -98,6 +99,7 @@ class AttrForLayoutOp : public IRMutator {
   std::unordered_set<std::string> tensors_not_promote_;
   std::unordered_set<std::string> inner_tensors_;
   bool is_tensor_of_tensor_{false};
+  bool is_csr_elemwise_{false};
 };
 
 Stmt AddAttrForLayoutOp(const Stmt stmt) {
@@ -117,6 +119,10 @@ Stmt AddAttrForLayoutOp(const Stmt stmt) {
 
   if (mutator.is_tensor_of_tensor_) {
     new_stmt = AttrStmt::make(Expr("INFO"), AKG_TENSOR_OF_TENSOR, Expr(AKG_TENSOR_OF_TENSOR), new_stmt);
+  }
+
+  if (mutator.is_csr_elemwise_) {
+    new_stmt = AttrStmt::make(Expr("INFO"), AKG_CSR_ELEMWISE, Expr(AKG_CSR_ELEMWISE), new_stmt);
   }
 
   return new_stmt;
