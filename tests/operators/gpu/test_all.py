@@ -61,6 +61,10 @@ from tests.operators.gpu.test_ms_unsorted_segment_sum import test_ms_unsorted_se
 from tests.operators.gpu.test_fused_gather_nd_reduce_sum_mul_unsorted_segment_sum import test_fused_gather_nd_reduce_sum_mul_unsorted_segment_sum
 from tests.operators.gpu.test_ms_standard_normal import test_ms_standard_normal
 
+from tests.operators.gpu.test_ms_csrmv import test_ms_csrmv
+
+from tests.operators.gpu.test_ms_csrmv import test_ms_csrmv
+
 from tests.operators.gpu.test_fused_pad import test_fused_pad
 from tests.operators.gpu.test_fused_bn_reduce import test_fused_bn_reduce
 from tests.operators.gpu.test_fused_bn_update import test_fused_bn_update
@@ -78,6 +82,9 @@ from tests.operators.gpu.test_fused_relu_grad import test_fused_relu_grad
 from tests.operators.gpu.test_fused_bn_update_grad import test_fused_bn_update_grad
 from tests.operators.gpu.test_fused_mul_div_rsqrt_mul_isfinite_red import test_fused_mul_div_rsqrt_mul_isfinite_red
 from tests.operators.gpu.test_fused_gather_gather_add_mul_max_exp_scatter_add import test_fused_gather_gather_add_mul_max_exp_scatter_add
+
+from tests.operators.gpu.test_csr_reduce_sum import test_csr_reduce_sum
+from tests.operators.gpu.test_csr_mul import test_csr_mul
 
 def add(poly_sch, fuzz_shape=None, mind_trick_str=''):
     if fuzz_shape:
@@ -356,6 +363,9 @@ def tensor_scatter_add(poly_sch, fuzz_shape=None, mind_trick_str=''):
 def unsorted_segment_sum(poly_sch, fuzz_shape=None, mind_trick_str=''):
     test_ms_unsorted_segment_sum((108365, 8, 1), 'float32', (108365,), 'int32', 19717, poly_sch=True)
 
+def csrmv(poly_sch, fuzz_shape=None, mind_trick_str=''):
+    test_ms_csrmv((100, 100), 'float32', (100, 1), 'float32', poly_sch=True)
+
 def fused_gather_mul_scatter_add(poly_sch, fuzz_shape=None, mind_trick_str=''):
     test_fused_gather_mul_scatter_add((19717, 8, 8), (108365, ), (108365, 8, 8), (108365, 1), 'float32', 'int32', 0, poly_sch=True)
 
@@ -440,6 +450,15 @@ def fused_bn_update_grad(poly_sch, fuzz_shape=None, mind_trick_str=''):
 def fused_mul_div_rsqrt_mul_isfinite_red(poly_sch, fuzz_shape=None, mind_trick_str=''):
     test_fused_mul_div_rsqrt_mul_isfinite_red((64,), poly_sch=poly_sch)
 
+def csr_reduce_sum(poly_sch, fuzz_shape=None, mind_trick_str=''):
+    test_csr_reduce_sum((1987, 800), 'float32', 'int32', -1, poly_sch=poly_sch)
+    test_csr_reduce_sum((10000, 10000), 'float32', 'int32', -1, poly_sch=poly_sch)
+
+def csr_mul(poly_sch, fuzz_shape=None, mind_trick_str=''):
+    test_csr_mul((800,), (1987, 800), 'float32', 'int32', poly_sch=poly_sch)
+    test_csr_mul((1987, 1), (1987, 800), 'float32', 'int32', poly_sch=poly_sch)
+    test_csr_mul((1, 800), (1987, 800), 'float32', 'int32', poly_sch=poly_sch)
+    test_csr_mul((1987, 800), (1987, 800), 'float32', 'int32', poly_sch=poly_sch)
 
 class Logger(object):
     def __init__(self, filename, stream):
@@ -486,6 +505,7 @@ if __name__ == '__main__':
               "conv": conv, "gather":gather, "gather_nd":gather_nd,
               "tensor_scatter_add":tensor_scatter_add,
               "unsorted_segment_sum": unsorted_segment_sum,
+              "csrmv": csrmv,
               "fused_gather_mul_scatter_add":fused_gather_mul_scatter_add,
               "fused_gather_nd_reduce_sum_mul_unsorted_segment_sum": fused_gather_nd_reduce_sum_mul_unsorted_segment_sum,
               "fused_pad": fused_pad,
@@ -507,6 +527,8 @@ if __name__ == '__main__':
               "fused_gather_mul_scatter_add": fused_gather_mul_scatter_add,
               "fused_gather_gather_add_mul_max_exp_scatter_add": fused_gather_gather_add_mul_max_exp_scatter_add,
               "standard_normal": standard_normal,
+              "csr_reduce_sum": csr_reduce_sum,
+              'csr_mul': csr_mul,
               }
     all_f = list(op_map.values())
     op_map["all"] = all_f

@@ -95,6 +95,7 @@ class OpTypeCollector : public IRVisitor {
   size_t band_count_ = 0;
   std::unordered_set<std::string> local_buf_;
   air::arith::Analyzer arith_ana_;
+  bool reduce_update_attr_{false};
 
   void AnalyzeProvide(const Provide *op);
   void AnalyzeGemmAxes(const ProvideEntry &pe);

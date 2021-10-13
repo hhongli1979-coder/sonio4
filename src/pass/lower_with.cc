@@ -15,6 +15,9 @@
  */
 #include <pass/storage_access.h>
 #include "tvm.h"
+#include "build_module.h"
+#include "utils.h"
+
 
 namespace akg {
 namespace ir {
@@ -241,5 +244,6 @@ Stmt LowerWith(Stmt stmt) {
   stmt = rbi.Mutate(stmt);
   return stmt;
 }
+
 }  // namespace ir
 }  // namespace akg

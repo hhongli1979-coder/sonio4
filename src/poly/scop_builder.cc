@@ -20,6 +20,7 @@
 #include <tvm/operation.h>
 #include <tvm/schedule.h>
 
+#include "build_module.h"
 #include "pass/utils.h"
 #include "construct_poly_accesses.h"
 #include "poly/dsa_utils.h"
@@ -689,6 +690,10 @@ void OpTypeCollector::Dump() {
 
 void OpTypeCollector::Visit_(const AttrStmt *op) {
   cur_attr_ = op;
+  if (scop_info_.analysis_result_.GetTensorOfTensor() && op->attr_key == "reduce_update" && g_csr.empty()) {
+    // TODO get csr attr
+    reduce_update_attr_ = true;
+  }
   IRVisitor::Visit_(op);
 }
 
@@ -764,6 +769,12 @@ void OpTypeCollector::AnalyzeProvide(const Provide *op) {
       basic_op_type = "SP_CALL";
     }
   }
+
+  if (reduce_update_attr_) {
+    basic_op_type = AT_REDUCE;
+    reduce_update_attr_ = false;
+  }
+
   if (scop_info_.user_config_.GetTarget() == TARGET_CCE && src_length > 2 && basic_op_type != "SP_CALL") {
     LOG(WARNING) << "Detect provide has " << src_tensor.size() << " source tensors.";
     LOG(WARNING) << "After ToThreeAddress pass, number of ops in src should be less than 2.";
@@ -892,6 +903,10 @@ std::string OpTypeCollector::GetBasicOpType(const TensorEntry dst, const std::ve
     }
     if (src_vars_size == 0 && scop_info_.user_config_.GetTarget() != TARGET_CUDA) {
       return type + "SP_CALL";
+    }
+    if (scop_info_.analysis_result_.GetTensorOfTensor() && !scop_info_.analysis_result_.GetReduceDirection().empty()) {
+      // TODO get csr attr
+      return type + AT_REDUCE;
     }
     if (dst_vars_size < src_vars_size) {
       if (d.loops.size() < s.loops.size() && d.name != s.name) {
@@ -1126,39 +1141,44 @@ class OperatorInfoCollector {
         scop_info_.analysis_result_.UpdateReduceTensorInfoMap(red_id, reduce_tensor_info);
 
         std::string reduce_direction;
-        PostOrderVisit(op->value, [&reduce_direction, &reduce_attrs, op](const NodeRef &node) -> void {
-          if (reduce_direction == Y_DIRECTION) {
-            return;
-          }
-          auto call = node.as<Call>();
-          if (call == nullptr || call->call_type != Call::CallType::Halide ||
-              call->func->func_name() == op->func->func_name() || call->args.empty()) {
-            return;
-          }
-          int call_size = static_cast<int>(call->args.size());
-          int reduce_position = -1;
-          int non_variable_count = 0;
-          bool is_continuous = true;
-          for (int i = call_size - 1; i >= 0; --i) {
-            auto last_axis = call->args[i];
-            auto mod = last_axis.as<FloorMod>();
-            auto var = mod != nullptr ? mod->a.as<Variable>() : last_axis.as<Variable>();
-            if (var != nullptr) {
-              reduce_position = reduce_attrs.count(var->name_hint) ? i : reduce_position;
-              is_continuous = false;
-            } else if (var == nullptr && is_continuous) {
-              ++non_variable_count;
+        if (scop_info_.analysis_result_.GetTensorOfTensor()) {
+          // TODO get csr attr
+          reduce_direction = X_DIRECTION;
+        } else {
+          PostOrderVisit(op->value, [&reduce_direction, &reduce_attrs, op](const NodeRef &node) -> void {
+            if (reduce_direction == Y_DIRECTION) {
+              return;
             }
-          }
-          if (reduce_position == -1) {
-            return;
-          }
-          if (reduce_position == call_size - non_variable_count - 1) {
-            reduce_direction = X_DIRECTION;
-          } else {
-            reduce_direction = Y_DIRECTION;
-          }
-        });
+            auto call = node.as<Call>();
+            if (call == nullptr || call->call_type != Call::CallType::Halide ||
+                call->func->func_name() == op->func->func_name() || call->args.empty()) {
+              return;
+            }
+            int call_size = static_cast<int>(call->args.size());
+            int reduce_position = -1;
+            int non_variable_count = 0;
+            bool is_continuous = true;
+            for (int i = call_size - 1; i >= 0; --i) {
+              auto last_axis = call->args[i];
+              auto mod = last_axis.as<FloorMod>();
+              auto var = mod != nullptr ? mod->a.as<Variable>() : last_axis.as<Variable>();
+              if (var != nullptr) {
+                reduce_position = reduce_attrs.count(var->name_hint) ? i : reduce_position;
+                is_continuous = false;
+              } else if (var == nullptr && is_continuous) {
+                ++non_variable_count;
+              }
+            }
+            if (reduce_position == -1) {
+              return;
+            }
+            if (reduce_position == call_size - non_variable_count - 1) {
+              reduce_direction = X_DIRECTION;
+            } else {
+              reduce_direction = Y_DIRECTION;
+            }
+          });
+        }
         if (reduce_direction.empty()) {
           LOG(WARNING) << "Cannot identify reduce direction for stmt " << red_id;
         }

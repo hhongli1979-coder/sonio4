@@ -25,6 +25,7 @@
 
 namespace akg {
 extern AttrMap g_attrs;
+extern Map<NodeRef, NodeRef> g_csr;
 
 // Use to store the necessary for Lower.
 class LowerData;

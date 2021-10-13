@@ -1161,18 +1161,26 @@ void GpuStrategy::BuildAxesQueue() {
       this->pending_axes_.push_front(std::make_pair(axis, r->value));
     }
 
-    // init map extent to shape if they are not modified by other constraints
-    axis->block_constraints.map_extent_ =
-      axis->block_constraints.map_extent_ == 0 ? r->value : axis->block_constraints.map_extent_;
-    axis->thread_constraints.map_extent_ =
-      axis->thread_constraints.map_extent_ == 0 ? r->value : axis->thread_constraints.map_extent_;
-    if (!axis->mc_sup && !analyzer_->scop_info_.analysis_result_.GetUseGpuReduceLib()) {
+    if (r) {
+      axis->block_constraints.map_extent_ =
+          axis->block_constraints.map_extent_ == 0 ? r->value : axis->block_constraints.map_extent_;
+      axis->thread_constraints.map_extent_ =
+          axis->thread_constraints.map_extent_ == 0 ? r->value : axis->thread_constraints.map_extent_;
+      if (!axis->mc_sup && !analyzer_->scop_info_.user_config_.GetEnableAkgReduceLib()) {
+        axis->block_constraints.map_extent_ = 1;
+        axis->thread_constraints.map_extent_ = 1;
+        std::stringstream ss;
+        ss << "Axis " << axis->index << "_" << axis->dim_axis << " Coincidence = 0 and Akg-reduce-lib not enabled, disable block/thread mapping.";
+        analyzer_->GetTileLogger().AppendLog(GPU_MAPPING,  ss);
+      }
+    } else {
       axis->block_constraints.map_extent_ = 1;
       axis->thread_constraints.map_extent_ = 1;
       std::stringstream ss;
       ss << "Axis " << axis->index << "_" << axis->dim_axis
          << " Coincidence = 0 and Akg-reduce-lib not enabled, disable block/thread mapping.";
       analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+      axis->c1_constraints.tile_extent_ = 1;
     }
   });
 }

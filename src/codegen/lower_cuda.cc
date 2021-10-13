@@ -103,14 +103,15 @@ StageResult CudaLowerPoly(Stmt &stmt, LowerData &data) {
     CHECK_EQ(poly_res.size(), 2);
     stmt = air::Downcast<Stmt>(poly_res[0]);
     g_attrs.Set(kEnablePolySch, air::make_const(Int(32), true));
+    stmt = NEXT_PASS(LowerWith, stmt);
+    if (!g_csr.empty()) {
+      stmt = NEXT_PASS(RestoreCsrLoop, stmt);
+    }
   }
   return {stmt, false};
 }
 
 StageResult CudaLowerBeforeFlattern(Stmt &stmt, LowerData &data) {
-  if (data->polyhedral) {
-    stmt = NEXT_PASS(LowerWith, stmt);
-  }
   stmt = NEXT_PASS(ReconstructLayout, stmt);
   stmt = NEXT_PASS(RemoveFakeOp, stmt);
   stmt = NEXT_PASS(RewriteForTensorCore, stmt, data->sch, data->binds_0);
