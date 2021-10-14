@@ -22,8 +22,7 @@ namespace ir {
 namespace poly {
 
 using namespace air;
-
-NodeRef GenerateTuningSpace(const isl::schedule &sch, ScopInfo &scop_info, Stmt body, int dump_level) {
+NodeRef GenerateTuningSpace(TuneInfo *tune_info, int dump_level) {
   return NodeRef(make_node<Node>());
 }
 
