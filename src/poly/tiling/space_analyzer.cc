@@ -165,9 +165,11 @@ void SpaceAnalyzer::MarkGemmAxes(const ProvideEntry &pe) {
       auto index = loop->loop_var.get()->name_hint;
       if (loop_indices_map.find(index) != loop_indices_map.end()) {
         TileAxis *axis = analyzer_->Axis(loop);
-        CHECK(axis) << "cannot find axis for " << loop->loop_var.get()->name_hint;
-        std::string loop_type = loop_indices_map[index];
-        axis->MarkWithAttr(AttrInfo{attr_key, loop_type});
+        //CHECK(axis) << "cannot find axis for " << loop->loop_var.get()->name_hint;
+        if (axis) {
+          std::string loop_type = loop_indices_map[index];
+          axis->MarkWithAttr(AttrInfo{attr_key, loop_type});
+        }
       }
     }
   };
