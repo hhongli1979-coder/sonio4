@@ -20,6 +20,17 @@ import json
 import numpy as np
 import akg.tvm as tvm
 
+
+compare_tolerance_list = {
+    "Fused_Cast_Mul_Mul_Mul_Mul_Add_Cast_Mul_Cast_Mul_Mul_Add_Mul_Add_Mul_Mul_Mul_Add_more_split_1242280721113283674":
+        [0.002, 0.002],
+    "Fused_Cast_Mul_Mul_Mul_Mul_Add_Cast_Mul_Cast_Mul_Mul_Add_Mul_Add_Mul_Mul_Mul_Add_more_split_7809398508706008252":
+        [0.002, 0.002],
+    "Fused_Mul_Mul_Add_Add_Mul_Mul_Cast_ReduceSum_InplaceAssign_atomic_add_1743608336882575616": [0.001, 0.002, 0.001],
+    "Fused_Mul_Mul_Add_Add_Mul_Mul_Cast_ReduceSum_InplaceAssign_atomic_add_18330455394127913434": [0.001, 0.002, 0.001]
+}
+
+
 def result_compare(actual, bench_mark, r_tol=5e-3):
     """function for compare result."""
     error = 0
@@ -160,25 +171,25 @@ def bisect_sum(a, axis=0, keepdims=True):
             reduce_num = reduce_num // 2
     elif axis == 4:
         s[:, :, :, :, 0:tail_num, :] = s1[:, :, :, :, 0:tail_num, :] + \
-            s1[:, :, :, :, reduce_num:reduce_num + tail_num, :]
+                                       s1[:, :, :, :, reduce_num:reduce_num + tail_num, :]
         while reduce_num != 1:
             s = s[:, :, :, :, 0:reduce_num // 2, :] + s[:, :, :, :, reduce_num // 2:reduce_num, :]
             reduce_num = reduce_num // 2
     elif axis == 5:
-        s[:, :, :, :, :, 0:tail_num, :] = s1[:, :, :, :, :, 0:tail_num, :] +\
-            s1[:, :, :, :, :, reduce_num:reduce_num + tail_num, :]
+        s[:, :, :, :, :, 0:tail_num, :] = s1[:, :, :, :, :, 0:tail_num, :] + \
+                                          s1[:, :, :, :, :, reduce_num:reduce_num + tail_num, :]
         while reduce_num != 1:
             s = s[:, :, :, :, :, 0:reduce_num // 2, :] + s[:, :, :, :, :, reduce_num // 2:reduce_num, :]
             reduce_num = reduce_num // 2
     elif axis == 6:
         s[:, :, :, :, :, :, 0:tail_num, :] = s1[:, :, :, :, :, :, 0:tail_num, :] + \
-            s1[:, :, :, :, :, :, reduce_num:reduce_num + tail_num, :]
+                                             s1[:, :, :, :, :, :, reduce_num:reduce_num + tail_num, :]
         while reduce_num != 1:
             s = s[:, :, :, :, :, :, 0:reduce_num // 2, :] + s[:, :, :, :, :, :, reduce_num // 2:reduce_num, :]
             reduce_num = reduce_num // 2
     elif axis == 7:
         s[:, :, :, :, :, :, :, 0:tail_num, :] = s1[:, :, :, :, :, :, :, 0:tail_num, :] + \
-            s1[:, :, :, :, :, :, :, reduce_num:reduce_num + tail_num, :]
+                                                s1[:, :, :, :, :, :, :, reduce_num:reduce_num + tail_num, :]
         while reduce_num != 1:
             s = s[:, :, :, :, :, :, :, 0:reduce_num // 2, :] + s[:, :, :, :, :, :, :, reduce_num // 2:reduce_num, :]
             reduce_num = reduce_num // 2
@@ -208,6 +219,7 @@ def flattened_index_to_real_index(idx, shape):
 
     index.reverse()
     return index
+
 
 def count_unequal_element(data_expected, data_actual, rtol, atol):
     """Function for asserting unequal elements in data_actual and data_expected."""
@@ -258,6 +270,7 @@ def allclose_nparray(data_expected, data_actual, rtol, atol=1e-08):
     """Compare whether arrays are element-wise equal within tolerances."""
     if not np.allclose(data_expected, data_actual, rtol, atol):
         count_unequal_element(data_expected, data_actual, rtol, atol)
+
 
 class IOInfo(object):
     def __init__(self, name, dtype):
@@ -350,8 +363,11 @@ def precision_analyze(desc: dict, tensors):
 
 def get_compare_tolerance(json_str: str, output_indexes: list):
     desc = json.loads(json_str)
-    compare_tolerance = []
 
+    if "op" in desc and compare_tolerance_list.get(desc["op"]) is not None:
+        return compare_tolerance_list[desc["op"]]
+
+    compare_tolerance = []
     # Collects output tensors of current json based on output_indexes.
     io = []
     for input_desc in desc["input_desc"] if desc["input_desc"] is not None else []:
@@ -383,6 +399,7 @@ def get_compare_tolerance(json_str: str, output_indexes: list):
     logging.debug("============= Precision Analyze End =============")
 
     return compare_tolerance
+
 
 def gpu_profiling(mod, *args, repeat_time=1, device_id=0):
     """Do profiling on gpu for cuda op"""
