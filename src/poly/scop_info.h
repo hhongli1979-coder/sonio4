@@ -270,6 +270,7 @@ class UserConfig {
     ParseBoolAttr(attrs, "pragma_disable_group", &disable_group_);
     ParseBoolAttr(attrs, "pragma_tile_inner_band", &tile_inner_band_);
     ParseBoolAttr(attrs, "pragma_set_all_coincident", &pragma_set_all_coincident_);
+    ParseBoolAttr(attrs, "coincidence_from_parallel_for", &coincidence_from_parallel_for_);
 
     ParseBoolAttr(attrs, "pragma_opt_for_dsa", &optimize_for_dsa_);
     ParseBoolAttr(attrs, "enable_feature_library", &enable_feature_library_);
@@ -417,6 +418,7 @@ class UserConfig {
   void SetConsiderCoincidence(bool consider_conincidence) { consider_conincidence_ = consider_conincidence; }
   void SetIsTuning(bool is_tuning) { is_tuning_ = is_tuning; }
   bool GetIsTuning() { return is_tuning_; }
+  bool GetCoincidenceFromParallelFor() { return coincidence_from_parallel_for_; }
 
   // getter for specialized optimization config
   bool GetOptimizeForNPU() const { return optimize_for_dsa_; }
@@ -766,6 +768,7 @@ class UserConfig {
   bool pragma_set_all_coincident_{false};
   bool consider_conincidence_{true};
   bool is_tuning_{false};
+  bool coincidence_from_parallel_for_{false};
 
   // specialized optimization
   bool optimize_for_dsa_{false};
