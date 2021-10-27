@@ -1269,7 +1269,7 @@ void TileOuterBand::SetTensorLastAxis(const isl::schedule_node &orig_node) {
     } else {
       last_axis = n_member - 1;
     }
-  } else if (tempplate == Template::BROADCAST_OP) {
+  } else if (tempplate == Template::BROADCAST_OP || tempplate == Template::MATMUL) {
     last_axis = n_member - 1;
   } else {
     last_axis = GetCoalescedAccess(orig_node);
@@ -1309,6 +1309,7 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCpu(isl::schedule_node node
   }
 
   last_axis_pos_ = scop_info_.analysis_result_.GetLastAxisInScheduleTree();
+
   if (last_axis_pos_ == -1) {
     return node;
   }
@@ -1328,6 +1329,15 @@ isl::schedule_node TileOuterBand::TileOtherOperators(const isl::schedule_node &o
 
   // first tiling: parallel
   node = IsolateTilesCpu(node, TILE_WITH_C1);
+
+  if (scop_info_.user_config_.GetEnableMatmul()) {
+    auto band_node = node.parent().as<isl::schedule_node_band>();
+    node = band_node.split(band_node.n_member() - 1).child(0);
+    node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_C);
+    node = node.child(0).child(0);
+    node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_AB);
+    node = node.child(0);
+  }
 
   // second tiling: unroll
   node = IsolateTilesCpu(node, TILE_WITH_C0);
@@ -1372,6 +1382,7 @@ isl::schedule_node TileOuterBand::TileReduceX(const isl::schedule_node &orig_nod
   is_insert_mark = !GetMarkerName(node.child(0), FOR_VECTORIZED).empty();
   node = InsertMarkerForLoop(node, FOR_UNROLLED).parent();
   node = node.parent();
+  isl_schedule_node_dump(node.get());
 
   // split reduce statement
   node = SplitReduceStatements(node).child(0);

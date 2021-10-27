@@ -74,11 +74,17 @@ void OperatorSharedStrategy::RecordPromotedTensorInfo(const isl::schedule_node &
   isl::union_map fake_copyin = scop_info_.analysis_result_.GetFakeCopyin();
 
   for (const auto &item : tensor_list) {
-    isl::id dst_tensor_id = GpuDstId(GpuMemType::SHARED, item);
+    GpuMemType gpu_mem_type = GpuMemType::SHARED;
+    MemType mem_type = MemType::SHARED_;
+    if (is_local_) {
+      gpu_mem_type = GpuMemType::LOCAL;
+      mem_type = MemType::LOCAL_;
+    }
+    isl::id dst_tensor_id = GpuDstId(gpu_mem_type, item);
     std::vector<size_t> buffer_sizes;
     std::vector<std::pair<isl::id, MemType>> data_stream;
     data_stream.push_back(std::make_pair(item, MemType::DDR));
-    data_stream.push_back(std::make_pair(item, MemType::SHARED_));
+    data_stream.push_back(std::make_pair(item, mem_type));
     BufferDefInfo promoted_info = BufferDefInfo{item,
                                                 dst_tensor_id,
                                                 item,
@@ -199,6 +205,52 @@ void BatchMatmulSharedStrategy::CreateClusterList(const isl::schedule_node &node
   }
 
   RecordPromotedTensorInfo(node, outer_sch, id_sets);
+}
+
+std::set<std::string> CpuMemoryStrategy::GetInitPromotedTensor() {
+  auto read_map = scop_info_.StmtReadMap();
+  auto write_map = scop_info_.StmtWriteMap();
+  std::set<std::string> id_sets;
+  for (auto item : read_map) {
+    for (auto item_id : item.second) {
+      if (id_sets.count(item_id.get_name()) == 0) {
+        id_sets.insert(item_id.get_name());
+      }
+    }
+  }
+
+  for (auto item : write_map) {
+    for (auto item_id : item.second) {
+      if (id_sets.count(item_id.get_name()) == 0) {
+        id_sets.insert(item_id.get_name());
+      }
+    }
+  }
+
+  return id_sets;
+}
+
+void CpuMemoryStrategy::CreateClusterList(const isl::schedule_node &node, const bool hoist_tensor_c) {
+  std::set<std::string> id_sets = GetInitPromotedTensor();
+  RecordCustomPromotedTensors(id_sets);
+  DeleteNotPromotedTensors(id_sets);
+  auto it = id_sets.begin();
+  while (it != id_sets.end()) {
+    if (!hoist_tensor_c) {
+      if (!IsTensorAB(*it, scop_info_)) {
+        it = id_sets.erase(it);
+        continue;
+      }
+    } else {
+      if (IsTensorAB(*it, scop_info_)) {
+        it = id_sets.erase(it);
+        continue;
+      }
+    }
+    ++it;
+  }
+  auto partial_schedule = LocalSchedule(node);
+  RecordPromotedTensorInfo(node, partial_schedule, id_sets);
 }
 
 }  // namespace poly
