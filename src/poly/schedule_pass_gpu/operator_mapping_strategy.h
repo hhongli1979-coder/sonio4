@@ -62,7 +62,7 @@ class OperatorMappingStrategy {
                                         const std::string &mapping_str = "");
 
   // The mapping strategy for each axis.
-  MappingStrategyMap required_mapping_strategy_;
+  MappingStrategyAxisMap required_mapping_strategy_;
   // Store the information of the corresponding filter after mapping.
   MappingScheduleInfoMap mapping_sch_info_map_;
 

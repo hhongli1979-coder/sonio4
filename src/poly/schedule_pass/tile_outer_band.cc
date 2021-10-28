@@ -128,20 +128,6 @@ bool TileOuterBand::IsPermutable(const isl::schedule_node &node, bool checkCoinc
   return !(checkCoincident && !node.as<isl::schedule_node_band>().member_get_coincident(0));
 }
 
-isl::schedule_node TileOuterBand::InsertEmptyPermutableBand(isl::schedule_node node) {
-  isl::space space;
-  isl::multi_union_pw_aff mupa;
-
-  space = node.get_schedule().get_domain().get_space();
-
-  space = space.set_from_params();
-  mupa = isl::multi_union_pw_aff::zero(space);
-  node = node.insert_partial_schedule(mupa);
-  node = node.as<isl::schedule_node_band>().set_permutable(1);
-
-  return node;
-}
-
 isl::schedule_node TileOuterBand::ReverseTraverseChild(isl::schedule_node node,
                                                        const std::function<isl::schedule_node(isl::schedule_node)> &f) {
   if (node.isa<isl::schedule_node_band>()) {
@@ -211,7 +197,6 @@ void TileOuterBand::InitDimensionInfo(const isl::schedule &sch_init) {
   const std::vector<std::string> thread_block_list = {T0, T1, T2, B0, B1, B2};
   for (auto i : thread_block_list) {
     if (dim.find(i) != std::string::npos) {
-      scop_info_.analysis_result_.SetIsCustomMapping(true);
       dim_info_entry_size = CUSTOM_DIM_SIZE;
       break;
     }
@@ -249,26 +234,23 @@ void TileOuterBand::InitDimensionInfo(const isl::schedule &sch_init) {
     sequence++;
     scop_info_.analysis_result_.InsertDimensionInfo(dim_info);
 
-    if (scop_info_.analysis_result_.GetIsCustomMapping()) {
-      CHECK(str.size() >= CUSTOM_DIM_SIZE)
-        << "The configuration length of custom mapping must not be less than " << CUSTOM_DIM_SIZE << "!";
-      int axis_number = static_cast<int>(WrappedStrtol(str[i + 1]));
-      std::string outer_mapping = str[i + 4];
-      if (outer_mapping != "-") {
-        scop_info_.user_config_.RecordOuterMappingStrategy(axis_number, outer_mapping);
-      }
+    CHECK(str.size() >= CUSTOM_DIM_SIZE) << "The configuration length of custom mapping must not be less than "
+                                         << CUSTOM_DIM_SIZE << "!";
+    int filter_number = static_cast<int>(WrappedStrtol(str[i]));
+    int axis_number = static_cast<int>(WrappedStrtol(str[i + 1]));
+    std::string outer_mapping = str[i + 4];
+    if (outer_mapping != "-") {
+      scop_info_.user_config_.RecordOuterMappingStrategy(axis_number, outer_mapping, filter_number);
+    }
 
-      std::string inner_mapping = str[i + 5];
-      if (inner_mapping != "-") {
-        scop_info_.user_config_.RecordInnerMappingStrategy(axis_number, inner_mapping);
-      }
+    std::string inner_mapping = str[i + 5];
+    if (inner_mapping != "-") {
+      scop_info_.user_config_.RecordInnerMappingStrategy(axis_number, inner_mapping, filter_number);
     }
   }
 
-  if (scop_info_.analysis_result_.GetIsCustomMapping()) {
-    CheckCustomMapping(scop_info_.user_config_.GetInnerMappingStrategy());
-    CheckCustomMapping(scop_info_.user_config_.GetOuterMappingStrategy());
-  }
+  CheckCustomMapping(scop_info_.user_config_.GetInnerMappingStrategy());
+  CheckCustomMapping(scop_info_.user_config_.GetOuterMappingStrategy());
 }
 
 void TileOuterBand::MergeTilingInfo() {
@@ -414,29 +396,34 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableNpu(isl::schedule_node node
   return node;
 }
 
-void TileOuterBand::CheckCustomMapping(const MappingStrategyMap &custom_mapping_map) {
+void TileOuterBand::CheckCustomMapping(const MappingStrategyFilterMap &custom_mapping_map) {
   const std::unordered_set<std::string> thread_set = {T0, T1, T2};
   const std::unordered_set<std::string> block_set = {B0, B1, B2};
 
-  size_t thread_prefix = 0;
-  size_t block_prefix = 0;
-  for (auto custom_mapping : custom_mapping_map) {
-    if (thread_set.find(custom_mapping.second.mapping_idx) != thread_set.end()) {
-      ++thread_prefix;
-    } else if (block_set.find(custom_mapping.second.mapping_idx) != block_set.end()) {
-      ++block_prefix;
-    } else {
-      LOG(FATAL) << "The custom configuration must be t0, t1, t2, b0, b1 and b2.";
+  size_t thread_prefix;
+  size_t block_prefix;
+  for (auto filter_custom_mapping : custom_mapping_map) {
+    thread_prefix = 0;
+    block_prefix = 0;
+    for (auto axis_custom_mapping : filter_custom_mapping.second) {
+      if (thread_set.find(axis_custom_mapping.second.mapping_idx) != thread_set.end()) {
+        ++thread_prefix;
+      } else if (block_set.find(axis_custom_mapping.second.mapping_idx) != block_set.end()) {
+        ++block_prefix;
+      } else {
+        LOG(FATAL) << "The custom configuration must be t0, t1, t2, b0, b1 and b2.";
+      }
     }
-  }
-  if (thread_prefix != custom_mapping_map.size() && block_prefix != custom_mapping_map.size()) {
-    LOG(FATAL) << "All of the inner configuration or the outer configuration must be threads or blocks.";
-  }
 
-  if (thread_prefix == custom_mapping_map.size()) {
-    scop_info_.analysis_result_.SetIsOuterBlockMapping(false);
-  } else {
-    scop_info_.analysis_result_.SetIsOuterBlockMapping(true);
+    if (thread_prefix != filter_custom_mapping.second.size() && block_prefix != filter_custom_mapping.second.size()) {
+      LOG(FATAL) << "All of the inner configuration or the outer configuration must be threads or blocks.";
+    }
+
+    if (thread_prefix == filter_custom_mapping.second.size()) {
+      scop_info_.analysis_result_.SetIsOuterBlockMapping(false);
+    } else {
+      scop_info_.analysis_result_.SetIsOuterBlockMapping(true);
+    }
   }
 }
 
@@ -1234,7 +1221,6 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCpu(isl::schedule_node node
 
   auto reduce_direction = scop_info_.analysis_result_.GetReduceDirection();
   last_axis_pos_ = scop_info_.analysis_result_.GetLastAxisInScheduleTree();
-  LOG(INFO) << "last_axis_pos_: " << last_axis_pos_;
   if (reduce_direction == X_DIRECTION) {
     return TileReduceX(node);
   }

@@ -129,17 +129,7 @@ isl::schedule InitSchedule::Run(isl::schedule sch) {
    * When union_set is not a set, i.e., there exist multiple liveouts, introduce dependences
    * between these liveouts by calling ForceDepBetweenLiveouts.
    */
-  if (scop_info_.user_config_.GetTarget() == TARGET_CUDA ||
-      scop_info_.user_config_.GetTarget() == TARGET_CPU ) {
-    pass_info_.force_dependences_ = isl::union_map::empty(sch.ctx());
-    auto sinks = RemoveLeafSelfDependence(pass_info_.dependences_).domain();
-    auto domain = sch.get_root().as<isl::schedule_node_domain>().get_domain();
-    sinks = domain.subtract(sinks);
-    if (!sinks.isa_set()) {
-      ForceDepBetweenLiveouts(sinks);
-      pass_info_.dependences_ = pass_info_.dependences_.unite(pass_info_.force_dependences_);
-    }
-
+  if (scop_info_.user_config_.GetTarget() == TARGET_CUDA || scop_info_.user_config_.GetTarget() == TARGET_CPU) {
     auto tot_stmt = scop_info_.analysis_result_.GetTensorOfTensorStmt();
     if (!tot_stmt.empty()) {
       pass_info_.dependences_ = RemoveSelfDependence(pass_info_, tot_stmt);

@@ -613,7 +613,7 @@ isl::schedule_node UnrollByMarkOptions(isl::schedule_node &node, uint64_t unroll
 }
 
 isl::map GetExtensionSpace(const isl::schedule_node &node, const isl::id &id) {
-  auto prefix = ShortScheduleMupaImpl(node.root(), node.root(), node.parent());
+  auto prefix = ShortScheduleMupa(node.root(), node.parent());
   auto schedule_space = prefix.get_space();
   auto space = schedule_space.params().add_named_tuple_id_ui(id, 0);
   auto extension_space = isl::map::universe(schedule_space.map_from_domain_and_range(space));
@@ -632,7 +632,7 @@ isl::schedule_node InsertExtensionNodeBeforeOrAfter(const isl::schedule_node &no
   return extension_node;
 }
 
-std::unordered_set<std::string> GetNonRepeatedIdx(const MappingStrategyMap &mapping_strategy) {
+std::unordered_set<std::string> GetNonRepeatedIdx(const MappingStrategyAxisMap &mapping_strategy) {
   std::unordered_set<std::string> non_repeated_idx;
   for (auto strategy : mapping_strategy) {
     auto mapping_idx = strategy.second.mapping_idx;
@@ -777,6 +777,21 @@ bool IsTensorAB(const std::string &item, ScopInfo &scop_info) {
     return false;
   }
   return true;
+}
+
+isl::schedule_node InsertEmptyPermutableBand(const isl::schedule_node &orig_node) {
+  auto node = orig_node;
+  isl::space space;
+  isl::multi_union_pw_aff mupa;
+
+  space = node.get_schedule().get_domain().get_space();
+
+  space = space.set_from_params();
+  mupa = isl::multi_union_pw_aff::zero(space);
+  node = node.insert_partial_schedule(mupa);
+  node = node.as<isl::schedule_node_band>().set_permutable(1);
+
+  return node;
 }
 
 }  // namespace poly
