@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 #include "poly/cpu_mgr_strategy.h"
-#include "schedule_pass/tile_outer_band.h"
+#include "poly/schedule_pass/tile_outer_band.h"
+#include "poly/schedule_pass/analyze_schedule.h"
 
 namespace akg {
 namespace ir {
@@ -29,6 +30,7 @@ void CPUMgrStrategy::RegisterPasses() {
   RegisterNormalizationPasses();
   RegisterConstrainedScheduling();
   RegisterSchedulingPasses();
+  RegisterPass(std::make_shared<AnalyzeSchedule>(scop_info_));
   RegisterTilingPasses();
   if (scop_info_.user_config_.GetIsTuning()) {
     return;
