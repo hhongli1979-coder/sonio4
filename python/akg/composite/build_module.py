@@ -130,8 +130,12 @@ def _get_feature(desc_s, attr):
     binds, _ = build_module.get_binds(args)
     desc_d = json.loads(desc_s)
     target = desc_d.get("process")
+    if desc_d.get("op") is not None:
+        store_path = desc_d.get("op") + "_0/"
+    else:
+        store_path = "."
     from akg.utils.auto_tuning import get_features_from_stmts
-    feature = get_features_from_stmts(target=target, stmts=[stmt], binds=[binds], n_skip_cache=0)[0]
+    feature = get_features_from_stmts(target=target, stmts=[stmt], binds=[binds], n_skip_cache=0, store_path=store_path)[0]
     return feature
 
 
