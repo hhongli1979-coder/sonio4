@@ -18,7 +18,7 @@
 #include "composite/optimize/optimize.h"
 
 namespace akg {
-class AxisAttrNormalize: public CompositeOptPass {
+class AxisAttrNormalize : public CompositeOptPass {
  public:
   AxisAttrNormalize() { pass_name_ = __FUNCTION__; }
   ~AxisAttrNormalize() = default;
