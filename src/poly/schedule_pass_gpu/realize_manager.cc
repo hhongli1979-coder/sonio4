@@ -24,13 +24,13 @@ namespace akg {
 namespace ir {
 namespace poly {
 
-isl::id RealizeManager::GetRealizeId(const isl::schedule_node &node, std::string tensor_name) const {
+isl::id RealizeManager::GetRealizeId(const isl::schedule_node &node, const std::string &tensor_name) const {
   auto realize_id = std::string(REALIZE_PREFIX) + tensor_name;
   return isl::id(node.ctx(), realize_id);
 }
 
 isl::schedule_node RealizeManager::InsertExtensionNodeBefore(const isl::schedule_node &node,
-                                                             const std::string tensor_name) {
+                                                             const std::string &tensor_name) {
   auto space = GetExtensionSpace(node, tensor_name);
   isl::schedule_node graft = isl::schedule_node::from_extension(space);
   auto extension_node = node;
@@ -38,7 +38,7 @@ isl::schedule_node RealizeManager::InsertExtensionNodeBefore(const isl::schedule
   return extension_node;
 }
 
-isl::map RealizeManager::GetExtensionSpace(const isl::schedule_node &node, const std::string tensor_name) {
+isl::map RealizeManager::GetExtensionSpace(const isl::schedule_node &node, const std::string &tensor_name) {
   auto realize_id = GetRealizeId(node, tensor_name);
   auto prefix = ShortScheduleMupa(node.root(), node.parent());
   auto schedule_space = prefix.get_space();
@@ -145,8 +145,101 @@ isl::schedule_node RealizeManager::InsertRealize(const isl::schedule_node &root)
   return res_root;
 }
 
+std::string RealizeManager::GetCurrentFilterTenaosrName(const isl::schedule_node &node) {
+  auto filter_node = node.as<isl::schedule_node_filter>();
+  CHECK(filter_node) << "Expected filters below sequence";
+  // Transform isl::union_set to a vector of isl::set
+  isl::union_set uset = filter_node.get_filter();
+  std::string cur_filter_name = "";
+  uset.foreach_set([this, &cur_filter_name](const isl::set &s) -> void {
+    std::string node_tensor_name = s.to_str();
+    size_t pos = 0;
+    if ((pos = node_tensor_name.find(LOCAL_SUFFIX)) != std::string::npos) {
+      node_tensor_name = node_tensor_name.erase(pos, node_tensor_name.size() - pos);
+      if ((pos = node_tensor_name.find_last_of(" ")) != std::string::npos) {
+        node_tensor_name = node_tensor_name.erase(0, pos + 1);
+      }
+    }
+    cur_filter_name = node_tensor_name;
+  });
+  return cur_filter_name;
+}
+
+isl::schedule RealizeManager::InsertPromotionMajor(const isl::schedule &sch) {
+  if (!scop_info_.user_config_.GetEnableMatmul()) {
+    return sch;
+  }
+
+  auto InsertMajorForSequence = [this](isl::schedule_node node) -> isl::schedule_node {
+    if (!node.isa<isl::schedule_node_sequence>()) {
+      return node;
+    }
+
+    if (!node.has_parent() || !node.parent().isa<isl::schedule_node_extension>()) {
+      return node;
+    }
+
+    if (node.n_children() < 1) {
+      return node;
+    }
+
+    for (size_t i = 0; i < node.n_children(); ++i) {
+      auto filter_node = node.child(i).as<isl::schedule_node_filter>();
+      std::string cur_filter_name = GetCurrentFilterTenaosrName(filter_node);
+
+      std::unordered_map<std::string, std::string> matmul_map = scop_info_.analysis_result_.GetMatrixMatmulMap();
+      std::unordered_map<std::string, std::string> matmul_major = scop_info_.analysis_result_.GetMatrixMatmulMajor();
+      if (matmul_map.find(cur_filter_name) == matmul_map.end() ||
+          matmul_major.find(cur_filter_name) == matmul_major.end()) {
+        continue;
+      }
+
+      auto matrix_matmul_map = matmul_map[cur_filter_name];
+      auto matrix_matmul_major = matmul_major[cur_filter_name];
+      if (matrix_matmul_map == MATRIX_A && matrix_matmul_major == ROW_MAJOR) {
+        continue;
+      }
+
+      if (matrix_matmul_map == MATRIX_B && matrix_matmul_major == COL_MAJOR) {
+        continue;
+      }
+
+      auto insert_node = filter_node.child(0);
+      auto prefix = ShortScheduleMupa(insert_node.root(), insert_node.parent());
+      auto schedule_space = prefix.get_space();
+
+      const std::string split_str = CALL_SPLIT_STR;
+      cur_filter_name = cur_filter_name + LOCAL_SUFFIX;
+      std::string inset_extension_name = CALL_FLAG + split_str;
+      if (matrix_matmul_map == MATRIX_A || matrix_matmul_map == MATRIX_B) {
+        inset_extension_name += MATRIX_TRANSPOSE + split_str + cur_filter_name;
+      } else if (matrix_matmul_map == MATRIX_C) {
+        inset_extension_name += REDUCE_PREFIX + split_str + AKG_REDUCE_SUM + split_str + cur_filter_name;
+      }
+
+      auto space =
+        schedule_space.params().add_named_tuple_id_ui(isl::id(schedule_space.ctx(), inset_extension_name), 0);
+      auto extension_space = isl::map::universe(schedule_space.map_from_domain_and_range(space));
+      isl::schedule_node graft = isl::schedule_node::from_extension(extension_space);
+      if (matrix_matmul_map == MATRIX_A || matrix_matmul_map == MATRIX_B) {
+        insert_node = insert_node.graft_after(graft);
+      } else if (matrix_matmul_map == MATRIX_C) {
+        insert_node = insert_node.graft_before(graft);
+      }
+      node = insert_node.ancestor(3);
+    }
+    return node;
+  };
+  auto final_sch = sch.get_root().map_descendant_bottom_up(InsertMajorForSequence).get_schedule();
+  return final_sch;
+}
+
 isl::schedule RealizeManager::Run(isl::schedule sch) {
-  sch = scop_info_.sync_manager_.InsertPromotionSync(sch);
+  if (scop_info_.user_config_.GetTarget() == TARGET_CUDA) {
+    sch = scop_info_.sync_manager_.InsertPromotionSync(sch);
+  } else if (scop_info_.user_config_.GetTarget() == TARGET_CPU) {
+    sch = InsertPromotionMajor(sch);
+  }
   auto root = sch.get_root();
   auto res_root = InsertRealize(root);
   names_set_.clear();

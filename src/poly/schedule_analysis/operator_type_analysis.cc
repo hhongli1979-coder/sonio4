@@ -23,9 +23,7 @@ namespace poly {
 
 class CollectToTTensor : public IRVisitor {
  public:
-  void Visit_(const Variable *op) final {
-    loop_vars_.insert(op->name_hint);
-  }
+  void Visit_(const Variable *op) final { loop_vars_.insert(op->name_hint); }
 
   void Visit_(const IntImm *op) final {
     if (scope_halide_) {
@@ -89,7 +87,7 @@ class CollectToTTensor : public IRVisitor {
         return;
       }
     }
-    for (auto e: op->args) {
+    for (auto e : op->args) {
       IRVisitor::Visit(e);
     }
     scope_halide_ = false;
@@ -130,7 +128,7 @@ class CollectToTTensor : public IRVisitor {
     indices_.clear();
     tensor_name_ = "";
     scope_collect_ = true;
-    for (auto e: args) {
+    for (auto e : args) {
       IRVisitor::Visit(e);
     }
     scope_collect_ = false;
@@ -148,7 +146,7 @@ class CollectToTTensor : public IRVisitor {
     CollectLoopVars_(args);
     scope_rhs_ = false;
     rhs_idx_.clear();
-    rhs_tensor.name = func_name.empty()? tensor_name_ : func_name;
+    rhs_tensor.name = func_name.empty() ? tensor_name_ : func_name;
     rhs_tensor.loop_vars.insert(loop_vars_.begin(), loop_vars_.end());
     rhs_tensor.indices.assign(indices_.begin(), indices_.end());
     rhs.push_back(rhs_tensor);
@@ -172,7 +170,7 @@ void OpTypeCollector::AnalyzeOpTemplate() {
     std::vector<ProvideEntry> pes = it.second;
     for (auto pe : pes) {
       concated_op_type += pe.basic_op_type + ",";
-      if (scop_info_.user_config_.GetTarget() == TARGET_CUDA &&
+      if ((scop_info_.user_config_.GetTarget() == TARGET_CUDA || scop_info_.user_config_.GetTarget() == TARGET_CPU) &&
           pe.basic_op_type.find(AT_TRANSPOSE) != std::string::npos &&
           pe.basic_op_type.find(AT_ELEMWISE) != std::string::npos) {
         AnalyzeGemmAxes(pe);
@@ -260,13 +258,13 @@ void OpTypeCollector::Visit_(const IfThenElse *op) {
 TensorEntry OpTypeCollector::MakeTensorEntry(const ToTTensor &tot) {
   TensorEntry tensor;
   tensor.name = tot.name;
-  for (std::string var: tot.loop_vars) {
+  for (std::string var : tot.loop_vars) {
     tensor.args.push_back(Expr(var));
     VarNames vname;
     vname.push_back(var);
     tensor.var_names.push_back(vname);
   }
-  for (int idx: tot.indices) {
+  for (int idx : tot.indices) {
     tensor.args.push_back(Expr(idx));
   }
   tensor = MatchLoopByName(tensor);
@@ -336,7 +334,7 @@ void OpTypeCollector::AnalyzeProvide(const Provide *op) {
     tot_tensors.Visit_(op);
     TensorEntry lhs = MakeTensorEntry(tot_tensors.lhs);
     std::vector<TensorEntry> rhs;
-    for (auto rhs_tensor: tot_tensors.rhs) {
+    for (auto rhs_tensor : tot_tensors.rhs) {
       rhs.push_back(MakeTensorEntry(rhs_tensor));
     }
     basic_op_type = GetBasicOpType(lhs, rhs);
@@ -808,18 +806,21 @@ class OperatorInfoCollector {
       isl::space space = op_domain_space.params().add_named_tuple_id_ui(red_id, aff_list.size());
       space = op_domain_space.product(space).unwrap();
       isl::union_map upa = isl::union_map(isl::map(isl::multi_aff(space, aff_list)));
-      bool use_tensor_core = false;
-      if (CheckMatmul(op)) {
+      bool enable_tensor_core = false;
+      bool enable_matmul = CheckMatmul(op, enable_tensor_core);
+      enable_tensor_core &= enable_matmul;
+      if (enable_matmul) {
+        RecordMatrixInfoForFuse(op);
+      }
+      if (enable_tensor_core) {
         // Default vectorization access mode (128 bits).
         if (scop_info_.user_config_.GetVectorLength() == 0 && scop_info_.user_config_.GetTarget() != TARGET_CPU) {
           scop_info_.user_config_.SetVectorLength(PROMOTE_VECTORIZATION_BIT);
         }
-        RecordMatrixInfoForFuse(op);
-        use_tensor_core = true;
       }
-      scop_info_.user_config_.SetEnableMatmul(use_tensor_core);
-      scop_info_.user_config_.SetEnableTensorCore(use_tensor_core);
-      scop_info_.user_config_.SetEnableTensorCoreUsePoly(use_tensor_core);
+      scop_info_.user_config_.SetEnableMatmul(enable_matmul);
+      scop_info_.user_config_.SetEnableTensorCore(enable_tensor_core);
+      scop_info_.user_config_.SetEnableTensorCoreUsePoly(enable_tensor_core);
     }
   }
 
@@ -981,12 +982,13 @@ class OperatorInfoCollector {
       if (!IsExistTensor(tensor_data_p->name, tensor_type)) {
         return tensor_name;
       }
-      if ((tensor_type != Float(16)) && (tensor_type != Int(8))) {
-        enable_tensor_core = false;
+      if ((tensor_type == Float(16)) || (tensor_type == Int(8))) {
+        enable_tensor_core = true;
       }
       tensor_name = tensor_data_p->name;
     } else if (tensor_data.as<Cast>() &&
                ((tensor_data.as<Cast>()->type == Float(16)) || (tensor_data.as<Cast>()->type == Int(8)))) {
+      enable_tensor_core = true;
       auto tensor_data_p = tensor_data.as<Cast>();
       auto value = tensor_data_p->value;
       tensor_name = value.as<Call>()->name;
@@ -995,7 +997,7 @@ class OperatorInfoCollector {
     return tensor_name;
   }
 
-  bool CheckMatmul(const Provide *op) {
+  bool CheckMatmul(const Provide *op, bool &enable_tensor_core) {
     if (!scop_info_.user_config_.GetEnableMatmul()) {
       return false;
     }
@@ -1025,12 +1027,8 @@ class OperatorInfoCollector {
 
     auto tensor_a = akg::common::SplitCast(mul_op->a, tensor_c_type);
     auto tensor_b = akg::common::SplitCast(mul_op->b, tensor_c_type);
-    bool enable_tensor_core = true;
     std::string tensor_a_name = GetTensorName(tensor_a, enable_tensor_core);
     std::string tensor_b_name = GetTensorName(tensor_b, enable_tensor_core);
-    if (!enable_tensor_core) {
-      return false;
-    }
 
     if (tensor_a_name.empty() || tensor_b_name.empty()) {
       return false;
@@ -1047,7 +1045,7 @@ class OperatorInfoCollector {
 
     SetMmaModeForTensor(tensor_a_name, tensor_b_name);
 
-    if (tensor_c_type == Float(16)) {
+    if (tensor_c_type == Float(16) && enable_tensor_core) {
       std::string shared_tensors = tensor_a_name + " " + tensor_b_name + " " + tensor_c->name;
       scop_info_.user_config_.SetSharedTensors(shared_tensors);
     }

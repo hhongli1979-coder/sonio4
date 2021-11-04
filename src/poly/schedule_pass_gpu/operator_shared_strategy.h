@@ -37,6 +37,7 @@ class OperatorSharedStrategy {
 
  protected:
   ScopInfo &scop_info_;
+  bool is_local_{false};
 };
 
 class ReduceSharedStrategy : public OperatorSharedStrategy {
@@ -56,6 +57,13 @@ class BatchMatmulSharedStrategy : public OperatorSharedStrategy {
   void CreateClusterList(const isl::schedule_node &node, const isl::union_map &outer_sch, const bool hoist_tensor_c);
 };
 
+class CpuMemoryStrategy : public OperatorSharedStrategy {
+ public:
+  explicit CpuMemoryStrategy(ScopInfo &scop_info) : OperatorSharedStrategy(scop_info) { is_local_ = true; }
+  ~CpuMemoryStrategy() {}
+  std::set<std::string> GetInitPromotedTensor();
+  void CreateClusterList(const isl::schedule_node &node, const bool hoist_tensor_c);
+};
 }  // namespace poly
 }  // namespace ir
 }  // namespace akg

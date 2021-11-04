@@ -146,6 +146,7 @@ def bmm(poly_sch, fuzz_shape, attrs):
                 add_bias=False, tensor_core=False, poly_sch=poly_sch, attrs=attrs)
         return
     # Test for FP32 MatMul
+    attrs["dim"] = "0 0 4 1 0 1 4 1 0 2 4 4"
     test_ms_bmm((128, 64), (128, 64), 'float32', 'float32', shape_bias=(1, ),
                 add_bias=False, tensor_core=False, poly_sch=poly_sch, attrs=attrs)
 
