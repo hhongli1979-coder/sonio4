@@ -27,6 +27,7 @@ class AnalyzeSchedule : public SchedulePass {
   AnalyzeSchedule(ScopInfo &scop_info) : scop_info_(scop_info) {
     pass_name_ = __FUNCTION__;
     target_ = scop_info.user_config_.GetTarget();
+    stmt_ = scop_info.user_config_.GetBody();
   }
   ~AnalyzeSchedule() {}
 
