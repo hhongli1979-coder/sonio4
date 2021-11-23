@@ -40,6 +40,12 @@ class Emitter : public IRVisitor {
     }
   }
   void Visit_(const Provide *op) override {
+    if (op->value_index > 0) {
+      // the value index is greater than 0 in the case of multi outputs
+      // in this case the computation is written as a sequence of provide stmt to make this stmt readable
+      // we only use the first one (when the value_index is 0) as it includes all necessary info
+      return;
+    }
     CHECK(op->value.as<Call>());
     auto call = op->value.as<Call>();
     auto op_name = call->name;
@@ -69,12 +75,24 @@ class Emitter : public IRVisitor {
     if (op_name == "Reshape") {  // reshape's attr may have shape [-1], it will cause error.
       op_attrs_.Set("shape", op->args);
     }
-    Tensor t = (*topi_f)(real_input, op_attrs_);
-    if (op_name == "Assign") {
-      EmitAssign(t, inputs[0]);
+    if (op->func->IsInstance<air::PlaceholderOpNode>()) {
+      Tensor t = (*topi_f)(real_input, op_attrs_);
+      if (op_name == "Assign") {
+        EmitAssign(t, inputs[0]);
+      }
+      CollectNoinlineCandidate(real_input, t, op_name);
+      opt_.tensor_map[op->func] = t;
+    } else if (auto hybrid_op = op->func.as<air::HybridOpNode>()) {
+      // the op func is a hybrid op node in the case of multi output,
+      // so the result of topi func is an array of tensor
+      // with the same length of the output array of the hybrid node.
+      Array<Tensor> array_result = (*topi_f)(real_input, op_attrs_);
+      CHECK(array_result.size() == hybrid_op->outputs.size());
+      for (size_t index = 0; index < array_result.size(); index++) {
+        Tensor t = array_result[index];
+        opt_.tensor_map[hybrid_op->outputs[index]->op] = t;
+      }
     }
-    CollectNoinlineCandidate(real_input, t, op_name);
-    opt_.tensor_map[op->func] = t;
   }
 
   void EmitAssign(Tensor &t, const Expr &input) {

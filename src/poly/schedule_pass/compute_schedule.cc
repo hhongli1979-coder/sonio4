@@ -43,6 +43,11 @@ void ComputeSchedule::SetIslOptions() {
   status = isl_options_set_schedule_treat_coalescing(ctx, 0);
   CHECK(status == isl_stat_ok);
 
+  if (scop_info_.user_config_.GetTarget() == TARGET_CUDA && scop_info_.user_config_.GetCoincidenceFromParallelFor()) {
+    status = isl_options_set_schedule_outer_coincidence(ctx, 1);
+    CHECK(status == isl_stat_ok);
+  }
+
   if (scop_info_.user_config_.GetTarget() != TARGET_CUDA) {
     if (scop_info_.user_config_.GetDisableWholeComponent()) {
       status = isl_options_set_schedule_whole_component(ctx, 0);
