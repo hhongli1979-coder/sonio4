@@ -121,10 +121,44 @@ Stmt MakeStmt(const std::vector<OpDesc> &op_descs) {
       }
     }
 
-    Tensor output = Downcast<Tensor>(op_desc.output_descs[0]);
+    Stmt stmt;  // stmt for the compute body
     auto op_name = op_desc.op_name;
-    auto stmt = Provide::make(output->op, 0, Call::make(output->dtype, op_name, input, Call::CallType::PureIntrinsic),
-                              output->shape);
+
+    if (op_desc.output_descs.size() == 1) {
+      // single output
+      Tensor output = Downcast<Tensor>(op_desc.output_descs[0]);
+      stmt = Provide::make(output->op, 0, Call::make(output->dtype, op_name, input, Call::CallType::PureIntrinsic),
+                           output->shape);
+    } else {
+      // multi output
+      Array<Tensor> outputs;
+      std::vector<Stmt> body_stmts;
+      std::string output_name = "Array";
+      // we name the output as Array:[output0]:[output1]...
+      for (auto output_desc : op_desc.output_descs) {
+        Tensor output_tensor = Downcast<Tensor>(output_desc);
+        outputs.push_back(output_tensor);
+        output_name = output_name + ":" + output_tensor->op->name;
+      }
+
+      // for multi output case we create a hybrid op
+      // each output of the hybrid op represents an output of topi func
+      // the index of the output tensor is stored in the value_index of the provide op
+      // notice that we write out all the outputs as a sequence of provide stmt to make this stmt readable
+      // in fact in the later emit step we only use the first one as it includes all necessary info
+      auto op_func = air::HybridOpNode::make(output_name, "", {}, {}, outputs, {}, {}, {}, {}, Stmt());
+
+      for (size_t i = 0; i < op_desc.output_descs.size(); i++) {
+        Tensor output_tensor = Downcast<Tensor>(op_desc.output_descs[i]);
+        Stmt body_stmt =
+          Provide::make(op_func, i, Call::make(output_tensor->dtype, op_name, input, Call::CallType::PureIntrinsic),
+                        output_tensor->shape);
+        body_stmts.push_back(body_stmt);
+      }
+
+      stmt = Block::make(body_stmts);
+    }
+
     if (!op_desc.attrs.empty()) {
       stmt = AttrStmt::make(op_desc.attrs, "attrs", Expr(1), stmt);
     }

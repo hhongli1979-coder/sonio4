@@ -1090,6 +1090,9 @@ def op_build(op_func, input_shapes, input_types, op_attrs=None, kernel_name="",
     inputs_backup = recursive_copy(inputs)
 
     output = op_func(*args)
+    if hasattr(output, "op") and hasattr(output.op, "attrs") and isinstance(output.op.attrs, akg.tvm.container.Map):
+        for key, value in output.op.attrs.items():
+            attrs[key] = value
 
     # restore inputs to make sure that tensor names are not changed by op_func
     inputs = inputs_backup
