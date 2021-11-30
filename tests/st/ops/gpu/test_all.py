@@ -70,6 +70,15 @@ from tests.st.ops.gpu.test_ms_mindtricks import test_mindtricks
 from tests.st.ops.gpu.test_ms_swizzle import test_swizzle
 
 
+from tests.operators.test_all import add
+@pytest.mark.level0
+@pytest.mark.platform_x86_cpu
+@pytest.mark.platform_aarch64_cpu
+@pytest.mark.env_onecard
+def test_add_for_CPU():
+    attrs = {"target": "llvm", "profiling": False}
+    return add(True, False, attrs)
+
 @pytest.mark.level0
 @pytest.mark.platform_x86_gpu_training
 @pytest.mark.env_onecard
