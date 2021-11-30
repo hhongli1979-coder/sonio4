@@ -36,6 +36,12 @@ from tests.st.composite.test_composite_json import _compare_func
 
 logging.getLogger().setLevel(logging.INFO)
 
+class Item:
+    def __init__(self, axis, peel, elapse_time, args):
+        self.axis = axis
+        self.peel = peel
+        self.elapse_time = elapse_time
+        self.args = args
 
 def print_usage():
     logging.warning("Usage: python test_composite_tune.py <kernel_meta_path or info_file> [-f] -o <repo.json>")
@@ -98,7 +104,7 @@ def tuning_with_1block(json_str, tune_level=0, repo_path="repo.json", skip_exist
     return tuned_info
 
 
-def get_profiling(desc: str, results: dict, attrs=None):
+def get_profiling(desc, results, attrs=None):
     mod = composite.build(desc, attrs, poly=True)
     inputs, expect, output_indexes = gen_json_data(desc)
     output, stat_info = utils.mod_launch(mod, list(inputs), output_indexes, tuning=True,
@@ -194,52 +200,162 @@ def record_stitch_repo(desc, repo_path, tuning_info):
         logging.info("Success! Record done!")
 
 
-def plan_block(candidate: list):
-    def _get_blocks_by_candidate(block_candidate, candidate):
-        def _judge_divie(block, axis, peel_spaces):
-            for space in peel_spaces:
-                # Only try one axis peel
-                if len(space) == 1:
-                    axis_tmp, tile_tmp = space[0]
-                    if axis_tmp == axis and tile_tmp == block:
-                        return True
-            return False
 
-        plans = []
-        for bc, [peel_info, spaces, _] in zip(block_candidate, candidate):
-            bc = bc if bc > 0 else 1
-            hit = False
-            peel_axis, _ = list(peel_info.items())[0]  # only one outer axis
-            block_hint = bc
-            for i in range(bc):
-                # spaces: [[[0, 20], [2, 16]], [[0, 10], [2, 16]], ...]
-                hit = _judge_divie(bc - i, peel_axis, spaces)
-                if hit:
-                    block_hint = bc - i
-                    break
-            if not hit:
-                raise RuntimeError("Cannot make block plan!")
-            peel_config = "{} {}".format(peel_axis, peel_info[peel_axis])
-            plans.append((block_hint, peel_config))
-        # plans: [(16, "0 16"), (8, "2 8"), ...]
-        return plans
+def plan_block(desc_in, repo_path, origin_perf, alldatas):
+    def _write_repo_and_test_and_restore(desc_in, repo_path, ans, alldatas, test_and_restore = True):
+        desc_json = json.loads(desc_in)
+        compute, shape, dtype = generate_trait(desc_json)
+        should_export = True
+        repo = {}
+        json_str = ""
+        after_plan_time = None
+        if os.path.isfile(repo_path):
+            with open(repo_path, 'r') as f:
+                json_str = f.read()
+                repo = json.loads("{}" if json_str == "" else json_str)
+                if get_repo(repo, [compute, shape, dtype]):
+                    should_export = False
+        if not should_export:
+            logging.warning("{} already exist in repo!".format(desc_json["op"]))
+            return
+        write_obj = {}
+        with open(repo_path, "w") as f:
+            plans = [
+                {
+                    "attrs": {
+                        "block_plan": int(datas[ans[i]].peel),
+                        "peeling": "{} {}".format(datas[ans[i]].axis, datas[ans[i]].peel),
+                        **datas[ans[i]].args
+                    },
+                    "best_cycles": datas[ans[i]].elapse_time
+                } for i, datas in enumerate(alldatas)]
+            write_obj[compute] = {
+                shape: {
+                    dtype: {
+                        "BlockPlan": plans,
+                        "file_name": desc_json["op"]
+                    }
+                }
+            }
+            if compute in repo:
+                write_obj[compute][shape] = {
+                    dtype: {
+                        "BlockPlan": plans,
+                        "file_name": desc_json["op"]
+                    }
+                }
+            else:
+                repo.update(write_obj)
+            f.write(json.dumps(repo, indent=4))
 
-    def _calculate_cost(peel):
-        cost = 1
-        for _, dim in peel.items():
-            cost *= dim
-        return cost
+        if test_and_restore:
+            with ProfilingDirCleaner() as pdc:
+                res = multiprocessing.Manager().dict()
+                p = multiprocessing.Process(target=get_profiling, args=(desc_in, res))
+                p.start()
+                p.join(timeout=600)
+                if p.is_alive():
+                    logging.warning("Timeout for {}!".format(desc_in))
+                    p.terminate()
+                if not res.get("cmp", None) or not res.get("run_time", None):
+                    print("cmp err OR time err")
+                    print(write_obj)
+                else:
+                    after_plan_time = res["run_time"]
 
-    BLOCK_TOTAL = 32
-    costs = [_calculate_cost(peel) * info["elapse"] for peel, _, info in candidate]
-    min_cost = min(costs)
-    coefs = [cost / min_cost for cost in costs]
-    core_base = BLOCK_TOTAL / sum(coefs)
-    block_candidate = [math.floor(coef * core_base) for coef in coefs]
-    return _get_blocks_by_candidate(block_candidate, candidate)
+            with open(repo_path, "w") as f:
+                f.write(json_str)
+
+
+        return after_plan_time
+
+    def _get_sorted_elapse_time(alldatas):
+        all_time = []
+        for datas in alldatas:
+            all_time.extend([data.elapse_time for data in datas])
+
+        all_time.sort()
+        return all_time
+
+    def _get_index(x, alldatas):
+        cand_ans = []
+        for i, datas in enumerate(alldatas):
+            cand_index = -1
+            sub_cand_index = -1
+            for j, data in enumerate(datas):
+                if data.elapse_time <= x:
+                    if cand_index == -1 or data.peel < datas[cand_index].peel:
+                        cand_index = j
+                else:
+                    if sub_cand_index == -1 or data.elapse_time < datas[sub_cand_index].elapse_time:
+                        sub_cand_index = j
+            if cand_index == -1:
+                cand_index = sub_cand_index
+            cand_ans.append(cand_index)
+        return cand_ans
+
+    def _findsol(origin_perf, alldatas, core_total):
+        all_time = _get_sorted_elapse_time(alldatas)
+        l = 0
+        r = len(all_time) - 1
+        ans = []
+        while (l < r):
+            mid = int((l+r)>>1)
+            cand_ans = _get_index(all_time[mid], alldatas)
+            core_sum = 0
+            for i, datas in enumerate(alldatas):
+                if len(datas) == 0:
+                    return []
+                core_sum += datas[cand_ans[i]].peel
+            if core_sum <= core_total:
+                ans = cand_ans
+                r = mid
+            else:
+                l = mid + 1
+        return ans
+
+    base_core = 32
+    final_ans = []
+    best_time = origin_perf
+    for k, _ in enumerate(alldatas):
+        core_total = base_core * (k + 1)
+        ans = _findsol(origin_perf, alldatas, core_total)
+        after_plan_time = _write_repo_and_test_and_restore(desc_in, repo_path, ans, alldatas, True)
+        if (not after_plan_time is None) and after_plan_time < best_time:
+            final_ans = ans
+            best_time = after_plan_time
+        print("core num: {}, time: {}.".format(core_total, after_plan_time))
+    if best_time == origin_perf:
+        return []
+
+    print("before and after: {}  {}".format(origin_perf, best_time))
+    _ = _write_repo_and_test_and_restore(desc_in, repo_path, final_ans, alldatas, False)
+    plans = []
+    for i, datas in enumerate(alldatas):
+        peel_config = "{} {}".format(datas[final_ans[i]].axis, datas[final_ans[i]].peel)
+        plans.append((int(datas[final_ans[i]].peel), peel_config))
+    return plans
 
 
 def tune_parallel_segment(desc_in: str, repo_path: str, skip_exist: bool):
+    def _environ_check(flied: str, default_value: str, other_func=None):
+        if other_func and not callable(other_func):
+            raise RuntimeError("other_func should be a callable function, but {}".format(type(other_func)))
+        if os.environ.get(flied, None) is None:
+            os.environ[flied] = default_value
+        if other_func:
+            other_func(os.environ[flied])
+    _environ_check("BUILD_PARALLEL_NUM", "32")
+    _environ_check("RUNTIME_MODE", "air_cloud")
+    _environ_check("DEVICE_TOTAL_NUM", "1")
+    _environ_check("DEVICE_ID", "5")
+    _environ_check("PROFILING_MODE", "true")
+    def _check_or_create_profiling_path(profiling_path: str):
+        if not os.path.isdir(profiling_path):
+            os.makedirs(profiling_path)
+            logging.info("Profiling dir is not existed, will make directory {}".format(profiling_path))
+    _environ_check("PROFILING_DIR", os.path.realpath("./profiling"), _check_or_create_profiling_path)
+
     def _get_max_peel(peel):
         # only outer peel axis now.
         peel_space_strs = peel.get_peeling_space()
@@ -277,27 +393,77 @@ def tune_parallel_segment(desc_in: str, repo_path: str, skip_exist: bool):
                 if "args" not in best_tuned_info:
                     best_tuned_info["args"] = {}
         return best_tuned_info
+    origin_perf = 0
+    logging.info("============================== Before tune ==============================")
+    if os.environ.get("REPO", None):
+        del os.environ["REPO"]
+    with ProfilingDirCleaner() as pdc:
+        res = multiprocessing.Manager().dict()
+        p = multiprocessing.Process(target=get_profiling, args=(desc_in, res))
+        p.start()
+        p.join(timeout=600)
+        if p.is_alive():
+            logging.warning("Timeout for {}!".format(desc_in))
+            p.terminate()
+        if not res.get("cmp", None) or not res.get("run_time", None):
+            raise RuntimeError("run error for {}!".format(desc_in))
+        logging.info("origin performance: {}".format(res["run_time"]))
+        origin_perf = res["run_time"]
+    logging.info("============================== Profiling origin info done ==============================")
+
 
     descs, _, _ = parallel_json_split(json.loads(desc_in))
-    peels = [pt.composite_peel_analyze(desc) for desc in descs]
+    peels = [pt.composite_peel_analyze(desc, {"fold_dim": True}) for desc in descs]
     logging.info("==============================Tune for plan==============================")
     candidates = []
-    for peel in peels:
-        peel_size, peel_dim_str, peel_spaces = _get_max_peel(peel)
-        body_desc = peel.get_peeled_desc(peel_dim_str)  # only tune body.
-        best_tuned_info = _tune(body_desc)
-        candidates.append((peel_size, peel_spaces, best_tuned_info))
-    block_fusion_pans = plan_block(candidates)
-    logging.info("==============================Retune after plan==============================")
-    final_tuned_info = []
-    for (_, peel_str), peel in zip(block_fusion_pans, peels):
-        body_desc = peel.get_peeled_desc(peel_str)
-        best_tuned_info = _tune(body_desc)
-        final_tuned_info.append(best_tuned_info)
-    record_parallel_repo(desc_in, repo_path,
-                         list(zip(final_tuned_info, block_fusion_pans)))
-    logging.info("==============================Parallel tune done==============================")
+    alldatas = []
 
+    def _filter_peel(peel):
+        # only outer peel axis now.
+        peel_space_strs = peel.get_peeling_space()
+        peel_spaces = {}
+        outer_axis = 1 << 64
+        res = []
+        for peel_str in peel_space_strs:
+            peel_list = [int(s) for s in peel_str.split(" ")]
+            if len(peel_list) > 2: # only one dim peel
+                continue
+            res.append(peel_str)
+        return res
+
+    for pi, peel in enumerate(peels):
+        alldatas.append([])
+        for peel_str in _filter_peel(peel):
+            body_desc = peel.get_peeled_desc(peel_str)
+            best_tuned_info = tuning_with_1block(body_desc, skip_exist=skip_exist)
+            if best_tuned_info.get("elapse", float("inf")) == float("inf"):
+                print("Cannot get tuning info, will check body's elapse by profiling!")
+                with ProfilingDirCleaner() as pdc:
+                    res = multiprocessing.Manager().dict()
+                    p = multiprocessing.Process(target=get_profiling, args=(body_desc, res))
+                    p.start()
+                    p.join(timeout=600)
+                    if p.is_alive():
+                        logging.warning("Timeout for {}!".format(body_desc))
+                        p.terminate()
+                    if not res.get("cmp", None) or not res.get("run_time", None):
+                        print("cmp err OR time err")
+                        continue
+                        # raise RuntimeError("run error for {}!".format(body_desc))
+                    best_tuned_info["elapse"] = res["run_time"]
+                    if "args" not in best_tuned_info:
+                        best_tuned_info["args"] = {}
+            candidates.append((pi, peel, peel_str, best_tuned_info))
+            if (not res["run_time"] is None):
+                alldatas[pi].append(Item(int(peel_str.split(" ")[0]), int(peel_str.split(" ")[1]), best_tuned_info["elapse"], best_tuned_info["args"]))
+                print("Axis: {}, peel: {}, elapse_time: {}, args: {}.".format(alldatas[pi][-1].axis, alldatas[pi][-1].peel, alldatas[pi][-1].elapse_time, alldatas[pi][-1].args))
+    print("result: \n{}".format(candidates))
+    # return
+
+    block_fusion_plans = plan_block(desc_in, repo_path, origin_perf, alldatas)
+    if len(block_fusion_plans) == 0:
+        print("Give up block fusion")
+        return
 
 def get_max_alloc(alloc_map):
     max_alloc = 0
