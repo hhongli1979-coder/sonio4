@@ -143,5 +143,6 @@ REGISTER_PASS(UnifyLoopVars);
 REGISTER_PASS(TileCoverCorrect);
 REGISTER_PASS(ReconstructLayout);
 REGISTER_PASS(ReductionFactor);
+REGISTER_PASS(IdentityPass);
 }  // namespace ir
 }  // namespace akg
