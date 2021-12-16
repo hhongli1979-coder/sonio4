@@ -1,6 +1,6 @@
 diff -Npur isl-0.22/include/isl/aff.h isl/include/isl/aff.h
 --- isl-0.22/include/isl/aff.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/aff.h	2021-10-08 14:40:05.220984506 +0800
++++ isl/include/isl/aff.h	2021-12-16 15:25:03.615203045 +0800
 @@ -17,14 +17,19 @@
  extern "C" {
  #endif
@@ -320,7 +320,7 @@ diff -Npur isl-0.22/include/isl/aff.h isl/include/isl/aff.h
  __isl_overload
 diff -Npur isl-0.22/include/isl/aff_type.h isl/include/isl/aff_type.h
 --- isl-0.22/include/isl/aff_type.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/aff_type.h	2021-10-08 14:40:05.220984506 +0800
++++ isl/include/isl/aff_type.h	2021-12-16 15:25:03.615203045 +0800
 @@ -10,13 +10,13 @@ extern "C" {
  struct __isl_subclass(isl_multi_aff) __isl_subclass(isl_pw_aff) isl_aff;
  typedef struct isl_aff isl_aff;
@@ -339,7 +339,7 @@ diff -Npur isl-0.22/include/isl/aff_type.h isl/include/isl/aff_type.h
  	__isl_subclass(isl_union_pw_multi_aff) isl_union_pw_aff;
 diff -Npur isl-0.22/include/isl/ast_build.h isl/include/isl/ast_build.h
 --- isl-0.22/include/isl/ast_build.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/ast_build.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/ast_build.h	2021-12-16 15:25:03.615203045 +0800
 @@ -67,10 +67,14 @@ __isl_null isl_ast_build *isl_ast_build_
  __isl_give isl_ast_build *isl_ast_build_set_options(
  	__isl_take isl_ast_build *build,
@@ -357,7 +357,7 @@ diff -Npur isl-0.22/include/isl/ast_build.h isl/include/isl/ast_build.h
  	__isl_give isl_ast_node *(*fn)(__isl_take isl_ast_node *node,
 diff -Npur isl-0.22/include/isl/ast.h isl/include/isl/ast.h
 --- isl-0.22/include/isl/ast.h	2019-10-01 05:34:48.000000000 +0800
-+++ isl/include/isl/ast.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/ast.h	2021-12-16 15:25:03.615203045 +0800
 @@ -84,9 +84,11 @@ __isl_give isl_ast_expr *isl_ast_expr_op
  	int pos);
  __isl_give isl_ast_expr *isl_ast_expr_get_op_arg(__isl_keep isl_ast_expr *expr,
@@ -391,7 +391,7 @@ diff -Npur isl-0.22/include/isl/ast.h isl/include/isl/ast.h
  __isl_export
 diff -Npur isl-0.22/include/isl/constraint.h isl/include/isl/constraint.h
 --- isl-0.22/include/isl/constraint.h	2019-09-25 00:10:51.000000000 +0800
-+++ isl/include/isl/constraint.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/constraint.h	2021-12-16 15:25:03.615203045 +0800
 @@ -37,6 +37,7 @@ __isl_give isl_constraint *isl_equality_
  __isl_give isl_constraint *isl_inequality_alloc(__isl_take isl_local_space *ls);
  
@@ -446,7 +446,7 @@ diff -Npur isl-0.22/include/isl/constraint.h isl/include/isl/constraint.h
  #if defined(__cplusplus)
 diff -Npur isl-0.22/include/isl/id.h isl/include/isl/id.h
 --- isl-0.22/include/isl/id.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/id.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/id.h	2021-12-16 15:25:03.615203045 +0800
 @@ -17,6 +17,7 @@ ISL_DECLARE_EXPORTED_LIST_FN(id)
  ISL_DECLARE_MULTI(id)
  
@@ -457,7 +457,7 @@ diff -Npur isl-0.22/include/isl/id.h isl/include/isl/id.h
  __isl_give isl_id *isl_id_alloc(isl_ctx *ctx,
 diff -Npur isl-0.22/include/isl/ilp.h isl/include/isl/ilp.h
 --- isl-0.22/include/isl/ilp.h	2019-09-25 00:10:51.000000000 +0800
-+++ isl/include/isl/ilp.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/ilp.h	2021-12-16 15:25:03.615203045 +0800
 @@ -31,11 +31,15 @@ __isl_give isl_val *isl_set_max_val(__is
  __isl_give isl_multi_val *isl_union_set_min_multi_union_pw_aff(
  	__isl_keep isl_union_set *uset, __isl_keep isl_multi_union_pw_aff *obj);
@@ -476,7 +476,7 @@ diff -Npur isl-0.22/include/isl/ilp.h isl/include/isl/ilp.h
  
 diff -Npur isl-0.22/include/isl/list.h isl/include/isl/list.h
 --- isl-0.22/include/isl/list.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/list.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/list.h	2021-12-16 15:25:03.615203045 +0800
 @@ -43,6 +43,7 @@ __isl_give isl_##EL##_list *isl_##EL##_l
  __isl_give isl_##EL##_list *isl_##EL##_list_insert(			\
  	__isl_take isl_##EL##_list *list, unsigned pos,			\
@@ -495,7 +495,7 @@ diff -Npur isl-0.22/include/isl/list.h isl/include/isl/list.h
  EXPORT									\
 diff -Npur isl-0.22/include/isl/local_space.h isl/include/isl/local_space.h
 --- isl-0.22/include/isl/local_space.h	2019-09-25 00:10:51.000000000 +0800
-+++ isl/include/isl/local_space.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/local_space.h	2021-12-16 15:25:03.615203045 +0800
 @@ -10,11 +10,12 @@
  extern "C" {
  #endif
@@ -520,7 +520,7 @@ diff -Npur isl-0.22/include/isl/local_space.h isl/include/isl/local_space.h
  
 diff -Npur isl-0.22/include/isl/map.h isl/include/isl/map.h
 --- isl-0.22/include/isl/map.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/map.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/map.h	2021-12-16 15:25:03.615203045 +0800
 @@ -34,6 +34,7 @@ isl_size isl_basic_map_total_dim(__isl_k
  isl_size isl_basic_map_dim(__isl_keep isl_basic_map *bmap,
  				enum isl_dim_type type);
@@ -675,7 +675,7 @@ diff -Npur isl-0.22/include/isl/map.h isl/include/isl/map.h
  }
 diff -Npur isl-0.22/include/isl/map_type.h isl/include/isl/map_type.h
 --- isl-0.22/include/isl/map_type.h	2019-10-01 05:34:48.000000000 +0800
-+++ isl/include/isl/map_type.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/map_type.h	2021-12-16 15:25:03.615203045 +0800
 @@ -13,7 +13,7 @@ typedef struct isl_basic_map isl_basic_m
  ISL_DECLARE_LIST_TYPE(basic_map)
  struct __isl_subclass(isl_union_map) isl_map;
@@ -701,7 +701,7 @@ diff -Npur isl-0.22/include/isl/map_type.h isl/include/isl/map_type.h
  }
 diff -Npur isl-0.22/include/isl/multi.h isl/include/isl/multi.h
 --- isl-0.22/include/isl/multi.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/multi.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/multi.h	2021-12-16 15:25:03.619202894 +0800
 @@ -36,12 +36,17 @@ isl_size isl_multi_##BASE##_size(__isl_k
  __isl_export								\
  __isl_give isl_##BASE *isl_multi_##BASE##_get_at(			\
@@ -744,7 +744,7 @@ diff -Npur isl-0.22/include/isl/multi.h isl/include/isl/multi.h
  	enum isl_dim_type type, __isl_take isl_id *id);			\
 diff -Npur isl-0.22/include/isl/schedule.h isl/include/isl/schedule.h
 --- isl-0.22/include/isl/schedule.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/schedule.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/schedule.h	2021-12-16 15:25:03.619202894 +0800
 @@ -17,9 +17,16 @@ extern "C" {
  struct __isl_export isl_schedule_constraints;
  typedef struct isl_schedule_constraints isl_schedule_constraints;
@@ -807,7 +807,7 @@ diff -Npur isl-0.22/include/isl/schedule.h isl/include/isl/schedule.h
  __isl_give isl_schedule *isl_schedule_intersect_domain(
 diff -Npur isl-0.22/include/isl/schedule_node.h isl/include/isl/schedule_node.h
 --- isl-0.22/include/isl/schedule_node.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/schedule_node.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/schedule_node.h	2021-12-16 15:25:03.619202894 +0800
 @@ -78,6 +78,7 @@ __isl_export
  isl_size isl_schedule_node_get_ancestor_child_position(
  	__isl_keep isl_schedule_node *node,
@@ -935,7 +935,7 @@ diff -Npur isl-0.22/include/isl/schedule_node.h isl/include/isl/schedule_node.h
  #endif
 diff -Npur isl-0.22/include/isl/set.h isl/include/isl/set.h
 --- isl-0.22/include/isl/set.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/set.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/set.h	2021-12-16 15:25:03.619202894 +0800
 @@ -31,6 +31,7 @@ isl_size isl_basic_set_total_dim(__isl_k
  isl_size isl_basic_set_dim(__isl_keep isl_basic_set *bset,
  				enum isl_dim_type type);
@@ -1055,7 +1055,7 @@ diff -Npur isl-0.22/include/isl/set.h isl/include/isl/set.h
  __isl_give char *isl_basic_set_to_str(__isl_keep isl_basic_set *bset);
 diff -Npur isl-0.22/include/isl/space.h isl/include/isl/space.h
 --- isl-0.22/include/isl/space.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/space.h	2021-10-08 14:40:05.224984474 +0800
++++ isl/include/isl/space.h	2021-12-16 15:25:03.619202894 +0800
 @@ -26,6 +26,7 @@ __isl_give isl_space *isl_space_alloc(is
  			unsigned nparam, unsigned n_in, unsigned n_out);
  __isl_give isl_space *isl_space_set_alloc(isl_ctx *ctx,
@@ -1168,7 +1168,7 @@ diff -Npur isl-0.22/include/isl/space.h isl/include/isl/space.h
  __isl_export
 diff -Npur isl-0.22/include/isl/stride_info.h isl/include/isl/stride_info.h
 --- isl-0.22/include/isl/stride_info.h	2019-09-25 00:10:51.000000000 +0800
-+++ isl/include/isl/stride_info.h	2021-10-08 14:40:05.228984442 +0800
++++ isl/include/isl/stride_info.h	2021-12-16 15:25:03.619202894 +0800
 @@ -12,11 +12,13 @@
  extern "C" {
  #endif
@@ -1186,7 +1186,7 @@ diff -Npur isl-0.22/include/isl/stride_info.h isl/include/isl/stride_info.h
  	__isl_take isl_stride_info *si);
 diff -Npur isl-0.22/include/isl/union_map.h isl/include/isl/union_map.h
 --- isl-0.22/include/isl/union_map.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/union_map.h	2021-10-08 14:40:05.228984442 +0800
++++ isl/include/isl/union_map.h	2021-12-16 15:25:03.619202894 +0800
 @@ -29,6 +29,7 @@ __isl_overload
  __isl_give isl_union_map *isl_union_map_empty_ctx(isl_ctx *ctx);
  __isl_give isl_union_map *isl_union_map_empty_space(
@@ -1246,7 +1246,7 @@ diff -Npur isl-0.22/include/isl/union_map.h isl/include/isl/union_map.h
  	__isl_take isl_multi_union_pw_aff *mupa);
 diff -Npur isl-0.22/include/isl/union_set.h isl/include/isl/union_set.h
 --- isl-0.22/include/isl/union_set.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/include/isl/union_set.h	2021-10-08 14:40:05.228984442 +0800
++++ isl/include/isl/union_set.h	2021-12-16 15:25:03.619202894 +0800
 @@ -20,6 +20,7 @@ __isl_overload
  __isl_give isl_union_set *isl_union_set_empty_ctx(isl_ctx *ctx);
  __isl_give isl_union_set *isl_union_set_empty_space(
@@ -1290,7 +1290,7 @@ diff -Npur isl-0.22/include/isl/union_set.h isl/include/isl/union_set.h
  isl_stat isl_union_set_foreach_point(__isl_keep isl_union_set *uset,
 diff -Npur isl-0.22/interface/cpp.cc isl/interface/cpp.cc
 --- isl-0.22/interface/cpp.cc	2019-11-02 02:05:27.000000000 +0800
-+++ isl/interface/cpp.cc	2021-10-08 14:40:05.228984442 +0800
++++ isl/interface/cpp.cc	2021-12-16 15:25:03.619202894 +0800
 @@ -253,6 +253,7 @@ void cpp_generator::print_class(ostream
  	print_ptr_decl(os, clazz);
  	print_downcast_decl(os, clazz);
@@ -1401,7 +1401,7 @@ diff -Npur isl-0.22/interface/cpp.cc isl/interface/cpp.cc
  /* Rename method "name" in case the method name in the C++ bindings should not
 diff -Npur isl-0.22/interface/cpp.h isl/interface/cpp.h
 --- isl-0.22/interface/cpp.h	2019-11-02 02:05:27.000000000 +0800
-+++ isl/interface/cpp.h	2021-10-08 14:40:05.228984442 +0800
++++ isl/interface/cpp.h	2021-12-16 15:25:03.619202894 +0800
 @@ -50,6 +50,7 @@ private:
  		const isl_class &super);
  	void print_downcast_decl(ostream &os, const isl_class &clazz);
@@ -1420,7 +1420,7 @@ diff -Npur isl-0.22/interface/cpp.h isl/interface/cpp.h
  	void print_methods_impl(ostream &os, const isl_class &clazz);
 diff -Npur isl-0.22/isl_aff.c isl/isl_aff.c
 --- isl-0.22/isl_aff.c	2019-11-02 02:05:27.000000000 +0800
-+++ isl/isl_aff.c	2021-10-08 14:40:05.228984442 +0800
++++ isl/isl_aff.c	2021-12-16 15:25:03.619202894 +0800
 @@ -57,6 +57,21 @@
  
  #include <isl_list_templ.c>
@@ -1480,7 +1480,7 @@ diff -Npur isl-0.22/isl_aff.c isl/isl_aff.c
  
 diff -Npur isl-0.22/isl_ast_build.c isl/isl_ast_build.c
 --- isl-0.22/isl_ast_build.c	2019-09-25 00:10:51.000000000 +0800
-+++ isl/isl_ast_build.c	2021-10-14 13:21:00.908090659 +0800
++++ isl/isl_ast_build.c	2021-12-16 15:25:03.619202894 +0800
 @@ -142,6 +142,7 @@ __isl_give isl_ast_build *isl_ast_build_
  	build->options = isl_union_map_empty(isl_space_params_alloc(ctx, 0));
  	build->depth = n;
@@ -1519,7 +1519,7 @@ diff -Npur isl-0.22/isl_ast_build.c isl/isl_ast_build.c
   * and that is (probably) not meaningful to any nested code generation.
 diff -Npur isl-0.22/isl_ast_build_private.h isl/isl_ast_build_private.h
 --- isl-0.22/isl_ast_build_private.h	2019-09-25 00:10:51.000000000 +0800
-+++ isl/isl_ast_build_private.h	2021-10-14 13:21:00.908090659 +0800
++++ isl/isl_ast_build_private.h	2021-12-16 15:25:03.619202894 +0800
 @@ -197,6 +197,7 @@ struct isl_ast_build {
  	int n;
  	enum isl_ast_loop_type *loop_type;
@@ -1530,20 +1530,25 @@ diff -Npur isl-0.22/isl_ast_build_private.h isl/isl_ast_build_private.h
  __isl_give isl_ast_build *isl_ast_build_clear_local_info(
 diff -Npur isl-0.22/isl_ast_codegen.c isl/isl_ast_codegen.c
 --- isl-0.22/isl_ast_codegen.c	2019-11-02 02:05:27.000000000 +0800
-+++ isl/isl_ast_codegen.c	2021-10-08 14:40:05.228984442 +0800
-@@ -1518,7 +1518,10 @@ static __isl_give isl_ast_graft *create_
++++ isl/isl_ast_codegen.c	2021-12-16 15:30:29.000000000 +0800
+@@ -1517,8 +1517,14 @@ static __isl_give isl_ast_graft *create_
+ 	bounds = isl_ast_build_specialize_basic_set(sub_build, bounds);
  	sub_build = isl_ast_build_set_loop_bounds(sub_build,
  						isl_basic_set_copy(bounds));
- 	degenerate = isl_ast_build_has_value(sub_build);
+-	degenerate = isl_ast_build_has_value(sub_build);
 -	eliminated = isl_ast_build_has_affine_value(sub_build, depth);
-+	if (sub_build->enable_eliminate_for)
++	if (sub_build->enable_eliminate_for) {
++		degenerate = isl_ast_build_has_value(sub_build);
 +		eliminated = isl_ast_build_has_affine_value(sub_build, depth);
-+	else
++	}
++	else {
++		degenerate = isl_bool_false;
 +		eliminated = isl_bool_false;
++	}
  	if (degenerate < 0 || eliminated < 0)
  		executed = isl_union_map_free(executed);
  	if (!degenerate)
-@@ -3644,8 +3647,20 @@ static __isl_give isl_ast_graft_list *ge
+@@ -3644,8 +3650,20 @@ static __isl_give isl_ast_graft_list *ge
  	domain = isl_set_from_union_set(schedule_domain);
  
  	isolated = isl_ast_build_get_isolated(build);
@@ -1566,7 +1571,7 @@ diff -Npur isl-0.22/isl_ast_codegen.c isl/isl_ast_codegen.c
  	if (empty < 0)
 diff -Npur isl-0.22/isl_box.c isl/isl_box.c
 --- isl-0.22/isl_box.c	2019-11-02 02:05:27.000000000 +0800
-+++ isl/isl_box.c	2021-10-08 14:40:05.228984442 +0800
++++ isl/isl_box.c	2021-12-16 15:25:03.623202740 +0800
 @@ -302,6 +302,13 @@ static isl_stat compute_size_in_directio
   * Initialize the size with infinity and if no better size is found
   * then invalidate the box.  Otherwise, set the offset and size
@@ -1613,7 +1618,7 @@ diff -Npur isl-0.22/isl_box.c isl/isl_box.c
  		box = isl_fixed_box_free(box);
 diff -Npur isl-0.22/isl_factorization.c isl/isl_factorization.c
 --- isl-0.22/isl_factorization.c	2019-09-25 00:10:51.000000000 +0800
-+++ isl/isl_factorization.c	2021-10-08 14:40:05.228984442 +0800
++++ isl/isl_factorization.c	2021-12-16 15:25:03.623202740 +0800
 @@ -18,8 +18,18 @@
  #include <isl_space_private.h>
  #include <isl_mat_private.h>
@@ -1733,7 +1738,7 @@ diff -Npur isl-0.22/isl_factorization.c isl/isl_factorization.c
 +}
 diff -Npur isl-0.22/isl_factorization.h isl/isl_factorization.h
 --- isl-0.22/isl_factorization.h	2019-09-25 00:10:51.000000000 +0800
-+++ isl/isl_factorization.h	2021-10-08 14:40:05.228984442 +0800
++++ isl/isl_factorization.h	2021-12-16 15:25:03.623202740 +0800
 @@ -8,13 +8,14 @@
  extern "C" {
  #endif
@@ -1770,7 +1775,7 @@ diff -Npur isl-0.22/isl_factorization.h isl/isl_factorization.h
  #endif
 diff -Npur isl-0.22/isl_farkas.c isl/isl_farkas.c
 --- isl-0.22/isl_farkas.c	2019-11-02 02:05:27.000000000 +0800
-+++ isl/isl_farkas.c	2021-10-08 14:40:05.228984442 +0800
++++ isl/isl_farkas.c	2021-12-16 15:25:03.623202740 +0800
 @@ -12,6 +12,9 @@
  #include <isl/set.h>
  #include <isl_space_private.h>
@@ -2375,7 +2380,7 @@ diff -Npur isl-0.22/isl_farkas.c isl/isl_farkas.c
  	return NULL;
 diff -Npur isl-0.22/isl_map.c isl/isl_map.c
 --- isl-0.22/isl_map.c	2019-11-02 02:05:27.000000000 +0800
-+++ isl/isl_map.c	2021-10-08 14:40:05.232984408 +0800
++++ isl/isl_map.c	2021-12-16 15:25:03.623202740 +0800
 @@ -3162,6 +3162,133 @@ __isl_give isl_set *isl_set_drop_constra
  	return isl_map_drop_constraints_not_involving_dims(set, type, first, n);
  }
@@ -2579,7 +2584,7 @@ diff -Npur isl-0.22/isl_map.c isl/isl_map.c
   * Otherwise return NaN.
 diff -Npur isl-0.22/isl_multi_templ.c isl/isl_multi_templ.c
 --- isl-0.22/isl_multi_templ.c	2019-11-02 02:05:27.000000000 +0800
-+++ isl/isl_multi_templ.c	2021-10-08 14:40:05.232984408 +0800
++++ isl/isl_multi_templ.c	2021-12-16 15:25:03.623202740 +0800
 @@ -258,6 +258,25 @@ __isl_give MULTI(BASE) *FN(FN(MULTI(BASE
  	return FN(MULTI(BASE),set_at)(multi, pos, el);
  }
@@ -2608,7 +2613,7 @@ diff -Npur isl-0.22/isl_multi_templ.c isl/isl_multi_templ.c
   * directly or through its domain.  It therefore passes along both,
 diff -Npur isl-0.22/isl_options.c isl/isl_options.c
 --- isl-0.22/isl_options.c	2019-09-25 00:10:51.000000000 +0800
-+++ isl/isl_options.c	2021-10-08 14:48:47.000000000 +0800
++++ isl/isl_options.c	2021-12-16 15:25:03.623202740 +0800
 @@ -137,10 +137,19 @@ ISL_ARG_BOOL(struct isl_options, coalesc
  ISL_ARG_BOOL(struct isl_options, coalesce_preserve_locals, 0,
  	"coalesce-preserve-locals", 0,
@@ -2661,7 +2666,7 @@ diff -Npur isl-0.22/isl_options.c isl/isl_options.c
  ISL_CTX_GET_INT_DEF(isl_options, struct isl_options, isl_options_args,
 diff -Npur isl-0.22/isl_options_private.h isl/isl_options_private.h
 --- isl-0.22/isl_options_private.h	2019-09-25 00:10:51.000000000 +0800
-+++ isl/isl_options_private.h	2021-10-08 14:40:05.232984408 +0800
++++ isl/isl_options_private.h	2021-12-16 15:25:03.623202740 +0800
 @@ -34,9 +34,11 @@ struct isl_options {
  	int			convex;
  
@@ -2676,7 +2681,7 @@ diff -Npur isl-0.22/isl_options_private.h isl/isl_options_private.h
  	int			schedule_outer_coincidence;
 diff -Npur isl-0.22/isl_polynomial.c isl/isl_polynomial.c
 --- isl-0.22/isl_polynomial.c	2019-11-02 02:05:27.000000000 +0800
-+++ isl/isl_polynomial.c	2021-10-08 14:40:05.232984408 +0800
++++ isl/isl_polynomial.c	2021-12-16 15:25:03.623202740 +0800
 @@ -4756,6 +4756,32 @@ static __isl_give isl_pw_qpolynomial *co
  	return isl_pw_qpolynomial_alloc(isl_set_from_basic_set(bset), qp);
  }
@@ -2778,7 +2783,7 @@ diff -Npur isl-0.22/isl_polynomial.c isl/isl_polynomial.c
  	return NULL;
 diff -Npur isl-0.22/isl_schedule_constraints.c isl/isl_schedule_constraints.c
 --- isl-0.22/isl_schedule_constraints.c	2019-11-02 02:05:27.000000000 +0800
-+++ isl/isl_schedule_constraints.c	2021-10-08 14:40:05.232984408 +0800
++++ isl/isl_schedule_constraints.c	2021-12-16 15:25:03.623202740 +0800
 @@ -157,6 +157,19 @@ error:
  	return NULL;
  }
@@ -2801,7 +2806,7 @@ diff -Npur isl-0.22/isl_schedule_constraints.c isl/isl_schedule_constraints.c
  __isl_give isl_schedule_constraints *isl_schedule_constraints_set_context(
 diff -Npur isl-0.22/isl_scheduler.c isl/isl_scheduler.c
 --- isl-0.22/isl_scheduler.c	2019-11-02 02:05:27.000000000 +0800
-+++ isl/isl_scheduler.c	2021-10-08 14:53:44.000000000 +0800
++++ isl/isl_scheduler.c	2021-12-16 15:25:03.627202589 +0800
 @@ -73,6 +73,7 @@
   * nvar is the dimension of the (compressed) domain
   * nparam is the number of parameters or 0 if we are not constructing
@@ -3318,7 +3323,7 @@ diff -Npur isl-0.22/isl_scheduler.c isl/isl_scheduler.c
   *
 diff -Npur isl-0.22/isl_space.c isl/isl_space.c
 --- isl-0.22/isl_space.c	2019-11-02 02:05:27.000000000 +0800
-+++ isl/isl_space.c	2021-10-08 14:40:05.232984408 +0800
++++ isl/isl_space.c	2021-12-16 15:25:03.627202589 +0800
 @@ -599,6 +599,20 @@ error:
  	return NULL;
  }
