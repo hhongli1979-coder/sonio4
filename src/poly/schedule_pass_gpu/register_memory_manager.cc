@@ -1,5 +1,5 @@
 /**
- * Copyright 2020-2021 Huawei Technologies Co., Ltd
+ * Copyright 2020-2022 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -236,7 +236,7 @@ void RegisterMemoryManager::CreateTensorCluster(const isl::schedule_node &node, 
         continue;
       }
 
-      std::unordered_set<std::string> tensors = scop_info_.analysis_result_.GetTensorsNotPromote();
+      std::unordered_set<std::string> tensors = scop_info_.user_config_.GetNotPromoteTensors();
       if (tensors.count(item.get_name())) {
         continue;
       }
@@ -529,9 +529,9 @@ isl::schedule_node RegisterMemoryManager::GetVectorizationPromotedNode(isl::sche
 }
 
 isl::schedule RegisterMemoryManager::HoistRegisterMemoryOnMark(isl::schedule_node root) {
-  std::string config_shared_tensors = scop_info_.user_config_.GetSharedTensors();
+  std::unordered_set<std::string> config_shared_tensors = scop_info_.user_config_.GetSharedTensors();
   auto c_mark = PROMOTE_GLOBAL_TO_REGISTER_C;
-  if (config_shared_tensors.find(local_tensor_c_) != std::string::npos) {
+  if (config_shared_tensors.find(local_tensor_c_) != config_shared_tensors.end()) {
     c_mark = PROMOTE_SHARED_TO_REGISTER_C;
   }
 
@@ -808,9 +808,7 @@ isl::schedule RegisterMemoryManager::RunElementWise(isl::schedule_node root) {
 }
 
 isl::schedule RegisterMemoryManager::Run(isl::schedule sch) {
-  if (!scop_info_.user_config_.GetLocalTensors().empty()) {
-    configed_tensors_ = Split(scop_info_.user_config_.GetLocalTensors(), " ");
-  }
+  configed_tensors_ = scop_info_.user_config_.GetLocalTensors();
   if (scop_info_.user_config_.GetEnableMatmul()) {
     local_tensor_c_ = GetMatmulTensorsName(scop_info_)[MATRIX_C];
   }

@@ -35,6 +35,7 @@ def gen_data(shape1, shape2, dtype1, dtype2):
 
 def lu_run(shape1, shape2, dtype1, dtype2, poly_sch=True, attrs=None):
     attrs["pragma_enable_schedule_outer_coincidence"] = True
+    attrs["use_shared_memory"] = False
     thread = str(shape1[0] if shape1[0] < 1024 else 1024)
     attrs["dim"] = " 0 0 " + thread + " 1 b0 t0 1 0 " + thread + " 1 b0 t0"
     attrs["bind_thread"] = thread

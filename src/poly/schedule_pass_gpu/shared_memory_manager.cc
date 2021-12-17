@@ -1,5 +1,5 @@
 /**
- * Copyright 2020-2021 Huawei Technologies Co., Ltd
+ * Copyright 2020-2022 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -28,9 +28,6 @@ namespace ir {
 namespace poly {
 
 isl::schedule SharedMemoryManager::Run(isl::schedule sch) {
-  if (!scop_info_.user_config_.GetSharedTensors().empty()) {
-    configed_tensors_ = Split(scop_info_.user_config_.GetSharedTensors(), " ");
-  }
   if (!scop_info_.user_config_.GetUseSharedMemory()) {
     return sch;
   }
@@ -46,10 +43,7 @@ isl::schedule SharedMemoryManager::Run(isl::schedule sch) {
 
 void SharedMemoryManager::PrepareInfoForPromotion() {
   // Update the variable/tensor to share
-  if (!scop_info_.user_config_.GetSharedTensors().empty()) {
-    configed_tensors_ = Split(scop_info_.user_config_.GetSharedTensors(), " ");
-  }
-
+  configed_tensors_ = scop_info_.user_config_.GetSharedTensors();
   bank_conflict_ = scop_info_.user_config_.GetEnableBankConflict();
   shared_inversed_thread_map_ = scop_info_.user_config_.GetSharedInversedThreadMap();
   shared_vector_align_ = scop_info_.user_config_.GetSharedVectorAlign();
@@ -356,50 +350,9 @@ void SharedMemoryManager::GatherBufferFootprintDefInfo(const isl::schedule_node 
 }
 
 isl::schedule_node SharedMemoryManager::HoistClusters(const isl::schedule_node &node) {
-  auto partial_sched_mupa = ShortScheduleMupa(schedule_.root(), node);
-
-  std::vector<BufferDefInfo> buffer_def_infos_origin;
-  std::vector<BufferDefInfo> buffer_def_infos_temp;
-  auto origin_binds = scop_info_.user_config_.GetOriginBind();
-  std::unordered_set<std::string> tensor_name;
-
-  for (auto i : origin_binds) {
-    if (!i.first.defined()) continue;
-    tensor_name.insert(i.first->op->name);
-  }
-
+  auto res_node = node;
   for (size_t index = 0; index < scop_info_.analysis_result_.buffer_def_infos_.size(); index++) {
     BufferDefInfo &buffer_info = scop_info_.analysis_result_.buffer_def_infos_[index];
-    if (tensor_name.count(buffer_info.tensor_id.get_name())) {
-      buffer_def_infos_origin.push_back(buffer_info);
-    } else {
-      buffer_def_infos_temp.push_back(buffer_info);
-    }
-  }
-
-  auto res_node = node;
-  if (scop_info_.analysis_result_.GetTensorOfTensor()) {
-    SharedPromotion(buffer_def_infos_temp, res_node, node, partial_sched_mupa);
-    SharedPromotion(buffer_def_infos_origin, res_node, node, partial_sched_mupa);
-
-    scop_info_.analysis_result_.buffer_def_infos_.clear();
-    for (auto &b : buffer_def_infos_temp) {
-      scop_info_.analysis_result_.buffer_def_infos_.push_back(b);
-    }
-    for (auto &b : buffer_def_infos_origin) {
-      scop_info_.analysis_result_.buffer_def_infos_.push_back(b);
-    }
-  } else {
-    SharedPromotion(scop_info_.analysis_result_.buffer_def_infos_, res_node, node, partial_sched_mupa);
-  }
-  return res_node;
-}
-
-void SharedMemoryManager::SharedPromotion(std::vector<BufferDefInfo> &bd, isl::schedule_node &res_node,
-                                          const isl::schedule_node &node,
-                                          const isl::multi_union_pw_aff &partial_sched_mupa) {
-  for (size_t index = 0; index < bd.size(); index++) {
-    BufferDefInfo &buffer_info = bd[index];
     auto fp_cluster = buffer_info.GetFootPrintClusterGPU(node);
     if ((fp_cluster == nullptr || !fp_cluster->foot_print_.box.is_valid())) {
       continue;
@@ -422,32 +375,24 @@ void SharedMemoryManager::SharedPromotion(std::vector<BufferDefInfo> &bd, isl::s
     auto approximation_size = std::accumulate(box_sizes.begin(), box_sizes.end(), 1, std::multiplies<size_t>());
     size_t byte = Bytes(id);
     size_t memory_requirement = approximation_size * byte;
-    bool use_reuse_filter = true;
-    if (InAtomicTensors(buffer_info.tensor_id.name()) || InReduceTensors(buffer_info.tensor_id.name()) || is_matmul_ ||
-        current_outer_bn_->template_type == Template::TRANSPOSE_OP) {
-      use_reuse_filter = false;
-    }
-    bool is_injective = !ReuseTensorCluster(*fp_cluster, partial_sched_mupa);
 
-    if (memory_requirement < remain_memory_) {
-      bool need_shared_memory = !use_reuse_filter || !is_injective || CoalescingAccessWay(res_node, *fp_cluster);
-      if (!need_shared_memory) {
-        continue;
-      }
-      GatherBufferFootprintDefInfo(res_node, buffer_info);
-      auto dst_id = buffer_info.dst_tensor_id;
-      res_node = HoistToBlockThreadMemory(res_node, GpuMemType::SHARED, id, dst_id, *(fp_cluster), true);
-      remain_memory_ -= memory_requirement;
-
-      // collect active_buffer_footprints_ info for codegen
-      auto out_schedule = LocalSchedule(res_node);
-      auto active_domains = CollectDomain(res_node);
-      scop_info_.analysis_result_.active_buffer_footprints_.emplace_back(std::make_pair(
-        active_domains,
-        BufferedFootPrintInfo{std::shared_ptr<TensorFootprintCluster>(std::move(fp_cluster)), out_schedule, dst_id}));
-      buffer_info.find_buffer = true;
+    if (memory_requirement >= remain_memory_) {
+      continue;
     }
+    GatherBufferFootprintDefInfo(res_node, buffer_info);
+    auto dst_id = buffer_info.dst_tensor_id;
+    res_node = HoistToBlockThreadMemory(res_node, GpuMemType::SHARED, id, dst_id, *(fp_cluster), true);
+    remain_memory_ -= memory_requirement;
+
+    // collect active_buffer_footprints_ info for codegen
+    auto out_schedule = LocalSchedule(res_node);
+    auto active_domains = CollectDomain(res_node);
+    scop_info_.analysis_result_.active_buffer_footprints_.emplace_back(std::make_pair(
+      active_domains,
+      BufferedFootPrintInfo{std::shared_ptr<TensorFootprintCluster>(std::move(fp_cluster)), out_schedule, dst_id}));
+    buffer_info.find_buffer = true;
   }
+  return res_node;
 }
 
 isl::schedule_node SharedMemoryManager::HoistToBlockThreadMemory(isl::schedule_node &tree, GpuMemType type,
@@ -463,42 +408,6 @@ isl::schedule_node SharedMemoryManager::HoistToBlockThreadMemory(isl::schedule_n
   auto res_node = PlaceOuterDataCopyBelow(scop_info_, tree, cluster, tensor_id, dst_tensor_id, out_schedule,
                                           schedule_.get_domain().get_space());
   return res_node;
-}
-
-bool SharedMemoryManager::CoalescingAccessWay(const isl::schedule_node &node, const TensorFootprintCluster &cluster) {
-  isl::union_map original = cluster.OrigianlAccessRelations();
-  size_t tensor_dim = cluster.foot_print_.GetBoxDim();
-  std::vector<isl::schedule_node> thread_marker = CollectFnNode(IsThreadMappedMark, schedule_.root());
-  for (auto item : thread_marker) {
-    if (!(item.isa<isl::schedule_node_mark>()) && !(item.has_children()) &&
-        !(item.child(0).isa<isl::schedule_node_filter>())) {
-      continue;
-    }
-    isl::schedule_node thread_filter = item.child(0);
-    if (!thread_filter.has_children()) {
-      continue;
-    }
-    isl::schedule_node thread_band = thread_filter.child(0);
-    if (!thread_band.has_children()) {
-      continue;
-    }
-    isl::schedule_node inner_band = thread_band.child(0);
-    size_t num_mapped_thread = inner_band.schedule_depth() - thread_band.schedule_depth();
-    if (num_mapped_thread == 0) {
-      continue;
-    }
-    size_t inner_depth = inner_band.schedule_depth();
-    auto active_domains = CollectDomain(thread_band);
-    auto local_access = original.intersect_domain(active_domains);
-    auto schedule = ShortSchedule(inner_band);
-    auto schedule_access = local_access.apply_domain(schedule);
-    for (auto access : schedule_access.get_map_list()) {
-      if (!IsSubsetForIncreaseDim(access, tensor_dim - 1, inner_depth - 1)) {
-        return true;
-      }
-    }
-  }
-  return false;
 }
 
 std::string SharedMemoryManager::InAtomicTensors(isl::schedule_node &node) {

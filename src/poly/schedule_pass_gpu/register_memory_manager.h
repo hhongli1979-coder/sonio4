@@ -1,5 +1,5 @@
 /**
- * Copyright 2020-2021 Huawei Technologies Co., Ltd
+ * Copyright 2020-2022 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -86,7 +86,7 @@ class RegisterMemoryManager : public SchedulePass {
   PassInfo &pass_info_;
   ScopInfo &scop_info_;
   isl::schedule schedule_;
-  std::vector<std::string> configed_tensors_;
+  std::unordered_set<std::string> configed_tensors_;
   bool hoist_compute_local_tensor_{true};
   bool hoist_tensor_all_{false};
   std::string local_tensor_c_;

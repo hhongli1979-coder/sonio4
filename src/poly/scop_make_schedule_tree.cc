@@ -1,5 +1,5 @@
 /**
- * Copyright 2021 Huawei Technologies Co., Ltd
+ * Copyright 2021-2022 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -442,7 +442,7 @@ class ScopMakeScheduleTree final : protected IRVisitor {
       scop_info_.analysis_result_.SetTensorOfTensor(true);
     } else if (op->attr_key == AKG_TENSOR_NOT_PROMOTE) {
       CHECK(op->value.as<StringImm>());
-      scop_info_.analysis_result_.RecordTensorsNotPromote(op->value.as<StringImm>()->value);
+      scop_info_.user_config_.RecordNotPromoteTensors(op->value.as<StringImm>()->value);
     } else if (op->attr_key == AKG_INNER_TENSOR) {
       CHECK(op->value.as<StringImm>());
       scop_info_.analysis_result_.RecordInnerTensor(op->value.as<StringImm>()->value);

@@ -311,8 +311,9 @@ class UserConfig {
       ParseIntAttr(attrs, "csr_thread_num", &csr_thread_num_);
       ParseIntAttr(attrs, "csr_avg_row", &csr_avg_row_);
       ParseStringAttr(attrs, "shared_memory_tensors", &shared_tensors_);
-      ParseStringAttr(attrs, "reduce_lib_type", &reduce_lib_type_);
       ParseStringAttr(attrs, "local_memory_tensors", &local_tensors_);
+      ParseStringAttr(attrs, "not_promote_tensors", &not_promote_tensors_);
+      ParseStringAttr(attrs, "reduce_lib_type", &reduce_lib_type_);
       ParseVectorLengthAttr(attrs, "vector_length", &vector_length_);
     } else if (GetTarget() == TARGET_CPU) {
       ParseVectorLengthAttr(attrs, "vector_length", &vector_length_, false);
@@ -538,10 +539,17 @@ class UserConfig {
   bool GetUseSharedMemory() const { return use_shared_memory_; }
   void SetGetUseSharedMemory(bool use_shared_memory) { use_shared_memory_ = use_shared_memory; }
   void SetGetUseRegisterMemory(bool use_register_memory) { use_register_memory_ = use_register_memory; }
-  void SetSharedTensors(std::string shared_tensors) { shared_tensors_ = shared_tensors; }
-  std::string GetSharedTensors() { return shared_tensors_; }
+
+  std::unordered_set<std::string> GetSplitTensors(const std::string &tensor_name);
+  void RecordSharedTensors(const std::string &tensor_name) { shared_tensors_ += (SPACE_PATTERN + tensor_name); }
+  std::unordered_set<std::string> GetSharedTensors() { return GetSplitTensors(shared_tensors_); }
+  std::unordered_set<std::string> GetLocalTensors() { return GetSplitTensors(local_tensors_); }
+  std::unordered_set<std::string> GetNotPromoteTensors() { return GetSplitTensors(not_promote_tensors_); }
+  void RecordNotPromoteTensors(const std::string &tensor_name) {
+    not_promote_tensors_ += (SPACE_PATTERN + tensor_name);
+  }
+
   std::string GetReduceLibType() { return reduce_lib_type_; }
-  std::string GetLocalTensors() { return local_tensors_; }
   void SetEnableBankConflict(bool enable_bank_conflict) { enable_bank_conflict_ = enable_bank_conflict; }
   bool GetEnableBankConflict() { return enable_bank_conflict_; }
   int GetVectorLength() { return vector_length_; }
@@ -704,12 +712,14 @@ class UserConfig {
   bool use_shared_memory_{true};
   // shared memory tensor list
   std::string shared_tensors_;
+  // local memory tensor list
+  std::string local_tensors_;
+  // not promote tensor list
+  std::string not_promote_tensors_;
   // reduce lib type, for now, there are two selection
   // one is named "origin"
   // one is named "paris"
   std::string reduce_lib_type_{"origin"};
-  // local memory tensor list
-  std::string local_tensors_;
   // vectorization
   int vector_length_{0};
   bool enable_one_dim_thread_{false};
@@ -1059,9 +1069,6 @@ class AnalysisResult {
     return false;
   }
 
-  std::unordered_set<std::string> GetTensorsNotPromote() const { return tensors_not_promote_; }
-  void RecordTensorsNotPromote(const std::string &tensor_name) { tensors_not_promote_.insert(tensor_name); }
-
   std::unordered_set<std::string> GetInnerTensor() const { return inner_tensor_; }
   void RecordInnerTensor(const std::string &tensor_name) { inner_tensor_.insert(tensor_name); }
 
@@ -1239,7 +1246,6 @@ class AnalysisResult {
   std::unordered_map<std::string, std::vector<std::string>> tensor_all_axis_;
   // tensor_of_tensor
   std::map<std::string, std::string> tensor_of_tensor_stmt_;
-  std::unordered_set<std::string> tensors_not_promote_;
   std::unordered_set<std::string> inner_tensor_;
   bool is_tensor_of_tensor_{false};
   bool is_csr_{false};

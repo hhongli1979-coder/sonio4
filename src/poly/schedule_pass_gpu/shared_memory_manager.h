@@ -1,5 +1,5 @@
 /**
- * Copyright 2020-2021 Huawei Technologies Co., Ltd
+ * Copyright 2020-2022 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -46,8 +46,6 @@ class SharedMemoryManager : public SchedulePass {
   void GatherBufferFootprintDefInfo(const isl::schedule_node &node, BufferDefInfo &tensor_info);
   isl::schedule_node HoistClusters(const isl::schedule_node &node);
 
-  void SharedPromotion(std::vector<BufferDefInfo> &bd, isl::schedule_node &res_node, const isl::schedule_node &node,
-                       const isl::multi_union_pw_aff &partial_sched_mupa);
   isl::schedule_node HoistToBlockThreadMemory(isl::schedule_node &tree, GpuMemType type, const isl::id &tensor_id,
                                               const isl::id &dst_tensor_id, TensorFootprintCluster &cluster,
                                               bool force_last_extension_odd);
@@ -72,7 +70,7 @@ class SharedMemoryManager : public SchedulePass {
  private:
   ScopInfo &scop_info_;
   isl::schedule schedule_;
-  std::vector<std::string> configed_tensors_;
+  std::unordered_set<std::string> configed_tensors_;
   bool bank_conflict_{false};
   bool shared_inversed_thread_map_{false};
   int shared_vector_align_{0};
