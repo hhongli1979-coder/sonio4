@@ -20,40 +20,41 @@
 #include "composite/utils/util.h"
 
 namespace akg {
-#define TOPI_TWO_INPUTS_CALL(ins, rv, fn)                                             \
+#define TOPI_TWO_INPUTS_CALL(ins, rv, fn, name)                                       \
   do {                                                                                \
     auto inputs = ins[0].operator Array<NodeRef>();                                   \
     CHECK_EQ(inputs.size(), 2);                                                       \
     if (inputs[0]->IsInstance<TensorNode>() && inputs[1]->IsInstance<TensorNode>()) { \
-      *rv = fn(Downcast<Tensor>(inputs[0]), Downcast<Tensor>(inputs[1]));             \
+      *rv = fn(Downcast<Tensor>(inputs[0]), Downcast<Tensor>(inputs[1]), name);       \
     } else if (inputs[0]->IsInstance<TensorNode>()) {                                 \
-      *rv = fn(Downcast<Tensor>(inputs[0]), Downcast<Expr>(inputs[1]));               \
+      *rv = fn(Downcast<Tensor>(inputs[0]), Downcast<Expr>(inputs[1]), name);         \
     } else if (inputs[1]->IsInstance<TensorNode>()) {                                 \
-      *rv = fn(Downcast<Expr>(inputs[0]), Downcast<Tensor>(inputs[1]));               \
+      *rv = fn(Downcast<Expr>(inputs[0]), Downcast<Tensor>(inputs[1]), name);         \
     } else {                                                                          \
       *rv = fn(Downcast<Expr>(inputs[0]), Downcast<Expr>(inputs[1]));                 \
     }                                                                                 \
   } while (0);
 
-#define TOPI_ONE_INPUT_CALL(ins, rv, fn)            \
+#define TOPI_ONE_INPUT_CALL(ins, rv, fn, name)      \
   do {                                              \
     auto inputs = ins[0].operator Array<NodeRef>(); \
     CHECK_EQ(inputs.size(), 1);                     \
     CHECK(inputs[0]->IsInstance<TensorNode>());     \
-    *rv = fn(Downcast<Tensor>(inputs[0]));          \
+    *rv = fn(Downcast<Tensor>(inputs[0]), name);    \
   } while (0);
 
 using OpAttr = Map<std::string, NodeRef>;
 
-#define TOPI_ONE_INPUT_ONE_ATTR_CALL(ins, rv, fn, get_attr) \
-  do {                                                      \
-    auto inputs = ins[0].operator Array<NodeRef>();         \
-    CHECK_EQ(inputs.size(), 1);                             \
-    CHECK(inputs[0]->IsInstance<TensorNode>());             \
-    auto attrs = ins[1].operator OpAttr();                  \
-    CHECK(!attrs.empty());                                  \
-    *rv = fn(Downcast<Tensor>(inputs[0]), get_attr(attrs)); \
+#define TOPI_ONE_INPUT_ONE_ATTR_CALL(ins, rv, fn, get_attr, name) \
+  do {                                                            \
+    auto inputs = ins[0].operator Array<NodeRef>();               \
+    CHECK_EQ(inputs.size(), 1);                                   \
+    CHECK(inputs[0]->IsInstance<TensorNode>());                   \
+    auto attrs = ins[1].operator OpAttr();                        \
+    CHECK(!attrs.empty());                                        \
+    *rv = fn(Downcast<Tensor>(inputs[0]), get_attr(attrs), name); \
   } while (0);
+
 
 Array<Integer> ArrayOrInt(const NodeRef &arg) {
   if (arg->IsInstance<IntImm>() || arg->IsInstance<UIntImm>()) {
@@ -69,6 +70,16 @@ std::string GetString(const NodeRef &arg) {
   auto val = arg.as<StringImm>();
   CHECK(val) << "Input arg is not a string";
   return val->value;
+}
+
+std::string GetUniqueName(const std::string &name) {
+  static std::unordered_map<std::string, int> name_ids;
+  int id = 0;
+  if (name_ids.count(name)) {
+    id = name_ids[name];
+  }
+  name_ids[name] = id + 1;
+  return id == 0 ? name : name + "_" + std::to_string(id);
 }
 
 void CommonSelect(NodeRef a, NodeRef b, NodeRef c, NodeRef d, TVMRetValue *rv, bool ge) {
@@ -105,58 +116,59 @@ void CommonSelect(NodeRef a, NodeRef b, NodeRef c, NodeRef d, TVMRetValue *rv, b
   if (a_is_expr) {
     a_tensor = compute(shape, [&](const Array<Var> &indices) { return Downcast<Expr>(a); });
   } else {
-    a_tensor = topi::broadcast_to(Downcast<Tensor>(a), shape);
+    a_tensor = topi::broadcast_to(Downcast<Tensor>(a), shape, GetUniqueName("broadcast_to"));
   }
 
   if (b_is_expr) {
     b_tensor = compute(shape, [&](const Array<Var> &indices) { return Downcast<Expr>(b); });
   } else {
-    b_tensor = topi::broadcast_to(Downcast<Tensor>(b), shape);
+    b_tensor = topi::broadcast_to(Downcast<Tensor>(b), shape, GetUniqueName("broadcast_to"));
   }
 
   if (orig_dtype == Float(16)) {
-    a_tensor = topi::cast(a_tensor, Float(32));
-    b_tensor = topi::cast(b_tensor, Float(32));
-    c_tensor = topi::cast(c_tensor, Float(32));
+    a_tensor = topi::cast(a_tensor, Float(32), GetUniqueName("cast"));
+    b_tensor = topi::cast(b_tensor, Float(32), GetUniqueName("cast"));
+    c_tensor = topi::cast(c_tensor, Float(32), GetUniqueName("cast"));
     if (d_tensor.defined()) {
-      d_tensor = topi::cast(d_tensor, Float(32));
+      d_tensor = topi::cast(d_tensor, Float(32), GetUniqueName("cast"));
     }
     dtype = Float(32);
   }
 
   Tensor cmp_value;
-  auto sub_ab = ge ? topi::subtract(a_tensor, b_tensor) : topi::subtract(b_tensor, a_tensor);
+  auto sub_ab = ge ? topi::subtract(a_tensor, b_tensor, GetUniqueName("subtractd")) :
+                     topi::subtract(b_tensor, a_tensor, GetUniqueName("subtractd"));
   if (dtype == Int(32)) {
-    auto add_min = topi::add(sub_ab, make_const(dtype, 1));
-    auto vmax_zero = topi::maximum(add_min, make_const(dtype, 0));
-    cmp_value = topi::minimum(vmax_zero, make_const(dtype, 1));
+    auto add_min = topi::add(sub_ab, make_const(dtype, 1), GetUniqueName("add"));
+    auto vmax_zero = topi::maximum(add_min, make_const(dtype, 0), GetUniqueName("maximum"));
+    cmp_value = topi::minimum(vmax_zero, make_const(dtype, 1), GetUniqueName("minimum"));
   } else {
     CHECK_EQ(dtype, Float(32));
     auto min_value = make_const(dtype, pow(2, -126));
     auto max_value = make_const(dtype, pow(2, 62));
     auto mid_value = make_const(dtype, pow(2, 2));
-    auto data_zero =
-      ge ? topi::multiply(a_tensor, make_const(dtype, 0)) : topi::multiply(b_tensor, make_const(dtype, 0));
-    auto add_min = topi::add(sub_ab, min_value);
-    auto vmax_zero = topi::maximum(add_min, data_zero);
-    auto vmin_min = topi::minimum(vmax_zero, min_value);
-    auto vmul_max = topi::multiply(vmin_min, max_value);
-    vmul_max = topi::multiply(vmul_max, max_value);
-    cmp_value = topi::multiply(vmul_max, mid_value);
+    auto data_zero = ge ? topi::multiply(a_tensor, make_const(dtype, 0), GetUniqueName("multiply")) :
+                          topi::multiply(b_tensor, make_const(dtype, 0), GetUniqueName("multiply"));
+    auto add_min = topi::add(sub_ab, min_value, GetUniqueName("add"));
+    auto vmax_zero = topi::maximum(add_min, data_zero, GetUniqueName("maximum"));
+    auto vmin_min = topi::minimum(vmax_zero, min_value, GetUniqueName("minimum"));
+    auto vmul_max = topi::multiply(vmin_min, max_value, GetUniqueName("multiply"));
+    vmul_max = topi::multiply(vmul_max, max_value, GetUniqueName("multiply"));
+    cmp_value = topi::multiply(vmul_max, mid_value, GetUniqueName("multiply"));
   }
 
   Tensor res;
   if (d_tensor.defined()) {
-    auto cmp_value_invert = topi::subtract(make_const(cmp_value->dtype, 1), cmp_value);
-    auto res1 = topi::multiply(c_tensor, cmp_value);
-    auto res2 = topi::multiply(d_tensor, cmp_value_invert);
-    res = topi::add(res1, res2);
+    auto cmp_value_invert = topi::subtract(make_const(cmp_value->dtype, 1), cmp_value, GetUniqueName("subtract"));
+    auto res1 = topi::multiply(c_tensor, cmp_value, GetUniqueName("multiply"));
+    auto res2 = topi::multiply(d_tensor, cmp_value_invert, GetUniqueName("multiply"));
+    res = topi::add(res1, res2, GetUniqueName("add"));
   } else {
-    res = topi::multiply(c_tensor, cmp_value);
+    res = topi::multiply(c_tensor, cmp_value, GetUniqueName("multiply"));
   }
 
   if (orig_dtype == Float(16)) {
-    res = topi::cast(res, Float(16));
+    res = topi::cast(res, Float(16), GetUniqueName("cast"));
   }
 
   *rv = res;
@@ -170,127 +182,146 @@ void CommonMaximumGrad(TVMArgs args, TVMRetValue *rv, bool ge) {
   CommonSelect(inputs[0], inputs[1], inputs[2], make_const(Int(32), 0), rv, ge);
 }
 
-TVM_REGISTER_GLOBAL("Abs").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::abs); });
+TVM_REGISTER_GLOBAL("Abs").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::abs, GetUniqueName("Abs"));
+});
 
 TVM_REGISTER_GLOBAL("Asinh").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_ONE_INPUT_CALL(args, rv, topi::asinh);
+  TOPI_ONE_INPUT_CALL(args, rv, topi::asinh, GetUniqueName("Asinh"));
 });
 
 TVM_REGISTER_GLOBAL("Acosh").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_ONE_INPUT_CALL(args, rv, topi::acosh);
+  TOPI_ONE_INPUT_CALL(args, rv, topi::acosh, GetUniqueName("Acosh"));
 });
 
 TVM_REGISTER_GLOBAL("LogicalNot").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_ONE_INPUT_CALL(args, rv, topi::logical_not);
+  TOPI_ONE_INPUT_CALL(args, rv, topi::logical_not, GetUniqueName("LogicalNot"));
 });
 
 TVM_REGISTER_GLOBAL("LogicalAnd").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::logical_and);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::logical_and, GetUniqueName("LogicalAnd"));
 });
 
 TVM_REGISTER_GLOBAL("LogicalOr").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::logical_or);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::logical_or, GetUniqueName("LogicalOr"));
 });
 
 TVM_REGISTER_GLOBAL("NotEqual").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::not_equal);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::not_equal, GetUniqueName("NotEqual"));
 });
 
 TVM_REGISTER_GLOBAL("Round").set_body([](TVMArgs args, TVMRetValue *rv) {
-  auto call = [](const air::Tensor &tensor) {
-    std::string name = "T_round_" + tensor->op->name;
+  auto call = [](const air::Tensor &tensor, const std::string &name) {
     return compute(
       tensor->shape, [&](const Array<Var> &i) { return air::cast(air::Int(32), air::round(tensor(i))); }, name,
       topi::kElementWise);
   };
-  TOPI_ONE_INPUT_CALL(args, rv, call);
+  TOPI_ONE_INPUT_CALL(args, rv, call, GetUniqueName("Round"));
 });
 
 TVM_REGISTER_GLOBAL("Neg").set_body([](TVMArgs args, TVMRetValue *rv) {
-  auto call = [](const Tensor &tensor) {
-    std::string name = "T_negative_" + tensor->op->name;
+  auto call = [](const Tensor &tensor, const std::string &name) {
     return topi::negative(tensor, name);
   };
-  TOPI_ONE_INPUT_CALL(args, rv, call);
+  TOPI_ONE_INPUT_CALL(args, rv, call, GetUniqueName("Neg"));
 });
 
-TVM_REGISTER_GLOBAL("Exp").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::exp); });
+TVM_REGISTER_GLOBAL("Exp").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::exp, GetUniqueName("Exp"));
+});
 
 TVM_REGISTER_GLOBAL("IsNan").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_ONE_INPUT_CALL(args, rv, topi::isnan);
+  TOPI_ONE_INPUT_CALL(args, rv, topi::isnan, GetUniqueName("IsNan"));
 });
 
 TVM_REGISTER_GLOBAL("IsInf").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_ONE_INPUT_CALL(args, rv, topi::isinf);
+  TOPI_ONE_INPUT_CALL(args, rv, topi::isinf, GetUniqueName("IsInf"));
 });
 
 TVM_REGISTER_GLOBAL("IsFinite").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_ONE_INPUT_CALL(args, rv, topi::isfinite);
+  TOPI_ONE_INPUT_CALL(args, rv, topi::isfinite, GetUniqueName("IsFinite"));
 });
 
 TVM_REGISTER_GLOBAL("Tanh").set_body([](TVMArgs args, TVMRetValue *rv) {
-  auto call = [](const Tensor &tensor) {
-    std::string name = "T_tanh_" + tensor->op->name;
+  auto call = [](const Tensor &tensor, const std::string &name) {
     // Do not use topi::tanh here, since it expands the tanh with `fast_tanh_float` for fp32 tensors.
     return air::compute(
       tensor->shape, [&](const Array<Var> &i) { return air::tanh(tensor(i)); }, name, "elemwise");
   };
-  TOPI_ONE_INPUT_CALL(args, rv, call);
+  TOPI_ONE_INPUT_CALL(args, rv, call, GetUniqueName("Tanh"));
 });
 
 TVM_REGISTER_GLOBAL("TensorAdd").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::add);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::add, GetUniqueName("TensorAdd"));
 });
 
-TVM_REGISTER_GLOBAL("Add").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_TWO_INPUTS_CALL(args, rv, topi::add); });
+TVM_REGISTER_GLOBAL("Add").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::add, GetUniqueName("Add"));
+});
 
 TVM_REGISTER_GLOBAL("RealDiv").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::divide);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::divide, GetUniqueName("RealDiv"));
 });
 
 TVM_REGISTER_GLOBAL("Div").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::divide);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::divide, GetUniqueName("Div"));
 });
 
 TVM_REGISTER_GLOBAL("FloorDiv").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::floor_divide);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::floor_divide, GetUniqueName("FloorDiv"));
 });
 
-TVM_REGISTER_GLOBAL("Mod").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_TWO_INPUTS_CALL(args, rv, topi::mod); });
+TVM_REGISTER_GLOBAL("Mod").set_body([](TVMArgs args, TVMRetValue *rv) {
+    TOPI_TWO_INPUTS_CALL(args, rv, topi::mod, GetUniqueName("Mod"));
+});
 
 TVM_REGISTER_GLOBAL("FloorMod").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::floor_mod);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::floor_mod, GetUniqueName("FloorMod"));
 });
 
 TVM_REGISTER_GLOBAL("Floor").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_ONE_INPUT_CALL(args, rv, topi::floor);
+  TOPI_ONE_INPUT_CALL(args, rv, topi::floor, GetUniqueName("Floor"));
 });
 
-TVM_REGISTER_GLOBAL("Erf").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::erf); });
+TVM_REGISTER_GLOBAL("Erf").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::erf, GetUniqueName("Erf"));
+});
 
 TVM_REGISTER_GLOBAL("Mul").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::multiply);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::multiply, GetUniqueName("Mul"));
 });
 
 TVM_REGISTER_GLOBAL("Minimum").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::minimum);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::minimum, GetUniqueName("Minimum"));
 });
 
 TVM_REGISTER_GLOBAL("Maximum").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::maximum);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::maximum, GetUniqueName("Maximum"));
 });
 
-TVM_REGISTER_GLOBAL("Log").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::log); });
+TVM_REGISTER_GLOBAL("Log").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::log, GetUniqueName("Log"));
+});
 
-TVM_REGISTER_GLOBAL("Sin").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::sin); });
+TVM_REGISTER_GLOBAL("Sin").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::sin, GetUniqueName("Sin"));
+});
 
-TVM_REGISTER_GLOBAL("Cos").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::cos); });
+TVM_REGISTER_GLOBAL("Cos").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::cos, GetUniqueName("Cos"));
+});
 
-TVM_REGISTER_GLOBAL("Asin").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::asin); });
+TVM_REGISTER_GLOBAL("Asin").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::asin, GetUniqueName("ASin"));
+});
 
-TVM_REGISTER_GLOBAL("ACos").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::acos); });
+TVM_REGISTER_GLOBAL("ACos").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::acos, GetUniqueName("ACos"));
+});
 
-TVM_REGISTER_GLOBAL("Sign").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::sign); });
+TVM_REGISTER_GLOBAL("Sign").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::sign, GetUniqueName("Sign"));
+});
 
 TVM_REGISTER_GLOBAL("ReduceSum").set_body([](TVMArgs args, TVMRetValue *rv) {
   CHECK_GE(args.size(), 2);
@@ -299,8 +330,10 @@ TVM_REGISTER_GLOBAL("ReduceSum").set_body([](TVMArgs args, TVMRetValue *rv) {
   CHECK(attrs.count("keep_dims"));
   air::Array<air::Integer> axis = ArrayOrInt(attrs["axis"]);
   auto keepdims = static_cast<bool>(ir::GetInt32Const(Downcast<Expr>(attrs["keep_dims"])));
-  auto call = [&axis, &keepdims](const air::Tensor &tensor) { return topi::sum(tensor, axis, keepdims); };
-  TOPI_ONE_INPUT_CALL(args, rv, call);
+  auto call = [&axis, &keepdims](const air::Tensor &tensor, const std::string &name) {
+    return topi::sum(tensor, axis, keepdims);
+  };
+  TOPI_ONE_INPUT_CALL(args, rv, call, GetUniqueName("ReduceSum"));
 });
 
 TVM_REGISTER_GLOBAL("ReduceProd").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -310,30 +343,40 @@ TVM_REGISTER_GLOBAL("ReduceProd").set_body([](TVMArgs args, TVMRetValue *rv) {
   CHECK(attrs.count("keep_dims"));
   air::Array<air::Integer> axis = ArrayOrInt(attrs["axis"]);
   auto keepdims = static_cast<bool>(ir::GetInt32Const(Downcast<Expr>(attrs["keep_dims"])));
-  auto call = [&axis, &keepdims](const air::Tensor &tensor) { return topi::prod(tensor, axis, keepdims); };
-  TOPI_ONE_INPUT_CALL(args, rv, call);
+  auto call = [&axis, &keepdims](const air::Tensor &tensor, const std::string &name) {
+    return topi::prod(tensor, axis, keepdims);
+  };
+  TOPI_ONE_INPUT_CALL(args, rv, call, GetUniqueName("ReduceProd"));
 });
 
-TVM_REGISTER_GLOBAL("Pow").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_TWO_INPUTS_CALL(args, rv, topi::power); });
+TVM_REGISTER_GLOBAL("Pow").set_body([](TVMArgs args, TVMRetValue *rv) {
+    TOPI_TWO_INPUTS_CALL(args, rv, topi::power, GetUniqueName("Pow"));
+});
 
 TVM_REGISTER_GLOBAL("Sub").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::subtract);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::subtract, GetUniqueName("Sub"));
 });
 
 TVM_REGISTER_GLOBAL("Rsqrt").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_ONE_INPUT_CALL(args, rv, topi::rsqrt);
+  TOPI_ONE_INPUT_CALL(args, rv, topi::rsqrt, GetUniqueName("Rsqrt"));
 });
 
-TVM_REGISTER_GLOBAL("Sqrt").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::sqrt); });
+TVM_REGISTER_GLOBAL("Sqrt").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::sqrt, GetUniqueName("Sqrt"));
+});
 
 TVM_REGISTER_GLOBAL("ExpandDims").set_body([](TVMArgs args, TVMRetValue *rv) {
+  auto call = [](const Tensor &tensor, int axis, const std::string &name) {
+    return topi::expand_dims(tensor, axis, 1, name);
+  };
+
   auto ref = [](OpAttr attrs) -> int {
     CHECK(attrs.count("axis"));
     auto axis = ir::GetInt32Const(Downcast<Array<Expr>>(attrs["axis"])[0]);
     return axis;
   };
 
-  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, topi::expand_dims, ref);
+  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, call, ref, GetUniqueName("ExpandDims"));
 });
 
 TVM_REGISTER_GLOBAL("Reshape").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -348,7 +391,7 @@ TVM_REGISTER_GLOBAL("Reshape").set_body([](TVMArgs args, TVMRetValue *rv) {
     return newshape;
   };
 
-  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, topi::reshape, ref);
+  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, topi::reshape, ref, GetUniqueName("Reshape"));
 });
 
 TVM_REGISTER_GLOBAL("Transpose").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -358,7 +401,7 @@ TVM_REGISTER_GLOBAL("Transpose").set_body([](TVMArgs args, TVMRetValue *rv) {
     CHECK(!perm.empty());
     return perm;
   };
-  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, topi::transpose, ref);
+  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, topi::transpose, ref, GetUniqueName("Transpose"));
 });
 
 TVM_REGISTER_GLOBAL("Cast").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -374,24 +417,23 @@ TVM_REGISTER_GLOBAL("Cast").set_body([](TVMArgs args, TVMRetValue *rv) {
     return type_mapping_copy[dtype_str];
   };
 
-  auto call = [](const Tensor &tensor, Type type) {
-    std::string name = "T_cast_" + tensor->op->name;
+  auto call = [](const Tensor &tensor, Type type, const std::string &name) {
     if (tensor->dtype == air::Float(32) && type == air::Bool()) {
       const char *runtime_mode = std::getenv("RUNTIME_MODE");
       if (runtime_mode == nullptr || (runtime_mode != nullptr && std::strstr(runtime_mode, "cloud") != nullptr)) {
         auto zero = make_zero(tensor->dtype);
-        return topi::not_equal(tensor, zero);
+        return topi::not_equal(tensor, zero, GetUniqueName("not_equal"));
       } else {
         auto tmp = topi::cast(tensor, air::Float(16), name + "tmp");
         auto zero = make_zero(air::Float(16));
-        auto res = topi::not_equal(tmp, zero);
+        auto res = topi::not_equal(tmp, zero, GetUniqueName("not_equal"));
         return topi::cast(res, type, name);
       }
     }
 
     return topi::cast(tensor, type, name);
   };
-  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, call, ref);
+  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, call, ref, GetUniqueName("Cast"));
 });
 
 TVM_REGISTER_GLOBAL("Tile").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -402,18 +444,17 @@ TVM_REGISTER_GLOBAL("Tile").set_body([](TVMArgs args, TVMRetValue *rv) {
     return multiples;
   };
 
-  auto call = [](const Tensor &tensor, const Array<Integer> &multiples) {
-    std::string name = "T_tile_" + tensor->op->name;
+  auto call = [](const Tensor &tensor, const Array<Integer> &multiples, const std::string &name) {
     return topi::tile(tensor, multiples, name);
   };
-  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, call, ref);
+  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, call, ref, GetUniqueName("Tile"));
 });
 
 TVM_REGISTER_GLOBAL("AddN").set_body([](TVMArgs args, TVMRetValue *rv) {
   CHECK_GE(args.size(), 1);
   auto arr_t = args[0].operator Array<Tensor>();
   CHECK(!arr_t.empty());
-  *rv = topi::elemwise_sum(arr_t);
+  *rv = topi::elemwise_sum(arr_t, GetUniqueName("AddN"));
 });
 
 TVM_REGISTER_GLOBAL("ReduceMax").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -425,8 +466,10 @@ TVM_REGISTER_GLOBAL("ReduceMax").set_body([](TVMArgs args, TVMRetValue *rv) {
   CHECK(attrs["keep_dims"]->IsInstance<ExprNode>());
   auto keepdims = static_cast<bool>(ir::GetInt32Const(Downcast<Expr>(attrs["keep_dims"])));
 
-  auto call = [&axis, &keepdims](const Tensor &tensor) { return topi::max(tensor, axis, keepdims); };
-  TOPI_ONE_INPUT_CALL(args, rv, call);
+  auto call = [&axis, &keepdims](const Tensor &tensor, const std::string &name) {
+    return topi::max(tensor, axis, keepdims);
+  };
+  TOPI_ONE_INPUT_CALL(args, rv, call, GetUniqueName("ReduceMax"));
 });
 
 TVM_REGISTER_GLOBAL("ReduceMin").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -438,8 +481,10 @@ TVM_REGISTER_GLOBAL("ReduceMin").set_body([](TVMArgs args, TVMRetValue *rv) {
   CHECK(attrs["keep_dims"]->IsInstance<ExprNode>());
   auto keepdims = static_cast<bool>(ir::GetInt32Const(Downcast<Expr>(attrs["keep_dims"])));
 
-  auto call = [&axis, &keepdims](const Tensor &tensor) { return topi::min(tensor, axis, keepdims); };
-  TOPI_ONE_INPUT_CALL(args, rv, call);
+  auto call = [&axis, &keepdims](const Tensor &tensor, const std::string &name) {
+    return topi::min(tensor, axis, keepdims);
+  };
+  TOPI_ONE_INPUT_CALL(args, rv, call, GetUniqueName("ReduceMin"));
 });
 
 TVM_REGISTER_GLOBAL("Argmax").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -464,12 +509,15 @@ TVM_REGISTER_GLOBAL("Argmax").set_body([](TVMArgs args, TVMRetValue *rv) {
     for (size_t i = 0; i < data->shape.size(); i++) {
       if (i != reduce_axis) reduce_shape.push_back(data->shape[i]);
     }
+    std::string name = data->op->name + "_red";
     *rv = compute(
-      reduce_shape, [&](const Array<Var> &indices) { return make_const(data->dtype, 0); }, data->op->name + "_red",
+      reduce_shape, [&](const Array<Var> &indices) { return make_const(data->dtype, 0); }, name,
       topi::kBroadcast);
   } else {
-    auto call = [&axis](const Tensor &tensor) { return topi::argmax(tensor, axis, false); };
-    TOPI_ONE_INPUT_CALL(args, rv, call);
+    auto call = [&axis](const Tensor &tensor, const std::string &name) {
+      return topi::argmax(tensor, axis, false);
+    };
+    TOPI_ONE_INPUT_CALL(args, rv, call, GetUniqueName("argmax"));
   }
 });
 
@@ -499,8 +547,10 @@ TVM_REGISTER_GLOBAL("Argmin").set_body([](TVMArgs args, TVMRetValue *rv) {
       reduce_shape, [&](const Array<Var> &indices) { return make_const(data->dtype, 0); }, data->op->name + "_red",
       topi::kBroadcast);
   } else {
-    auto call = [&axis](const Tensor &tensor) { return topi::argmin(tensor, axis, false); };
-    TOPI_ONE_INPUT_CALL(args, rv, call);
+    auto call = [&axis](const Tensor &tensor, const std::string &name) {
+      return topi::argmin(tensor, axis, false);
+    };
+    TOPI_ONE_INPUT_CALL(args, rv, call, GetUniqueName("argmin"));
   }
 });
 
@@ -523,12 +573,14 @@ TVM_REGISTER_GLOBAL("OneHot").set_body([](TVMArgs args, TVMRetValue *rv) {
   auto depth = ir::GetInt32Const(Downcast<Expr>(attrs["depth"]));
   auto axis = ir::GetInt32Const(Downcast<Expr>(attrs["axis"]));
 
-  *rv = topi::one_hot(indices, on_value, off_value, depth, axis, indices->dtype);
+  *rv = topi::one_hot(indices, on_value, off_value, depth, axis, indices->dtype, GetUniqueName("one_hot"));
 });
 
 TVM_REGISTER_GLOBAL("Reciprocal").set_body([](TVMArgs args, TVMRetValue *rv) {
-  auto call = [](const Tensor &tensor) { return topi::divide(make_const(tensor->dtype, 1.0), tensor); };
-  TOPI_ONE_INPUT_CALL(args, rv, call);
+  auto call = [](const Tensor &tensor, const std::string &name) {
+    return topi::divide(make_const(tensor->dtype, 1.0), tensor, name);
+  };
+  TOPI_ONE_INPUT_CALL(args, rv, call, GetUniqueName("Reciprocal"));
 });
 
 TVM_REGISTER_GLOBAL("ZerosLike").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -536,7 +588,7 @@ TVM_REGISTER_GLOBAL("ZerosLike").set_body([](TVMArgs args, TVMRetValue *rv) {
   auto inputs = args[0].operator Array<NodeRef>();
   CHECK(inputs[0]->IsInstance<TensorNode>());
   auto data = Downcast<Tensor>(inputs[0]);
-  std::string name = "T_zero_like_";
+  std::string name = GetUniqueName("ZerosLike");
   // In some case, zeros like can use scalar 0 directly
   *rv = compute(
     data->shape, [&](const Array<Var> &indices) { return make_const(data->dtype, 0); }, name, topi::kBroadcast);
@@ -551,36 +603,38 @@ TVM_REGISTER_GLOBAL("Select").set_body([](TVMArgs args, TVMRetValue *rv) {
   if (inputs[1]->IsInstance<TensorNode>() && inputs[2]->IsInstance<TensorNode>()) {
     auto x = Downcast<Tensor>(inputs[1]);
     auto y = Downcast<Tensor>(inputs[2]);
-    *rv = topi::where(condition, x, y);
+    *rv = topi::where(condition, x, y, GetUniqueName("where"));
   } else if (inputs[1]->IsInstance<TensorNode>()) {
     auto x = Downcast<Tensor>(inputs[1]);
     auto shape = x->shape;
     auto y = compute(shape, [&](const Array<Var> &indices) { return Downcast<Expr>(inputs[2]); });
-    *rv = topi::where(condition, x, y);
+    *rv = topi::where(condition, x, y, GetUniqueName("where"));
   } else if (inputs[2]->IsInstance<TensorNode>()) {
     auto y = Downcast<Tensor>(inputs[2]);
     auto shape = y->shape;
     auto x = compute(shape, [&](const Array<Var> &indices) { return Downcast<Expr>(inputs[1]); });
-    *rv = topi::where(condition, x, y);
+    *rv = topi::where(condition, x, y, GetUniqueName("where"));
   }
 });
 
 TVM_REGISTER_GLOBAL("Equal").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::equal);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::equal, GetUniqueName("Equal"));
 });
 
 TVM_REGISTER_GLOBAL("Greater").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::greater);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::greater, GetUniqueName("Greater"));
 });
 
-TVM_REGISTER_GLOBAL("Less").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_TWO_INPUTS_CALL(args, rv, topi::less); });
+TVM_REGISTER_GLOBAL("Less").set_body([](TVMArgs args, TVMRetValue *rv) {
+    TOPI_TWO_INPUTS_CALL(args, rv, topi::less, GetUniqueName("Less"));
+});
 
 TVM_REGISTER_GLOBAL("GreaterEqual").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::greater_equal);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::greater_equal, GetUniqueName("GreatEqual"));
 });
 
 TVM_REGISTER_GLOBAL("LessEqual").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_TWO_INPUTS_CALL(args, rv, topi::less_equal);
+  TOPI_TWO_INPUTS_CALL(args, rv, topi::less_equal, GetUniqueName("LessEqual"));
 });
 
 TVM_REGISTER_GLOBAL("SelectGE").set_body([](TVMArgs args, TVMRetValue *rv) {
@@ -609,17 +663,17 @@ TVM_REGISTER_GLOBAL("SelectGE").set_body([](TVMArgs args, TVMRetValue *rv) {
       help_rec_sec = make_const(x_tensor->dtype, pow(2, 12));
     }
 
-    auto res = topi::minimum(x_tensor, help_min);
-    res = topi::maximum(res, make_zero(x_tensor->dtype));
-    res = topi::multiply(res, help_rec_one);
+    auto res = topi::minimum(x_tensor, help_min, GetUniqueName("minimum"));
+    res = topi::maximum(res, make_zero(x_tensor->dtype), GetUniqueName("maximum"));
+    res = topi::multiply(res, help_rec_one, GetUniqueName("multiply"));
     if (x_tensor->dtype == Float(32)) {
-      res = topi::multiply(res, help_rec_sec);
+      res = topi::multiply(res, help_rec_sec, GetUniqueName("multiply"));
     }
-    res = topi::multiply(res, help_rec_sec);
+    res = topi::multiply(res, help_rec_sec, GetUniqueName("multiply"));
     if (res->dtype != dout_tensor->dtype) {
       res = topi::cast(res, dout_tensor->dtype, "T_cast_GE");
     }
-    *rv = topi::multiply(dout_tensor, res);
+    *rv = topi::multiply(dout_tensor, res, GetUniqueName("multiply"));
   } else if (inputs[3]->IsInstance<ExprNode>() && akg::ir::IsZero(Downcast<Expr>(inputs[3]))) {
     CommonMaximumGrad(args, rv, true);
   } else {
@@ -684,6 +738,7 @@ TVM_REGISTER_GLOBAL("Assign").set_body([](TVMArgs args, TVMRetValue *rv) {
 
 TVM_REGISTER_GLOBAL("EquivFormat").set_body([](TVMArgs args, TVMRetValue *rv) {
   CHECK_GE(args.size(), 1);
+  std::string name = GetUniqueName("EquivFormat");
   auto inputs = args[0].operator Array<NodeRef>();
   if (inputs[0]->IsInstance<TensorNode>()) {
     auto ref = [](OpAttr attrs) -> Array<Expr> {
@@ -697,10 +752,10 @@ TVM_REGISTER_GLOBAL("EquivFormat").set_body([](TVMArgs args, TVMRetValue *rv) {
       return newshape;
     };
 
-    TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, topi::reshape, ref);
+    TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, topi::reshape, ref, name);
   } else {
     Array<Expr> shape = {Expr(1)};
-    *rv = compute(shape, [&](const Array<Var> &indices) { return Downcast<Expr>(inputs[0]); });
+    *rv = compute(shape, [&](const Array<Var> &indices) { return Downcast<Expr>(inputs[0]); }, name);
   }
 });
 
@@ -712,10 +767,10 @@ TVM_REGISTER_GLOBAL("AddMinValue").set_body([](TVMArgs args, TVMRetValue *rv) {
   Expr min_value = 0;
   if (tensor->dtype == Float(32)) {
     min_value = make_const(Float(32), pow(2, -126));
-    *rv = topi::add(tensor, min_value);
+    *rv = topi::add(tensor, min_value, GetUniqueName("add"));
   } else if (tensor->dtype == Float(16)) {
     min_value = make_const(Float(16), pow(2, -24));
-    *rv = topi::add(tensor, min_value);
+    *rv = topi::add(tensor, min_value, GetUniqueName("add"));
   } else {
     *rv = tensor;
   }
@@ -734,10 +789,10 @@ TVM_REGISTER_GLOBAL("BroadcastTo").set_body([](TVMArgs args, TVMRetValue *rv) {
   if (inputs[0]->IsInstance<ExprNode>()) {
     auto val = Downcast<Expr>(inputs[0]);
     auto fcompute = [&](const Array<Var> &indices) { return val; };
-    *rv = compute(shape, fcompute, "broadcast");
+    *rv = compute(shape, fcompute, GetUniqueName("BroadcastTo"));
   } else {
     auto val = Downcast<Tensor>(inputs[0]);
-    *rv = topi::broadcast_to(val, shape);
+    *rv = topi::broadcast_to(val, shape, GetUniqueName("BroadcastTo"));
   }
 });
 
@@ -847,7 +902,7 @@ TVM_REGISTER_GLOBAL("CudaBatchMatMul").set_body([](TVMArgs args, TVMRetValue *rv
   auto left_matrix = Downcast<Tensor>(inputs[0]);
   auto right_matrix = Downcast<Tensor>(inputs[1]);
 
-  auto type_checker = [](const Tensor &input_data, const std::string name) {
+  auto type_checker = [](const Tensor &input_data, const std::string &name) {
     if (input_data->dtype != Float(16)) {
       LOG(FATAL) << "dtype of input tensor " << name << " should be float16";
     }
@@ -886,7 +941,7 @@ void AicoreCubeMatMul(const TVMArgs &args, TVMRetValue *rv) {
   CHECK_EQ(left_shape.size(), right_shape.size());
   CHECK_GE(left_shape.size(), 4);
 
-  auto type_checker = [](const Tensor &input_data, const std::string name, const air::DataType type) {
+  auto type_checker = [](const Tensor &input_data, const std::string &name, const air::DataType type) {
     if (input_data->dtype != type) {
       LOG(FATAL) << "dtype of " << name << " is not supported";
     }
@@ -1041,15 +1096,15 @@ void AicoreCubeMatMul(const TVMArgs &args, TVMRetValue *rv) {
   if (inputs.size() > 2) {
     auto bias = Downcast<Tensor>(inputs[2]);
     if (bias->dtype == Float(16)) {
-      bias = topi::cast(bias, Float(32));
+      bias = topi::cast(bias, Float(32), GetUniqueName("cast"));
     } else {
       type_checker(bias, "bias", Float(32));
     }
-    c_tensor = topi::add(c_tensor, bias);
+    c_tensor = topi::add(c_tensor, bias, GetUniqueName("add"));
   }
 
   if (dst_type == "float16") {
-    c_tensor = topi::cast(c_tensor, Float(16));
+    c_tensor = topi::cast(c_tensor, Float(16), GetUniqueName("cast"));
   } else {
     type_checker(c_tensor, "dst_type", Float(32));
   }
@@ -1078,8 +1133,8 @@ void AicoreVectorMatMul(const TVMArgs &args, TVMRetValue *rv) {
   // Therefore, for the VectorMatMul, the input needs to be casted to fp32.
   auto dtype = left_matrix->dtype;
   if (dtype == Float(16)) {
-    left_matrix = topi::cast(left_matrix, Float(32));
-    right_matrix = topi::cast(right_matrix, Float(32));
+    left_matrix = topi::cast(left_matrix, Float(32), GetUniqueName("cast"));
+    right_matrix = topi::cast(right_matrix, Float(32), GetUniqueName("cast"));
   }
 
   // compute m n k
@@ -1151,16 +1206,16 @@ void AicoreVectorMatMul(const TVMArgs &args, TVMRetValue *rv) {
   CHECK(attrs.count("dst_type"));
   auto dst_type = GetString(attrs["dst_type"]);
   if (dst_type == "float16") {
-    c_tensor = topi::cast(c_tensor, Float(16));
+    c_tensor = topi::cast(c_tensor, Float(16), GetUniqueName("cast"));
   }
 
   // bias add
   if (inputs.size() > 2) {
     auto bias = Downcast<Tensor>(inputs[2]);
     if (bias->dtype != c_tensor->dtype) {
-      bias = topi::cast(bias, c_tensor->dtype);
+      bias = topi::cast(bias, c_tensor->dtype, GetUniqueName("cast"));
     }
-    c_tensor = topi::add(c_tensor, bias);
+    c_tensor = topi::add(c_tensor, bias, GetUniqueName("add"));
   }
 
   *rv = c_tensor;
@@ -1238,7 +1293,7 @@ TVM_REGISTER_GLOBAL("Gather").set_body([](TVMArgs args, TVMRetValue *rv) {
   };
 
   std::string name = "T_gather_" + input0->op->name + "_" + input1->op->name + "_" + std::to_string(axis);
-  auto res_tensor = compute(output_shape, fcompute, name, "tot", com_attrs);
+  auto res_tensor = compute(output_shape, fcompute, GetUniqueName(name), "tot", com_attrs);
   *rv = res_tensor;
 });
 
@@ -1317,23 +1372,25 @@ TVM_REGISTER_GLOBAL("TensorScatterAdd").set_body([](TVMArgs args, TVMRetValue *r
     return tsa_call;
   };
   std::string name = "tensor_scatter_add";
-  auto res_tensor = compute(output_shape, fcompute, name, "tot", com_attrs);
+  auto res_tensor = compute(output_shape, fcompute, GetUniqueName(name), "tot", com_attrs);
   *rv = res_tensor;
 });
 #endif
 
-TVM_REGISTER_GLOBAL("Atan").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_ONE_INPUT_CALL(args, rv, topi::atan); });
+TVM_REGISTER_GLOBAL("Atan").set_body([](TVMArgs args, TVMRetValue *rv) {
+  TOPI_ONE_INPUT_CALL(args, rv, topi::atan, GetUniqueName("Atan"));
+});
 
 TVM_REGISTER_GLOBAL("Atan2").set_body([](TVMArgs args, TVMRetValue *rv) {
   auto inputs = args[0].operator Array<NodeRef>();
   CHECK_EQ(inputs.size(), 2);
   Tensor x_tensor = Downcast<Tensor>(inputs[0]);
   Tensor y_tensor = Downcast<Tensor>(inputs[1]);
-  *rv = topi::atan2(x_tensor, y_tensor);
+  *rv = topi::atan2(x_tensor, y_tensor, GetUniqueName("Atan2"));
 });
 
 TVM_REGISTER_GLOBAL("Expm1").set_body([](TVMArgs args, TVMRetValue *rv) {
-  TOPI_ONE_INPUT_CALL(args, rv, topi::expm1);
+  TOPI_ONE_INPUT_CALL(args, rv, topi::expm1, GetUniqueName("Expm1"));
 });
 
 }  // namespace akg
