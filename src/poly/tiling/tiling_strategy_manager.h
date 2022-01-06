@@ -29,7 +29,7 @@ namespace poly {
 class TilingStrategy {
  public:
   explicit TilingStrategy(const TilingAnalyzer *a) : analyzer_(a), target_(a->scop_info_.user_config_.GetTarget()) {}
-  ~TilingStrategy() {}
+  virtual ~TilingStrategy() { analyzer_ = nullptr; }
   virtual void AddNpuConstraint(){};
   virtual void AddGpuConstraint(){};
   virtual void AddCpuConstraint(){};
@@ -40,7 +40,7 @@ class TilingStrategy {
   const TilingAnalyzer *analyzer_;
   std::string target_;
   std::unordered_map<TileAxis *, std::vector<AttrInfo>> GetInterestedInfo(const std::string &attr_key,
-                                                                          bool match_whole_word = true) {
+                                                                          bool match_whole_word = true) const {
     std::unordered_map<TileAxis *, std::vector<AttrInfo>> result;
     std::vector<TileAxis *> axes =
       match_whole_word ? analyzer_->GetAxesOfAttr(attr_key) : analyzer_->GetAxesContainsAttr(attr_key);
@@ -62,7 +62,7 @@ class TilingStrategy {
   int64_t warp_sizes_ = 32;
   int64_t total_available_thread_ = 1024;
   int64_t num_sm_ = 80;
-  int64_t max_x_dim_block_ = pow(2, 31) - 1;
+  int64_t max_x_dim_block_ = 2147483647;
   int64_t max_y_z_dim_block_ = 65535;
   int64_t max_x_y_dim_thread_ = 1024;
   int64_t max_z_dim_thread_ = 64;
@@ -109,47 +109,43 @@ class TilingStrategyManager {
 class GpuDmaAnalysisStrategy : public TilingStrategy {
  public:
   explicit GpuDmaAnalysisStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~GpuDmaAnalysisStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
+  virtual ~GpuDmaAnalysisStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 class CustomTilingStrategy : public TilingStrategy {
  public:
-  explicit CustomTilingStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~CustomTilingStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
-
-  std::string interested_attr_key = "CUSTOM";
+  explicit CustomTilingStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = "CUSTOM"; }
+  virtual ~CustomTilingStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 class ConflictTreeRangeStrategy : public TilingStrategy {
  public:
   explicit ConflictTreeRangeStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~ConflictTreeRangeStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
+  virtual ~ConflictTreeRangeStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 class ModStrategy : public TilingStrategy {
  public:
-  explicit ModStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~ModStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
-
-  std::string interested_attr_key = AT_MOD;
+  explicit ModStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = AT_MOD; }
+  virtual ~ModStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 // These strategies aim to deal with special insn in Npu core.
 class CastStrategy : public TilingStrategy {
  public:
-  explicit CastStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~CastStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
-  void AddCpuConstraint();
+  explicit CastStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = AT_CAST; }
+  virtual ~CastStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
+  void AddCpuConstraint() override;
   void MarkDataSize() {
     auto interested_info = GetInterestedInfo(interested_attr_key);
     for (auto it : interested_info) {
@@ -174,16 +170,14 @@ class CastStrategy : public TilingStrategy {
       }
     }
   }
-
-  std::string interested_attr_key = AT_CAST;
 };
 
 class ReduceStrategy : public TilingStrategy {
  public:
   explicit ReduceStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~ReduceStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
+  virtual ~ReduceStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
   void DealWith4DFusedReduce(const std::vector<akg::ir::poly::TileAxis *> &reduce_axes);
 
   void DisableReduceMapping();
@@ -209,53 +203,51 @@ class ReduceStrategy : public TilingStrategy {
 class VectorizedStrategy : public TilingStrategy {
  public:
   explicit VectorizedStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~VectorizedStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
+  virtual ~VectorizedStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 class DmaAlignStrategy : public TilingStrategy {
  public:
-  explicit DmaAlignStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~DmaAlignStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
-
-  std::string interested_attr_key = AT_ALIGN;
+  explicit DmaAlignStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = AT_ALIGN; }
+  virtual ~DmaAlignStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 class TensorOfTensorStrategy : public TilingStrategy {
  public:
   explicit TensorOfTensorStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~TensorOfTensorStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
+  virtual ~TensorOfTensorStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 class PassDownAttrStrategy : public TilingStrategy {
  public:
   explicit PassDownAttrStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~PassDownAttrStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
+  virtual ~PassDownAttrStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 class DynamicShapeLimitStrategy : public TilingStrategy {
  public:
-  explicit DynamicShapeLimitStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~DynamicShapeLimitStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
-
-  std::string interested_attr_key = "DYN_SHAPE_LIMIT";
+  explicit DynamicShapeLimitStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {
+    interested_attr_key = "DYN_SHAPE_LIMIT";
+  }
+  virtual ~DynamicShapeLimitStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 class ShiftAxisStrategy : public TilingStrategy {
  public:
-  explicit ShiftAxisStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~ShiftAxisStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
+  explicit ShiftAxisStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = AT_SHIFT; }
+  virtual ~ShiftAxisStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 
   void TileEntirely() {
     auto interested_info = GetInterestedInfo(interested_attr_key);
@@ -275,38 +267,31 @@ class ShiftAxisStrategy : public TilingStrategy {
     }
   }
 
-  std::string interested_attr_key = AT_SHIFT;
   std::unordered_set<TileAxis *> shifted_axes_;
 };  // namespace poly
 
 class ModShiftAxisStrategy : public TilingStrategy {
  public:
-  explicit ModShiftAxisStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~ModShiftAxisStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
-
-  std::string interested_attr_key = AT_MODSHIFT;
+  explicit ModShiftAxisStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = AT_MODSHIFT; }
+  virtual ~ModShiftAxisStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 class DynamicBoundStrategy : public TilingStrategy {
  public:
-  explicit DynamicBoundStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~DynamicBoundStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
-
-  std::string interested_attr_key = AT_DYNAMIC_BOUND;
+  explicit DynamicBoundStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = AT_DYNAMIC_BOUND; }
+  virtual ~DynamicBoundStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 };
 
 class ConvStrategy : public TilingStrategy {
  public:
-  explicit ConvStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~ConvStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
-
-  std::string interested_attr_key = AT_CONV;
+  explicit ConvStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = AT_CONV; }
+  virtual ~ConvStrategy() {}
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 
   std::unordered_map<std::string, Expr> conv_info_{};
   air::arith::Analyzer arith_ana_;
@@ -332,7 +317,6 @@ class ConvStrategy : public TilingStrategy {
   TileAxis *k_axis_{nullptr};
   int sm_bytes_{1};
   int reg_bytes_{1};
-  int64_t num_sm_{80};
   int64_t min_blocks_{400};
   int64_t real_blocks_{0};
   int64_t default_num_warps_{1};
@@ -341,10 +325,14 @@ class ConvStrategy : public TilingStrategy {
 
 class GemmStrategy : public TilingStrategy {
  public:
-  explicit GemmStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~GemmStrategy() {}
-  void AddNpuConstraint();
-  void AddGpuConstraint();
+  explicit GemmStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = AT_GEMM; }
+  virtual ~GemmStrategy() {
+    m_axis_ = nullptr;
+    n_axis_ = nullptr;
+    k_axis_ = nullptr;
+  }
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
 
   // gpu tensor core strategy steps
   std::unique_ptr<Mma> InitGemmShape(Mma mma);
@@ -358,7 +346,6 @@ class GemmStrategy : public TilingStrategy {
   // Return a combination of total factor that can be divisible by shape_m and shape_n.
   std::pair<int64_t, int64_t> GetDivisibleFactorForMN(int64_t shape_m, int64_t shape_n, int64_t total_factor, Mma mma);
 
-  std::string interested_attr_key = AT_GEMM;
   int w0_for_m_{1};
   int w1_for_n_{1};
   TileAxis *m_axis_{nullptr};
@@ -366,7 +353,6 @@ class GemmStrategy : public TilingStrategy {
   TileAxis *k_axis_{nullptr};
   int sm_bytes_{1};
   int reg_bytes_{1};
-  int64_t num_sm_{80};
   int64_t min_blocks_{2048};
   int64_t default_num_warps_{1};
   int64_t tile_stride_{32};
@@ -376,10 +362,10 @@ class GemmStrategy : public TilingStrategy {
 class GpuStrategy : public TilingStrategy {
  public:
   explicit GpuStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
-  ~GpuStrategy() {}
+  virtual ~GpuStrategy() {}
 
-  void AddNpuConstraint();
-  void AddGpuConstraint();
+  void AddNpuConstraint() override;
+  void AddGpuConstraint() override;
   std::vector<TileAxis::MappingConstraint> thread_binding_spaces_;  // [thread.x, thread.y, thread.z]
   std::vector<TileAxis::MappingConstraint> block_binding_spaces_;   // [block.x, block.y, block.z]
 
@@ -439,7 +425,7 @@ class GpuStrategy : public TilingStrategy {
   std::unordered_map<TileAxis *, int64_t> thread_cfg_map_;
   std::unordered_map<TileAxis *, int64_t> block_cfg_map_;
   int block_count_{0};  // number of mapped blocks
-  int64_t elem_per_thread_[3]{SpItemPerThread::AUTO};
+  int64_t elem_per_thread_[3]{static_cast<int64_t>(SpItemPerThread::AUTO)};
   int64_t min_elem_for_io_bound_ = 2;
   size_t depth_{0};
   bool need_reverse_{false};
@@ -456,9 +442,7 @@ class CpuStrategy : public TilingStrategy {
  public:
   explicit CpuStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
   ~CpuStrategy() {}
-  void AddNpuConstraint() {}
-  void AddGpuConstraint() {}
-  void AddCpuConstraint();
+  void AddCpuConstraint() override;
 
  private:
   void BuildAxesQueue();
@@ -479,17 +463,14 @@ class CpuStrategy : public TilingStrategy {
   int axis_m_{MATMUL_AXIS_M};
   int axis_n_{MATMUL_AXIS_N};
   int axis_k_{MATMUL_AXIS_K};
-  std::unordered_map<int, std::string> axes_name_ = {
-    {0, "gemm_m"}, {1, "gemm_n"}, {2, "gemm_k"}
-  };
+  std::unordered_map<int, std::string> axes_name_ = {{0, "gemm_m"}, {1, "gemm_n"}, {2, "gemm_k"}};
 };
 
 class CsrStrategy : public TilingStrategy {
  public:
   explicit CsrStrategy(const TilingAnalyzer *a) : TilingStrategy(a) {}
   ~CsrStrategy() {}
-  void AddNpuConstraint() {}
-  void AddGpuConstraint();
+  void AddGpuConstraint() override;
 };
 
 class MulticoreStrategy {
@@ -507,7 +488,7 @@ class MulticoreStrategy {
 
 class TilingPriorityScorer {
  public:
-  TilingPriorityScorer(TilingAnalyzer &analyzer) : analyzer_(analyzer), logger_(analyzer.GetTileLogger()) {}
+  explicit TilingPriorityScorer(TilingAnalyzer &analyzer) : analyzer_(analyzer), logger_(analyzer.GetTileLogger()) {}
   ~TilingPriorityScorer() {}
 
   /*
@@ -533,7 +514,7 @@ class TilingPriorityScorer {
     int parallelism{1};  // get lowest weight because coincident may not always trustable
     int tile_dependency{2};
     int vectorization{3};
-    int Sum() { return parallelism + vectorization + tile_dependency; }
+    int Sum() const { return parallelism + vectorization + tile_dependency; }
   } weight_;
 
   /*
@@ -569,7 +550,7 @@ class TilingPriorityScorer {
     if (max - min == 0) {
       return scaled_data;
     }
-    for (int i = 0; i < static_cast<int>(data.size()); ++i) {
+    for (size_t i = 0; i < data.size(); ++i) {
       auto old_d = data[i];
       ss << "Orginal data: " << old_d;
       auto new_d = (old_d - min) / (max - min);
@@ -581,7 +562,7 @@ class TilingPriorityScorer {
     return scaled_data;
   }
 
-  std::vector<TileAxis *> GetBandTileAxes(int band_idx) {
+  std::vector<TileAxis *> GetBandTileAxes(int band_idx) const {
     std::vector<TileAxis *> tile_axes;
     auto Collect = [&tile_axes, band_idx](TileAxis *axis) {
       if (axis->index == band_idx) {
