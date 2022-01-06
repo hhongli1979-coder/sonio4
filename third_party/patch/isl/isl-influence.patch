@@ -440,9 +440,9 @@ diff -Npur isl-0.22/isl_scheduler.c isl/isl_scheduler.c
  		}
  		coincident = !has_coincidence || use_coincidence;
 +
-+		if (akg_influence && graph->n > 1) {
-+			coincident=isl_influence_check_coincident(graph,sol);
-+		}
++		//if (akg_influence && graph->n > 1) {
++		//	coincident=isl_influence_check_coincident(graph,sol);
++		//}
 +
  		if (update_schedule(graph, sol, coincident) < 0)
  			return isl_stat_error;
