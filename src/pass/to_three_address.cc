@@ -798,13 +798,15 @@ class InstructionMutator : IRMutator {
     if (const Not *notCond = condition.as<Not>()) {
       return Select::make(notCond->a, false_value, true_value);
     }
-    if (const And *andCond = condition.as<And>()) {
-      Expr tmpExpr = Select::make(andCond->a, true_value, false_value);
-      return Select::make(andCond->b, tmpExpr, false_value);
-    }
-    if (const Or *orCond = condition.as<Or>()) {
-      Expr tmpExpr = Select::make(orCond->a, true_value, false_value);
-      return Select::make(orCond->b, true_value, tmpExpr);
+    if (!ScalarOperandFinder().Find(condition)) {
+      if (const And *andCond = condition.as<And>()) {
+        Expr tmpExpr = Select::make(andCond->a, true_value, false_value);
+        return Select::make(andCond->b, tmpExpr, false_value);
+      }
+      if (const Or *orCond = condition.as<Or>()) {
+        Expr tmpExpr = Select::make(orCond->a, true_value, false_value);
+        return Select::make(orCond->b, true_value, tmpExpr);
+      }
     }
     return Select::make(condition, true_value, false_value);
   }
