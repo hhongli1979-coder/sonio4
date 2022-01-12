@@ -285,6 +285,10 @@ __device__ void AtomicProd(half *const addr, const half val) {
 #endif
 
 
+__device__ void atomicAdd(long *const addr, const long val) {
+  atomicAdd((unsigned long *) addr, (unsigned long) val);
+}
+
 // AtomicOp for diverse atomic ops by identifier
 // Atomic sample in cuda: int atomicMax(int* address, int val);
 template <typename T, int identifier>
