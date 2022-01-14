@@ -249,14 +249,17 @@ std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatricesConv(
   CHECK_LE(gemm_k.size(), ConvFormatK.size());
 
   std::unordered_map<std::string, std::string> cube_var_map;
-  for (auto i = static_cast<int>(gemm_m.size()) - 1; i >= 0; --i) {
-    cube_var_map[gemm_m[i]] = ConvFormatM[static_cast<int>(gemm_m.size()) - 1 - i];
+  int size_m = static_cast<int>(gemm_m.size());
+  int size_n = static_cast<int>(gemm_n.size());
+  int size_k = static_cast<int>(gemm_k.size());
+  for (auto i = size_m - 1; i >= 0; --i) {
+    cube_var_map[gemm_m[i]] = ConvFormatM[size_m - 1 - i];
   }
-  for (auto i = static_cast<int>(gemm_n.size()) - 1; i >= 0; --i) {
-    cube_var_map[gemm_n[i]] = ConvFormatN[static_cast<int>(gemm_n.size()) - 1 - i];
+  for (auto i = size_n - 1; i >= 0; --i) {
+    cube_var_map[gemm_n[i]] = ConvFormatN[size_n - 1 - i];
   }
-  for (auto i = static_cast<int>(gemm_k.size()) - 1; i >= 0; --i) {
-    cube_var_map[gemm_k[i]] = ConvFormatK[static_cast<int>(gemm_k.size()) - 1 - i];
+  for (auto i = size_k - 1; i >= 0; --i) {
+    cube_var_map[gemm_k[i]] = ConvFormatK[size_k - 1 - i];
   }
   return cube_var_map;
 }
