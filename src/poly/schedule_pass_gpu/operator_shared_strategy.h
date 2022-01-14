@@ -1,5 +1,5 @@
 /**
- * Copyright 2021 Huawei Technologies Co., Ltd
+ * Copyright 2021-2022 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,22 +23,38 @@ namespace akg {
 namespace ir {
 namespace poly {
 
+enum class TensorPriority { OTHERS = 0, CUSTOM, SPECIAL, MIDDLE };
+
 class OperatorSharedStrategy {
  public:
   explicit OperatorSharedStrategy(ScopInfo &scop_info, std::unordered_set<std::string> &mark_names, int filter_pos)
       : scop_info_(scop_info), mark_names_(mark_names), band_index_(filter_pos) {}
   ~OperatorSharedStrategy() {}
 
-  std::set<std::string> GetInitPromotedTensor();
-  void RecordPromotedTensorInfo(const isl::schedule_node &orig_node, const std::set<std::string> &id_sets,
-                                const std::string &mark_names);
   void CreateClusterList(const isl::schedule_node &node);
-  void RecordCustomPromotedTensors(std::set<std::string> &id_sets);
-  void DeleteNotPromotedTensors(std::set<std::string> &id_sets);
+
+ private:
+  void RecordInitPromotedTensor();
+  std::set<std::string> GetInitPromotedTensor();
+  std::set<std::string> GetMiddelPromotedTensor();
+
+  std::vector<std::pair<isl::id, TensorPriority>> SortPromotedTensorInfo();
+  bool CheckPromotion(const isl::schedule_node &current_node, const isl::schedule_node &node,
+                      const TensorFootprintCluster &cluster, const isl::id &id);
+  bool CoalescingAccessWay(const isl::schedule_node &node, const isl::schedule_node &root,
+                           const TensorFootprintCluster &cluster);
+  bool IsLastAxis(const isl::schedule_node &orig_node, const isl::id &id);
 
  protected:
+  void RecordPromotedTensorInfo(const isl::schedule_node &orig_node, const std::string &mark_names);
+  void RecordMiddelPromotedTensor();
+  void RecordCustomPromotedTensors();
+  void DeleteNotPromotedTensors();
+  void RecordUniversalPromotedTensors();
+
   ScopInfo &scop_info_;
   std::unordered_set<std::string> mark_names_;
+  std::unordered_map<isl::id, TensorPriority, isl::IslIdIslHash> all_tensors_;
   int band_index_;
   bool is_local_{false};
 };
@@ -50,7 +66,9 @@ class ReduceSharedStrategy : public OperatorSharedStrategy {
   ~ReduceSharedStrategy() {}
 
   void CreateClusterList(const isl::schedule_node &node);
-  std::set<std::string> AnalysisReduceTensors();
+
+ private:
+  void RecordReduceTensors();
 };
 
 class BatchMatmulSharedStrategy : public OperatorSharedStrategy {
@@ -60,6 +78,9 @@ class BatchMatmulSharedStrategy : public OperatorSharedStrategy {
   ~BatchMatmulSharedStrategy() {}
 
   void CreateClusterList(const isl::schedule_node &node);
+
+ private:
+  void RecordBatchMatmulTensors();
 };
 
 class CpuMemoryStrategy : public OperatorSharedStrategy {

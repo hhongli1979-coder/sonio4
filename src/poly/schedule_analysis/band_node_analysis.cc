@@ -1,5 +1,5 @@
 /**
- * Copyright 2021 Huawei Technologies Co., Ltd
+ * Copyright 2021-2022 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -521,7 +521,7 @@ class OperatorInfoCollector {
 
     if (tensor_c_type == Float(16) && enable_tensor_core) {
       std::string shared_tensors = tensor_a_name + " " + tensor_b_name + " " + tensor_c_name;
-      scop_info_.user_config_.SetSharedTensors(shared_tensors);
+      scop_info_.user_config_.RecordSharedTensors(shared_tensors);
     }
 
     return true;
@@ -632,7 +632,7 @@ int AnalyzeBandNode::GetCoalescedAccessAxisForCuda(const isl::schedule_node &ori
   if (scop_info_.user_config_.GetEnableMatmul()) {
     return coalesced_access_axis;
   }
-  std::unordered_set<std::string> skip_tensors = scop_info_.analysis_result_.GetTensorsNotPromote();
+  std::unordered_set<std::string> skip_tensors = scop_info_.user_config_.GetNotPromoteTensors();
   for (auto inner_tensor : scop_info_.analysis_result_.GetInnerTensor()) {
     skip_tensors.emplace(inner_tensor);
   }

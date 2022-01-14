@@ -1176,21 +1176,16 @@ isl::schedule_node TileOuterBand::InsertPromoteMarker(const isl::schedule_node n
 }
 
 bool TileOuterBand::IsMatrixCPromoteToShared() {
-  std::string shared_tensors = scop_info_.user_config_.GetSharedTensors();
+  std::unordered_set<std::string> shared_tensors = scop_info_.user_config_.GetSharedTensors();
   if (shared_tensors.empty()) {
     return false;
   }
 
-  shared_tensors += " ";
-  auto pos = shared_tensors.find(" ");
-  while (pos != std::string::npos) {
-    std::string tensor = shared_tensors.substr(0, pos);
+  for (const auto &tensor : shared_tensors) {
     auto matmul_map = scop_info_.analysis_result_.GetMatrixMatmulMap();
     if (matmul_map.count(tensor) && (matmul_map[tensor] == MATRIX_C || matmul_map[tensor] == MATRIX_ELSE)) {
       return true;
     }
-    shared_tensors = shared_tensors.substr(pos + 1, shared_tensors.size());
-    pos = shared_tensors.find(" ");
   }
   return false;
 }

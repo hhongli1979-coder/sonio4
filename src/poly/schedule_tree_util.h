@@ -1,5 +1,5 @@
 /**
- * Copyright 2020-2021 Huawei Technologies Co., Ltd
+ * Copyright 2020-2022 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -103,7 +103,7 @@ isl::multi_union_pw_aff MapDomainAllWithType(const isl::schedule_node &node, Map
 isl::map CreateMapIncreaseDim(isl::space space, unsigned dim);
 bool IsSubsetForIncreaseDim(const isl::map access, size_t tensor_dim, size_t node_dim);
 int GetLastAxis(const isl::schedule_node node, isl::union_map original_access,
-                std::unordered_set<std::string> skip_tensors);
+                std::unordered_set<std::string> skip_tensors = {});
 
 std::vector<isl::schedule_node> CollectFnNode(const std::function<bool(const isl::schedule_node &)> &fn,
                                               const isl::schedule_node &root);
