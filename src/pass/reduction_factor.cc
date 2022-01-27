@@ -853,7 +853,7 @@ class ReduceVectorizeEnable : public IRMutator {
 Stmt ReductionFactor(const Stmt &stmt, const Map<Tensor, Buffer> &extern_buffer) {
   IdentifyReduceChance identify_reduce(extern_buffer);
   identify_reduce.Visit(stmt);
-
+  // test ci
   return ReduceVectorizeEnable(identify_reduce.reduce_datas_).Mutate(stmt);
 }
 
