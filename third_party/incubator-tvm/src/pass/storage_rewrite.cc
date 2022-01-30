@@ -27,6 +27,10 @@
  * 2021.06.07
  *     Add function for Merging shared memory of the same life cycle.
  */
+/*!
+ * 2022.01.07
+ *    Fixed the bug: buffers of different data types of reduce operators cannot be reused. 
+ */
 
 #include <tvm/ir.h>
 #include <tvm/ir_pass.h>
@@ -1038,6 +1042,8 @@ class StoragePlanRewriter : public IRMutator {
         if (e->scope != scope) continue;
         // when not divided, no reuse, eg, float4 vs float3
         if (e->bits_offset % op_elem_bits != 0) continue;
+        // when type not same, no reuse, eg, float16 & float32
+        if (e->elem_type != op->type.element_of()) continue;
         e->const_nbits = std::max(const_nbits, e->const_nbits);
         const_free_map_.erase(it);
         return e;
