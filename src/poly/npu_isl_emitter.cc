@@ -526,15 +526,7 @@ Stmt NPUIslEmitter::EmitFor(const isl::ast_node_for &node) {
   Stmt body_stmt = EmitAst(node.get_body());
   Stmt stmt;
   if (body_stmt.defined()) {
-    // For the multi-core loop, keep the for whose extent is 1 to facilitate the processing of subsequent
-    // the multi-core loop merging.
-    if (!should_insert_multi_core && Equal(cond_expr, Expr(1))) {
-      Map<Var, Expr> replace_var;
-      replace_var.Set(iter_expr, init_expr);
-      stmt = air::ir::Substitute(body_stmt, replace_var);
-    } else {
-      stmt = For::make(iter_expr, init_expr, cond_expr, ForType::Serial, DeviceAPI::None, body_stmt);
-    }
+    stmt = For::make(iter_expr, init_expr, cond_expr, ForType::Serial, DeviceAPI::None, body_stmt);
     if (info_.user_config_.GetOptimizeForNPU()) {
       const int NPUC0SIZE = 16;
       // need to find the last axis
