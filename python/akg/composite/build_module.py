@@ -286,7 +286,7 @@ def _get_repo_attr(desc_d, compute, shape, dtype, repo, batchmatmul):
 
 def _update_attrs_gpu(all_ops, attrs, poly):
     if poly:
-        if any([i in all_ops for i in ['Argmax', 'Argmin']]):
+        if any([i in all_ops for i in ['Argmax', 'Argmin', 'ArgMaxWithValue', 'ArgMinWithValue']]):
             # disable auto_fuse and akg_reduce_lib for argmax and argmin
             attrs["enable_akg_reduce_lib"] = False
             attrs["enable_auto_fuse"] = False

@@ -1,5 +1,5 @@
 /**
- * Copyright 2020-2021 Huawei Technologies Co., Ltd
+ * Copyright 2020-2022 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -499,6 +499,80 @@ TVM_REGISTER_GLOBAL("Argmin").set_body([](TVMArgs args, TVMRetValue *rv) {
       topi::kBroadcast);
   } else {
     auto call = [&axis](const Tensor &tensor) { return topi::argmin(tensor, axis, false); };
+    TOPI_ONE_INPUT_CALL(args, rv, call);
+  }
+});
+
+TVM_REGISTER_GLOBAL("ArgMaxWithValue").set_body([](TVMArgs args, TVMRetValue *rv) {
+  CHECK_GE(args.size(), 2);
+  auto attrs = args[1].operator OpAttr();
+  CHECK(attrs.count("axis"));
+  auto axis = ArrayOrInt(attrs["axis"]);
+  CHECK(attrs.count("keep_dims"));
+  auto keepdims = static_cast<bool>(ir::GetInt32Const(Downcast<Expr>(attrs["keep_dims"])));
+
+  auto inputs = args[0].operator Array<NodeRef>();
+  auto data = Downcast<Tensor>(inputs[0]);
+
+  bool reduce_on_single_element = false;
+  if (axis.size() == 1 && data->shape.size() >= 1) {
+    auto axis_size = (int64_t)Downcast<Integer>(data->shape[axis[0]]);
+    if (axis_size == 1) {
+      reduce_on_single_element = true;
+    }
+  }
+  if (reduce_on_single_element) {
+    size_t reduce_axis = (int64_t)axis[0];
+    Array<Expr> reduce_shape;
+    for (size_t i = 0; i < data->shape.size(); i++) {
+      if (i != reduce_axis || keepdims) reduce_shape.push_back(data->shape[i]);
+    }
+    auto fcompute = [&data](const Array<Var> &indices) {
+      Array<Expr> outputs;
+      outputs.push_back(make_const(data->dtype, 0));
+      outputs.push_back(data(indices));
+      return outputs;
+    };
+    *rv = compute(reduce_shape, fcompute, data->op->name + "_red", topi::kBroadcast);
+  } else {
+    auto call = [&axis, &keepdims](const Tensor &tensor) { return topi::argmax_with_value(tensor, axis, keepdims); };
+    TOPI_ONE_INPUT_CALL(args, rv, call);
+  }
+});
+
+TVM_REGISTER_GLOBAL("ArgMinWithValue").set_body([](TVMArgs args, TVMRetValue *rv) {
+  CHECK_GE(args.size(), 2);
+  auto attrs = args[1].operator OpAttr();
+  CHECK(attrs.count("axis"));
+  auto axis = ArrayOrInt(attrs["axis"]);
+  CHECK(attrs.count("keep_dims"));
+  auto keepdims = static_cast<bool>(ir::GetInt32Const(Downcast<Expr>(attrs["keep_dims"])));
+
+  auto inputs = args[0].operator Array<NodeRef>();
+  auto data = Downcast<Tensor>(inputs[0]);
+
+  bool reduce_on_single_element = false;
+  if (axis.size() == 1 && data->shape.size() >= 1) {
+    auto axis_size = (int64_t)Downcast<Integer>(data->shape[axis[0]]);
+    if (axis_size == 1) {
+      reduce_on_single_element = true;
+    }
+  }
+  if (reduce_on_single_element) {
+    size_t reduce_axis = (int64_t)axis[0];
+    Array<Expr> reduce_shape;
+    for (size_t i = 0; i < data->shape.size(); i++) {
+      if (i != reduce_axis || keepdims) reduce_shape.push_back(data->shape[i]);
+    }
+    auto fcompute = [&data](const Array<Var> &indices) {
+      Array<Expr> outputs;
+      outputs.push_back(make_const(data->dtype, 0));
+      outputs.push_back(data(indices));
+      return outputs;
+    };
+    *rv = compute(reduce_shape, fcompute, data->op->name + "_red", topi::kBroadcast);
+  } else {
+    auto call = [&axis, &keepdims](const Tensor &tensor) { return topi::argmin_with_value(tensor, axis, keepdims); };
     TOPI_ONE_INPUT_CALL(args, rv, call);
   }
 });
