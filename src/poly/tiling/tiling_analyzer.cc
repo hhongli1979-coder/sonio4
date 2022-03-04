@@ -268,7 +268,7 @@ void TileAxis::TileRestrainToSingleValue(const Expr &value, TileLevel level) {
 
 void TileAxis::TileRestrainEntire(TileLevel level) {
   if (level == CACHE1) {
-    Expr extent = this->range_extent;
+    Expr extent = this->extent_val;
     if (this->HasAttr(AT_SHIFT)) extent = this->c1_constraints.tile_extent_;
     this->c1_constraints.tile_min_ = extent;
     this->c1_constraints.tile_extent_ = extent;
