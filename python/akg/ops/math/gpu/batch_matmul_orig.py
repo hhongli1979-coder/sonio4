@@ -17,6 +17,7 @@ import numpy as np
 import akg.topi as topi
 import akg.tvm as tvm
 import akg.utils as  utils
+from matmul_utils import auto_out_transpose
 
 def batch_matmul(data1, data2, bias=None, layout1="NHDT", layout2="NHDT", layout_out="NHDT"):
     if len(data1.shape) == 4:
@@ -33,18 +34,6 @@ def auto_in_transpose(data, layout="NHDT"):
     layout_axis = np.argsort(layout_list)
     data = topi.transpose(data, axes=tuple(layout_axis))
     return data
-
-def auto_out_transpose(expect, layout_out="NHDT"):
-    if len(expect.shape) == 3:
-        layout_out = layout_out[1:]
-    if len(expect.shape) == 2:
-        layout_out = layout_out[2:]
-    layout_out_int = layout_out.replace('N', '0').replace('H', '1').replace('D', '2').replace('T', '3')
-    layout_out_list = list(layout_out_int)
-    layout_out_axis = np.argsort(layout_out_list)
-    expect = topi.transpose(expect, axes=tuple(layout_out_axis))
-
-    return expect
 
 def batch_matmul_3D(data1, data2, bias, layout1="NHDT", layout2="NHDT", layout_out="NHDT"):
     if layout1 != "NHDT":

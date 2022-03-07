@@ -30,7 +30,6 @@ def _rsqrt(data1):
     Returns:
         tvm.tensor.Tensor, inverse sqaure root of data1, with same type as input tensors.
     """
-    # utils.elemwise_dtype_check(data1.dtype)
     utils.ops_dtype_check(data1.dtype, ["float32", "float16"])
     utils.check_shape(data1.shape)
 

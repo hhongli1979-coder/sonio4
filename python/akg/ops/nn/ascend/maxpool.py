@@ -793,7 +793,6 @@ def MaxpoolWithArgmaxDynamic(data, kernel, stride, strategy):
         attrs[k] = v
     if dim_info != "":
         attrs['dim'] = dim_info
-    # attrs["custom_tiling"] = maxpool_with_argmax_custom_tiling_strategy(data)
     attrs["enable_feature_library"] = True
     shape = get_shape(data)
     dtype = data.dtype

@@ -30,7 +30,6 @@ def _not_equal(data1, data2):
     utils.elemwise_dtype_check(data1.dtype, data2.dtype)
     dtype = data1.dtype
 
-    # get notequal compute
     t_value = akg.tvm.compute(shape, lambda *indice: akg.tvm.const(1, dtype), "T")
     f_value = akg.tvm.compute(shape, lambda *indice: akg.tvm.const(0, dtype), "F")
 
