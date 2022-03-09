@@ -108,16 +108,11 @@ struct ProdOp {
   const static int identifier = 5;
 };
 
-// Implement of AtomicMax,Min for float by AtomicCAS
+// Implement of atomicMax,Min for float by AtomicCAS
 // since we don't need to final result in thread, we return void;
 
 // NOTE:  any atomic operation can be implemented based on atomicCAS()
 // REF: https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html
-
-template <typename T>
-__device__ void AtomicMax(T *const addr, const T val) {
-  atomicMax(addr, val);
-}
 
 // NOTE: atmoicMax/Min supports some dtypes(int ,unsigned int,
 // unsigned long long int), no need to re-implement again.
@@ -167,11 +162,6 @@ __device__ void atomicMax(half *const addr, const half val) {
   } while (assumed != old);
 }
 #endif
-
-template <typename T>
-__device__ void AtomicMin(T *const addr, const T val) {
-  atomicMin(addr, val);
-}
 
 // atomicMin: float, double, half
 __device__ void atomicMin(float *const addr, const float val) {
@@ -238,12 +228,8 @@ __device__ void atomicOr(int *const addr, const int val) {
  * @param addr return address in global memory
  * @param val  the value in shared memory
  */
-template <typename T>
-__device__ void AtomicProd(T *const addr, const T val) {
-  AtomicProd(addr, val);
-}
 
-__device__ void AtomicProd(int *const addr, const int val) {
+__device__ void atomicProd(int *const addr, const int val) {
   unsigned int *const addr_as_ui = (unsigned int *)addr;
   unsigned int old = *addr_as_ui, assumed;
   do {
@@ -252,7 +238,7 @@ __device__ void AtomicProd(int *const addr, const int val) {
   } while (assumed != old);
 }
 
-__device__ void AtomicProd(float *const addr, const float val) {
+__device__ void atomicProd(float *const addr, const float val) {
   unsigned int *const addr_as_ui = (unsigned int *)addr;
   unsigned int old = *addr_as_ui, assumed;
   do {
@@ -261,7 +247,7 @@ __device__ void AtomicProd(float *const addr, const float val) {
   } while (assumed != old);
 }
 
-__device__ void AtomicProd(double *const addr, const double val) {
+__device__ void atomicProd(double *const addr, const double val) {
   // NOTE: since atomicCAS only support unsigned long long int, but no signed version,
   // we use unint64 to support our transformation. In fact, __longlong_as_double is a
   // function only for reinterpret, signed or unsigned don't change the bits in this address.
@@ -274,7 +260,7 @@ __device__ void AtomicProd(double *const addr, const double val) {
 }
 
 #if __CUDA_ARCH__ >= 700
-__device__ void AtomicProd(half *const addr, const half val) {
+__device__ void atomicProd(half *const addr, const half val) {
   unsigned short int *const addr_as_usi = (unsigned short int *)addr;
   unsigned short int old = *addr_as_usi, assumed;
   do {
@@ -284,6 +270,16 @@ __device__ void AtomicProd(half *const addr, const half val) {
 }
 #endif
 
+__device__ double atomicAdd(long long int * addr, long long int val)
+{
+  unsigned long long int* address_as_ull = (unsigned long long int*) addr;
+  unsigned long long int old = *address_as_ull, assumed;
+  do {
+    assumed = old;
+    old = atomicCAS(address_as_ull, assumed, (unsigned long long int)(val + (long long int)(assumed)));
+  } while (assumed != old);
+  return old;
+}
 
 // AtomicOp for diverse atomic ops by identifier
 // Atomic sample in cuda: int atomicMax(int* address, int val);
@@ -317,7 +313,7 @@ struct AtomicOp<T, 4> {
 
 template <typename T>
 struct AtomicOp<T, 5> {
-  __device__ __forceinline__ void Compute(T *global_addr, T value) { AtomicProd(global_addr, value); }
+  __device__ __forceinline__ void Compute(T *global_addr, T value) { atomicProd(global_addr, value); }
 };
 
 }  // namespace akg_reduce

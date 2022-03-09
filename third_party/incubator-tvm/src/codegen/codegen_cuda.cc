@@ -22,6 +22,13 @@
  */
 
 /*
+ * 2022.3.9
+ *   Modify the functions:
+ *     PrintType()
+ *     use long long int to replace long
+ */
+
+/*
  * 2022.1.12
  *   Modify the functions:
  *     Finish()
@@ -330,15 +337,18 @@ void CodeGenCUDA::PrintType(Type t, std::ostream& os) {  // NOLINT(*)
       case 64: {
         if (sizeof(long) != 8) { // NOLINT(*)
           if (t.lanes() == 1) {
-            os << "long long"; break;
+            os << "long long int"; 
+            break;
           } else if (t.lanes() == 2) {
-            os << "longlong"; break;
+            os << "longlong"; 
+            break;
           } else {
             // No longlong3, longlong4
             LOG(FATAL) << "Cannot convert type " << t << " to CUDA type on a L32 platform";
           }
         } else {
-          os << "long"; break;
+          os << "long long int"; 
+          break;
         }
       }
       case 1: os << "int"; break;
