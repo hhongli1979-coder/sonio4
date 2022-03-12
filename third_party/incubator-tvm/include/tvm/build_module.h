@@ -24,6 +24,7 @@
 
 /*
  * 2021.03.17 - Add dump_mlir.
+ * 2021.12.02 - Add activated_passes.
  */
 
 #ifndef TVM_BUILD_MODULE_H_
@@ -239,6 +240,9 @@ class BuildConfigNode : public Node {
 
   /*! \brief Whether to dump MLIR */
   bool dump_mlir = false;
+
+  /*! \brief The name list of actual activated passes */
+  std::vector<std::string> activated_passes;
 
   void VisitAttrs(AttrVisitor* v) {
     v->Visit("data_alignment", &data_alignment);

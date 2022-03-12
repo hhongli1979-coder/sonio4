@@ -145,5 +145,6 @@ REGISTER_PASS(ReconstructLayout);
 REGISTER_PASS(GemmFactor);
 REGISTER_PASS(AdjustParallelLoop);
 REGISTER_PASS(ReductionFactor);
+REGISTER_PASS(IdentityPass);
 }  // namespace ir
 }  // namespace akg
