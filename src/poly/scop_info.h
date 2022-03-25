@@ -317,6 +317,7 @@ class UserConfig {
       ParseStringAttr(attrs, "register_memory_tensors", &register_tensors_);
       ParseStringAttr(attrs, "reduce_lib_type", &reduce_lib_type_);
       ParseVectorLengthAttr(attrs, "vector_length", &vector_length_);
+      ParseDoubleAttr(attrs, "compute_capabity", &compute_capabity_);
     } else if (GetTarget() == TARGET_CPU) {
       ParseVectorLengthAttr(attrs, "vector_length", &vector_length_, false);
       ParseStringAttr(attrs, "feature", &feature_);
@@ -569,6 +570,9 @@ class UserConfig {
   std::string GetFeature() { return feature_; }
   void SetFeature(std::string feature) { feature_ = feature; }
 
+  double GetComputeCapabity() { return compute_capabity_; }
+  void SetComputeCapabity(double compute_capabity) { compute_capabity_ = compute_capabity; }
+
  private:
   // tools for parsing user config
   static void ParseIntAttr(const Map<std::string, NodeRef> &attrs, const std::string &attr_name, int *attr_to_set) {
@@ -581,6 +585,18 @@ class UserConfig {
       *attr_to_set = static_cast<int>(ui->value);
     } else {
       LOG(FATAL) << "Failed to parse attribute: " << attr_name << " = " << e << " as integer";
+    }
+  }
+
+  static void ParseDoubleAttr(const Map<std::string, NodeRef> &attrs, const std::string &attr_name,
+                              double *attr_to_set) {
+    CHECK(attr_to_set != nullptr);
+    if (attrs.count(attr_name) == 0) return;
+    const NodeRef &e = attrs.at(attr_name);
+    if (auto i = e.as<FloatImm>()) {
+      *attr_to_set = static_cast<int>(i->value);
+    } else {
+      LOG(FATAL) << "Failed to parse attribute: " << attr_name << " = " << e << " as double";
     }
   }
 
@@ -808,6 +824,8 @@ class UserConfig {
 
   // cpu type
   std::string feature_;
+  // gpu compute_capabity
+  double compute_capabity_{0};
 
   // csr config
   int csr_thread_num_{128};
