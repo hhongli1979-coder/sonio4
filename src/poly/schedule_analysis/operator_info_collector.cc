@@ -513,9 +513,7 @@ std::string OpTypeCollector::GetSingleOpType(const TensorEntry &d, const TensorE
     if (this->local_buf_.find(s.name) == this->local_buf_.end()) type += "DMA2_";
     if (this->local_buf_.find(d.name) == this->local_buf_.end()) type += "DMA3_";
   }
-  if (src_vars_size == 0 && scop_info_.user_config_.GetTarget() != TARGET_CUDA) {
-    return type + "SP_CALL";
-  }
+
   if (dst_vars_size < src_vars_size) {
     if (d.loops.size() < s.loops.size() && d.name != s.name) {
       // A[i,0] = B[i,j]
