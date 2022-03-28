@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+#ifndef THREAD_POOL_H_
+#define THREAD_POOL_H_
 
 #include <mutex>
 #include <condition_variable>
@@ -59,3 +61,4 @@ class ThreadPool {
 };
 }  // namespace common
 }  // namespace mindspore
+#endif
