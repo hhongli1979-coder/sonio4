@@ -93,19 +93,10 @@ def tensor_scatter_add_np(data, indices, updates):
 
 def gather_np(data, indices, axis):
     """numpy implementation of gather"""
-    ni, nk = data.shape[:axis], data.shape[axis + 1:]
-    nj = indices.shape
-    expect = np.zeros(ni + nj + nk, data.dtype)
-
-    def _update_expect(ii, jj, kk):
-        if 0 <= indices[jj] < data.shape[axis]:
-            expect[ii + jj + kk] = data[ii + (indices[jj],) + kk]
-
-    for i in np.ndindex(ni):
-        for j in np.ndindex(nj):
-            for k in np.ndindex(nk):
-                _update_expect(i, j, k)
-    return expect
+    data_swaped = np.swapaxes(data, 0, axis) 
+    indices_swaped = np.swapaxes(indices, 0, axis)
+    gathered = np.choose(indices_swaped, data_swaped) 
+    return gathered
 
 
 def csrmv_np(indptr, indices, data, weight, shape):
