@@ -13,9 +13,9 @@
 # limitations under the License.
 
 """__init__"""
-from .abs_ad import AbsAd
-from .accumulate_nv2 import AccumulateNv2
-from .acos import Acos
+from .abs_ad import abs_ad
+from .accumulate_nv2 import accumulate_nv2
+from .acos import acos
 from .acos_grad import AcosGrad
 from .acosh import Acosh
 from .acosh_grad import AcoshGrad
