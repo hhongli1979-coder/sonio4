@@ -138,8 +138,6 @@ def gen_indices_gather(shape1, shape2, dtype2, axis):
     """Generate indices for gather."""
     assert dtype2 == "int32", "Currently only support int32 indices"
     indices = np.random.randint(low=0, high=shape1[axis], size=shape2).astype(dtype2)
-    offset = np.random.choice((0, 0, 10, -10), shape2).astype(dtype2)
-    indices += offset
     return indices
 
 
