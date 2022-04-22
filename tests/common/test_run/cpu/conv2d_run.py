@@ -11,22 +11,19 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License
-from .cpu_test_utils import unpack_nchwc_to_nchw_python, unpack_kcrsxy_to_kcrs_python, pack_nchw_to_nchwc_python
-from topi.testing import conv2d_nchw_python
-from akg.utils.format_transform import to_tvm_nd_array
-from akg.utils.result_analysis import target_profiling
-from akg.utils import kernel_exec as utils
-from tests.common.gen_random import random_gaussian
-import numpy as np
+from akg.ops.nn.cpu import conv2d_nchwc
 import akg
-frm akg.ops.nn.cpu import Conv
+import numpy as np
+from tests.common.gen_random import random_gaussian
+from akg.utils import kernel_exec as utils
+from akg.utils.result_analysis import target_profiling
+from akg.utils.format_transform import to_tvm_nd_array
+from topi.testing import conv2d_nchw_python, dilate_python
+# , conv2d_nchwc_python
+from .cpu_test_utils import unpack_nchwc_to_nchw_python, unpack_kcrsxy_to_kcrs_python, pack_nchw_to_nchwc_python
 
 support_list = {"float32": np.float32}
-
-
-def has_pad(padding):
-    p_l, p_r, p_t, p_b = padding
-    return not(p_l == 0 and p_r == 0 and p_t == 0 and p_b == 0)
+support_layout_format = {"NCHW", "NCHWc"}
 
 
 def gen_data(shape_data, shape_weight, stride, padding, dilation, dtype, data_layout, output_layout):
@@ -44,20 +41,24 @@ def compute_np_conv2d(data, weight, stride, padding, dilation, dtype, data_layou
 
     if data_layout == "NCHWc":
         # NOTE(yanzhi): we change NCHWc to NCHW, and do the compute
-        data_nchw = unpack_nchwc_to_nchw_python(data)
-        weight_nchw = unpack_kcrsxy_to_kcrs_python(weight)
+        data_nchw = unpack_nchwc_to_nchw_python(data, dtype)
+        weight_nchw = unpack_kcrsxy_to_kcrs_python(weight, dtype)
     elif data_layout == "NCHW":
-        pass
+        data_nchw = data
+        weight_nchw = weight
     else:
         raise ValueError("Only layout NCHWc/NCHW supported currently")
 
-    # not support dilation and groups yet
+    hd, wd = dilation
+    weight_nchw_with_dilation = dilate_python(weight_nchw, (1, 1, hd, wd))
+
+    # not supports groups yet
     res_nchw = conv2d_nchw_python(
-        data_nchw, weight_nchw, stride, padding, groups=1)
+        data_nchw, weight_nchw_with_dilation, stride, padding)
 
     if output_layout == "NCHWc":
         res_nchwc = pack_nchw_to_nchwc_python(
-            res_nchw, oc_inner=weight.shape[-1])
+            res_nchw, c_inner=weight.shape[-1], dtype=dtype)
         return res_nchwc
 
     return res_nchw
@@ -65,19 +66,19 @@ def compute_np_conv2d(data, weight, stride, padding, dilation, dtype, data_layou
 
 def conv2d_run(shape_data, shape_weight, stride=(1, 1), padding=(0, 0, 0, 0), dilation=(1, 1), dtype="float32",
                data_layout="NCHWc", output_layout="NCHWc", poly_sch=True, attrs=None):
-    if data_layout != "NCHWc" and output_layout != "NCHWc":
-        raise ValueError("Only layout NCHWc supported currently")
-    if len(shape_data) != 5 and len(shape_weight) != 6:
-        raise ValueError("The shape of data={} or kernel={} is not correct, plz check it".format(
-            shape_data, shape_weight))
+    if data_layout not in support_layout_format or output_layout not in support_layout_format:
+        raise ValueError("Only layout NCHWc/NCHW supported")
 
-    op_attrs = [stride, padding, dilation, data_layout, output_layout]
-    default_attrs = {"target": "llvm", "enable_auto_fuse": False}
-    if attrs:
-        default_attrs.update(attrs)
-    mod = utils.op_build_test(Conv, (shape_data, shape_weight), (dtype,),
-                              op_attrs=op_attrs, attrs=default_attrs,
-                              kernel_name="conv2d_nchwc_auto", polyhedral=poly_sch)
+    default_attrs = {"enable_auto_fuse": False, "pragma_enable_conv2d_direct": True}
+    attrs = {} if attrs == None else attrs
+    attrs.update(default_attrs)
+    attrs["target"] = attrs.get("target", "llvm")
+    c_inners = [-1, -1] # use default
+    op_attrs = [stride, padding, dilation, dtype, output_layout, c_inners]
+
+    mod = utils.op_build_test(conv2d_nchwc, (shape_data, shape_weight), (dtype, dtype),
+                              op_attrs=op_attrs, attrs=attrs,
+                              kernel_name="conv2d_nchw_auto", polyhedral=poly_sch)
 
     data, weight, output, expect = gen_data(
         shape_data, shape_weight, stride, padding, dilation, dtype, data_layout, output_layout)
@@ -96,9 +97,9 @@ def conv2d_run(shape_data, shape_weight, stride=(1, 1), padding=(0, 0, 0, 0), di
         print(mod_source.get_source())
         raise AssertionError("Test fail")
 
-    if attrs["profiling"]:
+    if attrs.get("profiling", False):
         data, weight, output = to_tvm_nd_array(
             [data, weight, output], akg.tvm.context(target_name, 0))
         target_profiling(mod, data, weight, output,
-                         target=target_name, repeat_time=attrs["repeat_times"])
+                         target=target_name, repeat_time=attrs.get("repeat_times", 1000))
     return (data, weight), output, expect, res

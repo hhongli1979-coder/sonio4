@@ -493,6 +493,8 @@ class ScopMakeScheduleTree final : protected IRVisitor {
       scop_info_.analysis_result_.RecordAttrStmt(op);
     } else if (AkgSupportedCsrOp.count(op->attr_key) != 0) {
       SetCsrInfo(op);
+    } else if (op->attr_key == AKG_CONVOLUTION_AXES) {
+      scop_info_.analysis_result_.SetCpuConvolutionAxes(op->value.as<StringImm>()->value);
     }
 
     sch = MakeScheduleTreeHelper(op->body, scop_info_, set, outer, macro_stmt);
