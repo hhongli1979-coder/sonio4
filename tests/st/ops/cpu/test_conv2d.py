@@ -30,7 +30,7 @@ class TestCase(TestBase):
         self.args_default = [
             # N H W CO CI KH KW S P = 1 28 28 64 32 3 3 1 0
             # x y = 8 8
-            ("000_case", conv2d_run, ((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc"), ["level0"]),
+            ("000_case", conv2d_run, ((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", False), ["level0"]),
         ]
 
         return True
@@ -45,3 +45,7 @@ class TestCase(TestBase):
         self._log.info("{0} Teardown".format(self.casename))
         super(TestCase, self).teardown()
         return
+
+
+if __name__ == "__main__":
+    conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", False, {})
