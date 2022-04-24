@@ -568,7 +568,9 @@ class OperatorInfoCollector {
     Mma mma;
     auto matrix_a_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_a_name];
     auto matrix_b_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_b_name];
-    if (matrix_a_major == COL_MAJOR && matrix_b_major == ROW_MAJOR) {
+    if (scop_info_.user_config_.GetComputeCapabity() > 8.0) {
+      mma = {16, 16, 16};
+    } else if (matrix_a_major == COL_MAJOR && matrix_b_major == ROW_MAJOR) {
       mma = {32, 32, 4};
     } else {
       mma = {16, 16, 8};
