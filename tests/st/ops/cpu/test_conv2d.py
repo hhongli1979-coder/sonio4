@@ -1,4 +1,4 @@
-# Copyright 2021 Huawei Technologies Co., Ltd
+# Copyright 2022 Huawei Technologies Co., Ltd
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -28,8 +28,6 @@ class TestCase(TestBase):
         self.params_init(case_name, case_path)
 
         self.args_default = [
-            # N H W CO CI KH KW S P = 1 28 28 64 32 3 3 1 0
-            # x y = 8 8
             ("000_case", conv2d_run, ((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", False), ["level0"]),
         ]
 
@@ -49,3 +47,7 @@ class TestCase(TestBase):
 
 if __name__ == "__main__":
     conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", False, {})
+    conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (2, 2), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", False, {})
+    conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (1, 1, 1, 1), (1,1), "float32", "NCHWc", "NCHWc", False, {})
+    conv2d_run((1, 32, 28, 28), (64, 32, 3, 3), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHW", "NCHW", False, {})
+    conv2d_run((1, 32, 28, 28), (64, 32, 3, 3), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHW", "NCHW", False, {"cpu_conv_in_channel_inner":4, "cpu_conv_out_channel_inner":2})

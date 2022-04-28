@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License
-from akg.ops.nn.cpu import Conv2D_NCHWc
+from akg.ops.nn.cpu import Conv2D_NCHW
 import akg
 import numpy as np
 from tests.common.gen_random import random_gaussian
@@ -22,7 +22,7 @@ from topi.testing import conv2d_nchw_python
 from .cpu_test_utils import unpack_nchwc_to_nchw_python, unpack_kcrsxy_to_kcrs_python, pack_nchw_to_nchwc_python#, conv2d_nchwc_python
 
 support_list = {"float32": np.float32}
-
+support_layout_format = {"NCHW", "NCHWc"}
 
 def gen_data(shape_data, shape_weight, stride, padding, dilation, dtype, data_layout, output_layout):
     data = random_gaussian(shape_data, miu=1, sigma=0.1).astype(
@@ -42,7 +42,8 @@ def compute_np_conv2d(data, weight, stride, padding, dilation, dtype, data_layou
         data_nchw = unpack_nchwc_to_nchw_python(data, dtype)
         weight_nchw = unpack_kcrsxy_to_kcrs_python(weight, dtype)
     elif data_layout == "NCHW":
-        pass
+        data_nchw = data
+        weight_nchw = weight
     else:
         raise ValueError("Only layout NCHWc/NCHW supported currently")
 
@@ -60,20 +61,21 @@ def compute_np_conv2d(data, weight, stride, padding, dilation, dtype, data_layou
 
 def conv2d_run(shape_data, shape_weight, stride=(1, 1), padding=(0, 0, 0, 0), dilation=(1, 1), dtype="float32",
                data_layout="NCHWc", output_layout="NCHWc", poly_sch=True, attrs=None):
-    if data_layout != "NCHWc" and output_layout != "NCHWc":
-        raise ValueError("Only layout NCHWc supported currently")
-    if len(shape_data) != 5 and len(shape_weight) != 6:
-        raise ValueError("The shape of data={} or kernel={} is not correct, plz check it".format(
-            shape_data, shape_weight))
-
-    op_attrs = [stride, padding, dilation, dtype]
-    default_attrs = {"target": "llvm", "enable_auto_fuse": False}
-    if attrs == None:
-        attrs = {}
+    if data_layout not in support_layout_format or output_layout not in support_layout_format:
+        raise ValueError("Only layout NCHWc/NCHW supported")
+    
+    default_attrs = {"enable_auto_fuse": False}
+    attrs = {} if attrs == None else attrs
     attrs.update(default_attrs)
-    mod = utils.op_build_test(Conv2D_NCHWc, (shape_data, shape_weight), (dtype, dtype),
+    attrs["target"] = attrs.get("target", "llvm")
+    attrs["cpu_conv_in_channel_inner"] = attrs.get("cpu_conv_in_channel_inner", -1)
+    attrs["cpu_conv_out_channel_inner"] = attrs.get("cpu_conv_out_channel_inner", -1)
+    c_inners = [attrs["cpu_conv_in_channel_inner"], attrs["cpu_conv_out_channel_inner"]]
+    op_attrs = [stride, padding, dilation, dtype, output_layout, c_inners]
+
+    mod = utils.op_build_test(Conv2D_NCHW, (shape_data, shape_weight), (dtype, dtype),
                               op_attrs=op_attrs, attrs=attrs,
-                              kernel_name="conv2d_nchwc_auto", polyhedral=poly_sch)
+                              kernel_name="conv2d_nchw_auto", polyhedral=poly_sch)
 
     data, weight, output, expect = gen_data(
         shape_data, shape_weight, stride, padding, dilation, dtype, data_layout, output_layout)
