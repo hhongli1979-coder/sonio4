@@ -70,7 +70,7 @@ def _pack_data(data, weight, ic_inner, oc_inner):
     return data, weight
 
 
-def unpack_NCHWc_to_nchw(packed_out, out_dtype):
+def unpack_nchwc_to_nchw(packed_out, out_dtype):
 
     n, oc_outer, oh, ow, oc_inner = get_const_tuple(packed_out.shape)
 
@@ -88,11 +88,11 @@ def unpack_NCHWc_to_nchw(packed_out, out_dtype):
     return unpacked_out
 
 
-def Conv2D_NCHW(data, weight, stride=[1, 1], pad=[0, 0, 0, 0], dilation=[1, 1],
+def conv2d_nchw(data, weight, stride=[1, 1], pad=[0, 0, 0, 0], dilation=[1, 1],
                 out_dtype="float32", output_layout="NCHWc", c_inners=[-1, -1], target="llvm"):
     """Conv2D impl for NCHW/NCHWc layout.
     We use direct algorithm so that algo-inner layout is NCHWc.
-    Func "Conv2D_NCHW" also support NCHWc format directly.
+    Func "conv2d_nchw" also support NCHWc format directly.
     """
     if len(data.shape) == 4:
         # data layout = NCHW
@@ -155,6 +155,6 @@ def Conv2D_NCHW(data, weight, stride=[1, 1], pad=[0, 0, 0, 0], dilation=[1, 1],
                       name="conv2d_nchwc")
 
     if output_layout == "NCHW":
-        out = unpack_NCHWc_to_nchw(out, out_dtype)
+        out = unpack_nchwc_to_nchw(out, out_dtype)
 
     return out

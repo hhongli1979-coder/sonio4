@@ -12,4 +12,4 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from .conv2d import Conv2D_NCHW
+from .conv2d import conv2d_nchw

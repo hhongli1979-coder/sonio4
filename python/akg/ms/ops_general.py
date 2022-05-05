@@ -49,6 +49,24 @@ def cast(x, dst_type, target=utils.CUDA):
     return math.Cast(x, dst_type, target)
 
 
+@reg_op("Pow")
+def pow(x, scale, target=utils.CUDA):
+    """Pow"""
+    return math.pow_(x, scale, target)
+
+
+@reg_op("Round")
+def round_(x, target=utils.CUDA):
+    """Round"""
+    return math.round_(x, target)
+
+
+@reg_op("Rsqrt")
+def rsqrt(x, target=utils.CUDA):
+    """Rsqrt"""
+    return math.rsqt(x, target)
+
+
 @reg_op("Equal")
 def equal(input1, input2, target=utils.CUDA):
     """Equal"""
@@ -58,13 +76,13 @@ def equal(input1, input2, target=utils.CUDA):
 @reg_op("LessEqual")
 def less_equal(input1, input2, target=utils.CUDA):
     """LessEqual"""
-    return math.LessEqual(input1, input2, target)
+    return math.less_equal(input1, input2, target)
 
 
 @reg_op("Mul")
 def mul(x, y, target=utils.CUDA):
     """Mul"""
-    return math.Mul(x, y, target)
+    return math.mul(x, y, target)
 
 
 @reg_op("Sub")
@@ -94,55 +112,85 @@ def tile(data, multiples, target=utils.CUDA):
 @reg_op("LogicalOr")
 def logical_or(x, y, target=utils.CUDA):
     """LogicalOr"""
-    return math.LogicalOr(x, y, target)
+    return math.logical_or(x, y, target)
 
 
 @reg_op("LogicalAnd")
 def logical_and(x, y, target=utils.CUDA):
     """LogicalAnd."""
-    return math.LogicalAnd(x, y, target)
+    return math.logical_and(x, y, target)
 
 
 @reg_op("LogicalNot")
 def logical_not(data, target=utils.CUDA):
     """LogicalNot"""
-    return math.LogicalNot(data, target)
+    return math.logical_not(data, target)
 
 
 @reg_op("NotEqual")
 def not_equal(x, y, target=utils.CUDA):
     """NotEqual"""
-    return math.NotEqual(x, y, target)
+    return math.not_equal(x, y, target)
 
 
 @reg_op("GreaterEqual")
 def greater_equal(x, y, target=utils.CUDA):
     """GreaterEqual"""
-    return math.GreaterEqual(x, y, target)
+    return math.greater_equal(x, y, target)
 
 
 @reg_op("Max")
 def tensor_max(x, axis=None, keep_dims=False, target=utils.CUDA):
     """Max"""
-    return math.ReduceMax(x, axis=axis, keepdims=keep_dims, target=target)
+    return math.reduce_max(x, axis=axis, keepdims=keep_dims, target=target)
+
+
+@reg_op("Min")
+def tensor_min(x, axis=None, keep_dims=False, target=utils.CUDA):
+    """Min"""
+    return math.reduce_min(x, axis=axis, keepdims=keep_dims, target=target)
+
+
+@reg_op("ReduceAnd")
+def tensor_and(x, axis=None, keep_dims=False, target=utils.CUDA):
+    """ReduceAnd"""
+    return math.reduce_and(x, axis=axis, keepdims=keep_dims, target=target)
+
+
+@reg_op("ReduceOr")
+def tensor_or(x, axis=None, keep_dims=False, target=utils.CUDA):
+    """ReduceOr"""
+    return math.reduce_or(x, axis=axis, keepdims=keep_dims, target=target)
+
+
+@reg_op("ReduceSum")
+def tensor_or(x, axis=None, keep_dims=False, target=utils.CUDA):
+    """ReduceSum"""
+    return math.reduce_sum(x, axis=axis, keepdims=keep_dims, target=target)
+
+
+@reg_op("ReduceProd")
+def tensor_or(x, axis=None, keep_dims=False, target=utils.CUDA):
+    """ReduceProd"""
+    return math.reduce_prod(x, axis=axis, keepdims=keep_dims, target=target)
 
 
 @reg_op("Neg")
 def neg(x, target=utils.CUDA):
     """Neg"""
-    return math.Neg(x, target)
+    return math.neg(x, target)
 
 
 @reg_op("Log")
 def log(x, target=utils.CUDA):
     """Log"""
-    return math.Log(x, target)
+    return math.log(x, target)
 
 
 @reg_op("Less")
 def less(x, y, target=utils.CUDA):
     """Less"""
-    return math.Less(x, y, target)
+    return math.less(x, y, target)
 
 
 @reg_op("Exp")
@@ -166,4 +214,10 @@ def reshape(tensor, shape, target=utils.CUDA):
 @reg_op("Reciprocal")
 def reciprocal(x, target=utils.CUDA):
     """Reciprocal"""
-    return math.Reciprocal(x, target)
+    return math.reciprocal(x, target)
+
+
+@reg_op("Select")
+def select(condition, x1, x2, target=utils.CUDA):
+    """Select"""
+    return math.select(condition, x1, x2, target)
