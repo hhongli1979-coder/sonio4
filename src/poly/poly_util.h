@@ -448,8 +448,7 @@ constexpr auto PROMOTE_GLOBAL_TO_SHARED_C = "promote_global_to_shared_c";
 constexpr auto PROMOTE_SHARED_TO_REGISTER_AB = "promote_shared_to_register_ab";
 constexpr auto PROMOTE_SHARED_TO_REGISTER_C = "promote_shared_to_register_c";
 constexpr auto PROMOTE_GLOBAL_TO_REGISTER_C = "promote_global_to_register_c";
-
-// promote marker for thread group
+constexpr auto PROMOTE_GLOBAL_TO_REGISTER_VECTORIZED = "promote_global_to_register_vectorized";
 constexpr auto PROMOTE_GLOBAL_TO_SHARED = "promote_global_to_shared";
 constexpr auto PROMOTE_REGISTER_TO_GLOBAL = "promote_register_to_global";
 constexpr auto PROMOTE_REGISTER_TO_SHARED = "promote_register_to_shared";
@@ -500,7 +499,9 @@ const std::unordered_set<std::string> AkgSupportedReduceOp = {AKG_REDUCE_SUM, AK
                                                               AKG_REDUCE_AND, AKG_REDUCE_OR,  AKG_REDUCE_PROD};
 
 const std::unordered_set<std::string> AkgSupportedTotOp = {AKG_ATOMIC_TOT, AKG_TENSOR_OF_TENSOR, AKG_TENSOR_NOT_PROMOTE,
-                                                           AKG_INNER_TENSOR, AKG_REMOVE_SELF_DEPENDENCE};
+                                                           AKG_INNER_TENSOR};
+
+const std::unordered_set<std::string> AkgSupportedCsrOp = {AKG_REMOVE_SELF_DEPENDENCE, CSR_AVG_ROW, CSR_FEATURE_LENGTH};
 
 const std::vector<std::string> ConvATTRList = {ATTR_CONV_FEATURE_W,  ATTR_CONV_KERNEL_H,   ATTR_CONV_KERNEL_W,
                                                ATTR_CONV_STRIDE_H,   ATTR_CONV_STRIDE_W,   ATTR_CONV_DILATION_H,
