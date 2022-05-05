@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License
-from akg.ops.nn.cpu import Conv2D_NCHW
+from akg.ops.nn.cpu import conv2d_nchw
 import akg
 import numpy as np
 from tests.common.gen_random import random_gaussian
@@ -73,7 +73,7 @@ def conv2d_run(shape_data, shape_weight, stride=(1, 1), padding=(0, 0, 0, 0), di
     c_inners = [attrs["cpu_conv_in_channel_inner"], attrs["cpu_conv_out_channel_inner"]]
     op_attrs = [stride, padding, dilation, dtype, output_layout, c_inners]
 
-    mod = utils.op_build_test(Conv2D_NCHW, (shape_data, shape_weight), (dtype, dtype),
+    mod = utils.op_build_test(conv2d_nchw, (shape_data, shape_weight), (dtype, dtype),
                               op_attrs=op_attrs, attrs=attrs,
                               kernel_name="conv2d_nchw_auto", polyhedral=poly_sch)
 
