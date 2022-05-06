@@ -129,29 +129,31 @@ def conv2d_nchw(data, weight, stride=[1, 1], pad=[0, 0, 0, 0], dilation=[1, 1],
         data_pad = topi.nn.pad(data, [0, 0, pad_top, pad_left, 0], [
                                0, 0, pad_bottom, pad_right, 0], 0.0,)
 
-    ic = tvm.reduce_axis((0, in_channel), name="ic")
+    # ic = tvm.reduce_axis((0, in_channel), name="ic")
+    ic_out = tvm.reduce_axis((0, ic_outer), name="ic_out")
+    ic_in = tvm.reduce_axis((0, ic_inner), name="ic_in")
     kh = tvm.reduce_axis((0, k_h), name="kh")
     kw = tvm.reduce_axis((0, k_w), name="kw")
 
-    idxdiv = tvm.indexdiv
-    idxmod = tvm.indexmod
+    # idxdiv = tvm.indexdiv
+    # idxmod = tvm.indexmod
 
     out = tvm.compute(out_shape,
                       lambda batch, oc_out, oh, ow, oc_in: tvm.sum(
                           data_pad[batch,
-                                   idxdiv(ic, ic_inner),
+                                   ic_out,
                                    oh * s_h + kh * d_h,
                                    ow * s_w + kw * d_w,
-                                   idxmod(ic, ic_inner)
+                                   ic_in,
                                    ].astype(out_dtype) *
                           weight[oc_out,
-                                 idxdiv(ic, ic_inner),
+                                 ic_out,
                                  kh,
                                  kw,
-                                 idxmod(ic, ic_inner),
+                                 ic_in,
                                  oc_in,
                                  ].astype(out_dtype),
-                          axis=[ic, kh, kw]),
+                          axis=[ic_out, kh, kw, ic_in]),
                       name="conv2d_nchwc")
 
     if output_layout == "NCHW":
