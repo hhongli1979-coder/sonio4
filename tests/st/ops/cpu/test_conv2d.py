@@ -43,3 +43,30 @@ class TestCase(TestBase):
         self._log.info("{0} Teardown".format(self.casename))
         super(TestCase, self).teardown()
         return
+
+
+if __name__ == "__main__":
+    conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, {
+        "enable_auto_fuse": False,
+        "pragma_enable_matmul": True,
+        "pragma_enable_conv_tensor_core": True,
+        "target": "llvm -mcpu=core-avx2",
+        "profiling": True
+    })
+
+    # conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (2, 2), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", False, {})
+    # conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (1, 1, 1, 1), (1,1), "float32", "NCHWc", "NCHWc", False, {})
+    # conv2d_run((1, 32, 28, 28), (64, 32, 3, 3), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHW", "NCHW", False, {})
+    # conv2d_run((1, 32, 28, 28), (64, 32, 3, 3), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHW", "NCHW", False, {"cpu_conv_in_channel_inner":4, "cpu_conv_out_channel_inner":2})
+
+
+    # tips: reproductions without auto-tiling 
+    
+    # conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, {
+    #     "dim" : "0 0 1 1 0 1 1 1 0 2 13 13 0 3 8 8 0 4 4 1",
+    #     "enable_auto_fuse": False,
+    #     "pragma_enable_matmul": True,
+    #     "pragma_enable_conv_tensor_core": True,
+    #     "target": "llvm -mcpu=core-avx2",
+    #     "profiling": True
+    # })

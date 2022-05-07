@@ -98,5 +98,5 @@ def conv2d_run(shape_data, shape_weight, stride=(1, 1), padding=(0, 0, 0, 0), di
         data, weight, output = to_tvm_nd_array(
             [data, weight, output], akg.tvm.context(target_name, 0))
         target_profiling(mod, data, weight, output,
-                         target=target_name, repeat_time=attrs["repeat_times"])
+                         target=target_name, repeat_time=attrs.get("repeat_times", 1000))
     return (data, weight), output, expect, res

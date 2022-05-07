@@ -40,7 +40,8 @@ void CpuStrategy::BuildAxesQueue() {
     }
     const auto r = axis->range_extent.as<IntImm>();
     if (r && r->value > 0 && !axis->is_inner) {
-      if (this->analyzer_->scop_info_.analysis_result_.GetOuterBandNode(axis->index)->template_type == Template::MATMUL) {
+      if (this->analyzer_->scop_info_.analysis_result_.GetOuterBandNode(axis->index)->template_type ==
+          Template::MATMUL) {
         axis->MarkWithAttr(AttrInfo{"axis_token", this->axes_name_[axis->dim_axis]});
       }
       this->pending_axes_[axis->index].emplace_back(std::make_pair(axis, r->value));
@@ -118,6 +119,55 @@ void CpuStrategy::SetParallelTileValue(TileAxis *axis, const int64_t axis_size, 
   axis->TileRestrainToSingleValue(Expr(c0_tile_value), TileLevel::CACHE0);
 }
 
+void CpuStrategy::SetConv2dTileValue(int index) {
+  // format of conv2d tile should be: (batch), oc_out, oh, ow, oc_in, ic_out
+  auto axes_num = pending_axes_[index].size();
+  CHECK(axes_num == 5 || axes_num == 6) << "axes_num should be 5 or 6(with batch)";
+
+  int64_t _, ow_shape, oc_in_shape, ic_out_shape;
+  TileAxis *batch_axis, *oc_out_axis, *oh_axis, *ow_axis, *oc_in_axis, *ic_out_axis;
+
+  if (axes_num == 6) {
+    std::tie(batch_axis, _) = pending_axes_[index][0];
+  }
+  std::tie(oc_out_axis, _) = pending_axes_[index][axes_num - 5];
+  std::tie(oh_axis, _) = pending_axes_[index][axes_num - 4];
+  std::tie(ow_axis, ow_shape) = pending_axes_[index][axes_num - 3];
+  std::tie(oc_in_axis, oc_in_shape) = pending_axes_[index][axes_num - 2];
+  std::tie(ic_out_axis, ic_out_shape) = pending_axes_[index][axes_num - 1];
+
+  if (axes_num == 6) {
+    batch_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE1);
+    batch_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
+  }
+
+  oc_out_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE1);
+  oc_out_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
+
+  oh_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE1);
+  oh_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
+
+  /* ow_inner should follow some strategy: 
+  1. ow_shape % ow_tile == 0
+  2. ow_tile is smaller than simd length */
+  int64_t ow_tile = 1;
+  for (auto t = std::min((int64_t)16, ow_shape); t >= 1; t --) {
+    if (ow_shape % t == 0) {
+      ow_tile = t;
+      break;
+    }
+  }
+
+  ow_axis->TileRestrainToSingleValue(Expr(ow_tile), TileLevel::CACHE1);
+  ow_axis->TileRestrainToSingleValue(Expr(ow_tile), TileLevel::CACHE0);
+
+  oc_in_axis->TileRestrainToSingleValue(Expr(oc_in_shape), TileLevel::CACHE1);
+  oc_in_axis->TileRestrainToSingleValue(Expr(oc_in_shape), TileLevel::CACHE0);
+
+  ic_out_axis->TileRestrainToSingleValue(Expr(ic_out_shape), TileLevel::CACHE1);
+  ic_out_axis->TileRestrainToSingleValue(Expr((int64_t) 1), TileLevel::CACHE0);
+}
+
 void CpuStrategy::SetMatMulTileValue(int index) {
   for (int i = 0; i < static_cast<int>(pending_axes_[index].size()); ++i) {
     TileAxis *axis;
@@ -171,7 +221,7 @@ void CpuStrategy::SetCsrTileValue() {
     axis->TileRestrainToSingleValue(Expr(CPU_CSR_TILING_FACTOR), TileLevel::CACHE0);
   }
   if (analyzer_->scop_info_.analysis_result_.GetOpTemplate() != Template::REDUCTION) {
-    analyzer_->ForEachAxisTopDown([this](TileAxis *a){
+    analyzer_->ForEachAxisTopDown([this](TileAxis *a) {
       if (a == this->analyzer_->RootAxis()) {
         return;
       }
@@ -190,6 +240,11 @@ void CpuStrategy::SetMultiLevelTileValue() {
   }
   for (auto idx = 0; idx < static_cast<int>(pending_axes_.size()); ++idx) {
     auto op_type = analyzer_->scop_info_.analysis_result_.GetOuterBandNode()->template_type;
+
+    if (op_type == Template::CONV) {
+      SetConv2dTileValue(idx);
+      continue;
+    }
     if (op_type == Template::MATMUL) {
       SetMatMulTileValue(idx);
       continue;
