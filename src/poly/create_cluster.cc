@@ -276,9 +276,10 @@ void SharedCreateCluster::CreateClusterListForGemm(const isl::schedule_node &nod
   // Modify promoted type of tensor A/B/C for gemm operator.
   RecordGemmTensors();
 
+  std::unordered_set<std::string> tensor_set;
   for (const auto &mark_name : mark_names) {
     bool hoist_tensor_c = mark_name == PROMOTE_GLOBAL_TO_SHARED_C;
-    std::unordered_set<std::string> tensor_set;
+    tensor_set.clear();
     if (hoist_tensor_c) {
       tensor_set.emplace(TENSOR_C);
     } else {
@@ -542,10 +543,11 @@ void RegisterCreateCluster::CreateClusterListForGemm(const isl::schedule_node &n
   // Modify promoted type of tensor A/B/C for gemm operator.
   RecordGemmTensors();
 
+  std::unordered_set<std::string> tensor_set;
   for (const auto &mark_name : mark_names) {
     bool hoist_tensor_c = ((mark_name == PROMOTE_GLOBAL_TO_REGISTER_C) || (mark_name == PROMOTE_SHARED_TO_REGISTER_C));
     // Promote the specific tensor at the corresponding marker position.
-    std::unordered_set<std::string> tensor_set;
+    tensor_set.clear();
     if (hoist_tensor_c) {
       tensor_set.emplace(TENSOR_C);
     } else {
@@ -635,10 +637,11 @@ void CpuCreateCluster::CreateClusterListForGemm(const isl::schedule_node &node,
   auto configed_tensors = scop_info_.user_config_.GetRegisterTensors();
   // Initialize the promoted types of all tensors.
   RecordInitPromotedTensorType(configed_tensors);
+  std::unordered_set<std::string> tensor_set;
 
   for (auto mark_name : mark_names) {
     // Promote the specific tensor at the corresponding marker position.
-    std::unordered_set<std::string> tensor_set;
+    tensor_set.clear();
     tensor_set.emplace(TENSOR_A);
     tensor_set.emplace(TENSOR_B);
     PromotedTensor current_tensors = GetCurrentMarkerTensorsForGemm(tensor_set);
@@ -651,10 +654,11 @@ void CpuCreateCluster::CreateClusterListForConv(const isl::schedule_node &node,
   auto configed_tensors = scop_info_.user_config_.GetRegisterTensors();
   // Initialize the promoted types of all tensors.
   RecordInitPromotedTensorType(configed_tensors);
+  std::unordered_set<std::string> tensor_set;
 
   for (auto mark_name : mark_names) {
     bool hoist_tensor_c = mark_name == PROMOTE_GLOBAL_TO_REGISTER_C;
-    std::unordered_set<std::string> tensor_set;
+    tensor_set.clear();
     if (hoist_tensor_c) {
       tensor_set.emplace(TENSOR_C);
     } else {

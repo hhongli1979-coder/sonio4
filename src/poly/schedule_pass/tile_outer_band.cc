@@ -1423,6 +1423,7 @@ isl::schedule_node TileOuterBand::TileConvForCpu(const isl::schedule_node &orig_
   node = node.parent();
 
   node = IsolateTilesForCpu(node, TILE_WITH_C1);
+  node = InsertParallelMarkerForGemm(node.parent(), FOR_PARALLEL).child(0).child(0);
   node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_C).child(0);
 
   node = SplitReduceStatements(node).parent();

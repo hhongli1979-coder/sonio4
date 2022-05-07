@@ -147,11 +147,11 @@ void CpuStrategy::SetConv2dTileValue(int index) {
   oh_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE1);
   oh_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
 
-  /* ow_inner should follow some strategy: 
+  /* ow_inner should follow some strategy:
   1. ow_shape % ow_tile == 0
   2. ow_tile is smaller than simd length */
   int64_t ow_tile = 1;
-  for (auto t = std::min((int64_t)16, ow_shape); t >= 1; t --) {
+  for (auto t = std::min((int64_t)16, ow_shape); t >= 1; t--) {
     if (ow_shape % t == 0) {
       ow_tile = t;
       break;
@@ -165,7 +165,7 @@ void CpuStrategy::SetConv2dTileValue(int index) {
   oc_in_axis->TileRestrainToSingleValue(Expr(oc_in_shape), TileLevel::CACHE0);
 
   ic_out_axis->TileRestrainToSingleValue(Expr(ic_out_shape), TileLevel::CACHE1);
-  ic_out_axis->TileRestrainToSingleValue(Expr((int64_t) 1), TileLevel::CACHE0);
+  ic_out_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
 }
 
 void CpuStrategy::SetMatMulTileValue(int index) {
@@ -239,8 +239,7 @@ void CpuStrategy::SetMultiLevelTileValue() {
     return;
   }
   for (auto idx = 0; idx < static_cast<int>(pending_axes_.size()); ++idx) {
-    auto op_type = analyzer_->scop_info_.analysis_result_.GetOuterBandNode()->template_type;
-
+    auto op_type = analyzer_->scop_info_.analysis_result_.GetOuterBandNode(idx)->template_type;
     if (op_type == Template::CONV) {
       SetConv2dTileValue(idx);
       continue;
