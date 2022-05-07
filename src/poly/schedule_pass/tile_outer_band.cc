@@ -1396,7 +1396,61 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCpu(isl::schedule_node node
     }
   }
 
+  if (template_type == Template::CONV) {
+    return TileConvForCpu(node);
+  }
+
   return TileElementWiseForCpu(node);
+}
+
+isl::schedule_node TileOuterBand::TileConvForCpu(const isl::schedule_node &orig_node) {
+  if (!orig_node.isa<isl::schedule_node_band>()) {
+    return orig_node;
+  }
+
+  size_t start_depth = orig_node.get_tree_depth();
+  auto node = orig_node;
+
+  node = node.child(0);
+  std::vector<isl::multi_union_pw_aff> all_mupa;
+  while (node.isa<isl::schedule_node_band>()) {
+    isl::multi_union_pw_aff current_mupa = node.as<isl::schedule_node_band>().get_partial_schedule();
+    node = node.del();
+    all_mupa.push_back(current_mupa);
+  }
+  node = node.parent();
+
+  node = IsolateTilesForCpu(node, TILE_WITH_C1);
+  node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_C).child(0);
+
+  node = SplitReduceStatements(node).parent();
+  size_t seq_start_depth = node.get_tree_depth();
+  int seq_num = node.n_children();
+  for (int i = 0; i < seq_num; ++i) {
+    node = node.child(i).child(0);
+    node = IsolateTilesForCpu(node, TILE_WITH_C0);
+    if (i == 1) {
+      for (auto mupa : all_mupa) {
+        node = node.insert_partial_schedule(mupa);
+        node = node.as<isl::schedule_node_band>().set_permutable(1);
+        node = node.child(0);
+      }
+      node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_AB).child(0);
+    }
+
+    if (node.isa<isl::schedule_node_band>()) {
+      auto band_node = node.as<isl::schedule_node_band>();
+      node = band_node.split(band_node.n_member() - 2).child(0);
+      node = node.insert_mark(FOR_VECTORIZED);
+      node = node.parent();
+      auto tmp_node = node.as<isl::schedule_node_band>();
+      node = tmp_node.split(tmp_node.n_member() - 1).child(0);
+      node = node.insert_mark(FOR_UNROLLED);
+    }
+    node = node.ancestor(node.get_tree_depth() - seq_start_depth);
+  }
+
+  return node.ancestor(node.get_tree_depth() - start_depth);
 }
 
 bool TileOuterBand::IsContainReduceStatement(const isl::schedule_node &orig_node) {

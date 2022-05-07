@@ -299,6 +299,7 @@ class OperatorInfoCollector {
       isl::union_map upa = isl::union_map(isl::map(isl::multi_aff(space, aff_list)));
       bool enable_tensor_core = false;
       bool enable_matmul = CheckMatmul(op, enable_tensor_core);
+      enable_matmul = true;
       enable_tensor_core &= enable_matmul;
       if (enable_matmul) {
         RecordMatrixInfoForFuse(op);
@@ -986,6 +987,8 @@ void AnalyzeBandNode::AnalyzeScheduleTreeTemplate() {
     for (auto pe : pes) {
       concated_op_type += pe.basic_op_type + ",";
       AnalyzeConvAndMatmulOp(pe);
+      scop_info_.analysis_result_.SetOpTemplate(Template::CONV);
+      gemm_provides_.emplace_back(pe.op);
     }
   }
   if (scop_info_.analysis_result_.GetOpTemplate() != Template::DEFAULT) {
