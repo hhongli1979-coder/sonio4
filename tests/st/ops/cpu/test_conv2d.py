@@ -61,6 +61,7 @@ if __name__ == "__main__":
     conv2d_run((1, 128, 14, 14, 8), (64, 128, 1, 1, 8, 8), (2, 2), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
     conv2d_run((1, 256, 7, 7, 8), (64, 256, 1, 1, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
     conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (2,2), "float32", "NCHWc", "NCHWc", True, default_attrs)
     
     # verify_conv2d_NCHWc(1,   3, 224,  64, 7, 2, 3)
 

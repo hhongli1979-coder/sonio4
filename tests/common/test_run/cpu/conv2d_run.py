@@ -18,7 +18,7 @@ from tests.common.gen_random import random_gaussian
 from akg.utils import kernel_exec as utils
 from akg.utils.result_analysis import target_profiling
 from akg.utils.format_transform import to_tvm_nd_array
-from topi.testing import conv2d_nchw_python
+from topi.testing import conv2d_nchw_python, dilate_python
 from .cpu_test_utils import unpack_nchwc_to_nchw_python, unpack_kcrsxy_to_kcrs_python, pack_nchw_to_nchwc_python#, conv2d_nchwc_python
 
 support_list = {"float32": np.float32}
@@ -47,9 +47,12 @@ def compute_np_conv2d(data, weight, stride, padding, dilation, dtype, data_layou
     else:
         raise ValueError("Only layout NCHWc/NCHW supported currently")
 
-    # not support dilation and groups yet
+    hd, wd = dilation
+    weight_nchw_with_dilation = dilate_python(weight_nchw, (1, 1, hd, wd))
+
+    # not supports groups yet
     res_nchw = conv2d_nchw_python(
-        data_nchw, weight_nchw, stride, padding)
+        data_nchw, weight_nchw_with_dilation, stride, padding)
 
     if output_layout == "NCHWc":
         res_nchwc = pack_nchw_to_nchwc_python(
@@ -57,7 +60,6 @@ def compute_np_conv2d(data, weight, stride, padding, dilation, dtype, data_layou
         return res_nchwc
 
     return res_nchw
-
 
 def conv2d_run(shape_data, shape_weight, stride=(1, 1), padding=(0, 0, 0, 0), dilation=(1, 1), dtype="float32",
                data_layout="NCHWc", output_layout="NCHWc", poly_sch=True, attrs=None):
