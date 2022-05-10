@@ -125,7 +125,7 @@ void CpuStrategy::SetConv2dTileValue(int index) {
   CHECK(axes_num == 5 || axes_num == 6) << "axes_num should be 5 or 6(with batch)";
 
   int64_t _, ow_shape, oc_in_shape, ic_out_shape;
-  TileAxis *batch_axis, *oc_out_axis, *oh_axis, *ow_axis, *oc_in_axis, *ic_out_axis;
+  TileAxis *batch_axis = nullptr, *oc_out_axis, *oh_axis, *ow_axis, *oc_in_axis, *ic_out_axis;
 
   if (axes_num == 6) {
     std::tie(batch_axis, _) = pending_axes_[index][0];
