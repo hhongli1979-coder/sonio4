@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License
-from akg.ops.nn.cpu import depthwise_conv2d_nchw
+from akg.ops.nn.cpu import depthwise_conv2d_nchwc
 import akg
 import numpy as np
 from akg.topi.nn.util import get_pad_tuple
@@ -24,6 +24,7 @@ from .cpu_test_utils import unpack_nchwc_to_nchw_python, unpack_kcrsxy_to_kcrs_p
 
 support_list = {"float32": np.float32}
 support_layout_format = {"NCHW", "NCHWc"}
+
 
 def gen_data(shape_data, shape_weight, stride, padding, dilation, dtype, data_layout, output_layout):
     data = random_gaussian(shape_data, miu=1, sigma=0.1).astype(
@@ -49,7 +50,7 @@ def compute_np_depthwise_conv2d(data, weight, stride, padding, dilation, dtype, 
         raise ValueError("Only layout NCHWc/NCHW supported currently")
 
     hd, wd = dilation
-    weight_nchw_with_dilation = dilate_python(weight_nchw, (1, 1, hd, wd))        
+    weight_nchw_with_dilation = dilate_python(weight_nchw, (1, 1, hd, wd))
     res_nchw = depthwise_conv2d_python_nchw(
         data_nchw, weight_nchw_with_dilation, stride, padding)
 
@@ -60,23 +61,27 @@ def compute_np_depthwise_conv2d(data, weight, stride, padding, dilation, dtype, 
 
     return res_nchw
 
+
 def depthwise_conv2d_run(shape_data, shape_weight, stride=(1, 1), padding="SAME", dilation=(1, 1), dtype="float32",
-               data_layout="NCHWc", output_layout="NCHWc", poly_sch=True, attrs=None):
+                         data_layout="NCHWc", output_layout="NCHWc", poly_sch=True, attrs=None):
     if data_layout not in support_layout_format or output_layout not in support_layout_format:
         raise ValueError("Only layout NCHWc/NCHW supported")
-    
+
     default_attrs = {"enable_auto_fuse": False}
     attrs = {} if attrs == None else attrs
     attrs.update(default_attrs)
     attrs["target"] = attrs.get("target", "llvm")
-    attrs["cpu_conv_in_channel_inner"] = attrs.get("cpu_conv_in_channel_inner", -1)
-    attrs["cpu_conv_out_channel_inner"] = attrs.get("cpu_conv_out_channel_inner", -1)
-    c_inners = [attrs["cpu_conv_in_channel_inner"], attrs["cpu_conv_out_channel_inner"]]
+    attrs["cpu_conv_in_channel_inner"] = attrs.get(
+        "cpu_conv_in_channel_inner", -1)
+    attrs["cpu_conv_out_channel_inner"] = attrs.get(
+        "cpu_conv_out_channel_inner", -1)
+    c_inners = [attrs["cpu_conv_in_channel_inner"],
+                attrs["cpu_conv_out_channel_inner"]]
     kh = shape_weight[2]
     padding_num = get_pad_tuple(padding, (kh, kh))
     op_attrs = [stride, padding_num, dilation, dtype, output_layout, c_inners]
 
-    mod = utils.op_build_test(depthwise_conv2d_nchw, (shape_data, shape_weight), (dtype, dtype),
+    mod = utils.op_build_test(depthwise_conv2d_nchwc, (shape_data, shape_weight), (dtype, dtype),
                               op_attrs=op_attrs, attrs=attrs,
                               kernel_name="depthwise_conv2d_nchw_auto", polyhedral=poly_sch)
 

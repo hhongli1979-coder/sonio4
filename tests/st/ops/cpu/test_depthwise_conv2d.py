@@ -21,6 +21,8 @@ from tests.common.test_run.cpu import depthwise_conv2d_run
 ############################################################
 # TestCase= class: put to tests/*/
 ############################################################
+
+
 class TestCase(TestBase):
     def setup(self):
         case_name = "cpu_depthwise_conv2d"
@@ -30,7 +32,8 @@ class TestCase(TestBase):
 
         # we should add default attrs
         self.args_default = [
-            ("000_case", depthwise_conv2d_run, ((1, 4, 114, 114, 8), (4, 1, 3, 3, 1, 8), (1, 1), "VALID", (1,1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("000_case", depthwise_conv2d_run, ((1, 4, 114, 114, 8), (4, 1, 3, 3, 1, 8),
+             (1, 1), "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
         ]
 
         return True
@@ -46,6 +49,7 @@ class TestCase(TestBase):
         super(TestCase, self).teardown()
         return
 
+
 if __name__ == "__main__":
 
     os.environ["AKG_NUM_THREADS"] = "8"
@@ -54,19 +58,27 @@ if __name__ == "__main__":
         "pragma_enable_matmul": True,
         "pragma_enable_conv_tensor_core": True,
         "target": "llvm -mcpu=core-avx2",
-        "profiling": True
+        # "profiling": True
     }
-
 
     # NOTE(yanzhi): since we do not apply pad here, we change pad_mode "SAME" to "VALID"
     # depthwise_conv2d_run((1, 4, 112, 112, 8), (4, 1, 3, 3, 1, 8), (1, 1), "SAME", (1,1), "float32", "NCHWc", "NCHWc", False, default_attrs)
-    
-    depthwise_conv2d_run((1, 4, 114, 114, 8), (4, 1, 3, 3, 1, 8), (1, 1), "VALID", (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 8, 114, 114, 8), (8, 1, 3, 3, 1, 8), (2, 2), "VALID", (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 16, 58, 58, 8), (16, 1, 3, 3, 1, 8), (1, 1), "VALID", (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 16, 58, 58, 8), (16, 1, 3, 3, 1, 8), (2, 2), "VALID", (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 32, 30, 30, 8), (32, 1, 3, 3, 1, 8), (1, 1), "VALID", (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 32, 30, 30, 8), (32, 1, 3, 3, 1, 8), (2, 2), "VALID", (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 64, 16, 16, 8), (64, 1, 3, 3, 1, 8), (1, 1), "VALID", (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 64, 16, 16, 8), (64, 1, 3, 3, 1, 8), (2, 2), "VALID", (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 128, 9, 9, 8), (128, 1, 3, 3, 1, 8), (1, 1), "VALID", (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+
+    depthwise_conv2d_run((1, 4, 114, 114, 8), (4, 1, 3, 3, 1, 8), (1, 1),
+                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    depthwise_conv2d_run((1, 8, 114, 114, 8), (8, 1, 3, 3, 1, 8), (2, 2),
+                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    depthwise_conv2d_run((1, 16, 58, 58, 8), (16, 1, 3, 3, 1, 8), (1, 1),
+                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    depthwise_conv2d_run((1, 16, 58, 58, 8), (16, 1, 3, 3, 1, 8), (2, 2),
+                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    depthwise_conv2d_run((1, 32, 30, 30, 8), (32, 1, 3, 3, 1, 8), (1, 1),
+                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    depthwise_conv2d_run((1, 32, 30, 30, 8), (32, 1, 3, 3, 1, 8), (2, 2),
+                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    depthwise_conv2d_run((1, 64, 16, 16, 8), (64, 1, 3, 3, 1, 8), (1, 1),
+                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    depthwise_conv2d_run((1, 64, 16, 16, 8), (64, 1, 3, 3, 1, 8), (2, 2),
+                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    depthwise_conv2d_run((1, 128, 9, 9, 8), (128, 1, 3, 3, 1, 8), (1, 1),
+                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)

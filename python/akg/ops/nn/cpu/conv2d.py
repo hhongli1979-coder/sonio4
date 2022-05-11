@@ -88,7 +88,7 @@ def unpack_nchwc_to_nchw(packed_out, out_dtype):
     return unpacked_out
 
 
-def conv2d_nchw(data, weight, stride=[1, 1], pad=[0, 0, 0, 0], dilation=[1, 1],
+def conv2d_nchwc(data, weight, stride=[1, 1], pad=[0, 0, 0, 0], dilation=[1, 1],
                 out_dtype="float32", output_layout="NCHWc", c_inners=[-1, -1], target="llvm"):
     """Conv2D impl for NCHW/NCHWc layout.
     We use direct algorithm so that algo-inner layout is NCHWc.

@@ -12,5 +12,5 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from .conv2d import conv2d_nchw
-from .depthwise_conv2d import depthwise_conv2d_nchw
+from .conv2d import conv2d_nchwc
+from .depthwise_conv2d import depthwise_conv2d_nchwc

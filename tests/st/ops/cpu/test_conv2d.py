@@ -20,6 +20,8 @@ from tests.common.test_run.cpu import conv2d_run
 ############################################################
 # TestCase= class: put to tests/*/
 ############################################################
+
+
 class TestCase(TestBase):
     def setup(self):
         case_name = "cpu_conv2d"
@@ -28,7 +30,8 @@ class TestCase(TestBase):
         self.params_init(case_name, case_path)
 
         self.args_default = [
-            ("000_case", conv2d_run, ((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", False), ["level0"]),
+            ("000_case", conv2d_run, ((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1),
+             (0, 0, 0, 0), (1, 1), "float32", "NCHWc", "NCHWc", False), ["level0"]),
         ]
 
         return True
@@ -52,26 +55,30 @@ if __name__ == "__main__":
         "pragma_enable_matmul": True,
         "pragma_enable_conv_tensor_core": True,
         "target": "llvm -mcpu=core-avx2",
-		"profiling": True
+        # "profiling": True
     }
 
     # tests of performance
-    conv2d_run((1, 32, 56, 56, 8), (8, 32, 1, 1, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    conv2d_run((1, 16, 28, 28, 8), (64, 16, 1, 1, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    conv2d_run((1, 128, 14, 14, 8), (64, 128, 1, 1, 8, 8), (2, 2), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    conv2d_run((1, 256, 7, 7, 8), (64, 256, 1, 1, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (2,2), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    
+    conv2d_run((1, 32, 56, 56, 8), (8, 32, 1, 1, 8, 8), (1, 1), (0, 0,
+               0, 0), (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    conv2d_run((1, 16, 28, 28, 8), (64, 16, 1, 1, 8, 8), (1, 1), (0, 0,
+               0, 0), (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    conv2d_run((1, 128, 14, 14, 8), (64, 128, 1, 1, 8, 8), (2, 2), (0,
+               0, 0, 0), (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    conv2d_run((1, 256, 7, 7, 8), (64, 256, 1, 1, 8, 8), (1, 1), (0, 0,
+               0, 0), (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0,
+               0, 0), (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
+    conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0,
+               0, 0), (2, 2), "float32", "NCHWc", "NCHWc", True, default_attrs)
+
     # verify_conv2d_NCHWc(1,   3, 224,  64, 7, 2, 3)
 
-    # tests of correctness 
+    # tests of correctness
     # conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (2, 2), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", False, {})
     # conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (1, 1, 1, 1), (1,1), "float32", "NCHWc", "NCHWc", False, {})
     # conv2d_run((1, 32, 28, 28), (64, 32, 3, 3), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHW", "NCHW", False, {})
     # conv2d_run((1, 32, 28, 28), (64, 32, 3, 3), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHW", "NCHW", False, {"cpu_conv_in_channel_inner":4, "cpu_conv_out_channel_inner":2})
-
-
 
     # tips: reproductions without auto-tiling
     # conv2d_run((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1), (0, 0, 0, 0), (1,1), "float32", "NCHWc", "NCHWc", True, {
