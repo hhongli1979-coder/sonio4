@@ -1725,11 +1725,14 @@ class LoopMutator : public IRMutator {
         SplitProides();
       }
     }
+    bool foundContainedLoop = false;
     for (size_t index = 0; index < stmts_.size(); ++index) {
       if (IsContain(args_[index], loop_vars_.back()->loop_var)) {
         stmts_[index] = For::make(op->loop_var, op->min, op->extent, op->for_type, op->device_api, stmts_[index]);
+        foundContainedLoop = true;	
       }
     }
+    if (!foundContainedLoop) return s;
     loop_vars_.pop_back();
     if (loop_vars_.empty()) {
       stmt = stmts_.back();
