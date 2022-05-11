@@ -13,3 +13,4 @@
 # limitations under the License.
 
 from .conv2d import conv2d_nchw
+from .depthwise_conv2d import depthwise_conv2d_nchw

@@ -22,7 +22,7 @@ from tests.common.test_run.cpu import conv2d_run
 ############################################################
 class TestCase(TestBase):
     def setup(self):
-        case_name = "conv"
+        case_name = "cpu_conv2d"
         case_path = os.getcwd()
 
         self.params_init(case_name, case_path)
@@ -52,7 +52,7 @@ if __name__ == "__main__":
         "pragma_enable_matmul": True,
         "pragma_enable_conv_tensor_core": True,
         "target": "llvm -mcpu=core-avx2",
-        "profiling": True
+		"profiling": True
     }
 
     # tests of performance
