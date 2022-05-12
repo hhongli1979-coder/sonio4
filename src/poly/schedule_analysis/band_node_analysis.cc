@@ -299,7 +299,6 @@ class OperatorInfoCollector {
       isl::union_map upa = isl::union_map(isl::map(isl::multi_aff(space, aff_list)));
       bool enable_tensor_core = false;
       bool enable_matmul = CheckMatmul(op, enable_tensor_core);
-      enable_matmul = true;
       enable_tensor_core &= enable_matmul;
       if (enable_matmul) {
         RecordMatrixInfoForFuse(op);
@@ -915,8 +914,9 @@ void AnalyzeBandNode::AnalyzeOuterBandTemplate(std::unique_ptr<OuterBandNode> &b
 }
 
 void AnalyzeBandNode::AnalyzeConvAndMatmulOp(const ProvideEntry &pe) {
-  if (pe.basic_op_type.find(AT_TRANSPOSE) == std::string::npos ||
-      pe.basic_op_type.find(AT_ELEMWISE) == std::string::npos) {
+  bool is_conv_or_gemm = (pe.basic_op_type.find(AT_TRANSPOSE) != std::string::npos) &&
+                         (pe.basic_op_type.find(AT_ELEMWISE) != std::string::npos);
+  if (!is_conv_or_gemm && !scop_info_.user_config_.GetEnableConv2dNCHWC()) {
     return;
   }
 
@@ -971,7 +971,7 @@ void AnalyzeBandNode::AnalyzeConvAndMatmulOp(const ProvideEntry &pe) {
 
   // construct relationship between loop indices and loop type(b/m/n/k) and mark axis with corresponding attribute
   std::string attr_key = "";
-  if (scop_info_.user_config_.GetEnableConvTensorCore()) {
+  if (scop_info_.user_config_.GetEnableConvTensorCore() || scop_info_.user_config_.GetEnableConv2dNCHWC()) {
     scop_info_.analysis_result_.SetOpTemplate(Template::CONV);
   } else {
     scop_info_.analysis_result_.SetOpTemplate(Template::MATMUL);
@@ -987,8 +987,6 @@ void AnalyzeBandNode::AnalyzeScheduleTreeTemplate() {
     for (auto pe : pes) {
       concated_op_type += pe.basic_op_type + ",";
       AnalyzeConvAndMatmulOp(pe);
-      scop_info_.analysis_result_.SetOpTemplate(Template::CONV);
-      gemm_provides_.emplace_back(pe.op);
     }
   }
   if (scop_info_.analysis_result_.GetOpTemplate() != Template::DEFAULT) {

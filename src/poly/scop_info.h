@@ -328,6 +328,7 @@ class UserConfig {
     } else if (GetTarget() == TARGET_CPU) {
       ParseVectorLengthAttr(attrs, "vector_length", &vector_length_, false);
       ParseStringAttr(attrs, "feature", &feature_);
+      ParseBoolAttr(attrs, "pragma_enable_conv2d_nchwc", &enable_conv2d_nchwc_);
     }
 
     if (force_remove_self_dependence_) {
@@ -542,6 +543,9 @@ class UserConfig {
   bool GetEnableConvTensorCore() { return enable_conv_tensor_core_; }
   void SetEnableConvTensorCore(bool enable_conv_tensor_core) { enable_conv_tensor_core_ = enable_conv_tensor_core; }
 
+  bool GetEnableConv2dNCHWC() { return enable_conv2d_nchwc_; }
+  void SetEnableConv2dNCHWC(bool enable_conv2d_nchwc) { enable_conv2d_nchwc_ = enable_conv2d_nchwc; }
+
   bool GetEnableOneDimThread() { return enable_one_dim_thread_; }
   void SetEnableOneDimThread(bool enable_one_dim_thread) { enable_one_dim_thread_ = enable_one_dim_thread; }
 
@@ -728,6 +732,7 @@ class UserConfig {
   bool enable_tensor_core_use_poly_{false};
   // conv config
   bool enable_conv_tensor_core_{false};
+  bool enable_conv2d_nchwc_{false};
   // lib config
   bool enable_akg_reduce_lib_{true};
   // tensor of tensor config
