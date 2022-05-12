@@ -1,5 +1,5 @@
 /**
- * Copyright 2021 Huawei Technologies Co., Ltd
+ * Copyright 2021-2022 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,6 +19,8 @@
 #include "schedule_pass.h"
 
 namespace akg {
+using air::Stage;
+
 void ConfigDumpIr(const std::string &name, const BuildConfig &config, bool lower_list) {
   CHECK(!name.empty()) << "name is empty.";
   CHECK(find_if(name.begin(), name.end(), [](char c) { return !std::isalnum(c) && c != '_'; }) == name.end())
@@ -172,11 +174,18 @@ Stmt LowerInitWithSchedule(LowerData &data) {
   // Phase 0
   Target target_platform = Target::Create(data->target);
   if (data->polyhedral) {
-    if (g_attrs.GetBool(kEnableAutoInline, true)) {
+    bool has_conv = false;
+    for (const Stage &s : data->sch->stages) {
+      if ((s->op->attrs.count("feature")) && (s->op->attrs.count("filter"))) {
+        has_conv = true;
+        break;
+      }
+    }
+    if (g_attrs.GetBool(kEnableAutoInline, has_conv || target_platform->device_type != kDLCce)) {
       akg::schedule::AutoInline(data->sch, target_platform, g_attrs.GetBool(kEnableCSE, false));
     }
     if ((target_platform->device_type == kDLGPU || target_platform->device_type == kDLCPU) &&
-      g_attrs.GetBool(kEnableAutoFuse, true)) {
+        g_attrs.GetBool(kEnableAutoFuse, true)) {
       std::vector<size_t> split_index;
       akg::schedule::AutoFuse(data->sch, g_attrs.GetStr(kAutoFuseSplit, ""), split_index,
                               g_attrs.GetBool("enable_stitch_fusion", 0));
