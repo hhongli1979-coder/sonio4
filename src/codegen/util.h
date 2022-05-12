@@ -105,6 +105,7 @@ constexpr auto kEnablePolySch = "enable_poly_sch";
 constexpr auto kEnableAtomicAdd = "enable_atomic_add";
 constexpr auto kEnableSwizzleGPU = "enable_swizzle_gpu";
 constexpr auto kEnableElementwiseFlatten = "enable_elementwise_flatten";
+constexpr auto kTargetOption = "target_option";
 
 static std::unordered_map<std::string, int> help_tiling_level = {
   {"None", 0},

@@ -134,7 +134,7 @@ bool StageLower::SkipTo(StageType to) {
 StageLower &StageLower::RunTo(StageType to) {
   Target target = Target::Create(data_->target);
   if (done_) {
-    LOG(WARNING) << "The compil>e is done, cannot run "
+    LOG(WARNING) << "The compile is done, cannot run "
                  << StageManager::Instance().GetStageByType(target->target_name, cur_stage_) << " to "
                  << StageManager::Instance().GetStageByType(target->target_name, to);
     return *this;
