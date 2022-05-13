@@ -1787,7 +1787,7 @@ class LoopMutator : public IRMutator {
 
 Stmt ToThreeAddress(Stmt stmt, bool reuse_variable, int minimum_split, bool cross_stmt_simplify) {
   stmt = ThreeAddressStmtMutator(reuse_variable, minimum_split, cross_stmt_simplify).Mutate(stmt);
-  stmt = LoopMutator().Mutate(stmt);
+  //stmt = LoopMutator().Mutate(stmt);
   return Simplify_cce(stmt);
 }
 }  // namespace ir
