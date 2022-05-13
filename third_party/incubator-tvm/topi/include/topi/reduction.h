@@ -21,6 +21,11 @@
  * \file topi/reduction.h
  * \brief Reduction op constructors
  */
+
+/*
+ * 2022.03.03 - Add argmax_with_value/argmin_with_value.
+ */
+
 #ifndef TOPI_REDUCTION_H_
 #define TOPI_REDUCTION_H_
 
@@ -197,23 +202,20 @@ inline Tensor CommReduce(const Tensor& data,
 }
 
 /*!
-* \brief Create an index reduction operation.
-*
-* \param data The input tensor.
-* \param axis The axes along which the reduction is performed.
-* \param func The reduction function
-* \param keepdims If this is set to true, the axes which are reduced are
-* left in the result as dimensions with size one. This enables the result
-* to broadcast correctly against the input array.
-* \param atleast1d Whether the output need to be atleast1d.
-*
-* \return The result tensor.
-*/
-inline Tensor CommReduceIdx(const Tensor& data,
-                            const Array<Integer>& axis,
-                            FCommReduce func,
-                            bool keepdims,
-                            bool atleast1d) {
+ * \brief Create an index reduction operation.
+ *
+ * \param data The input tensor.
+ * \param axis The axes along which the reduction is performed.
+ * \param func The reduction function
+ * \param keepdims If this is set to true, the axes which are reduced are
+ * left in the result as dimensions with size one. This enables the result
+ * to broadcast correctly against the input array.
+ * \param atleast1d Whether the output need to be atleast1d.
+ *
+ * \return The result tensor array.
+ */
+inline Array<Tensor> CommReduceIdxVal(const Tensor& data, const Array<Integer>& axis,
+                                      FCommReduce func, bool keepdims, bool atleast1d) {
   auto ndim = data->shape.size();
   CHECK_NE(ndim, 0) << "Cannot reduce a 0 dim Tensor";
   auto real_axis = GetRealAxis(static_cast<int>(ndim), axis);
@@ -251,15 +253,7 @@ inline Tensor CommReduceIdx(const Tensor& data,
     return func({ idx, data(eval_range) }, reduce_axes, nullptr);
   };
 
-  auto temp_idx_val = air::compute(target_shape, compute,
-                                   data->op->name + "_red_temp", kCommReduceIdx);
-  auto temp_idx = temp_idx_val[0];
-  auto temp_val = temp_idx_val[1];
-  return air::compute(
-    target_shape,
-    [&temp_idx](const Array<Var>& indices) { return temp_idx(indices); },
-    data->op->name + "_red",
-    kCommReduceIdx);
+  return air::compute(target_shape, compute, data->op->name + "_red_temp", kCommReduceIdx);
 }
 
 /*! \brief A combiner function for a reduction */
@@ -452,24 +446,7 @@ inline Tensor max(const Tensor& data,
   return CommReduce(data, axis, MaxOp, keepdims, atleast1d);
 }
 
-/*!
-* \brief Creates an operation that finds the indices of the minimum
-* values over a given axis.
-*
-* \param data The input tensor
-* \param axis The axis along which the argmin is performed. If axis is empty,
-* the operation will find the minimum index over all elements of the array.
-* \param keepdims If this is set to true, the axes which are reduced are
-* left in the result as dimensions with size one. This enables the result
-* to broadcast correctly against the input array.
-* \param atleast1d Whether the output need to be atleast1d.
-*
-* \return A Tensor whose op member is the argmin operation
-*/
-inline Tensor argmin(const Tensor& data,
-                     const Array<Integer>& axis,
-                     bool keepdims = false,
-                     bool atleast1d = true) {
+inline FCommReduce MakeArgminReducer() {
   auto fcombine = [](Array<Var> lhs, Array<Var> rhs) {
     Array<Expr> result;
     result.push_back(air::ir::Select::make(lhs[1] <= rhs[1], lhs[0], rhs[0]));  // idx
@@ -479,11 +456,35 @@ inline Tensor argmin(const Tensor& data,
   auto fidentity = [](std::vector<Type> types) {
     Array<Expr> result;
     result.push_back(air::make_const(types[0], -1));  // idx
-    result.push_back(types[1].max());  // val
+    result.push_back(types[1].max());                 // val
     return result;
   };
-  auto func = MakeCommReducer(fcombine, fidentity, "argmin");
-  return CommReduceIdx(data, axis, func, keepdims, atleast1d);
+  return MakeCommReducer(fcombine, fidentity, "argmin");
+}
+
+/*!
+ * \brief Creates an operation that finds the indices of the minimum
+ * values over a given axis.
+ *
+ * \param data The input tensor
+ * \param axis The axis along which the argmin is performed. If axis is empty,
+ * the operation will find the minimum index over all elements of the array.
+ * \param keepdims If this is set to true, the axes which are reduced are
+ * left in the result as dimensions with size one. This enables the result
+ * to broadcast correctly against the input array.
+ * \param atleast1d Whether the output need to be atleast1d.
+ *
+ * \return A Tensor whose op member is the argmin operation
+ */
+inline Tensor argmin(const Tensor& data, const Array<Integer>& axis, bool keepdims = false,
+                     bool atleast1d = true) {
+  auto reducer = MakeArgminReducer();
+  auto temp_idx_val = CommReduceIdxVal(data, axis, reducer, keepdims, atleast1d);
+  auto temp_idx = temp_idx_val[0];
+  auto temp_val = temp_idx_val[1];
+  return air::compute(
+      target_shape, [&temp_idx](const Array<Var>& indices) { return temp_idx(indices); },
+      data->op->name + "_red", kCommReduceIdx);
 }
 
 inline FCommReduce MakeArgmaxReducer() {
@@ -496,32 +497,75 @@ inline FCommReduce MakeArgmaxReducer() {
   auto fidentity = [](std::vector<Type> types) {
     Array<Expr> result;
     result.push_back(air::make_const(types[0], -1));  // idx
-    result.push_back(types[1].min());  // val
+    result.push_back(types[1].min());                 // val
     return result;
   };
   return MakeCommReducer(fcombine, fidentity, "argmax");
 }
 
 /*!
-* \brief Creates an operation that finds the indices of the maximum
-* values over a given axis.
-*
-* \param data The input tensor
-* \param axis The axis along which the argmax is performed. If axis is empty,
-* the operation will find the maximum index over all elements of the array.
-* \param keepdims If this is set to true, the axes which are reduced are
-* left in the result as dimensions with size one. This enables the result
-* to broadcast correctly against the input array.
-* \param atleast1d Whether the output need to be atleast1d.
-*
-* \return A Tensor whose op member is the argmax operation
-*/
-inline Tensor argmax(const Tensor& data,
-                     const Array<Integer>& axis,
-                     bool keepdims = false,
+ * \brief Creates an operation that finds the indices of the maximum
+ * values over a given axis.
+ *
+ * \param data The input tensor
+ * \param axis The axis along which the argmax is performed. If axis is empty,
+ * the operation will find the maximum index over all elements of the array.
+ * \param keepdims If this is set to true, the axes which are reduced are
+ * left in the result as dimensions with size one. This enables the result
+ * to broadcast correctly against the input array.
+ * \param atleast1d Whether the output need to be atleast1d.
+ *
+ * \return A Tensor whose op member is the argmax operation
+ */
+inline Tensor argmax(const Tensor& data, const Array<Integer>& axis, bool keepdims = false,
                      bool atleast1d = true) {
   auto reducer = MakeArgmaxReducer();
-  return CommReduceIdx(data, axis, reducer, keepdims, atleast1d);
+  auto temp_idx_val = CommReduceIdxVal(data, axis, reducer, keepdims, atleast1d);
+  auto temp_idx = temp_idx_val[0];
+  auto temp_val = temp_idx_val[1];
+  return air::compute(
+      target_shape, [&temp_idx](const Array<Var>& indices) { return temp_idx(indices); },
+      data->op->name + "_red", kCommReduceIdx);
+}
+
+/*!
+ * \brief Creates an operation that finds the indices and values of the minimum
+ * values over a given axis.
+ *
+ * \param data The input tensor
+ * \param axis The axis along which the argmax is performed. If axis is empty,
+ * the operation will find the minimum index over all elements of the array.
+ * \param keepdims If this is set to true, the axes which are reduced are
+ * left in the result as dimensions with size one. This enables the result
+ * to broadcast correctly against the input array.
+ * \param atleast1d Whether the output need to be atleast1d.
+ *
+ * \return Array of tensors, whose op member is the argminwithvalue operation
+ */
+inline Array<Tensor> argmin_with_value(const Tensor& data, const Array<Integer>& axis,
+                                       bool keepdims = false, bool atleast1d = true) {
+  auto reducer = MakeArgminReducer();
+  return CommReduceIdxVal(data, axis, reducer, keepdims, atleast1d);
+}
+
+/*!
+ * \brief Creates an operation that finds the indices and values of the maximum
+ * values over a given axis.
+ *
+ * \param data The input tensor
+ * \param axis The axis along which the argmax is performed. If axis is empty,
+ * the operation will find the maximum index over all elements of the array.
+ * \param keepdims If this is set to true, the axes which are reduced are
+ * left in the result as dimensions with size one. This enables the result
+ * to broadcast correctly against the input array.
+ * \param atleast1d Whether the output need to be atleast1d.
+ *
+ * \return Array of tensors, whose op member is the argmaxwithvalue operation
+ */
+inline Array<Tensor> argmax_with_value(const Tensor& data, const Array<Integer>& axis,
+                                       bool keepdims = false, bool atleast1d = true) {
+  auto reducer = MakeArgmaxReducer();
+  return CommReduceIdxVal(data, axis, reducer, keepdims, atleast1d);
 }
 
 /*!
