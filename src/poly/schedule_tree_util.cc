@@ -430,17 +430,27 @@ isl::map CreateMapIncreaseDim(isl::space space, unsigned dim) {
   return isl::map(identity);
 }
 
-bool IsSubsetForIncreaseDim(const isl::map access, size_t tensor_dim, size_t node_dim) {
+bool IsSubsetForIncreaseDim(const isl::map access, const size_t tensor_dim, const size_t node_dim) {
   auto schedule_space = access.get_space().domain();
   auto tensor_space = access.get_space().range();
-  auto element_next = CreateMapIncreaseDim(tensor_space, tensor_dim);
 
+  auto element_next = CreateMapIncreaseDim(tensor_space, tensor_dim);
   auto schedule_next = CreateMapIncreaseDim(schedule_space, node_dim);
   auto access_by_adjacent_inner = schedule_next.apply_domain(access).apply_range(access);
   if (!access_by_adjacent_inner.is_subset(element_next)) {
     return false;
   }
   return true;
+}
+
+bool IsFusedForDependentStatement(const isl::map dependence, const size_t left_dim, const size_t right_dim) {
+  isl::space dependence_space = dependence.get_space();
+  if (dependence_space.dim(isl_dim_out) > dependence_space.dim(isl_dim_in)) {
+    auto dependence_reverse = dependence.reverse();
+    return IsSubsetForIncreaseDim(dependence_reverse, left_dim, right_dim);
+  }
+
+  return IsSubsetForIncreaseDim(dependence, right_dim, left_dim);
 }
 
 int GetLastAxis(const isl::schedule_node node, isl::union_map original_access,

@@ -101,7 +101,8 @@ isl::multi_union_pw_aff MapDomainAllWithType(const isl::schedule_node &node, Map
                                              const UpaNodeMapping &upa_node_mapping, const std::string &map_type);
 
 isl::map CreateMapIncreaseDim(isl::space space, unsigned dim);
-bool IsSubsetForIncreaseDim(const isl::map access, size_t tensor_dim, size_t node_dim);
+bool IsSubsetForIncreaseDim(const isl::map access, const size_t tensor_dim, const size_t node_dim);
+bool IsFusedForDependentStatement(const isl::map dependence, const size_t left_dim, const size_t right_dim);
 int GetLastAxis(const isl::schedule_node node, isl::union_map original_access,
                 std::unordered_set<std::string> skip_tensors = {});
 
