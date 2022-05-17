@@ -346,8 +346,7 @@ def _update_attrs_cpu(all_ops, attrs, poly):
     if any([i in all_ops for i in ["Conv2D"]]):
         # NOTE(yanzhi): we should add DepthwiseConv2D to here later.
         attrs["enable_auto_fuse"] = False
-        attrs["pragma_enable_matmul"] = True
-        attrs["pragma_enable_conv_tensor_core"] = True
+        attrs["pragma_enable_conv2d_nchwc"] = True
     if "feature" not in attrs.keys() and any([i in all_ops for i in ["BatchMatMul", "MatMul"]]):
         attrs["feature"] = "avx"
     return attrs
