@@ -52,7 +52,7 @@ if __name__ == "__main__":
     os.environ["AKG_NUM_THREADS"] = "8"
     default_attrs = {
         "enable_auto_fuse": False,
-        "pragma_enable_conv2d_nchwc": True,
+        "pragma_enable_conv2d_direct": True,
         "target": "llvm -mcpu=core-avx2",
         # "profiling": True
     }

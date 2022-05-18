@@ -27,7 +27,8 @@ namespace ir {
 namespace poly {
 
 isl::schedule CpuMemoryManager::Run(isl::schedule sch) {
-  if (!scop_info_.user_config_.GetUseSharedMemory() || !scop_info_.user_config_.GetEnableMatmul()) {
+  if (!scop_info_.user_config_.GetUseSharedMemory() ||
+      (!scop_info_.user_config_.GetEnableMatmul() && !scop_info_.user_config_.GetEnableConv2dDirect())) {
     return sch;
   }
 

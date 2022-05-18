@@ -763,18 +763,19 @@ std::vector<isl::schedule_node> CollectMarkNode(const isl::schedule_node &tree, 
 
 std::unordered_map<std::string, std::string> GetMatmulTensorsName(ScopInfo &scop_info) {
   std::unordered_map<std::string, std::string> tensors;
-  if (scop_info.user_config_.GetEnableMatmul()) {
-    std::unordered_map<std::string, std::string> matmul_map = scop_info.analysis_result_.GetMatrixMatmulMap();
-    for (auto i : matmul_map) {
-      if (i.second == MATRIX_C) {
-        tensors.emplace(MATRIX_C, i.first);
-      } else if (i.second == MATRIX_A) {
-        tensors.emplace(MATRIX_A, i.first);
-      } else if (i.second == MATRIX_B) {
-        tensors.emplace(MATRIX_B, i.first);
-      } else if (i.second == MATRIX_ELSE) {
-        tensors.emplace(MATRIX_ELSE, i.first);
-      }
+  if (!scop_info.user_config_.GetEnableMatmul() && !scop_info.user_config_.GetEnableConv2dDirect()) {
+    return tensors;
+  }
+  std::unordered_map<std::string, std::string> matmul_map = scop_info.analysis_result_.GetMatrixMatmulMap();
+  for (auto i : matmul_map) {
+    if (i.second == MATRIX_C) {
+      tensors.emplace(MATRIX_C, i.first);
+    } else if (i.second == MATRIX_A) {
+      tensors.emplace(MATRIX_A, i.first);
+    } else if (i.second == MATRIX_B) {
+      tensors.emplace(MATRIX_B, i.first);
+    } else if (i.second == MATRIX_ELSE) {
+      tensors.emplace(MATRIX_ELSE, i.first);
     }
   }
   return tensors;
