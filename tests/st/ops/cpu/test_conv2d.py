@@ -49,7 +49,7 @@ class TestCase(TestBase):
 
 
 if __name__ == "__main__":
-    os.environ["AKG_NUM_THREADS"] = "8"
+    os.environ["AKG_NUM_THREADS"] = "32"
     default_attrs = {
         "enable_auto_fuse": False,
         "pragma_enable_conv2d_direct": True,

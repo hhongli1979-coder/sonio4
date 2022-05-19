@@ -429,7 +429,7 @@ def conv2d(inputs, attrs):
         batch, ic_outer, i_h, i_w, ic_inner = data.shape
         oc_outer, ic_outer, k_h, k_w, _, oc_inner = weight.shape
 
-        pad_top, pad_bottom, pad_left, pad_right = pad
+        pad_top, pad_bottom, pad_left, pad_right = attrs["pad"]
         s_h, s_w = stride
         d_h, d_w = dilation
         k_h_d = (k_h - 1) * d_h + 1
@@ -470,11 +470,11 @@ def conv2d(inputs, attrs):
 
         return out        
 
-    if attrs.get("process", "cpu") == "cpu":
-        # cpu default
+    if attrs["data_format"] == "NC1HWC0":
+        # cpu: direct algorithm
         return conv2d_nchwc_cpu(inputs, attrs)
     else:
-        # gpu
+        # gpu: tensorcore impl
         return conv2d_nhwc_gpu(inputs, attrs)
 
 @tvm.register_func("CumSum")
