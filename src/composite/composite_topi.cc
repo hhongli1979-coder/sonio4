@@ -318,7 +318,15 @@ TVM_REGISTER_GLOBAL("ReduceSum").set_body([](TVMArgs args, TVMRetValue *rv) {
   CHECK(attrs.count("keep_dims"));
   air::Array<air::Integer> axis = ArrayOrInt(attrs["axis"]);
   auto keepdims = static_cast<bool>(ir::GetInt32Const(Downcast<Expr>(attrs["keep_dims"])));
-  auto call = [&axis, &keepdims](const air::Tensor &tensor) { return topi::sum(tensor, axis, keepdims); };
+  auto call = [&axis, &keepdims](const air::Tensor &tensor) {
+    if (tensor->dtype ==  air::Float(BIT16)) {
+      auto data_float = topi::cast(tensor, air::Float(BIT32));
+      auto res_float = topi::sum(data_float, axis, keepdims);
+      auto res_half = topi::cast(res_float, air::Float(BIT16));
+      return res_half;
+    }
+    return topi::sum(tensor, axis, keepdims);
+  };
   TOPI_ONE_INPUT_CALL(args, rv, call);
 });
 
