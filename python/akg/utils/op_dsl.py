@@ -234,6 +234,17 @@ def transpose_str(inputs, output, attr):
         output[0]['tensor_name'], get_input(inputs[0][0]), axes)
     return s
 
+def concat_str(inputs, output, attr):
+    # print(inputs, output, attr)
+    if(len(inputs[0]) < 2):
+        s = '{} = {}'.format(output, )
+    axis = get_attr(attr, 'axis')
+    inputs_list = []
+    for i in range(len(inputs[0])):
+        inputs_list.append(get_input(inputs[0][i]))
+    s = '{} = np.concatenate(({}), axis={})'.format(output[0]['tensor_name'], ', '.join(inputs_list), axis)
+    return s
+    
 
 def trans_data_two2fractal(input_, src_format, dst_format):
     """two2fractal"""
@@ -788,4 +799,5 @@ op_dsl = {
                                                   output[0]['tensor_name'], get_input(inputs[0][0]),
                                                   get_input(inputs[1][0]), get_input(inputs[2][0]),
                                                   get_attr(attr, "dense_shape")),
+    "Concat": lambda inputs, output, attr: concat_str(inputs, output, attr)
 }
