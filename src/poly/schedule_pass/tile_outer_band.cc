@@ -76,8 +76,7 @@ isl::schedule TileOuterBand::Run(isl::schedule sch) {
   }
 
   auto map_before_tile = sch.get_map();
-  if (final_schedule.get_map().is_equal(map_before_tile) &&
-    scop_info_.user_config_.GetConsiderCoincidence()) {
+  if (final_schedule.get_map().is_equal(map_before_tile) && scop_info_.user_config_.GetConsiderCoincidence()) {
     if (scop_info_.user_config_.GetTarget() == TARGET_CCE) {
       scop_info_.analysis_result_.SetRestartPassName(RestartPassName::TILE_OUTER_BAND);
     } else {
@@ -109,9 +108,8 @@ isl::schedule TileOuterBand::TileOuterBandHelper(const isl::schedule sch,
 
 bool TileOuterBand::SubtreeHasPermutableBands(const isl::schedule_node &node) {
   bool all_non_permutable = false;
-  all_non_permutable = node.every_descendant([&, this](const isl::schedule_node &node) -> bool {
-    return BoolNot(IsPermutable(node));
-  });
+  all_non_permutable =
+    node.every_descendant([&, this](const isl::schedule_node &node) -> bool { return BoolNot(IsPermutable(node)); });
 
   return BoolNot(all_non_permutable);
 }
@@ -1442,20 +1440,23 @@ isl::schedule_node TileOuterBand::TileGemmOperatorForCpu(const isl::schedule_nod
     return orig_node;
   }
 
+  size_t seq_start_depth = seq_node.get_tree_depth();
   for (size_t i = 0; i < seq_node.n_children(); ++i) {
     node = seq_node.child(i);
     if (!node.isa<isl::schedule_node_filter>()) {
       continue;
     }
     bool is_gemm = IsContainReduceStatement(node);
-    node = node.child(0);
-
-    if (is_gemm) {
-      node = node.insert_mark(TENSOR_C);
-    } else {
-      node = TileElementWiseForCpu(node);
+    if (!is_gemm) {
+      continue;
     }
-    seq_node = node.parent().parent();
+    node = node.child(0);
+    node = InsertEmptyPermutableBand(node).child(0);
+    node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_B).child(0);
+    node = IsolateTilesForCpu(node, TILE_WITH_C0);
+    node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_A);
+    node = node.child(0).insert_mark(TENSOR_C);
+    seq_node = node.ancestor(node.get_tree_depth() - seq_start_depth);
   }
 
   return node.ancestor(node.get_tree_depth() - start_depth);
@@ -1474,7 +1475,6 @@ isl::schedule_node TileOuterBand::TileGemmBandNodeForCpu(const isl::schedule_nod
 
   node = node.child(0);
   node = is_insert_mark ? node.child(0) : node;
-  node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER).child(0);
 
   return node;
 }
