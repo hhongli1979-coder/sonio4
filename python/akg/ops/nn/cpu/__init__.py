@@ -14,3 +14,4 @@
 
 from .conv2d import conv2d_nchwc
 from .depthwise_conv2d import depthwise_conv2d_nchwc
+from .layout_transform import layout_transform
