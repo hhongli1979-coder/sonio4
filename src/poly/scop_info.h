@@ -109,11 +109,11 @@ struct MappingCfg {
   }
   std::pair<std::string, int> GetAt(std::string cfg_name) {
     std::pair<std::string, int> fixed_pos_cfg = {};
-    if (cfg_name.find(T0) != std::string::npos || cfg_name.find(B0) != std::string::npos) {
+    if (IsEndsWith(cfg_name, T0) || IsEndsWith(cfg_name, B0)) {
       fixed_pos_cfg = GetX();
-    } else if (cfg_name.find(T1) != std::string::npos || cfg_name.find(B1) != std::string::npos) {
+    } else if (IsEndsWith(cfg_name, T1) || IsEndsWith(cfg_name, B1)) {
       fixed_pos_cfg = GetY();
-    } else if (cfg_name.find(T2) != std::string::npos || cfg_name.find(B2) != std::string::npos) {
+    } else if (IsEndsWith(cfg_name, T2) || IsEndsWith(cfg_name, B2)) {
       fixed_pos_cfg = GetZ();
     } else {
       bool is_find = false;
