@@ -141,6 +141,7 @@ void Emitter::EmitTopi(const Provide *op, const Array<NodeRef> &real_inputs) {
       if (op_name_ == "Assign") {
         EmitAssign(t, real_inputs[0]);
       }
+      std::cout << "topi!!: " << op->func->func_name() << " = " << op_name_ << "(" << op->value << ")" << std::endl;
       if (inplace_relation_.size() == 1) {
         auto input_index = inplace_relation_[0][1];
         CHECK_LT(input_index, real_inputs.size())

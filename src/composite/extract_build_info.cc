@@ -122,6 +122,7 @@ void CollectIsolatedInplaceTensor(BuildOpt &opt) {
 }
 
 void CollectBuildInfo(BuildInfo &info) {
+  std::cout << "info!! :" << info << std::endl;
   DumpBuildInfo(info);
   CollectIsolatedInplaceTensor(info.opt);
   CollectBinds(info);
