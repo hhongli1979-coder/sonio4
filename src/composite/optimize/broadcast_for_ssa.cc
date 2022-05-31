@@ -98,6 +98,7 @@ std::vector<FuncRefSet> NormalizeSames(const FuncRefMap &sames) {
 }
 
 Stmt BroadcastForSSA(const Stmt &s, BuildInfo *info) {
+  std::cout << "before ssa: " << s << std::endl;
   auto outputs = info->opt.output_funcs;
   std::vector<FuncRefSet> sames_vec = NormalizeSames(info->opt.sames);
   auto stmt = NormalizeOutput(info, sames_vec).Mutate(s);
@@ -125,6 +126,8 @@ Stmt BroadcastForSSA(const Stmt &s, BuildInfo *info) {
       }
     }
   }
-  return Block::make(stmts);
+  auto res = Block::make(stmts);
+  std::cout << "after ssa: " << res << std::endl;
+  return res;
 }
 }  // namespace akg
