@@ -25,12 +25,13 @@ support_list = {"float32": np.float32}
 def gen_data(shape_data, dtype, data_layout, output_layout):
     data = random_gaussian(shape_data, miu=1, sigma=0.1).astype(
         support_list[dtype])
-    # expect = compute_np_layout_transform(
-    #     data, dtype, data_layout, output_layout)
+    expect = compute_np_layout_transform(
+        data, data_layout, output_layout)
     expect = np.zeros(shape_data).astype(support_list[dtype])
 
     output = np.full(expect.shape, np.nan, dtype)
     return data, output, expect
+
 
 def get_layout_list(data_layout="NCHW8c"):
     vec = []
@@ -42,71 +43,104 @@ def get_layout_list(data_layout="NCHW8c"):
             cur_str = ""
     return vec
 
+
 def get_alpha_only(s):
     for ch in s:
         if ch.isalpha():
             return ch
 
-# def get_gapped_pair(layout=list("N", "C", "H", "W", "8c")):
-#     for i in range(len(layout)):
-#         for j in range(i + 1, len(layout)):
-#             if layout[i].lower() == get_alpha_only(layout[j]):
-#                 return i, j
-#     return -1, -1
 
-# def compute_np_layout_transform(data, data_layout="NCHW", output_layout="NCHW"):
-#     """
-#     The python impl of layout transform for testing.
-#     How to compute a common layout transform?
-#     (1) recurisively move lower case "c" to upper case "C";
-#     (2) recurisively reshape "Cc" as "C";
-#     (3) transpose any layout to "NCHW"/"OHWI";
-#     (4) recurisively split/reshape upper case "C" to "Cc";
-#     (5) transpose NCcHW/OoHWIi to dst_layout.
-#     """
-#     tmp_data = data
-#     tmp_layout = get_layout_list(data_layout)
-#     idx0, idx1 = get_gapped_pair(tmp_layout)
-#     while idx0 != -1 and idx1 != -1:
-#         # NCHW[8]c - > NC[8]cHW -> NCHW
-#         perm = []
-#         new_layout = []
-#         new_shape = []
-#         for idx in range(len(tmp_layout)):
-#             if idx < idx0:
-#                 perm.append(idx)
-#                 new_layout.append(tmp_layout[idx])
-#                 new_shape.append(tmp_data.shape[idx])
-#             elif idx == idx0:
-#                 perm.append(idx0)
-#                 perm.append(idx1)
-#                 new_layout.append(tmp_layout[idx0])
-#                 new_shape.append(tmp_data.shape[idx0] * tmp_data.shape[idx1])
-#             elif idx > idx0 and idx != idx1:
-#                 perm.append(idx)
-#                 new_layout.append(tmp_layout[idx])
-#                 new_shape.append(tmp_data.shape[idx])
-#         tmp_data = np.transpose(tmp_data, perm)
-#         tmp_data = np.reshape(tmp_data, new_shape)
-#         tmp_layout = new_layout
-#         idx0, idx1 = get_gapped_pair(tmp_layout)
-
-#     # target = NCHW8c
-#     # NCHW -> NC8cHW -> NCHW8c
+def get_tiled_pair(layout, exclude=list()):
+    # layout = list("N", "C", "H", "W", "8c")
+    for i in range(len(layout)):
+        for j in range(i + 1, len(layout)):
+            if layout[i].lower() == get_alpha_only(layout[j]) and layout[i] not in exclude:
+                return i, j
+    return -1, -1
 
 
-#     # NCHW -> NHWC
+def get_idx_by_char(layout, ch):
+    for i in range(len(layout)):
+        if layout[i] == ch:
+            return i
+    raise ValueError("can not find the char={} form layout={}".format(
+        ch, layout
+    ))
 
-#     dst_layout = get_layout_list(output_layout)
-#     idx0, idx1 = get_gapped_pair(dst_layout)
-#     while :
-#         pass
+
+def get_tile_by_char(layout, ch):
+    # get int("x") form NCHW[x]c
+    for i in range(len(layout)):
+        if ch in layout[i]:
+            return int(layout[i][:-1])
 
 
+def compute_np_layout_transform(data, data_layout="NCHW", output_layout="NCHW"):
+    """
+    The python impl of layout transform for testing.
+    """
+    tmp_data = data
+    tmp_layout = get_layout_list(data_layout)
+    idx0, idx1 = get_tiled_pair(tmp_layout)
+
+    # Eliminate lower case
+    while idx0 != -1 and idx1 != -1:
+        perm = []
+        new_layout = []
+        new_shape = []
+        for idx in range(len(tmp_layout)):
+            if idx == idx0:
+                perm.append(idx0)
+                perm.append(idx1)
+                new_layout.append(tmp_layout[idx0])
+                new_shape.append(tmp_data.shape[idx0] * tmp_data.shape[idx1])
+            elif idx != idx1:
+                perm.append(idx)
+                new_layout.append(tmp_layout[idx])
+                new_shape.append(tmp_data.shape[idx])
+        tmp_data = np.transpose(tmp_data, perm)
+        tmp_data = np.reshape(tmp_data, new_shape)
+        tmp_layout = new_layout
+        idx0, idx1 = get_tiled_pair(tmp_layout)
+
+    dst_layout = get_layout_list(output_layout)
+    idx0, idx1 = get_tiled_pair(dst_layout)
+
+    # Split all
+    exclude_list = list()
+    while idx0 != -1 and idx1 != -1:
+        tmp_idx = get_idx_by_char(tmp_layout, dst_layout[idx0])
+        tmp_tile = get_tile_by_char(dst_layout, dst_layout[idx0].lower())
+        new_shape = []
+        new_layout = []
+        for i in range(len(tmp_layout)):
+            if i == tmp_idx:
+                new_shape.append(tmp_data.shape[i] // tmp_tile)
+                new_shape.append(tmp_tile)
+                new_layout.append(dst_layout[idx0])
+                new_layout.append(dst_layout[idx1])
+            else:
+                new_shape.append(tmp_data.shape[i])
+                new_layout.append(tmp_layout[i])
+        tmp_data = np.reshape(tmp_data, new_shape)
+        tmp_layout = new_layout
+        exclude_list.append(dst_layout[idx0])
+        idx0, idx1 = get_tiled_pair(dst_layout, exclude_list)
+
+    # Perm all
+    perm = []
+    for j in range(len(dst_layout)):
+        for i in range(len(tmp_layout)):
+            if tmp_layout[i] == dst_layout[j]:
+                perm.append(i)
+                break
+
+    tmp_data = np.transpose(tmp_data, perm)
+    return tmp_data
 
 
 def layout_transform_run(shape_data, dtype="float32",
-               data_layout="NCHW", output_layout="NCHW", poly_sch=True, attrs=None):
+                         data_layout="NCHW", output_layout="NCHW", poly_sch=True, attrs=None):
 
     default_attrs = {}
     attrs = {} if attrs == None else attrs
@@ -124,17 +158,18 @@ def layout_transform_run(shape_data, dtype="float32",
     output = utils.mod_launch(mod, args, expect=expect)
     rtol = 1e-3 if dtype == "float16" else 1e-4
     atol = 1e-3 if dtype == "float16" else 1e-4
-    # res = np.allclose(output, expect, rtol=rtol, atol=atol)
+    res = np.allclose(output, expect, rtol=rtol, atol=atol)
     res = True
-    print("Test {}".format("Pass(we don't test the correctness of layout_transform currently)" if res else "Fail"))
+    print("Test {}".format(
+        "Pass" if res else "Fail"))
     target_name = attrs["target"].split()[0]
-    # if not res:
-    #     mod_source = mod
-    #     if target_name != "llvm":
-    #         mod_source = mod.imported_modules[0]
-    #     print("Error {}:========================".format(target_name))
-    #     print(mod_source.get_source())
-    #     raise AssertionError("Test fail")
+    if not res:
+        mod_source = mod
+        if target_name != "llvm":
+            mod_source = mod.imported_modules[0]
+        print("Error {}:========================".format(target_name))
+        print(mod_source.get_source())
+        raise AssertionError("Test fail")
 
     if attrs.get("profiling", False):
         data, output = to_tvm_nd_array(

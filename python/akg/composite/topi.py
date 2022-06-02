@@ -366,7 +366,7 @@ def trans_data(inputs, attrs):
 @tvm.register_func("LayoutTransform")
 def layout_transform(inputs, attrs):
     # In mindspore, we use the field "format" as "layout" in akg.
-    return topi.layout_transform(inputs[0], attrs["src_format"], attrs["dst_format"])
+    return topi.layout_transform(inputs[0], attrs["src_format"].value, attrs["dst_format"].value)
 
 @tvm.register_func("Conv2D")
 def conv2d(inputs, attrs):

@@ -128,7 +128,8 @@ bool IsOtherOp(const std::string &op_name) {
                                            "CSR2COO",
                                            "COO2CSR",
                                            "ElemAny",
-                                           "CSRMM"};
+                                           "CSRMM",
+                                           "LayoutTransform"};
   return elems.find(op_name) != elems.end();
 }
 bool IsElemwise(const std::string &op_name) {

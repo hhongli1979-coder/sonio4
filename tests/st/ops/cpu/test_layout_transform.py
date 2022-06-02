@@ -49,26 +49,26 @@ class TestCase(TestBase):
 
 
 if __name__ == "__main__":
-    os.environ["AKG_NUM_THREADS"] = "32"
+    os.environ["AKG_NUM_THREADS"] = "8"
     default_attrs = {
         "target": "llvm -mcpu=core-avx2",
         "profiling": True
     }
 
     # tests of performance
-    layout_transform_run((1, 32, 56, 56, 8), "float32", "NCHW8c", "NCHW", True, default_attrs)
-    layout_transform_run((1, 32, 56, 56, 8), "float32", "NCHW8c", "NCHW4c", True, default_attrs)
-    layout_transform_run((1, 32, 56, 56, 8), "float32", "NCHW8c", "NHWC", True, default_attrs)
-    layout_transform_run((12, 32, 56, 56), "float32", "NCHW", "NHWC", True, default_attrs)
+    layout_transform_run((1, 32, 56, 56, 8), "float32",
+                         "NCHW8c", "NCHW", True, default_attrs)
+    layout_transform_run((1, 32, 56, 56, 8), "float32",
+                         "NCHW8c", "NCHW4c", True, default_attrs)
+    layout_transform_run((1, 32, 56, 56, 8), "float32",
+                         "NCHW8c", "NHWC", True, default_attrs)
 
+    layout_transform_run((128, 32, 7, 7), "float32",
+                         "OHWI", "OIHW", True, default_attrs)
+    layout_transform_run((128, 7, 7, 32), "float32", "OHWI",
+                         "OIHW8i4o", True, default_attrs)
+    layout_transform_run((16, 4, 7, 7, 8, 8), "float32",
+                         "OIHW8i8o", "OHWI", True, default_attrs)
 
-# layout_transform dsl example:
-#
-# import akg
-# import tvm
-
-# x = akg.tvm.placeholder((1, 64, 56, 56), name = "x")
-# weight = akg.tvm.placeholder((64, 64, 3, 3), name = "weight")
-
-# x_pack = akg.topi.layout_transform(x, "NCHW", "NCHW8c")
-# weight_pack = akg.topi.layout_transform(weight, "OIHW", "OIHW8i8o")
+    # BUG?这个没有开并行？
+    # layout_transform_run((12, 32, 56, 56), "float32", "NCHW", "NHWC", True, default_attrs)
