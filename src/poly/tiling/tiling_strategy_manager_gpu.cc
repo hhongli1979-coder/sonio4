@@ -541,9 +541,9 @@ void ReduceStrategy::UpdateAxes(int possible_blocks, int default_elem_per_thread
 
 void ReduceStrategy::CollectReduceAxesInfo() {
   for (auto axis : reduce_axes_) {
-    total_reduce_size_ *= axis->extent_val;
+    total_reduce_size_ *= axis->GetExtentSize();
     if (axis->block_constraints.map_extent_ == 0) {
-      possible_reduce_blocks_ *= axis->extent_val;
+      possible_reduce_blocks_ *= axis->GetExtentSize();
     } else {
       possible_reduce_blocks_ *= axis->block_constraints.map_extent_;
     }
@@ -556,9 +556,9 @@ void ReduceStrategy::CollectReduceAxesInfo() {
 
 void ReduceStrategy::CollectInjectiveAxesInfo() {
   for (auto axis : injective_axes_) {
-    total_injective_size_ *= axis->extent_val;
+    total_injective_size_ *= axis->GetExtentSize();
     if (axis->block_constraints.map_extent_ == 0) {
-      possible_injective_blocks_ *= axis->extent_val;
+      possible_injective_blocks_ *= axis->GetExtentSize();
     } else {
       possible_injective_blocks_ *= axis->block_constraints.map_extent_;
     }
@@ -636,7 +636,8 @@ void ReduceStrategy::AkgReduceLibStrategyOnGpu(int band_index) {
       ? std::max(
           std::min<int>(proposal, ((possible_blocks / SafeDivisor(min_blocks) + 1) / binary_factor_) * binary_factor_),
           1)
-      : IsHalfReduce() ? double_warp_size_ : static_cast<int>(SpItemPerThread::FULL);
+    : IsHalfReduce() ? double_warp_size_
+                     : static_cast<int>(SpItemPerThread::FULL);
   UpdateAxes(possible_blocks, default_elem_per_thread);
 }
 
@@ -1084,7 +1085,7 @@ void GpuStrategy::BuildAxesQueue() {
     if (axis == this->analyzer_->RootAxis() || axis->index != band_index_) {
       return;
     }
-    int extent = static_cast<int>(axis->extent_val);
+    int extent = static_cast<int>(axis->GetExtentSize());
 
     // When vectorization is enabled, make sure non-vectorization axes' c0 tile equals to 1
     if (current_outer_bn_->enable_vectorization) {
@@ -1098,9 +1099,9 @@ void GpuStrategy::BuildAxesQueue() {
 
     // init map extent to shape if they are not modified by other constraints
     axis->block_constraints.map_extent_ =
-      axis->block_constraints.map_extent_ == 0 ? axis->extent_val : axis->block_constraints.map_extent_;
+      axis->block_constraints.map_extent_ == 0 ? axis->GetExtentSize() : axis->block_constraints.map_extent_;
     axis->thread_constraints.map_extent_ =
-      axis->thread_constraints.map_extent_ == 0 ? axis->extent_val : axis->thread_constraints.map_extent_;
+      axis->thread_constraints.map_extent_ == 0 ? axis->GetExtentSize() : axis->thread_constraints.map_extent_;
     if (!axis->mc_sup &&
         (!analyzer_->scop_info_.analysis_result_.GetUseGpuReduceLib() || template_ == Template::PARTIAL_ELEM)) {
       axis->block_constraints.map_extent_ = 1;
@@ -1125,7 +1126,8 @@ void GpuStrategy::SkipMapping(TileAxis *axis, int64_t shape, std::stringstream &
   auto tile = inner_dim < thread_dim ? elem_per_thread_[inner_dim] : 1;
   tile = tile == static_cast<int64_t>(SpItemPerThread::AUTO)
            ? std::min(axis->thread_constraints.item_process_, max_elem_per_thread_)
-           : tile == static_cast<int64_t>(SpItemPerThread::FULL) ? std::min(shape, max_elem_per_thread_) : 1;
+         : tile == static_cast<int64_t>(SpItemPerThread::FULL) ? std::min(shape, max_elem_per_thread_)
+                                                               : 1;
   CHECK(axis->c1_constraints.tile_min_.as<IntImm>() && axis->c1_constraints.tile_extent_.as<IntImm>());
   auto tile_min = axis->c1_constraints.tile_min_.as<IntImm>()->value;
   auto tile_extent = axis->c1_constraints.tile_extent_.as<IntImm>()->value;
@@ -1410,12 +1412,12 @@ void GpuStrategy::InnerThreadOuterBlock(bool write_cfg) {
       ++block_count_;
     }
 
-    auto extent = axis->extent_val;
+    auto extent = axis->GetExtentSize();
     auto thread_size = axis->thread_constraints.map_extent_;
     auto upper = std::max<int64_t>(static_cast<int64_t>(ceil(static_cast<float>(extent) / SafeDivisor(use))), 1);
     CHECK(axis->c1_constraints.tile_min_.as<IntImm>());
     bool partial_block_and_thread = (axis->c1_constraints.tile_min_.as<IntImm>()->value > upper) && (use > thread_size);
-    if (!use_shared_mem_ && axis->forbid_iso && axis->extent_val % upper != 0) {
+    if (!use_shared_mem_ && axis->forbid_iso && axis->GetExtentSize() % upper != 0) {
       axis->TileRestrainToSingleValue(thread_size, TileLevel::CACHE1);
     } else if (partial_block_and_thread) {
       axis->TileRestrainToSingleValue(upper, TileLevel::CACHE1);
@@ -1479,7 +1481,7 @@ int64_t GpuStrategy::ApplyCustomTile(TileAxis *axis, size_t inner_dim, int64_t t
 
 int64_t GpuStrategy::TileAfterThreadMapping(TileAxis *axis, size_t inner_dim, int64_t thread_size, const int64_t item) {
   std::stringstream ss;
-  auto shape = axis->extent_val;
+  auto shape = axis->GetExtentSize();
   CHECK(axis->c1_constraints.tile_min_.as<IntImm>() && axis->c1_constraints.tile_mod_.as<IntImm>() &&
         axis->c1_constraints.tile_extent_.as<IntImm>());
   auto tile_min = axis->c1_constraints.tile_min_.as<IntImm>()->value;
@@ -1614,7 +1616,7 @@ int64_t GpuStrategy::AlignThreadToShape() {
   auto total_threads = std::accumulate(thread_cfg_.begin(), thread_cfg_.end(), 1, std::multiplies<int>());
   for (size_t i = 0; i < injective_axes_.size(); ++i) {
     auto axis = injective_axes_[i];
-    auto shape = axis->extent_val;
+    auto shape = axis->GetExtentSize();
     CHECK(axis->c1_constraints.tile_extent_.as<IntImm>());
     auto tile_size = axis->c1_constraints.tile_extent_.as<IntImm>()->value;
     auto thread_size = axis->thread_constraints.map_extent_;
@@ -1695,7 +1697,7 @@ void GpuStrategy::InjectiveSpeedup() {
       return;
     }
     (void)injective_axes_.emplace_back(axis);
-    problem_size *= static_cast<int>(axis->extent_val);
+    problem_size *= static_cast<int>(axis->GetExtentSize());
     curr_elem_size *= axis->thread_constraints.item_process_;
   });
 
@@ -1711,8 +1713,9 @@ void GpuStrategy::InjectiveSpeedup() {
   auto parallel_size = GetProposalParallelSize(problem_size);
   auto proposal_blocks = parallel_size.first;
   auto proposal_threads = parallel_size.second;
-  auto proposal_elem_per_thread =
-    coaleasced_size < warp_sizes_ ? 1 : total_blocks < proposal_blocks * 8 ? min_elem_for_io_bound_ : 8;
+  auto proposal_elem_per_thread = coaleasced_size < warp_sizes_        ? 1
+                                  : total_blocks < proposal_blocks * 8 ? min_elem_for_io_bound_
+                                                                       : 8;
   proposal_elem_per_thread = proposal_elem_per_thread / SafeDivisor(curr_elem_size);
   CHECK(proposal_threads != 0 && total_blocks != 0);
   int64_t shrinked_threads =
@@ -1801,7 +1804,7 @@ const void GpuStrategy::TransposeSpeedup() {
         return;
       }
       (void)axes.emplace_back(axis);
-      problem_size *= static_cast<int>(axis->extent_val);
+      problem_size *= static_cast<int>(axis->GetExtentSize());
       if (find(inner_axes.begin(), inner_axes.end(), axis) != inner_axes.end()) {
         curr_size *= tranpose_tiling_constraints_;
       }
@@ -1843,7 +1846,7 @@ void GpuStrategy::PadSpeedup() {
     if (axis == analyzer_->RootAxis() || axis->range_extent.as<IntImm>() == nullptr || axis->index != band_index_) {
       return;
     }
-    problem_size *= axis->extent_val;
+    problem_size *= axis->GetExtentSize();
     (void)axes.emplace_back(axis);
   });
   auto coef = std::max<int64_t>(
@@ -1853,7 +1856,7 @@ void GpuStrategy::PadSpeedup() {
   for (size_t i = axes.size() - 1; i > 0; --i) {
     auto axis = axes[i];
     axis->thread_constraints.item_process_ =
-      std::max<int64_t>(min_elem_for_io_bound_, TilingAnalyzer::FindDivisibleTilingFactor(coef, axis->extent_val));
+      std::max<int64_t>(min_elem_for_io_bound_, TilingAnalyzer::FindDivisibleTilingFactor(coef, axis->GetExtentSize()));
     CHECK(axis->thread_constraints.item_process_ != 0);
     coef = std::max<int64_t>(1, coef / SafeDivisor(axis->thread_constraints.item_process_));
     ss << "axis " << axis->index << "_" << axis->dim_axis
@@ -1875,8 +1878,8 @@ void GpuStrategy::BroadcastSpeedup() {
       return;
     }
     ++depth;
-    fused_size_ = axis->extent_val;
-    problem_size *= axis->extent_val;
+    fused_size_ = axis->GetExtentSize();
+    problem_size *= axis->GetExtentSize();
   });
   auto IncreaseForLoop = [this, &depth, &problem_size, &ss]() {
     TileAxis *first_axis = nullptr;
@@ -1889,7 +1892,7 @@ void GpuStrategy::BroadcastSpeedup() {
       }
       axis->forbid_iso = true;
       if (!axis->HasAttr(AT_BROADCAST_INNERMOST_AXIS) && depth != 1 &&
-          axis->extent_val > min_elem_for_io_bound_ * max_elem_per_thread_) {
+          axis->GetExtentSize() > min_elem_for_io_bound_ * max_elem_per_thread_) {
         return;
       }
       if (first_axis == nullptr) {
@@ -1908,9 +1911,9 @@ void GpuStrategy::BroadcastSpeedup() {
        << " vec size " << vectorizaed_size;
 
     if (axis != nullptr && (!axis->HasAttr(AT_VECTORIZED) || !current_outer_bn_->enable_vectorization)) {
-      auto min_aligned = analyzer_->FindDivisibleTilingFactor(min_elem_for_io_bound_, axis->extent_val);
+      auto min_aligned = analyzer_->FindDivisibleTilingFactor(min_elem_for_io_bound_, axis->GetExtentSize());
       auto coef = current_outer_bn_->enable_vectorization ? 1 : double_;
-      auto max_aligned = analyzer_->FindDivisibleTilingFactor(coef * min_elem_for_io_bound_, axis->extent_val);
+      auto max_aligned = analyzer_->FindDivisibleTilingFactor(coef * min_elem_for_io_bound_, axis->GetExtentSize());
       if (max_aligned > 1 &&
           problem_size >= parallel_size.first * parallel_size.second * vectorizaed_size * max_aligned) {
         axis->thread_constraints.item_process_ = max_aligned;
@@ -2344,8 +2347,8 @@ void CsrStrategy::AddGpuConstraint() {
     }
     auto nodes_per_block = std::min(max_nodes_per_block, GPU_CSR_BEST_NUM_NODES_PER_BLOCK);
     nodes_per_block = std::max(1, nodes_per_block);
-    outer_axis->block_constraints.map_extent_ =
-      std::ceil(static_cast<double>(outer_axis->extent_val) / feat_len / nodes_per_block);
+    outer_axis->block_constraints.map_extent_ = std::ceil(static_cast<double>(outer_axis->GetExtentSize()) /
+                                                          SafeDivisor(feat_len) / SafeDivisor(nodes_per_block));
     outer_axis->thread_constraints.map_extent_ = feat_len * nodes_per_block;
     // For inner axis
     CHECK(analyzer_->scop_info_.analysis_result_.IsCsrDynamicExtent(inner_axis->range_extent));
@@ -2396,15 +2399,15 @@ void CsrStrategy::AddGpuConstraint() {
     } else {
       if (index_mapping.count(axis->dim_axis)) {
         auto prev_mapping = index_mapping[axis->dim_axis];
-        if (axis->extent_val > prev_mapping) {
-          auto additional_mapping = static_cast<int64_t>(
-            std::ceil(static_cast<float>(axis->extent_val) / prev_mapping));
+        if (axis->GetExtentSize() > prev_mapping) {
+          auto additional_mapping =
+            static_cast<int64_t>(std::ceil(static_cast<float>(axis->GetExtentSize()) / prev_mapping));
           additional_mapping = std::clamp<int64_t>(additional_mapping, 1, available_threads);
           available_threads /= SafeDivisor(additional_mapping);
           index_mapping[axis->dim_axis] = prev_mapping * additional_mapping;
         }
       } else {
-        auto thread_num = std::min(axis->extent_val, available_threads);
+        auto thread_num = std::min(axis->GetExtentSize(), available_threads);
         available_threads /= SafeDivisor(thread_num);
         index_mapping[axis->dim_axis] = thread_num;
       }
@@ -2424,7 +2427,7 @@ void CountStrategy::AddGpuConstraint() {
     }
     if (count_axes.count(axis)) {
       axis->thread_constraints.map_extent_ = 1;
-      axis->block_constraints.map_extent_ = axis->extent_val;
+      axis->block_constraints.map_extent_ = axis->GetExtentSize();
     } else {
       axis->block_constraints.map_extent_ = 1;
     }
@@ -2452,10 +2455,10 @@ void VectorizedStrategy::AddGpuConstraint() {
       continue;
     }
 
-    auto parallel_size = gpu_strategy.GetProposalParallelSize(axis->extent_val);
+    auto parallel_size = gpu_strategy.GetProposalParallelSize(axis->GetExtentSize());
     auto curr_template = curr_band->template_type;
-    if (axis->extent_val % SafeDivisor(vectorized_size) != 0 ||
-        (axis->extent_val < parallel_size.second * vectorized_size && curr_template != Template::PAD_OP)) {
+    if (axis->GetExtentSize() % SafeDivisor(vectorized_size) != 0 ||
+        (axis->GetExtentSize() < parallel_size.second * vectorized_size && curr_template != Template::PAD_OP)) {
       continue;
     }
     std::stringstream ss;
@@ -2463,10 +2466,10 @@ void VectorizedStrategy::AddGpuConstraint() {
     axis->thread_constraints.map_mod_ = vectorized_size;
     axis->c1_constraints.tile_mod_ = vectorized_size;
     axis->TileRestrainToSingleValue(CastIntToExpr(vectorized_size), TileLevel::CACHE0);
-    if (axis->extent_val < parallel_size.first * parallel_size.second) {
-      auto min_threads = std::min<int64_t>(total_available_thread_, axis->extent_val);
+    if (axis->GetExtentSize() < parallel_size.first * parallel_size.second) {
+      auto min_threads = std::min<int64_t>(total_available_thread_, axis->GetExtentSize());
       axis->thread_constraints.map_extent_ = min_threads / SafeDivisor(vectorized_size);
-    } else if (axis->extent_val > parallel_size.first * parallel_size.second * vectorized_size) {
+    } else if (axis->GetExtentSize() > parallel_size.first * parallel_size.second * vectorized_size) {
       axis->thread_constraints.map_extent_ = total_available_thread_ / SafeDivisor(gpu_strategy.double_);
       axis->thread_constraints.item_process_ = 1;
     }

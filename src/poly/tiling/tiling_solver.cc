@@ -145,7 +145,7 @@ int GpuSolver::CalculateBoxSize(const std::string &name) {
     LOG(WARNING) << "No axis to tile";
     return -1;
   }
-  if (tile_axes[OUTERMOST_AXIS]->extent_val != tensor_shape[OUTERMOST_AXIS]) {
+  if (tile_axes[OUTERMOST_AXIS]->GetExtentSize() != tensor_shape[OUTERMOST_AXIS]) {
     LOG(WARNING) << "Tensor is not mapped to the outermost axis";
     return -1;
   }
@@ -194,7 +194,7 @@ void GpuSolver::TotSpeedup() {
     }
   }
   outermost_tile = std::max(1, TOT_BEST_NUM_PER_BLOCK / current_elem_num);
-  auto axis_range = tile_axes[OUTERMOST_AXIS]->extent_val;
+  auto axis_range = tile_axes[OUTERMOST_AXIS]->GetExtentSize();
   auto use = axis_range / outermost_tile;
   use = axis_range % outermost_tile == 0 ? use : use + 1;
   tile_axes[OUTERMOST_AXIS]->c1_constraints.tile_extent_ = Expr(outermost_tile);
