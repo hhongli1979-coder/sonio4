@@ -72,7 +72,7 @@ TileAxis::TileAxis(const Expr &l1_size, const Expr &l0_size, const std::string &
   }
 }
 
-int64_t GetExtentVal(Expr &range_extent, TilingAnalyzer *analyzer) {
+Expr GetExtentVal(Expr &range_extent, TilingAnalyzer *analyzer) {
   if (analyzer->scop_info_.analysis_result_.IsCsrDynamicExtent(range_extent)) {
     return std::max(1, analyzer->scop_info_.user_config_.GetCsrThreadNum());
   }
@@ -80,7 +80,12 @@ int64_t GetExtentVal(Expr &range_extent, TilingAnalyzer *analyzer) {
   if (extent != nullptr) {
     return extent->value;
   }
-  return MIN_TILE;
+  return range_extent;
+}
+
+int64_t TileAxis::GetExtentSize() {
+  CHECK(extent_val.as<IntImm>());
+  return extent_val.as<IntImm>()->value;
 }
 
 void TileAxis::LinkToLoop(const For *loop) {
@@ -268,7 +273,7 @@ void TileAxis::TileRestrainToSingleValue(const Expr &value, TileLevel level) {
 
 void TileAxis::TileRestrainEntire(TileLevel level) {
   if (level == CACHE1) {
-    Expr extent = this->range_extent;
+    Expr extent = this->extent_val;
     if (this->HasAttr(AT_SHIFT)) extent = this->c1_constraints.tile_extent_;
     this->c1_constraints.tile_min_ = extent;
     this->c1_constraints.tile_extent_ = extent;

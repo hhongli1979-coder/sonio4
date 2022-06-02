@@ -16,6 +16,7 @@
 #ifndef POLY_TILING_ANALYZER_H_
 #define POLY_TILING_ANALYZER_H_
 
+#include <cstdint>
 #include <vector>
 #include <deque>
 #include <memory>
@@ -196,7 +197,7 @@ class TileAxis {
   std::unordered_map<std::string, std::vector<int>> data_size;
   int64_t range_min;
   Expr range_extent;
-  int64_t extent_val;
+  Expr extent_val;
   Constraint c1_constraints;
   Constraint c0_constraints;
   MappingConstraint block_constraints;
@@ -257,6 +258,7 @@ class TileAxis {
   void InsertC1CandFactor(const Expr &f);
   void InsertC0CandFactor(const Expr &f);
   void DumpAxis(bool on_screen = false);
+  int64_t GetExtentSize();
 
  private:
   TilingAnalyzer *analyzer_{nullptr};
