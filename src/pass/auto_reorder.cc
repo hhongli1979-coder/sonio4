@@ -17,16 +17,18 @@
 #include "tvm.h"
 #include "pass/utils.h"
 
+static constexpr int ATTR_SIZE = 2;
+
 namespace akg {
 namespace ir {
 class FindReduce : public IRVisitor {
  public:
   void Execute(const Stmt &stmt) {
     this->Visit(stmt);
-    if (reduce_arr_.size() == 2) {
+    if (reduce_arr_.size() == ATTR_SIZE) {
       this->SelectSameReduce();
     }
-    if (output_arr_.size() == 2) {
+    if (output_arr_.size() == ATTR_SIZE) {
       this->SelectSameOutput();
     }
   }
@@ -52,7 +54,9 @@ class FindReduce : public IRVisitor {
     if (!arr.empty()) {
       auto target = arr.front();
       set.insert(target);
-      for (auto it = arr.begin() + 1; it != arr.end(); it++) {
+      auto begin = arr.begin();
+      if (begin != arr.end()) { begin++; }
+      for (auto it = begin; it != arr.end(); it++) {
         if (IsSameShape(target, *it)) {
           set.insert(*it);
         }
@@ -84,59 +88,54 @@ class FindReduce : public IRVisitor {
     return nullptr;
   }
 
+  void UpdateOutputAttr(const AttrStmt *op, const Load *load, const Store *store) {
+    if (load == nullptr) { return; }
+    if (store->buffer_var.get() && load->buffer_var.get() && !reduce_arr_.empty() &&
+        store->buffer_var->name_hint + LOCAL_BUF == load->buffer_var->name_hint) {
+      auto reduce_store = ObtainStoreFromAttr(reduce_arr_.back());
+      if (reduce_store && reduce_store->buffer_var.get() &&
+          reduce_store->buffer_var->name_hint == load->buffer_var->name_hint) {
+        if (output_scope_depth_ < 0) {
+          output_scope_depth_ = attr_depth_;
+        }
+        if (attr_depth_ == output_scope_depth_) {
+          output_arr_.push_back(op);
+        }
+      }
+    }
+  }
+
+  void UpdateReduceAndBuffer(const AttrStmt *op, const Store *store) {
+    if (auto add = store->value.as<Add>()) {
+      if (auto load = add->a.as<Load>()) {
+        if (Equal(load->index, store->index) && store->buffer_var.get() && load->buffer_var.get() &&
+            store->buffer_var->name_hint == load->buffer_var->name_hint) {
+          if (reduce_scope_depth_ < 0) {
+            reduce_scope_depth_ = attr_depth_;
+          }
+          if (attr_depth_ == reduce_scope_depth_) {
+            reduce_arr_.push_back(op);
+            buffer_set_.insert(store->buffer_var.get());
+          }
+        }
+      }
+    }
+  }
+
   void Visit_(const AttrStmt *op) final {
     if (auto attr_val = op->value.as<StringImm>()) {
       if (auto store = ObtainStoreFromAttr(op)) {
         // find reduce
         if (buffer_set_.find(store->buffer_var.get()) == buffer_set_.end() && attr_val->value == "vec_binary_add") {
-          if (auto add = store->value.as<Add>()) {
-            if (auto load = add->a.as<Load>()) {
-              if (Equal(load->index, store->index) && store->buffer_var.get() && load->buffer_var.get() &&
-                  store->buffer_var->name_hint == load->buffer_var->name_hint) {
-                if (reduce_scope_depth_ < 0) {
-                  reduce_scope_depth_ = attr_depth_;
-                }
-                if (attr_depth_ == reduce_scope_depth_) {
-                  reduce_arr_.push_back(op);
-                  buffer_set_.insert(store->buffer_var.get());
-                }
-              }
-            }
-          }
+          UpdateReduceAndBuffer(op, store);
         } else if (attr_val->value == "dma_copy") {
           // find corresponding output
-          if (auto load = store->value.as<Load>()) {
-            if (store->buffer_var.get() && load->buffer_var.get() && !reduce_arr_.empty() &&
-                store->buffer_var->name_hint + LOCAL_BUF == load->buffer_var->name_hint) {
-              auto reduce_store = ObtainStoreFromAttr(reduce_arr_.back());
-              if (reduce_store && reduce_store->buffer_var.get() &&
-                  reduce_store->buffer_var->name_hint == load->buffer_var->name_hint) {
-                if (output_scope_depth_ < 0) {
-                  output_scope_depth_ = attr_depth_;
-                }
-                if (attr_depth_ == output_scope_depth_) {
-                  output_arr_.push_back(op);
-                }
-              }
-            }
-          }
+          auto load = store->value.as<Load>();
+          UpdateOutputAttr(op, load, store);
         } else if (attr_val->value == "dma_atomic_add") {
           if (auto add = store->value.as<Add>()) {
-            if (auto load = add->b.as<Load>()) {
-              if (store->buffer_var.get() && load->buffer_var.get() && !reduce_arr_.empty() &&
-                  store->buffer_var->name_hint + LOCAL_BUF == load->buffer_var->name_hint) {
-                auto reduce_store = ObtainStoreFromAttr(reduce_arr_.back());
-                if (reduce_store && reduce_store->buffer_var.get() &&
-                    reduce_store->buffer_var->name_hint == load->buffer_var->name_hint) {
-                  if (output_scope_depth_ < 0) {
-                    output_scope_depth_ = attr_depth_;
-                  }
-                  if (attr_depth_ == output_scope_depth_) {
-                    output_arr_.push_back(op);
-                  }
-                }
-              }
-            }
+            auto load = add->b.as<Load>();
+            UpdateOutputAttr(op, load, store);
           }
         }
       }
@@ -215,10 +214,15 @@ class ExecuteInEachScope : public IRMutator {
  public:
   Stmt Mutate_(const For *op, const Stmt &s) final {
     auto stmt = IRMutator::Mutate_(op, s);
-    if (op->body.as<AttrStmt>() || (op->body.as<Block>() && op->body.as<Block>()->first.as<AttrStmt>())) {
+    if (op->body.as<Block>() || op->body.as<AttrStmt>()) {
+      if (auto block = op->body.as<Block>()) {
+        if (block->first.as<AttrStmt>() != nullptr) {
+          return stmt;
+        }
+      }
       FindReduce find;
       find.Execute(op->body);
-      if (find.reduce_set_.size() == 2 && find.output_set_.size() == 2) {
+      if (find.reduce_set_.size() == ATTR_SIZE && find.output_set_.size() == ATTR_SIZE) {
         stmt = MoveReduce().Execute(stmt, find.reduce_set_, find.output_set_);
       }
     }
@@ -226,9 +230,8 @@ class ExecuteInEachScope : public IRMutator {
   }
 };
 
-Stmt AutoReorder(Stmt stmt) {
-  stmt = ExecuteInEachScope().Mutate(stmt);
-  return stmt;
+Stmt AutoReorder(const Stmt stmt) {
+  return ExecuteInEachScope().Mutate(stmt);
 }
 }  // namespace ir
 }  // namespace akg

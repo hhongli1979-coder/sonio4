@@ -211,7 +211,7 @@ Stmt UnifyAllocate(const Stmt &stmt);
 
 Stmt EliminateAtomicDma(Stmt stmt);
 
-Stmt AutoReorder(Stmt stmt);
+Stmt AutoReorder(const Stmt &stmt);
 
 Stmt BypassL1(const Stmt &stmt);
 
