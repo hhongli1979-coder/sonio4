@@ -789,13 +789,16 @@ std::string GetTensorMark(const std::string &item, ScopInfo &scop_info) {
       (pos = item_tensor_name.find(SHARE_SUFFIX)) != std::string::npos) {
     item_tensor_name = item_tensor_name.erase(pos, item_tensor_name.size() - pos);
   }
+
+  std::string tensor_mark = "";
   if (item_tensor_name == tensors[MATRIX_A]) {
-    return TENSOR_A;
+    tensor_mark = TENSOR_A;
   } else if (item_tensor_name == tensors[MATRIX_B]) {
-    return TENSOR_B;
-  } else {
-    return TENSOR_C;
+    tensor_mark = TENSOR_B;
+  } else if (item_tensor_name == tensors[MATRIX_C]) {
+    tensor_mark = TENSOR_C;
   }
+  return tensor_mark;
 }
 
 isl::schedule_node AdjustAxisPosition(const isl::schedule_node &orig_node, const int orig_pos, const int new_pos) {

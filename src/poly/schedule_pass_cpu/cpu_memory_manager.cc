@@ -97,7 +97,6 @@ void CpuMemoryManager::CreateClusterForOperator(const isl::schedule_node &orig_n
     create_cluster.CreateClusterListForGemm(orig_node, mark_names_);
   } else if (current_outer_bn_->template_type == Template::CONV) {
     // conv operator
-    mark_names_.emplace(PROMOTE_GLOBAL_TO_REGISTER_C);
     mark_names_.emplace(PROMOTE_GLOBAL_TO_REGISTER_AB);
     create_cluster.CreateClusterListForConv(orig_node, mark_names_);
   }
