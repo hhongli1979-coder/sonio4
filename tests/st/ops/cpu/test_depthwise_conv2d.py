@@ -34,6 +34,22 @@ class TestCase(TestBase):
         self.args_default = [
             ("000_case", depthwise_conv2d_run, ((1, 4, 114, 114, 8), (4, 1, 3, 3, 1, 8),
              (1, 1), "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("001_case", depthwise_conv2d_run, ((1, 8, 114, 114, 8), (8, 1, 3, 3, 1, 8), (2, 2),
+                                                "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("002_case", depthwise_conv2d_run, ((1, 16, 58, 58, 8), (16, 1, 3, 3, 1, 8), (1, 1),
+                                                "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("003_case", depthwise_conv2d_run, ((1, 16, 58, 58, 8), (16, 1, 3, 3, 1, 8), (2, 2),
+                                                "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("004_case", depthwise_conv2d_run, ((1, 32, 30, 30, 8), (32, 1, 3, 3, 1, 8), (1, 1),
+                                                "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("005_case", depthwise_conv2d_run, ((1, 32, 30, 30, 8), (32, 1, 3, 3, 1, 8), (2, 2),
+                                                "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("006_case", depthwise_conv2d_run, ((1, 64, 16, 16, 8), (64, 1, 3, 3, 1, 8), (1, 1),
+                                                "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("007_case", depthwise_conv2d_run, ((1, 64, 16, 16, 8), (64, 1, 3, 3, 1, 8), (2, 2),
+                                                "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("008_case", depthwise_conv2d_run, ((1, 128, 9, 9, 8), (128, 1, 3, 3, 1, 8), (1, 1),
+                                                "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
         ]
 
         return True
@@ -48,36 +64,3 @@ class TestCase(TestBase):
         self._log.info("{0} Teardown".format(self.casename))
         super(TestCase, self).teardown()
         return
-
-
-if __name__ == "__main__":
-
-    os.environ["AKG_NUM_THREADS"] = "32"
-    default_attrs = {
-        "enable_auto_fuse": False,
-        "pragma_enable_conv2d_direct": True,
-        "target": "llvm -mcpu=core-avx2",
-        # "profiling": True
-    }
-
-    # NOTE(yanzhi): since we do not apply pad here, we change pad_mode "SAME" to "VALID"
-    # depthwise_conv2d_run((1, 4, 112, 112, 8), (4, 1, 3, 3, 1, 8), (1, 1), "SAME", (1,1), "float32", "NCHWc", "NCHWc", False, default_attrs)
-
-    depthwise_conv2d_run((1, 4, 114, 114, 8), (4, 1, 3, 3, 1, 8), (1, 1),
-                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 8, 114, 114, 8), (8, 1, 3, 3, 1, 8), (2, 2),
-                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 16, 58, 58, 8), (16, 1, 3, 3, 1, 8), (1, 1),
-                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 16, 58, 58, 8), (16, 1, 3, 3, 1, 8), (2, 2),
-                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 32, 30, 30, 8), (32, 1, 3, 3, 1, 8), (1, 1),
-                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 32, 30, 30, 8), (32, 1, 3, 3, 1, 8), (2, 2),
-                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 64, 16, 16, 8), (64, 1, 3, 3, 1, 8), (1, 1),
-                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 64, 16, 16, 8), (64, 1, 3, 3, 1, 8), (2, 2),
-                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)
-    depthwise_conv2d_run((1, 128, 9, 9, 8), (128, 1, 3, 3, 1, 8), (1, 1),
-                         "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True, default_attrs)

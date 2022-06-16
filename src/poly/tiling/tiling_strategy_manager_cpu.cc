@@ -110,7 +110,7 @@ void CpuStrategy::SetParallelTileValue(TileAxis *axis, const int64_t axis_size, 
     parallel_num = evaluate_num;
   }
   int64_t tile_value = axis_size / parallel_num;
-  if (tile_value < min_unroll_num_) {
+  if (tile_value < min_unroll_num_ && is_unroll_axis) {
     tile_value = std::min(axis_size, static_cast<int64_t>(min_unroll_num_));
     c0_tile_value = tile_value;
   }
@@ -151,7 +151,7 @@ void CpuStrategy::SetConv2dTileValue(int index) {
   1. ow_shape % ow_tile == 0
   2. ow_tile is smaller than simd length */
   int64_t ow_tile = 1;
-  for (auto t = std::min((int64_t)16, ow_shape); t >= 1; t--) {
+  for (auto t = std::min((int64_t)31, ow_shape); t >= 1; t--) {
     if (ow_shape % t == 0) {
       ow_tile = t;
       break;

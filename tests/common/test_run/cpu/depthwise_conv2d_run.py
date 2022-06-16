@@ -67,16 +67,11 @@ def depthwise_conv2d_run(shape_data, shape_weight, stride=(1, 1), padding="SAME"
     if data_layout not in support_layout_format or output_layout not in support_layout_format:
         raise ValueError("Only layout NCHWc/NCHW supported")
 
-    default_attrs = {"enable_auto_fuse": False}
+    default_attrs = {"enable_auto_fuse": False, "pragma_enable_conv2d_direct": True}
     attrs = {} if attrs == None else attrs
     attrs.update(default_attrs)
     attrs["target"] = attrs.get("target", "llvm")
-    attrs["cpu_conv_in_channel_inner"] = attrs.get(
-        "cpu_conv_in_channel_inner", -1)
-    attrs["cpu_conv_out_channel_inner"] = attrs.get(
-        "cpu_conv_out_channel_inner", -1)
-    c_inners = [attrs["cpu_conv_in_channel_inner"],
-                attrs["cpu_conv_out_channel_inner"]]
+    c_inners = [-1, -1] # use default
     kh = shape_weight[2]
     padding_num = get_pad_tuple(padding, (kh, kh))
     op_attrs = [stride, padding_num, dilation, dtype, output_layout, c_inners]
