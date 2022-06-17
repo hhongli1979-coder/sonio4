@@ -120,52 +120,83 @@ void CpuStrategy::SetParallelTileValue(TileAxis *axis, const int64_t axis_size, 
 }
 
 void CpuStrategy::SetConv2dTileValue(int index) {
-  // format of conv2d tile should be: (batch), oc_out, oh, ow, oc_in, ic_out
-  auto axes_num = pending_axes_[index].size();
-  CHECK(axes_num == 5 || axes_num == 6) << "axes_num should be 5 or 6(with batch)";
+  // format of conv2d tile should be: batch, oc_out, oh, ow, oc_in, ic_out.
+  // all of them can be 1, so we use axes_names to check the exist of each axis.
 
-  int64_t _, ow_shape, oc_in_shape, ic_out_shape;
-  TileAxis *batch_axis = nullptr, *oc_out_axis, *oh_axis, *ow_axis, *oc_in_axis, *ic_out_axis;
+  auto axes_names = analyzer_->scop_info_.analysis_result_.GetCpuConvolutionAxes();
+  int64_t p = 0;
 
-  if (axes_num == 6) {
-    std::tie(batch_axis, _) = pending_axes_[index][0];
-  }
-  std::tie(oc_out_axis, _) = pending_axes_[index][axes_num - 5];
-  std::tie(oh_axis, _) = pending_axes_[index][axes_num - 4];
-  std::tie(ow_axis, ow_shape) = pending_axes_[index][axes_num - 3];
-  std::tie(oc_in_axis, oc_in_shape) = pending_axes_[index][axes_num - 2];
-  std::tie(ic_out_axis, ic_out_shape) = pending_axes_[index][axes_num - 1];
-
-  if (axes_num == 6) {
+  // batch
+  if (axes_names.find("batch") != std::string::npos) {
+    TileAxis *batch_axis = nullptr;
+    int64_t _;
+    std::tie(batch_axis, _) = pending_axes_[index][p];
     batch_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE1);
-    batch_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
+    batch_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);    
+    p += 1;
   }
 
-  oc_out_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE1);
-  oc_out_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
+  // oc_out
+  if (axes_names.find("oc_out") != std::string::npos) {
+    TileAxis *oc_out_axis = nullptr;
+    int64_t _;
+    std::tie(oc_out_axis, _) = pending_axes_[index][p];
+    oc_out_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE1);
+    oc_out_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
+    p += 1;
+  }
 
-  oh_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE1);
-  oh_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
+  // oh
+  if (axes_names.find("oh") != std::string::npos) {
+    TileAxis *oh_axis = nullptr;
+    int64_t _;
+    std::tie(oh_axis, _) = pending_axes_[index][p];
+    oh_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE1);
+    oh_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
+    p += 1;
+  }
 
-  /* ow_inner should follow some strategy:
-  1. ow_shape % ow_tile == 0
-  2. ow_tile is smaller than simd length */
-  int64_t ow_tile = 1;
-  for (auto t = std::min((int64_t)31, ow_shape); t >= 1; t--) {
-    if (ow_shape % t == 0) {
-      ow_tile = t;
-      break;
+  // ow
+  if (axes_names.find("ow") != std::string::npos) {
+    TileAxis *ow_axis = nullptr;
+    int64_t ow_shape;
+    std::tie(ow_axis, ow_shape) = pending_axes_[index][p];
+
+    /* ow_inner should follow some strategy:
+    1. ow_shape % ow_tile == 0
+    2. ow_tile is smaller than simd length */
+    int64_t ow_tile = 1;
+    for (auto t = std::min((int64_t)31, ow_shape); t >= 1; t--) {
+      if (ow_shape % t == 0) {
+        ow_tile = t;
+        break;
+      }
     }
+    ow_axis->TileRestrainToSingleValue(Expr(ow_tile), TileLevel::CACHE1);
+    ow_axis->TileRestrainToSingleValue(Expr(ow_tile), TileLevel::CACHE0);
+    p += 1;
   }
 
-  ow_axis->TileRestrainToSingleValue(Expr(ow_tile), TileLevel::CACHE1);
-  ow_axis->TileRestrainToSingleValue(Expr(ow_tile), TileLevel::CACHE0);
+  // oc_in
+  if (axes_names.find("oc_in") != std::string::npos) {
+    TileAxis *oc_in_axis = nullptr;
+    int64_t oc_in_shape;
+    std::tie(oc_in_axis, oc_in_shape) = pending_axes_[index][p];
+    oc_in_axis->TileRestrainToSingleValue(Expr(oc_in_shape), TileLevel::CACHE1);
+    oc_in_axis->TileRestrainToSingleValue(Expr(oc_in_shape), TileLevel::CACHE0);
+    p += 1;
+  }
 
-  oc_in_axis->TileRestrainToSingleValue(Expr(oc_in_shape), TileLevel::CACHE1);
-  oc_in_axis->TileRestrainToSingleValue(Expr(oc_in_shape), TileLevel::CACHE0);
+  // ic_out
+  if (axes_names.find("ic_out") != std::string::npos) {
+    TileAxis *ic_out_axis = nullptr;
+    int64_t ic_out_shape;
+    std::tie(ic_out_axis, ic_out_shape) = pending_axes_[index][p];
+    ic_out_axis->TileRestrainToSingleValue(Expr(ic_out_shape), TileLevel::CACHE1);
+    ic_out_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
+    p += 1;
+  }
 
-  ic_out_axis->TileRestrainToSingleValue(Expr(ic_out_shape), TileLevel::CACHE1);
-  ic_out_axis->TileRestrainToSingleValue(Expr((int64_t)1), TileLevel::CACHE0);
 }
 
 void CpuStrategy::SetMatMulTileValue(int index) {

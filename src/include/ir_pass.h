@@ -170,6 +170,8 @@ Stmt ScalarComputeRewrite(const Stmt &stmt);
 
 Stmt AddAttrForLayoutOp(Stmt stmt, Schedule sch, bool need_remove_likely);
 
+Stmt AddAttrForConvolutionsOp(Stmt stmt);
+
 Stmt RewriteTensorIndex(Stmt stmt);
 
 Stmt RewriteVarTensorIdx(Stmt stmt, const Map<Tensor, Buffer> &extern_buffer);
