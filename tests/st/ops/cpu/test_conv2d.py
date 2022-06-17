@@ -44,6 +44,14 @@ class TestCase(TestBase):
              (0, 0, 0, 0), (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
             ("006_case", conv2d_run, ((1, 4, 28, 28, 8), (8, 4, 3, 3, 8, 8), (1, 1),
              (0, 0, 0, 0), (2, 2), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("007_case", conv2d_run, ((1, 120, 1, 1, 8), (16, 120, 1, 1, 8, 8), (1, 1),
+             (0, 0, 0, 0), (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("008_case", conv2d_run, ((1, 30, 7, 7, 8), (16, 30, 1, 1, 8, 8), (1, 1),
+             (0, 0, 0, 0), (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            # ("009_case", conv2d_run, ((1, 1, 7, 7, 1), (16, 1, 1, 1, 1, 8), (1, 1),
+            #  (0, 0, 0, 0), (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),     
+            # ("010_case", conv2d_run, ((1, 2, 7, 7, 8), (1, 2, 1, 1, 8, 1), (1, 1),
+            #  (0, 0, 0, 0), (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),                                                 
         ]
 
         return True

@@ -366,7 +366,7 @@ def trans_data(inputs, attrs):
 @tvm.register_func("LayoutTransform")
 def layout_transform(inputs, attrs):
     # In mindspore, we use the field "format" as "layout" in akg.
-    return topi.layout_transform(inputs[0], attrs["src_format"].value, attrs["dst_format"].value)
+    return akg_topi.layout_transform(inputs[0], attrs["src_format"].value, attrs["dst_format"].value)
 
 @tvm.register_func("Conv2D")
 def conv2d(inputs, attrs):
@@ -447,7 +447,7 @@ def conv2d(inputs, attrs):
         if pad_top == 0 and pad_bottom == 0 and pad_left == 0 and pad_right == 0:
             data_pad = data
         else:
-            data_pad = topi.nn.pad(data, [0, 0, pad_top, pad_left, 0], [
+            data_pad = akg_topi.nn.pad(data, [0, 0, pad_top, pad_left, 0], [
                                 0, 0, pad_bottom, pad_right, 0], 0.0,)
 
         ic_out = tvm.reduce_axis((0, ic_outer), name="ic_out")
