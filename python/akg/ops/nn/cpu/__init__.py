@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from .conv_utils import get_channel_inners, pack_data, unpack_nchwc_to_nchw
 from .conv2d import conv2d_nchwc
 from .depthwise_conv2d import depthwise_conv2d_nchwc
 from .layout_transform import layout_transform

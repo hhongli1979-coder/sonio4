@@ -32,17 +32,17 @@ class TestCase(TestBase):
         self.args_default = [
             ("000_case", layout_transform_run, ((4, 32, 56, 56, 8), "float32",
                                                 "NCHW8c", "NCHW", True), ["level0"]),
-            ("000_case", layout_transform_run, ((8, 32, 56, 56, 8), "float32",
+            ("001_case", layout_transform_run, ((8, 32, 56, 56, 8), "float32",
                                                 "NCHW8c", "NCHW4c", True), ["level0"]),
-            ("000_case", layout_transform_run, ((16, 32, 56, 56, 8), "float32",
+            ("002_case", layout_transform_run, ((16, 32, 56, 56, 8), "float32",
                                                 "NCHW8c", "NHWC", True), ["level0"]),
-            ("000_case", layout_transform_run, ((128, 32, 7, 7), "float32",
+            ("003_case", layout_transform_run, ((128, 32, 7, 7), "float32",
                                                 "OHWI", "OIHW", True), ["level0"]),
-            ("000_case", layout_transform_run, ((128, 7, 7, 32), "float32", "OHWI",
+            ("004_case", layout_transform_run, ((128, 7, 7, 32), "float32", "OHWI",
                                                 "OIHW8i4o", True), ["level0"]),
-            ("000_case", layout_transform_run, ((16, 4, 7, 7, 8, 8), "float32",
+            ("005_case", layout_transform_run, ((16, 4, 7, 7, 8, 8), "float32",
                                                 "OIHW8i8o", "OHWI", True), ["level0"]),
-            ("000_case", layout_transform_run, ((12, 32, 56, 56), "float32",
+            ("006_case", layout_transform_run, ((12, 32, 56, 56), "float32",
                                                 "NCHW", "NHWC", True), ["level0"]),
         ]
 

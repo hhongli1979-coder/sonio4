@@ -13,12 +13,7 @@
 # limitations under the License.
 
 """operator dsl function: layout_transform"""
-from bdb import set_trace
 import akg.topi as topi
-from akg.topi.util import get_const_tuple
-import akg.tvm as tvm
-import akg.utils as utils
-
 
 
 def layout_transform(data, src_layout="NCHW", dst_layout="NCHW"):

@@ -26,7 +26,6 @@ namespace ir {
 /*
 Add attributes for cpu-convolutions operators.
 */
-
 class ScanConvLoopOp : public IRVisitor {
   void Visit_(const For *op) override {
     _axes_names.insert(op->loop_var->name_hint);
@@ -50,7 +49,7 @@ Stmt AddAttrForConvolutionsOp(const Stmt stmt) {
   auto scan_conv_loop_op = ScanConvLoopOp();
   scan_conv_loop_op.Visit(stmt);
   auto axes_names = scan_conv_loop_op.ConcatSetToString();
-  auto new_stmt =  AttrStmt::make(Expr("INFO"), AKG_CONVOLUTION_AXES, Expr(axes_names), stmt);
+  auto new_stmt = AttrStmt::make(Expr("INFO"), AKG_CONVOLUTION_AXES, Expr(axes_names), stmt);
   new_stmt = AttrStmt::make(Expr("INFO"), AKG_CONVOLUTION_TPYE, Expr(scan_conv_loop_op._conv_type), new_stmt);
 
   return new_stmt;

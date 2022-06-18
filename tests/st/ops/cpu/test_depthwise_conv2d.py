@@ -32,8 +32,8 @@ class TestCase(TestBase):
 
         # we should add default attrs
         self.args_default = [
-            ("000_case", depthwise_conv2d_run, ((1, 4, 114, 114, 8), (4, 1, 3, 3, 1, 8),
-             (1, 1), "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
+            ("000_case", depthwise_conv2d_run, ((1, 4, 114, 114, 8), (4, 1, 3, 3, 1, 8), (1, 1),
+                                                "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
             ("001_case", depthwise_conv2d_run, ((1, 8, 114, 114, 8), (8, 1, 3, 3, 1, 8), (2, 2),
                                                 "VALID", (1, 1), "float32", "NCHWc", "NCHWc", True), ["level0"]),
             ("002_case", depthwise_conv2d_run, ((1, 16, 58, 58, 8), (16, 1, 3, 3, 1, 8), (1, 1),
