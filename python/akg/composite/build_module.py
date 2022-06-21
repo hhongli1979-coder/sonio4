@@ -343,7 +343,11 @@ def _update_attrs_cpu(all_ops, attrs, poly):
         attrs['pragma_enable_matmul'] = True
         attrs['enable_auto_inline'] = False
         attrs['pragma_enable_schedule_maximize_coincidence'] = True
-    if "feature" not in attrs.keys() and any(i in all_ops for i in ["BatchMatMul", "MatMul"]):
+    if any([i in all_ops for i in ["Conv2D"]]):
+        # NOTE(yanzhi): we should add DepthwiseConv2D to here later.
+        attrs["enable_auto_fuse"] = False
+        attrs["pragma_enable_conv2d_direct"] = True
+    if "feature" not in attrs.keys() and any([i in all_ops for i in ["BatchMatMul", "MatMul"]]):
         attrs["feature"] = "avx"
     return attrs
 
@@ -371,6 +375,7 @@ def _build_to_module(desc_s, desc_d, attrs=None, poly=True):
     def _update_attr_by_repo(desc_s, attrs):
         desc_d = json.loads(desc_s)
         process = desc_d["process"]
+        attrs.update({"process": process})
         file_name = "repository_" + process + ".json"
         repository = _get_repository(file_name, desc_d)
         all_ops = set(op["name"] for op in desc_d["op_desc"])
