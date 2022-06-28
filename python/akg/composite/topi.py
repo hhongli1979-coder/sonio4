@@ -766,6 +766,26 @@ def standard_normal(inputs, attrs):
                       name=output_name)
 
 
+@tvm.register_func("Dropout")
+def dropout(inputs, attrs):
+    input_x = inputs[0]
+    Seed0 = attrs["Seed0"]
+    Seed1 = attrs["Seed1"]
+    attrs_for_random = {k: v for k, v in attrs.items()}
+    attrs_for_random["shape"] = input_x.shape
+    attrs_for_random["seed"] = Seed0
+    random = standard_normal((), attrs_for_random)
+    if random.dtype != input_x.dtype:
+        random = akg_topi.cast(random, input_x.dtype)
+    keep_prob = akg_topi.cast(attrs["keep_prob"], input_x.dtype)
+    mask = akg_topi.less_equal(random, keep_prob)
+    mask = akg_topi.cast(mask, input_x.dtype)
+
+    res = akg_topi.multiply(input_x, mask)
+    res = akg_topi.divide(res, keep_prob)
+    return res
+
+
 @tvm.register_func("CSRDiv")
 def csr_div(inputs, attrs):
     row_idx, col_idx, sparse_data, dense = inputs
