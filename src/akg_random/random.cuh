@@ -34,6 +34,13 @@ __inline__ __device__ float StandardNormal(unsigned long long seed, unsigned lon
    return curand_normal(&s);
 }
 
+__inline__ __device__ float4 rand_uniform4(uint64_t seed, uint64_t id, uint64_t seed_offset=0)
+{
+   curandState s;
+   curand_init(seed, id, seed_offset, &s);
+   return curand_uniform4(&s);
+}
+
 } // namespace akg_random
 
 #endif // AKG_RANDOM_H
