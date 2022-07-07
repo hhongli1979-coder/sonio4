@@ -457,6 +457,8 @@ constexpr auto PROMOTE_REGISTER_TO_GLOBAL = "promote_register_to_global";
 constexpr auto PROMOTE_REGISTER_TO_SHARED = "promote_register_to_shared";
 constexpr auto PROMOTE_SHARED_TO_GLOBAL = "promote_shared_to_global";
 constexpr auto PROMOTE_GLOBAL_TO_REGISTER = "promote_global_to_register";
+constexpr auto PROMOTE_GLOBAL_TO_REGISTER_A = "promote_global_to_register_a";
+constexpr auto PROMOTE_GLOBAL_TO_REGISTER_B = "promote_global_to_register_b";
 
 // Tensor mark
 constexpr auto TENSOR_A = "tensor_a";

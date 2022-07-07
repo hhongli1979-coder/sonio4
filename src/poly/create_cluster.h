@@ -58,7 +58,7 @@ class CreateCluster {
 
   // gemm operator
   void RecordGemmTensors();
-  PromotedTensor GetCurrentMarkerTensorsForGemm(const bool hoist_tensor_c);
+  PromotedTensor GetCurrentMarkerTensorsForGemm(const std::unordered_set<std::string> &tensor_set);
 
   ScopInfo &scop_info_;
   PromotedTensor all_tensors_;

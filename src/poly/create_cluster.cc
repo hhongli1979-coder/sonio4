@@ -120,7 +120,9 @@ void CreateCluster::RecordPromotedTensorInfo(const isl::schedule_node &orig_node
 
     for (const auto &tensor : all_tensors_list) {
       auto promoted_id = tensor.first;
+      LOG(INFO) << "mark_name: " << mark_name;
       BufferDefInfo promoted_info = GetPromotedInfo(promoted_id, mark_name);
+      LOG(INFO) << "promoted_id: " << promoted_id;
 
       promoted_info.footprints_cluster = TensorFootprintCluster::HoistBufferFootprintCluster(
         partial_sched, promoted_id, reads, copyin, writes, fake_copyin);
@@ -128,6 +130,7 @@ void CreateCluster::RecordPromotedTensorInfo(const isl::schedule_node &orig_node
           !CheckPromotion(tree, orig_node, *promoted_info.footprints_cluster, tensor)) {
         continue;
       }
+      LOG(INFO) << "final promoted_id: " << promoted_id;
 
       promoted_info.footprint_cluster_map.emplace_back(std::make_pair(tree, promoted_info.footprints_cluster));
       scop_info_.analysis_result_.buffer_def_infos_.push_back(promoted_info);
@@ -152,16 +155,12 @@ void CreateCluster::RecordGemmTensors() {
   RecordPromotedTensor(MATRIX_C);
 }
 
-PromotedTensor CreateCluster::GetCurrentMarkerTensorsForGemm(const bool hoist_tensor_c) {
+PromotedTensor CreateCluster::GetCurrentMarkerTensorsForGemm(const std::unordered_set<std::string> &tensor_set) {
   PromotedTensor current_tensors;
   for (auto &tensor : all_tensors_) {
     auto id_name = tensor.first.get_name();
     auto tensor_mark = GetTensorMark(id_name, scop_info_);
-    // Only promote tensor A/B at the position marked A/B.
-    bool is_tensor_ab = !hoist_tensor_c && (tensor_mark == TENSOR_A || tensor_mark == TENSOR_B);
-    // Only promote tensor C at the position marked C.
-    bool is_tensor_c = hoist_tensor_c && tensor_mark == TENSOR_C;
-    if (is_tensor_c || is_tensor_ab) {
+    if (tensor_set.count(tensor_mark) != 0) {
       current_tensors.insert(tensor);
     }
   }
@@ -280,10 +279,18 @@ void SharedCreateCluster::CreateClusterListForGemm(const isl::schedule_node &nod
   // Modify promoted type of tensor A/B/C for gemm operator.
   RecordGemmTensors();
 
+  std::unordered_set<std::string> tensor_set;
   for (const auto &mark_name : mark_names) {
     bool hoist_tensor_c = mark_name == PROMOTE_GLOBAL_TO_SHARED_C;
+    tensor_set.clear();
+    if (hoist_tensor_c) {
+      tensor_set.emplace(TENSOR_C);
+    } else {
+      tensor_set.emplace(TENSOR_A);
+      tensor_set.emplace(TENSOR_B);
+    }
     // Promote the specific tensor at the corresponding marker position.
-    PromotedTensor current_tensors = GetCurrentMarkerTensorsForGemm(hoist_tensor_c);
+    PromotedTensor current_tensors = GetCurrentMarkerTensorsForGemm(tensor_set);
     RecordPromotedTensorInfo(node, mark_name, current_tensors);
   }
 }
@@ -539,10 +546,18 @@ void RegisterCreateCluster::CreateClusterListForGemm(const isl::schedule_node &n
   // Modify promoted type of tensor A/B/C for gemm operator.
   RecordGemmTensors();
 
+  std::unordered_set<std::string> tensor_set;
   for (const auto &mark_name : mark_names) {
     bool hoist_tensor_c = ((mark_name == PROMOTE_GLOBAL_TO_REGISTER_C) || (mark_name == PROMOTE_SHARED_TO_REGISTER_C));
     // Promote the specific tensor at the corresponding marker position.
-    PromotedTensor current_tensors = GetCurrentMarkerTensorsForGemm(hoist_tensor_c);
+    tensor_set.clear();
+    if (hoist_tensor_c) {
+      tensor_set.emplace(TENSOR_C);
+    } else {
+      tensor_set.emplace(TENSOR_A);
+      tensor_set.emplace(TENSOR_B);
+    }
+    PromotedTensor current_tensors = GetCurrentMarkerTensorsForGemm(tensor_set);
     RecordPromotedTensorInfo(node, mark_name, current_tensors);
   }
 }
@@ -625,13 +640,22 @@ void CpuCreateCluster::CreateClusterListForGemm(const isl::schedule_node &node,
   auto configed_tensors = scop_info_.user_config_.GetRegisterTensors();
   // Initialize the promoted types of all tensors.
   RecordInitPromotedTensorType(configed_tensors);
+  std::unordered_set<std::string> tensor_set;
 
   for (auto mark_name : mark_names) {
     // Promote the specific tensor at the corresponding marker position.
-    PromotedTensor current_tensors = GetCurrentMarkerTensorsForGemm(false);
+    bool hoist_tensor_a = mark_name == PROMOTE_GLOBAL_TO_REGISTER_A;
+    tensor_set.clear();
+    if (hoist_tensor_a) {
+      tensor_set.emplace(TENSOR_A);
+    } else {
+      tensor_set.emplace(TENSOR_B);
+    }
+    PromotedTensor current_tensors = GetCurrentMarkerTensorsForGemm(tensor_set);
     RecordPromotedTensorInfo(node, mark_name, current_tensors);
   }
 }
+
 }  // namespace poly
 }  // namespace ir
 }  // namespace akg
