@@ -362,6 +362,37 @@ def trans_data(inputs, attrs):
         raise ValueError("TransData for src_format %s and dst_format %s is not supported"
                          % (src_format, dst_format))
 
+@tvm.register_func("Pool2D")
+def pool2d(inputs, attrs):
+    return akg_topi.nn.pool(inputs[0], attrs["kernel"], attrs["stride"], attrs["padding"],
+                attrs["pool_type"], attrs["ceil_mode"],
+                attrs["data_layout"], attrs["count_include_pad"])
+
+@tvm.register_func("GlobalPool2D")
+def global_pool2d(inputs, attrs):
+    data_layout = attrs["data_layout"]
+    pool_type = attrs["pool_type"]
+    if data_layout == "NHWC":
+        red_axis = (1, 2)
+    else:
+        # data_layout is NCHW or NCHWc
+        red_axis = (2, 3)
+
+    if pool_type == "max":
+        out = akg_topi.max(inputs[0], axis=red_axis, keepdims=True)
+    elif pool_type == "avg":
+        out = akg_topi.sum(inputs[0], axis=red_axis, keepdims=True)
+
+        count = 1
+        for i in red_axis:
+            count *= inputs[0].shape[i]
+        out = akg_topi.divide(out, count)
+    else:
+        raise ValueError(
+            "pool_type should be max/avg, current pool_type is {}".format(pool_type))
+
+    return out
+
 
 @tvm.register_func("LayoutTransform")
 def layout_transform(inputs, attrs):

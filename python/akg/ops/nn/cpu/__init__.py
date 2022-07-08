@@ -18,3 +18,5 @@ from .layout_transform_utils import get_layout_list, get_alpha_only, \
 from .conv2d import conv2d_nchwc
 from .depthwise_conv2d import depthwise_conv2d_nchwc
 from .layout_transform import layout_transform
+from .pooling import pooling
+from .global_pooling import global_pooling

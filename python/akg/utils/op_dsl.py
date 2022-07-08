@@ -718,6 +718,103 @@ def cummulative_str(inputs, outputs, attr, op_type):
     res += "{} = out\n".format(outputs[0]['tensor_name'])
     return res
 
+
+def pool2d_str(inputs, output, attr, op_type):
+
+    import tvm
+    import akg.topi as akg_topi
+    from akg.topi.util import get_const_tuple
+    kh, kw = attr["kernel"]
+    sh, sw = attr["stride"]
+    pt, pl, pb, pr = attr["padding"]
+    pool_type = attr["pool_type"]
+    ceil_mode = attr["ceil_mode"]
+    count_include_pad = attr["count_include_pad"]
+    data_layout = attr["format"]
+
+    res = ""
+
+    # We temporarily reshape all format as NCHWc
+    if data_layout == "NCHW":
+        n, ic_out, ih, iw = inputs[0][0]['shape']
+        ic_in = 1
+
+    elif data_layout == "NHWC":
+        n, ih, iw, ic_in = inputs[0][0]['shape']
+        ic_out = 1
+    else:
+        # NCHWc
+        import re
+        pattern = re.compile(r'NCHW\d*c')
+        if pattern.match(data_layout) == None:
+            raise ValueError("Invalid data_layout = {}".format(data_layout))
+        n, ic_out, ih, iw, ic_in = inputs[0][0]['shape']
+
+    tmp_shape = "({},{},{},{},{})".format(n, ic_out, ih, iw, ic_in)
+    res += "tmp_data = np.reshape({}, {})\n".format(
+        get_input(inputs[0][0]), tmp_shape)
+    A = tvm.placeholder((n, ic_out, ih, iw, ic_in), name='A')
+    B = akg_topi.nn.pool(A, kernel=[kh, kw], stride=[sh, sw], padding=(pt, pl, pb, pr),
+                         pool_type=pool_type, ceil_mode=ceil_mode,
+                         layout="NCHWc", count_include_pad=count_include_pad)
+    _, oc_out, oh, ow, oc_in = get_const_tuple(B.shape)
+    res += "n, ic_out, ih, iw, ic_in = {}, {}, {}, {}, {}".format(
+        n, ic_out, ih, iw, ic_in)
+    res += "oc_out, oh, ow, oc_in = {}, {}, {}, {}".format(
+        oc_out, oh, ow, oc_in)
+    res += "dtype = np.{}".format(inputs[0][0]["data_type"])
+    res += "pad_np = np.zeros(shape=(n, ic_out, ih+pt+pb, iw+pl+pr, ic_in)).astype(dtype)"
+    res += "no_zero = (range(n), range(ic_out), (range(pt, ih+pt)), (range(pl, iw+pl)), range(ic_in))"
+    res += "pad_np[np.ix_(*no_zero)] = a_np\n"
+    res += "b_np = np.zeros(shape=(n, oc_out, oh, ow, oc_in)).astype(dtype)\n"
+
+    if pool_type == "avg":
+        res += "for i in range(oh):\n"
+        res += "    for j in range(ow):\n"
+        res += "        if count_include_pad:\n"
+        res += "            b_np[:, :, i, j, :] = np.mean(\n"
+        res += "                pad_np[:, :, i*sh:i*sh+kh, j*sw:j*sw+kw, :], axis=(2, 3))\n"
+        res += "        else:\n"
+        res += "            pad_count = np.sum(\n"
+        res += "                pad_np[:, :, i*sh:i*sh+kh, j*sw:j*sw+kw, :] > 0, axis=(2, 3))\n"
+        res += "            b_np[:, :, i, j, :] = np.sum(\n"
+        res += "                pad_np[:, :, i*sh:i*sh+kh, j*sw:j*sw+kw, :], axis=(2, 3)) / np.maximum(pad_count, 1)\n"
+    elif pool_type == "max":
+        res += "for i in range(oh):\n"
+        res += "    for j in range(ow):\n"
+        res += "        b_np[:, :, i, j, :] = np.max(\n"
+        res += "            pad_np[:, :, i*sh:i*sh+kh, j*sw:j*sw+kw, :], axis=(2, 3))\n"
+    else:
+        raise ValueError("Invalid pool_type=={}".format(pool_type))
+
+    if data_layout == "NCHW" or data_layout == "NHWC":
+        res += "{} = np.squeeze(b_np)".format(output[0]["tensor_name"])
+    else:
+        res += "{} = b_np".format(output[0]["tensor_name"])
+
+    return res
+
+
+def global_pool2d_str(inputs, output, attr, op_type):
+    pool_type = attr["pool_type"]
+    data_layout = attr["format"]
+    res = ""
+    if data_layout == "NHWC":
+        res += "pool_idxs = (1, 2)\n"
+    elif data_layout[:4] == "NCHW":
+        # NCHW or NCHWc/ NCHW[x]c
+        res += "pool_idxs = (2, 3)\n"
+
+    res = "global_pool_input = {}\n".format(get_input(inputs[0][0]))
+    if pool_type == 'avg':
+        res += "{} = np.mean(global_pool_input, axis=pool_idxs, keepdims=True)\n".format(
+            output[0]["tensor_name"])
+    elif pool_type == 'max':
+        res += "{} = np.max(global_pool_input, axis=pool_idxs, keepdims=True)\n".format(
+            output[0]["tensor_name"])
+    return res
+
+
 def layout_transform_str(inputs, output, attr, op_type):
     """gen layout_transform string"""
 
@@ -1012,6 +1109,8 @@ op_dsl = {
     "Complex": lambda inputs, output, attr: "%s = np.vectorize(complex)(%s, %s)" %
     (output[0]['tensor_name'], get_input(inputs[0][0]),
                                                get_input(inputs[1][0])),
+    "Pool2D": lambda inputs, output, attr: pool2d_str(inputs, output, attr, "pool2d"),
+    "GlobalPool2D": lambda inputs, output, attr: global_pool2d_str(inputs, output, attr, "global_pool2d"),    
     "LayoutTransform": lambda inputs, output, attr: layout_transform_str(inputs, output, attr, "layout_transform"),
     "Concat": lambda inputs, output, attr: concat_str(inputs, output, attr)
 }
