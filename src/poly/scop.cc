@@ -38,6 +38,7 @@ void Scop::ParseUserConfig(std::string target, const Map<Tensor, Buffer> &extern
                            const Map<std::string, NodeRef> &spec_gemm_attrs, bool is_tuning, bool is_dynamic,
                            const Schedule &sch) {
   info_.user_config_.SetTarget(target);
+  info_.user_config_.SetTargetOption(target);
   if (spec_gemm_attrs.empty()) {
     info_.user_config_.SetAttrs(g_attrs);
     info_.mmu_info_.SetAttrs(g_attrs);

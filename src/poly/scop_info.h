@@ -37,6 +37,7 @@ constexpr auto kReadSuffix = "read";
 constexpr auto kWriteSuffix = "write";
 constexpr auto kIterNamePrefix = "cc";
 constexpr auto kGemmIterNamePrefix = "ee";
+constexpr int BIT32 = 32;
 
 using VarNames = std::vector<std::string>;
 
@@ -213,13 +214,22 @@ class UserConfig {
   ~UserConfig() = default;
 
   void SetTarget(const std::string target) {
-    if (target == "aicore") {
+    // target_str contains backend and options(somtime is empty).
+    std::string backend = target.substr(0, target.find(" "));
+    if (backend == "aicore") {
       target_ = "cce";
-    } else if (target == "llvm") {
+    } else if (backend == "llvm") {
       target_ = "cpu";
     } else {
-      target_ = target;
+      target_ = backend;
     }
+  }
+
+  void SetTargetOption(const std::string target) {
+    std::string options = "";
+    if (target.find(" ") != std::string::npos)
+      options = target.substr(target.find(" ") + 1, target.length() - target.find(" "));
+    target_option_ = options;
   }
 
   void SetAttrs(const Map<std::string, NodeRef> &attrs) {
@@ -339,6 +349,7 @@ class UserConfig {
   }
 
   std::string GetTarget() { return target_; }
+  std::string GetTargetOption() { return target_option_; }
   bool GetEnableRestart() { return enable_restart_; }
   void SetEnableRestart(bool enable_restart) { enable_restart_ = enable_restart; }
   // getter for dynamic shape config
@@ -690,7 +701,7 @@ class UserConfig {
       if (type_num < 1 || type_num > max_vec_length) {
         return;
       }
-      *attr_to_set = type_num * (Float(32).bits());
+      *attr_to_set = type_num * (Float(BIT32).bits());
     } else {
       int bits = -1;
       ParseIntAttr(attrs, attr_name, &bits);
@@ -706,6 +717,7 @@ class UserConfig {
  private:
   isl::ctx ctx_{isl_ctx_alloc()};
   std::string target_;
+  std::string target_option_;
   std::vector<Stmt> outer_let_stmts_;
   std::unordered_set<isl::id, isl::IslIdIslHash> realize_from_input_;
   Binds binds_orig_;
