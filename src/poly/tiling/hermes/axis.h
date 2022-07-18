@@ -36,7 +36,7 @@ class Axis {
     kVectorization
   };
 
-  Axis();
+  Axis() = default;
 
   std::string name_;
   std::string gemm_axis_;
