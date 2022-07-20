@@ -1371,6 +1371,7 @@ void GpuStrategy::InnerThreadOuterBlock(bool write_cfg) {
     auto idx = ((indexing_.size() - 1) - ((pending_axes_.size() - 1) - i));
     auto rest_blocks = idx < block_limit_.size() ? std::min(block_limit_[idx], axis->block_constraints.map_extent_) : 1;
     rest_blocks = std::min(rest_blocks, shape);
+    rest_blocks = std::min(rest_blocks, total_available_block_ / SafeDivisor(activated_blocks));
     ss << "axis " << axis->index << "_" << axis->dim_axis << " shape = " << shape << ", block_idx = " << idx
        << ", rest blocks = " << rest_blocks;
     ss << "\n--------> Tile1: " << axis->c1_constraints.tile_min_ << "," << axis->c1_constraints.tile_extent_;

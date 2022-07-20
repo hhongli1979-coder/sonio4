@@ -102,8 +102,8 @@ TVM_REGISTER_API("gpu.info.compute.instance").set_body([](const TVMArgs args, TV
   int min_elem_for_io_bound = -1;
   if (device_type == "v100") {
     num_sm = 80;
-    active_blocks_per_sm = 5;
-    min_elem_for_io_bound = 2;
+    active_blocks_per_sm = abps == 0 ? 5 : abps;
+    min_elem_for_io_bound = io == 0 ? 2 : io;
   } else if (device_type == "a100") {
     num_sm = 108;
     active_blocks_per_sm = abps == 0 ? 10 : abps;
