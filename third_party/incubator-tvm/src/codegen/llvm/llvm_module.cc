@@ -36,6 +36,8 @@
 #include "../../runtime/file_util.h"
 #include "../../runtime/module_util.h"
 
+extern void InitData();
+
 namespace air {
 namespace codegen {
 
@@ -223,6 +225,7 @@ class LLVMModuleNode final : public runtime::ModuleNode {
   }
 
   void Init(const Array<LoweredFunc>& funcs, std::string target) {
+    InitData();
     InitializeLLVM();
     tm_ = GetLLVMTargetMachine(target);
     bool system_lib = (target.find("-system-lib") != std::string::npos);

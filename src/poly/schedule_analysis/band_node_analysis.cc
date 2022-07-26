@@ -18,6 +18,8 @@
 #include "poly/schedule_pass.h"
 #include "poly/scop_builder.h"
 
+extern std::vector<int64_t> matmul_size;
+extern std::vector<std::string> matmul_inputs;
 namespace akg {
 namespace ir {
 namespace poly {
@@ -639,10 +641,79 @@ class OperatorInfoCollector {
   unsigned int const_batch_axis_num_;
 };
 
+class GetShapeSize: public IRVisitor {
+public:
+  void Visit_(const For *op) override {
+    if (op->loop_var->name_hint.find("reduce") != std::string::npos) {
+      mnk_.push_back(op->extent.as<IntImm>()->value);
+    }
+    return IRVisitor::Visit_(op);
+  }
+
+  void Visit_(const Realize *op) override {
+    constexpr auto NAME = "matmul";
+    if (op->func->func_name().find(NAME) != std::string::npos) {
+      auto ranges = op->bounds;
+      for (auto &i: ranges) {
+        if (auto val = i->extent.as<IntImm>()) {
+          mnk_.push_back(val->value);
+        }
+      }
+    }
+    return IRVisitor::Visit_(op);
+  }
+
+  void Visit_(const AttrStmt *op) override {
+    if (op->attr_key.find("reduce_update") != std::string::npos) {
+      find_compute_ = true;
+    }
+    return IRVisitor::Visit_(op);
+  }
+
+  void Visit_(const Provide *op) override {
+    if (!find_compute_) {
+      return IRVisitor::Visit_(op);
+    }
+    auto add = op->value.as<Add>();
+    if (!add) {
+      return IRVisitor::Visit_(op);
+    }
+    auto mul = add->b.as<Mul>();
+    if (!mul) {
+      return IRVisitor::Visit_(op);
+    }
+    Expr a_expr = mul->a;
+    if (auto call = a_expr.as<Call>()) {
+      input0_ = call->name;
+    }
+    Expr b_expr = mul->b;
+    if (auto call = b_expr.as<Call>()) {
+      input1_ = call->name;
+    }
+    return IRVisitor::Visit_(op);
+  }
+
+  std::vector<int64_t> mnk_;
+  bool find_compute_{false};
+  std::string input0_{"input_0"};
+  std::string input1_{"input_1"};
+};
+
 void AnalyzeBandNode::Run() {
   if (target_ == TARGET_CCE) {
     return;
   }
+  if (target_ == TARGET_CPU) {
+    GetShapeSize test;
+    test.Visit(scop_info_.user_config_.GetBody());
+    matmul_size.clear();
+    matmul_size = test.mnk_;
+    scop_info_.analysis_result_.mnk_ = test.mnk_;
+
+    matmul_inputs.push_back(test.input0_);
+    matmul_inputs.push_back(test.input1_);
+  }
+  
   AnalyzeScheduleTreeTemplate();
   // Collect information about MatMul and Conv operators
   OperatorInfoCollector op_info_coll(scop_info_);

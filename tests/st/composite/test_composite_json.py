@@ -131,7 +131,8 @@ def _dump_info(desc, build_attrs, poly, inputs, output, expect):
 
 def get_result(desc, poly, attrs=None, profiling=True, need_compare=True):
     backend = _get_backend(desc)
-
+    if attrs is None:
+        attrs = {}
     mod = composite.build(desc, attrs, poly=poly)
     if not need_compare:
         return True

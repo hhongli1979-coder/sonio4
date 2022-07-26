@@ -982,6 +982,7 @@ isl::multi_val TileOuterBand::GetTileSizeOfLevelForCuda(const isl::schedule_node
   } else {
     tile_size = GetTileSizeOfLevel(n_member, dim_num, tile_level, count_coincident);
   }
+  CHECK(!tile_size.empty()) << "tile_size cannot be empty.";
 
   return ComputeBandTilesSizes(node, &tile_size[0]);
 }
@@ -1468,9 +1469,7 @@ isl::schedule_node TileOuterBand::TileGemmOperatorForCpu(const isl::schedule_nod
 
   // the third tiling: promote tensor_b
   node = TileAccordingToTileType(node, TileType::C0);
-  if (scop_info_.user_config_.NeedPackMatrixB()) {
-    node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_B).child(0);
-  }
+  node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_B).child(0);
 
   // the last tiling: micro kernel
   auto seq_node = SplitReduceStatements(node).parent();
@@ -1491,7 +1490,8 @@ isl::schedule_node TileOuterBand::TileGemmOperatorForCpu(const isl::schedule_nod
     if (!is_gemm) {
       continue;
     }
-    node = TileVectorizationForGemm(node.child(0), mnk_pos);
+    // node = TileVectorizationForGemm(node.child(0), mnk_pos);
+    node = node.child(0).insert_mark("tensor_c");
     seq_node = node.ancestor(node.get_tree_depth() - seq_start_depth);
   }
 

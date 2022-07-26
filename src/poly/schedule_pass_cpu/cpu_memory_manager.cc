@@ -214,6 +214,7 @@ isl::schedule_node CpuMemoryManager::TileVectorizationForGemm(const isl::schedul
   // For the determination of the unrolled axis in the following two scenarios, if the size of the axis before
   // the vectorized axis can be determined, the unrolled marker can be inserted, otherwise it will not be inserted.
   auto node = orig_node;
+  return node;
   std::unique_ptr<IsolateTileManager> isolate_tile = std::make_unique<IsolateTileManager>(scop_info_, true);
   if (need_transpose) {
     // For the scene that needs to be transposed, it can be tilled directly on the promoted statement(make sure the data
