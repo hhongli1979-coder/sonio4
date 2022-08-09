@@ -137,7 +137,7 @@ inline StageResult LowerStageTuning(Stmt &stmt, LowerData &data) {
 
 inline StageResult LowerPoly(Stmt &stmt, LowerData &data) {
   if (data->polyhedral) {
-    Map<std::string, NodeRef> spec_gemm_attrs = {};
+    Map<std::string, NodeRef> spec_gemm_attrs = data->attrs;
     Target target = Target::Create(data->target);
     Array<NodeRef> poly_res = NEXT_PASS(AutoPoly, stmt, data->binds_0, target->target_name, false,
                                         spec_gemm_attrs, data->sch);
