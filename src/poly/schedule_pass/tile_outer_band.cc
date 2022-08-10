@@ -978,6 +978,7 @@ isl::multi_val TileOuterBand::GetTileSizeOfLevelForCuda(const isl::schedule_node
   } else {
     tile_size = GetTileSizeOfLevel(n_member, dim_num, tile_level, count_coincident);
   }
+  CHECK(!tile_size.empty()) << "tile_size cannot be empty.";
 
   return ComputeBandTilesSizes(node, &tile_size[0]);
 }
@@ -1017,7 +1018,7 @@ isl::multi_val TileOuterBand::GetMappedTileSize(const isl::schedule_node &orig_n
     }
   }
 
-  auto mapping_partial_schedule = GetMappingPartialSchedule(orig_node.as<isl::schedule_node_band>());
+  auto mapping_partial_schedule = GetCurrentPartialSchedule(orig_node.as<isl::schedule_node_band>());
   mapping_partial_schedule = mapping_partial_schedule.intersect_domain(orig_node.domain());
   auto upa_list = mapping_partial_schedule.get_union_pw_aff_list();
   auto mapped_tile_size =
@@ -1238,9 +1239,7 @@ isl::schedule_node TileOuterBand::TileConvForCpu(const isl::schedule_node &orig_
   node = node.parent();
 
   node = TileAccordingToTileType(node, TileType::C1);
-  node = InsertMultiParallelMarker(node.parent(), FOR_PARALLEL);
-  bool is_insert_mark = !GetMarkerName(node, FOR_PARALLEL).empty();
-  node = is_insert_mark ? node.child(0).child(0) : node.child(0);
+  node = InsertMultiMarker(node.parent(), FOR_PARALLEL).child(0);
   node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_C).child(0);
 
   node = SplitReduceStatements(node).parent();
@@ -1328,29 +1327,71 @@ isl::schedule_node TileOuterBand::TileCsrForCpu(const isl::schedule_node &orig_n
   return node.ancestor(node.get_tree_depth() - start_depth);
 }
 
+void TileOuterBand::RecordCopyinForGemm(const isl::schedule_node_sequence &seq_node) {
+  auto ori_reads = scop_info_.analysis_result_.GetReads();
+  auto ori_writes = scop_info_.analysis_result_.GetWrites();
+  auto new_copyin = scop_info_.analysis_result_.GetCopyin();
+
+  for (size_t i = 0; i < seq_node.n_children(); ++i) {
+    auto child_node = seq_node.child(i);
+    auto cur_copyin = ComputeFilterCopyin(child_node, ori_reads, ori_writes, seq_node.get_schedule());
+    new_copyin = new_copyin.unite(cur_copyin);
+  }
+  scop_info_.analysis_result_.RecordCopyin(new_copyin);
+}
+
 isl::schedule_node TileOuterBand::TileGemmOperatorForCpu(const isl::schedule_node &orig_node) {
   size_t start_depth = orig_node.get_tree_depth();
 
+  // the first tiling: for parallel
   isl::schedule_node node = TileGemmBandNodeForCpu(orig_node);
+
+  // the second tiling: promote tensor_b
+  std::vector<int> tile_size_c1 = GetTileSizeForCpu(node, TileType::C1);
+  std::vector<int> tile_size_c0 = GetTileSizeForCpu(node, TileType::C0);
+  const int n_reverse_pos = 2;
+  tile_size_c0[tile_size_c0.size() - n_reverse_pos] = tile_size_c1[tile_size_c1.size() - n_reverse_pos];
+  node = TileAccordingToTileType(node, TileType::Invalid, tile_size_c0);
+  node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_A).child(0);
+
+  // the third tiling: promote tensor_a
+  node = TileAccordingToTileType(node, TileType::C0);
+  node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_B).child(0);
+
+  // the last tiling: micro kernel
+
   auto seq_node = SplitReduceStatements(node).parent();
   if (!seq_node.isa<isl::schedule_node_sequence>()) {
     return orig_node;
   }
 
+  RecordCopyinForGemm(seq_node.as<isl::schedule_node_sequence>());
+  size_t seq_start_depth = seq_node.get_tree_depth();
   for (size_t i = 0; i < seq_node.n_children(); ++i) {
     node = seq_node.child(i);
     if (!node.isa<isl::schedule_node_filter>()) {
       continue;
     }
     bool is_gemm = IsContainReduceStatement(node);
-    node = node.child(0);
-
-    if (is_gemm) {
-      node = node.insert_mark(TENSOR_C);
-    } else {
-      node = TileElementWiseForCpu(node);
+    if (!is_gemm) {
+      continue;
     }
-    seq_node = node.parent().parent();
+    node = node.child(0);
+    std::vector<int> tile_size(tile_size_c1.size(), 1);
+    tile_size[0] = scop_info_.analysis_result_.GetMmaMode().m;
+    tile_size[1] = scop_info_.analysis_result_.GetMmaMode().n;
+    node = TileAccordingToTileType(node, TileType::Invalid, tile_size);
+    auto band_node = node.parent().as<isl::schedule_node_band>();
+    node = band_node.split(band_node.n_member() - 1).child(0);
+    node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_C).child(0);
+
+    node = node.child(0).as<isl::schedule_node_band>().split(1);
+    node = InsertMarkerForLoop(node, FOR_UNROLLED).child(0);
+
+    node = TileAccordingToTileType(node.child(0), TileType::VECTORIZATION);
+    node = InsertMarkerForLoop(node, FOR_VECTORIZED).parent();
+    node = InsertMarkerForLoop(node, FOR_UNROLLED);
+    seq_node = node.ancestor(node.get_tree_depth() - seq_start_depth);
   }
 
   return node.ancestor(node.get_tree_depth() - start_depth);
@@ -1364,13 +1405,7 @@ isl::schedule_node TileOuterBand::TileGemmBandNodeForCpu(const isl::schedule_nod
   auto node = orig_node;
   node = TileAccordingToTileType(node, TileType::C1);
 
-  node = InsertMultiParallelMarker(node.parent(), FOR_PARALLEL);
-  bool is_insert_mark = !GetMarkerName(node, FOR_PARALLEL).empty();
-
-  node = node.child(0);
-  node = is_insert_mark ? node.child(0) : node;
-  node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER).child(0);
-
+  node = InsertMultiMarker(node.parent(), FOR_PARALLEL).child(0);
   return node;
 }
 
@@ -1534,13 +1569,10 @@ isl::schedule_node TileOuterBand::InsertAllMarker(const isl::schedule_node &orig
 
   node = node.parent();
   // Insert the parallel marker on the axis corresponding.
-  auto current_outer_bn = scop_info_.analysis_result_.GetOuterBandNode(cur_band_index_);
   if (is_all_reduce) {
     node = InsertMarkerForLoop(node, FOR_PARALLEL);
     is_insert_mark = !GetMarkerName(node, FOR_PARALLEL).empty();
     node = is_insert_mark ? node.insert_mark(REDUCE_AREA_FLAG) : node;
-  } else if (current_outer_bn->template_type == Template::MATMUL && scop_info_.user_config_.GetEnableMatmul()) {
-    node = InsertMultiParallelMarker(node, FOR_PARALLEL);
   } else {
     node = InsertMarkerForLoop(node, FOR_PARALLEL);
   }
@@ -1548,60 +1580,53 @@ isl::schedule_node TileOuterBand::InsertAllMarker(const isl::schedule_node &orig
   return node;
 }
 
-isl::schedule_node TileOuterBand::InsertMarkerForLoop(const isl::schedule_node &orig_node,
-                                                      const std::string &marker_name, const int insert_pos) {
+isl::schedule_node TileOuterBand::InsertMultiMarker(const isl::schedule_node &orig_node, const std::string &marker_name,
+                                                    const int parallel_num) {
+  // Insert corresponding markers for all axes with shape greater than 1 in the current band node.
   if (!orig_node.isa<isl::schedule_node_band>()) {
     return orig_node;
   }
 
   auto band_node = orig_node.as<isl::schedule_node_band>();
   int band_member = static_cast<int>(band_node.n_member());
-  CHECK(insert_pos < band_member) << "The split position cannot be greater than the number of axis.";
   auto partial_schedule = band_node.get_partial_schedule().intersect_domain(orig_node.get_domain());
   auto upa_list = partial_schedule.get_union_pw_aff_list();
-  auto extent = upa_list.get_at(insert_pos).floor().max_val().get_num_si();
-  if (extent < 1) {
-    return orig_node;
-  }
+
+  CHECK(parallel_num <= band_member)
+    << "The number of parallel axes set must be less than the number of axes of the band node";
 
   auto node = orig_node;
-  if (insert_pos > 0) {
-    node = band_node.split(insert_pos).child(0);
-  }
-  auto vectorized_loop_size = scop_info_.analysis_result_.GetVectorizedLoopSize();
-  if (marker_name == FOR_VECTORIZED && extent > vectorized_loop_size - 1) {
-    node = TileAccordingToTileType(node, TileType::VECTORIZATION).parent();
-    node = node.insert_mark(FOR_UNROLLED).child(0);
-    node = node.child(0);
-  }
-  return node.insert_mark(marker_name);
-}
-
-isl::schedule_node TileOuterBand::InsertMultiParallelMarker(const isl::schedule_node &orig_node,
-                                                            const std::string &marker_name) {
-  if (!orig_node.isa<isl::schedule_node_band>()) {
-    return orig_node;
-  }
-
-  auto node = orig_node.as<isl::schedule_node_band>();
-  int band_member = static_cast<int>(node.n_member());
-  auto partial_schedule = node.get_partial_schedule().intersect_domain(orig_node.get_domain());
-  auto upa_list = partial_schedule.get_union_pw_aff_list();
-  int parallel_num = 0;
-  for (int i = 0; i < band_member - 1; ++i) {
+  int cur_parallel_num = 0;
+  int child_depth = 0;
+  for (int i = band_member - 1; i >= 0; --i) {
     auto extent = upa_list.get_at(i).floor().max_val().get_num_si();
-    if (extent < 1) {
+    if (extent < 1 || i < parallel_num) {
+      ++cur_parallel_num;
       continue;
     }
-    ++parallel_num;
+
+    if (!node.isa<isl::schedule_node_band>()) {
+      break;
+    }
+
+    auto cur_band_node = node.as<isl::schedule_node_band>();
+    band_member = static_cast<int>(cur_band_node.n_member());
+    if ((band_member == 1) || (band_member - 1 == cur_parallel_num)) {
+      node = cur_band_node;
+    } else {
+      node = cur_band_node.split(band_member - 1 - cur_parallel_num).child(0);
+      ++child_depth;
+    }
+    node = node.insert_mark(marker_name);
+    node = i != 0 ? node.parent() : node;
+    cur_parallel_num = 0;
+    ++child_depth;
   }
-  if (parallel_num == 1) {
-    return node.insert_mark(marker_name);
-  } else if (parallel_num > 1) {
-    auto template_type = scop_info_.analysis_result_.GetOuterBandNode(cur_band_index_)->template_type;
-    parallel_num = template_type == Template::CONV ? parallel_num - 1 : parallel_num;
-    std::string new_marker_name = marker_name + UNDERSCORE_PATTERN + std::to_string(parallel_num);
-    return node.insert_mark(new_marker_name);
+
+  // Return to the child nodes of the last mark node.
+  while (child_depth != 0) {
+    node = node.child(0);
+    --child_depth;
   }
   return node;
 }

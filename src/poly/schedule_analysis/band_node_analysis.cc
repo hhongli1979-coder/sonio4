@@ -562,26 +562,38 @@ class OperatorInfoCollector {
         custom_dim.find(T0) != std::string::npos ? each_axis_size_with_mapping : each_axis_size_without_mapping;
 
       Mma mma;
-      std::vector<std::string> dim_str = Split(custom_dim, " ");
-      auto batch_number = (scop_info_.analysis_result_.GetBatchAxisNumForMatmul() - const_batch_axis_num_) > 0 ? 1 : 0;
-      auto real_m_axis_pos = (m_axis_pos + batch_number - 1) * each_axis_size + interval_len;
-      auto real_n_axis_pos = (n_axis_pos + batch_number - 1) * each_axis_size + interval_len;
-      auto real_k_axis_pos = (k_axis_pos + batch_number - 1) * each_axis_size + interval_len;
-      mma.m = static_cast<int>(WrappedStrtol(dim_str[real_m_axis_pos]));
-      mma.n = static_cast<int>(WrappedStrtol(dim_str[real_n_axis_pos]));
-      mma.k = static_cast<int>(WrappedStrtol(dim_str[real_k_axis_pos]));
+      if (scop_info_.user_config_.GetTarget() == TARGET_CUDA) {
+        std::vector<std::string> dim_str = Split(custom_dim, SPACE_PATTERN);
+        auto batch_number =
+          (scop_info_.analysis_result_.GetBatchAxisNumForMatmul() - const_batch_axis_num_) > 0 ? 1 : 0;
+        auto real_m_axis_pos = (m_axis_pos + batch_number - 1) * each_axis_size + interval_len;
+        auto real_n_axis_pos = (n_axis_pos + batch_number - 1) * each_axis_size + interval_len;
+        auto real_k_axis_pos = (k_axis_pos + batch_number - 1) * each_axis_size + interval_len;
+        mma.m = static_cast<int>(WrappedStrtol(dim_str[real_m_axis_pos]));
+        mma.n = static_cast<int>(WrappedStrtol(dim_str[real_n_axis_pos]));
+        mma.k = static_cast<int>(WrappedStrtol(dim_str[real_k_axis_pos]));
+      } else {
+        std::vector<std::string> tile_size_kernel = Split(scop_info_.user_config_.GetGemmKernelMNK(), SPACE_PATTERN);
+        mma.m = static_cast<int>(WrappedStrtol(tile_size_kernel[m_axis_pos - 1]));
+        mma.n = static_cast<int>(WrappedStrtol(tile_size_kernel[n_axis_pos - 1]));
+        mma.k = static_cast<int>(WrappedStrtol(tile_size_kernel[k_axis_pos - 1]));
+      }
 
       scop_info_.analysis_result_.SetMmaMode(mma);
       return;
     }
 
     Mma mma;
-    auto matrix_a_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_a_name];
-    auto matrix_b_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_b_name];
-    if (matrix_a_major == COL_MAJOR && matrix_b_major == ROW_MAJOR) {
-      mma = {32, 32, 4};
+    if (scop_info_.user_config_.GetTarget() == TARGET_CUDA) {
+      auto matrix_a_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_a_name];
+      auto matrix_b_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_b_name];
+      if (matrix_a_major == COL_MAJOR && matrix_b_major == ROW_MAJOR) {
+        mma = {32, 32, 4};
+      } else {
+        mma = {16, 16, 8};
+      }
     } else {
-      mma = {16, 16, 8};
+      mma = {4, 24, 8};
     }
     scop_info_.analysis_result_.SetMmaMode(mma);
   }
@@ -660,6 +672,7 @@ void AnalyzeBandNode::AnalyzeAxisPosition(std::unique_ptr<OuterBandNode> &bn) {
 
   int last_axis = -1;
   if (target_ == TARGET_CPU) {
+    GetVectorizationTileSize(scop_info_);
     last_axis = GetVectorizationAxisForCpu(bn);
   } else {
     last_axis = GetCoalescedAccessAxisForCuda(bn);
