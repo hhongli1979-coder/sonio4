@@ -340,8 +340,22 @@ def test_googlenet_gpu_level0():
 @pytest.mark.level1
 @pytest.mark.platform_x86_gpu_training
 @pytest.mark.env_onecard
-def test_googlenet_gpu_level0_perf():
-    test_network("gpu", "googlenet", "level0", check_performance=True)
+def test_googlenet_gpu_level0_0_perf():
+    test_network("gpu", "googlenet", "level0", 3, 0, check_performance=True)
+
+
+@pytest.mark.level1
+@pytest.mark.platform_x86_gpu_training
+@pytest.mark.env_onecard
+def test_googlenet_gpu_level0_1_perf():
+    test_network("gpu", "googlenet", "level0", 3, 1, check_performance=True)
+
+
+@pytest.mark.level1
+@pytest.mark.platform_x86_gpu_training
+@pytest.mark.env_onecard
+def test_googlenet_gpu_level0_2_perf():
+    test_network("gpu", "googlenet", "level0", 3, 2, check_performance=True)
 
 
 @pytest.mark.level1
