@@ -157,7 +157,7 @@ struct BuildOpt {
   std::unordered_map<FunctionRef, std::vector<int>, NodeHash, NodeEqual> fold_dims_;
   FuncRefList input_funcs;
   FuncRefList output_funcs;
-
+  std::unordered_map<int, std::string> halide_info_map;
   bool enable_dump{true};
 };
 inline std::ostream &operator<<(std::ostream &os, const BuildOpt &x) {

@@ -38,6 +38,9 @@ void GPUMgrStrategy::RegisterPasses() {
   RegisterNormalizationPasses();
   RegisterConstrainedScheduling();
   RegisterSchedulingPasses();
+  if (scop_info_.user_config_.auto_graph_split_) {
+    return;
+  }
   RegisterPass(std::make_shared<AnalyzeSchedule>(scop_info_));
   if (scop_info_.user_config_.GetIsTuning()) {
     return;

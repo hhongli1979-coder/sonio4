@@ -19,9 +19,15 @@ tuning utils
 """
 from typing import Tuple
 import struct
+import os
+import glob
+import copy
+import json
+import multiprocessing
 import numpy as np
 
 import akg.tvm
+from akg.utils.composite_op_helper import random_data_to_disk
 
 # The length of the feature vector
 DEFAULT_FEATURE_VEC_LEN = 164
@@ -29,6 +35,10 @@ DEFAULT_FEATURE_VEC_LEN = 164
 # The size of int and float in bytes
 SIZE_OF_INT32 = 4
 SIZE_OF_FLOAT32 = 4
+
+# a global resource pool for runner
+TUNING_COMPILE_POOL = None
+TUNING_LAUNCH_POOL = None
 
 
 def unpack_feature(byte_arr: bytearray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -131,3 +141,80 @@ def get_features_from_stmts(target, stmts, binds, n_skip_cache=0, max_n_buf=5, s
     func = akg.tvm.get_global_func("get_features_from_stmts")
     byte_arr = func(target, stmts, binds, n_skip_cache, max_n_buf, store_path)
     return unpack_feature(byte_arr)[0]
+
+###################################################
+
+
+def enable_input_cache():
+    if os.environ.get("RANDOM_DATA_DISK_PATH", None) is None:
+        os.environ["RANDOM_DATA_DISK_PATH"] = "."
+    random_files = os.environ.get("RANDOM_DATA_DISK_PATH") + "/random_data*bin"
+    if len(glob.glob(random_files)) == 0:
+        random_data_to_disk(size=10485760, miu=[1, 0.5, 0.1], sigma=[0.1, 0.05, 0.01])
+
+
+def get_all_infos_from_path(info_path):
+    tmp_list = list()
+    filelists = os.listdir(info_path)
+    for fname in filelists:
+        filepath = os.path.join(info_path, fname)
+        if os.path.isdir(filepath):
+            sub_list = get_all_infos_from_path(filepath)
+            tmp_list.extend(sub_list)
+        elif ".info" in fname:
+            if "parallel" not in fname:
+                tmp_list.append((os.path.abspath(info_path), fname))
+    return tmp_list
+
+###################################################
+# Used for graph tuning #
+
+
+def combine(base_repo, new_repo):
+    for compute, s_repo in new_repo.items():
+        for shape, t_repo in s_repo.items():
+            for dtype, attrs in t_repo.items():
+                if compute not in base_repo:
+                    base_repo[compute] = {}
+                if shape not in base_repo[compute]:
+                    base_repo[compute][shape] = {}
+                if dtype not in base_repo[compute][shape]:
+                    base_repo[compute][shape][dtype] = [attrs, ]
+                else:
+                    append = True
+                    if isinstance(attrs, dict):
+                        op_name = attrs.get("tune_result", {}).get("main_graph_name")
+                        if op_name:
+                            for idx, old_attr in enumerate(base_repo[compute][shape][dtype]):
+                                if not isinstance(old_attr, dict):
+                                    continue
+                                if old_attr.get("tune_result", {}).get("main_graph_name") == op_name:
+                                    base_repo[compute][shape][dtype][idx] = attrs
+                                    append = False
+                                    break
+                    if append:
+                        base_repo[compute][shape][dtype].append(attrs)
+
+    return base_repo
+
+
+def write_graph_repo(repo_path, graph_hash_key, tuning_result):
+    repo = dict()
+    if os.path.exists(repo_path):
+        try:
+            with open(repo_path, "r") as f:
+                repo = json.loads(f.read())
+        except:
+            pass
+    new_repo = dict()
+    for key in graph_hash_key[::-1]:
+        new_repo = {key: copy.deepcopy(tuning_result)}
+        tuning_result = new_repo
+
+    repo = combine(repo, new_repo)
+
+    with open(repo_path, "w") as f:
+        s = json.dumps(repo, sort_keys=True, indent=4)
+        f.write(s)
+
+###########################################################

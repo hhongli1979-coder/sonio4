@@ -88,6 +88,8 @@ isl::schedule InitSchedule::Run(isl::schedule sch) {
   }
 
   scop_info_.origin_schedule_ = sch;
+  scop_info_.analysis_result_.RecordOuterBandDependency(pass_info_.dependences_);
+
   return sch;
 }
 

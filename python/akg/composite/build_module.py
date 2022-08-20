@@ -259,13 +259,23 @@ def _get_online_tune_attr(desc_s, attrs, repo_path, use_new_space=True):
         best_config = auto_tune.tune_stitch_segment(desc_s,
                                                     repo_path=repo_path)
     elif use_new_space:
+        target = desc_d.get("process")
+        mode = "online"
+        task_schedule_mode = "auto"
+        if target in ["cpu", "llvm"]:
+            mode += "_cpu"
+            task_schedule_mode = "manual"
+        enable_transfer = target == "ascend"
+        repo_path = get_repository_file_path(desc_d, attrs)
         task_options = auto_tune.TaskOptions(tune_level=attrs["online_tuning"],
+                                             repo_path=repo_path,
                                              use_new_space=use_new_space,
                                              attrs=attrs,
                                              generate_trait=generate_trait,
-                                             mode="online",
-                                             enable_transfer=True)
+                                             mode=mode,
+                                             enable_transfer=enable_transfer)
         best_config = auto_tune.tune_composite_v2(desc_s,
+                                                  task_schedule_mode=task_schedule_mode,
                                                   task_options=task_options)
     else:
         from tests.prev_version_auto_tune.composite_tuner import tune_composite
@@ -322,16 +332,23 @@ def _get_default_repository_file(process):
 
 
 def _get_repository(desc_d, attrs):
-    if os.getenv('MS_GRAPH_KERNEL_TILING'):
-        return read_repo_file(str(os.getenv('MS_GRAPH_KERNEL_TILING')))
-    if 'buffer_stitch' in desc_d and attrs.get("process") == 'cuda':
+    repo_path = get_repository_file_path(desc_d, attrs)
+    if not repo_path:
         return {}
+    return read_repo_file(repo_path)
+
+
+def get_repository_file_path(desc_d, attrs):
+    if os.getenv('MS_GRAPH_KERNEL_TILING'):
+        return str(os.getenv('MS_GRAPH_KERNEL_TILING'))
+    if 'buffer_stitch' in desc_d and attrs.get("process") == 'cuda':
+        return None
     if "repository_path" in attrs:
         filepath = os.path.join(os.path.realpath(attrs["repository_path"]), "repo_op_tiling.json")
         if os.path.exists(filepath):
-            return read_repo_file(filepath)
+            return filepath
     process = attrs.get("process", "aicore")
-    return read_repo_file(_get_default_repository_file(process))
+    return _get_default_repository_file(process)
 
 
 def _get_repo_attr(desc_d, compute, shape, dtype, repo, batchmatmul):
@@ -624,8 +641,8 @@ def build(kernel_desc, attrs=None, poly=True, use_repo=True):
     ret = info_adapter.run()
     if not ret:
         raise RuntimeError(info_adapter.msg)
+    desc_d = info_adapter.kernel_info
     desc_s = _set_backend(desc_d)
-
     if attrs is None:
         attrs = dict()
     backend = desc_d['process']

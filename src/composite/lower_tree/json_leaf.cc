@@ -30,6 +30,15 @@ constexpr auto kKernelName = "kernel_name";
 void JsonLowerLeaf::Lower(StageType s) {
   auto info = GenBuildInfo(attrs_);
   attrs_.Set(kOriginKernelName, Expr(origin_kernel_name_));
+  if (attrs_.count(kAutoGraphSplit)) {
+    Map<Expr, Expr> halide_map;
+    for (auto it : info_.opt.halide_info_map) {
+      halide_map.Set(it.first, it.second);
+    }
+    attrs_.Set(kHalideInfoMap, halide_map);
+    LOG(INFO) << "Total " << halide_map.size() << " stmts";
+  }
+
   Map<Tensor, Map<std::string, NodeRef>> tensor_attrs_map;
   for (auto it : info_.opt.tensor_attrs) {
     tensor_attrs_map.Set(it.first, it.second);

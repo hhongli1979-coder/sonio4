@@ -180,7 +180,7 @@ def parse_merged_json(desc_d, stitch_tensor_name, input_tensor_name, output_tens
                            and tmp_name not in input_tensor_name
             used_by_other_sg = tmp_name in subgraph
             used_as_output = tmp_name in output_tensor_name
-            extra_output = extra_output and (used_by_other_sg or used_as_output)
+            extra_output = extra_output and (used_by_other_sg)
             if extra_output and cur_stitch_node and not final_output_graph:
                 extra_subgraph_output[cur_stitch_node].insert(0, tmp_name)
                 break

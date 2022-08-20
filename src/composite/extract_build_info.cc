@@ -133,10 +133,25 @@ void CollectBuildInfo(BuildInfo &info) {
 }
 }  // namespace
 
+class NumberStmt : public IRVisitor {
+ public:
+  std::unordered_map<int, std::string> halide_info_map;
+ private:
+  void Visit_(const Provide *op) override {
+    halide_info_map[provide_count_] = op->func->func_name();
+    ++provide_count_;
+  }
+  int provide_count_{0};
+};
+
 void ExtractBuildInfo(const picojson::value &input_json, BuildInfo &info) {
   CHECK(input_json.is<picojson::object>());
   // 1. make stmt by input_json
   auto stmt = Parse(input_json, info);
+  auto number_stmt = NumberStmt();
+  number_stmt.Visit(stmt);
+  info.opt.halide_info_map = number_stmt.halide_info_map;
+
   // 2. optimize stmt
   stmt = Optimize(stmt, info);
   DumpCompositeGraph(stmt, info);
@@ -145,6 +160,7 @@ void ExtractBuildInfo(const picojson::value &input_json, BuildInfo &info) {
   }
   // 3. emit stmt by topi
   Emitter(info.opt).Visit(stmt);
+
   // 4. collect build info: args, compute, binds
   CollectBuildInfo(info);
 }

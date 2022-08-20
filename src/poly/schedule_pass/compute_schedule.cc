@@ -282,6 +282,8 @@ isl::schedule ComputeSchedule::Run(isl::schedule sch) {
   SetIslOptions();
   result = pass_info_.constraints_.compute_schedule();
 #endif
+  scop_info_.analysis_result_.RecordOuterBandDependency(pass_info_.dependences_);
+  scop_info_.analysis_result_.SetTransformedSchedule(result);
 
   result = AdjustInplaceAssignOrder(result);
   return result;

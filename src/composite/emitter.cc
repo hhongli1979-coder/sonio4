@@ -111,11 +111,22 @@ Array<NodeRef> Emitter::GetRealInputs(const Array<Expr> &inputs) {
 void Emitter::EmitTopi(const Provide *op, const Array<NodeRef> &real_inputs) {
   const auto *topi_f = GetTopiFunc();
   if (auto placeholder = op->func.as<air::PlaceholderOpNode>()) {
+    int tag_idx = -1;
+    for (auto it : opt_.halide_info_map) {
+      if (it.second == op->func->func_name()) {
+        tag_idx = it.first;
+      }
+    }
     if (placeholder->dtype.code() == kArrayHandle) {
       // in this case, the output is an array of tensor
       // store the result in array_result_ map
       Array<Tensor> res = (*topi_f)(real_inputs, op_attrs_);
       array_result_[op->func] = res;
+      if (tag_idx != -1) {
+        for (auto r : res) {
+          opt_.halide_info_map[tag_idx] = r->op->name;
+        }
+      }
       array_inplace_.clear();
       if (!inplace_relation_.empty()) {
         for (auto &index : inplace_relation_) {
@@ -152,6 +163,9 @@ void Emitter::EmitTopi(const Provide *op, const Array<NodeRef> &real_inputs) {
       }
       CollectNoinlineCandidate(real_inputs, t);
       opt_.tensor_map[op->func] = t;
+      if (tag_idx != -1) {
+        opt_.halide_info_map[tag_idx] = t->op->name;
+      }
       if (op_attrs_.count(kEnableAutoInplace) > 0) {
         opt_.tensor_attrs[t].Set(kEnableAutoInplace, op_attrs_[kEnableAutoInplace]);
       }

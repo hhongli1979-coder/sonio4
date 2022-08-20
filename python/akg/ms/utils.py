@@ -17,6 +17,8 @@
 import logging
 import functools
 
+import akg.utils as utils
+
 # input format begin
 DEFAULT = "DefaultFormat"
 NCHW = "NCHW"
@@ -38,6 +40,18 @@ BINDS = "binds"
 
 ALL = "all"
 
+
+def get_target_from_processor(processor):
+    if processor is None:
+        return None
+    elif processor == "aicore":
+        return utils.CCE
+    elif processor == "cuda":
+        return utils.CUDA
+    elif processor == "cpu":
+        return utils.LLVM
+    else:
+        return None
 
 def _process_reg_targets(targets):
     if targets is None:

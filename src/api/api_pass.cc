@@ -112,6 +112,7 @@ REGISTER_PASS(StmtPatternRewrite);
 REGISTER_PASS(SubstituteDivVar);
 REGISTER_PASS(UnrollNonConstantExtent)
 REGISTER_PASS(ValueNumbering);
+REGISTER_PASS(EncodeHalideInfoOrder);
 REGISTER_PASS(TensorAccessRewrite);
 REGISTER_PASS(SwizzleGPU);
 REGISTER_PASS(AlignLastAxisLoopExtent);
