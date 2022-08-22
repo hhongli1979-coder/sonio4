@@ -111,7 +111,9 @@ def check_input_type_dict(input_dict, input_key, input_name):
 
 
 def check_input_type_list_tuple(inputs, expect):
-    """check inputs by a list or tuple of expected types."""
+    """
+    check inputs by a list or tuple of expected types.
+    """
     if not isinstance(inputs, expect[1][0]):
         raise RuntimeError("the input parameter %s must be (list, tuple), while"
                            " type of input is %s" % (expect[0], type(inputs)))
@@ -123,7 +125,9 @@ def check_input_type_list_tuple(inputs, expect):
 
 
 def check_input_type(*type_args):
-    """check input parameter type."""
+    """
+    check input parameter type.
+    """
 
     def out_wrapper(func):
         """outer wrapper function."""
@@ -166,21 +170,25 @@ def check_input_type(*type_args):
 
 
 def shape_dtype_max_size_check(shape, dtype):
-    """check validation of tensor's shape."""
+    """
+    check validation of tensor's shape.
+    """
     if shape:
         for x in shape:
             if not isinstance(x, int):
                 return
         mul = get_bytes(dtype) * int(reduce(lambda x, y: int(x) * int(y), shape))
         if mul > MAX_DATA_SIZE:
-            error_msg = "*".join([str(sh) for sh in shape])
+            error_msg = "*".join(list(str(sh) for sh in shape))
             raise RuntimeError("Invalid shape, data is {} bytes ({}), which "
                                "exceed max data size {} bytes"
                                .format(mul, error_msg, MAX_DATA_SIZE))
 
 
 def tensor_max_size_check(tensor):
-    """check validation of tensor's shape."""
+    """
+    check validation of tensor's shape.
+    """
     if not isinstance(tensor, akg.tvm.tensor.Tensor):
         raise RuntimeError("tensor should be an akg.tvm.tensor.Tensor, but got "
                            "type {}".format(type(tensor)))
@@ -190,7 +198,9 @@ def tensor_max_size_check(tensor):
 
 
 def check_shape(tensor, length=None, tensor_name=""):
-    """The common check rule for placeholder data."""
+    """
+    The common check rule for placeholder data.
+    """
     shape = get_shape(tensor)
     if not shape:
         raise RuntimeError("The ndim of input tensor {} must more than 0, "
@@ -211,7 +221,9 @@ def check_shape(tensor, length=None, tensor_name=""):
 
 
 def ops_dtype_check(dtype, args):
-    """check validation of op's dtype."""
+    """
+    check validation of op's dtype.
+    """
     expected_dtype = list()
 
     def _get_expect_dtype(expected_dtype, arg):
@@ -230,7 +242,7 @@ def ops_dtype_check(dtype, args):
     _get_expect_dtype(expected_dtype, args)
 
     if isinstance(dtype, (list, tuple)):
-        checking_dtype = [d.lower() for d in dtype]
+        checking_dtype = list(d.lower() for d in dtype)
     elif isinstance(dtype, str):
         checking_dtype = [dtype.lower()]
     else:
@@ -241,7 +253,9 @@ def ops_dtype_check(dtype, args):
 
 
 def reduce_axis_check(reduce_shape, reduce_axis):
-    """check validation of reduce axis for certain reduce shape."""
+    """
+    check validation of reduce axis for certain reduce shape.
+    """
     dim = len(reduce_shape)
     if dim == 1 and isinstance(reduce_shape[0], int) and int(reduce_shape[0]) == 1:
         raise RuntimeError("Error, reduce shape is 1. Scalar is not supported "
@@ -268,7 +282,9 @@ def reduce_axis_check(reduce_shape, reduce_axis):
 
 
 def elemwise_shape_check(shape_a, shape_b):
-    """check validation of tensor's shape for element-wise op."""
+    """
+    check validation of tensor's shape for element-wise op.
+    """
     check_shape(shape_a)
     check_shape(shape_b)
     if len(shape_a) != len(shape_b):
@@ -281,7 +297,9 @@ def elemwise_shape_check(shape_a, shape_b):
 
 
 def elemwise_dtype_check(dtype_a, dtype_b, supported_type=None):
-    """check validation of tensor's dtype for element-wise op."""
+    """
+    check validation of tensor's dtype for element-wise op.
+    """
     if supported_type:
         ops_dtype_check(dtype_a, supported_type)
         ops_dtype_check(dtype_b, supported_type)
@@ -291,7 +309,9 @@ def elemwise_dtype_check(dtype_a, dtype_b, supported_type=None):
 
 
 def auto_broadcast_check(shape_a, shape_b):
-    """automatic broadcast check."""
+    """
+    automatic broadcast check.
+    """
     shape_l = get_shape(shape_a)
     shape_r = get_shape(shape_b)
 
@@ -312,7 +332,9 @@ def auto_broadcast_check(shape_a, shape_b):
 
 
 def broadcast_check(ori_shape, dst_shape):
-    """check valid broadcast from ori_shape to dst_shape."""
+    """
+    check valid broadcast from ori_shape to dst_shape.
+    """
     shape_l = get_shape(ori_shape)
     shape_r = get_shape(dst_shape)
 
@@ -328,7 +350,9 @@ def broadcast_check(ori_shape, dst_shape):
 
 
 def gemm_format_check(lhs_input, rhs_input, lhs_trans=False, rhs_trans=False):
-    """check gemm format (shape length and value)."""
+    """
+    check gemm format (shape length and value).
+    """
     dim = len(lhs_input)
     if len(rhs_input) != dim:
         raise RuntimeError("Dimensions are different, lhs input is of %d dimension "
@@ -370,7 +394,9 @@ def gemm_format_check(lhs_input, rhs_input, lhs_trans=False, rhs_trans=False):
 
 
 def convolution_format_check(x_shape, w_shape, pad, stride, dilation):
-    """check convolution format."""
+    """
+    check convolution format.
+    """
 
     def conv_shape_check(shape):
         if (not isinstance(shape, (tuple, list))) or (len(shape) != 4):
@@ -435,7 +461,9 @@ def convolution_format_check(x_shape, w_shape, pad, stride, dilation):
 
 
 def davinci_format_check(shape, tensor_format, dim=-1):
-    """check validation of tensor's shape for certain format used in davinci chip."""
+    """
+    check validation of tensor's shape for certain format used in davinci chip.
+    """
     all_format_shape = {"NCHW": 4,
                         "NHWC": 4,
                         "NC1HWC0": 5,
@@ -508,7 +536,9 @@ def is_valid_reduce_axis(tensor, reduce_axis):
 
 
 def axis_check(shape_len, axis):
-    """Check the value of axis and return the sorted axis."""
+    """
+    Check the value of axis and return the sorted axis.
+    """
 
     def _axis_value_type_check(value):
         if not isinstance(value, int):
@@ -532,7 +562,9 @@ def axis_check(shape_len, axis):
 
 
 def check_value_on_integer(arg_name, arg_value, low=None, high=None):
-    """Judging integer type."""
+    """
+    Judging integer type.
+    """
     type_match = isinstance(arg_value, int) and not isinstance(arg_value, bool)
     if not type_match:
         raise ValueError("%s should be an int , but got type %s"
@@ -546,14 +578,16 @@ def check_value_on_integer(arg_name, arg_value, low=None, high=None):
 
 
 def check_typename(arg_name, arg_type, valid_types):
-    """Does it contain the _name_ attribute."""
+    """
+    Does it contain the _name_ attribute.
+    """
 
     def get_typename(t):
         return t.__name__ if hasattr(t, '__name__') else str(t)
 
     if arg_type in valid_types:
         return arg_type
-    type_names = [get_typename(t) for t in valid_types]
+    type_names = list(get_typename(t) for t in valid_types)
     if len(valid_types) == 1:
         raise ValueError('type of {} should be {}, but got {}'.format(
             arg_name, type_names[0], get_typename(arg_type)))
@@ -562,31 +596,39 @@ def check_typename(arg_name, arg_type, valid_types):
 
 
 def check_equal(arg_name1, arg_name2, arg1, arg2):
-    """Check equal."""
+    """
+    Check equal.
+    """
     if arg1 != arg2:
         raise ValueError('{} should be equal to {}'.format(arg_name1, arg_name2))
 
 
 def check_greater(arg_name1, arg_name2, arg1, arg2):
-    """Check greater."""
+    """
+    Check greater.
+    """
     if arg1 <= arg2:
         raise ValueError('{} should be greater than {}'.format(arg_name1, arg_name2))
 
 
 def check_5d(arg_name, shape5d, shape4d):
-    """Check 5D shape."""
+    """
+    Check 5D shape.
+    """
     blocksize = 16
     if len(shape4d) != 4:
         raise ValueError('invalid 4D shape of {}'.format(arg_name))
     if len(shape5d) != 5:
         raise ValueError('invalid 5D shape of {}'.format(arg_name))
     d1, d2, d3, d4 = shape4d
-    if [x.value for x in shape5d] != [d1, (d2 + blocksize - 1) // blocksize, d3, d4, blocksize]:
+    if list(x.value for x in shape5d) != [d1, (d2 + blocksize - 1) // blocksize, d3, d4, blocksize]:
         raise ValueError('the 4D shape and 5D shape of {} do not match'.format(arg_name))
 
 
 def check_shape_length_equal(tensor_name, tensor_shape, shape_length):
-    """Shape length equal judgment."""
+    """
+    Shape length equal judgment.
+    """
     if isinstance(shape_length, (tuple, list)):
         if not len(tensor_shape) in shape_length:
             raise ValueError("The shape length of {} should be one of {}, but get {}"
@@ -597,14 +639,18 @@ def check_shape_length_equal(tensor_name, tensor_shape, shape_length):
 
 
 def check_shape_length_greater(tensor_name, tensor_shape, shape_length):
-    """Shape length greater judgment."""
+    """
+    Shape length greater judgment.
+    """
     if len(tensor_shape) <= shape_length:
         raise ValueError("The shape length of {} should be greater than {}, but get {}"
                          .format(tensor_name, shape_length, len(tensor_shape)))
 
 
 def judge_var(num):
-    """judge var if a tvm.var, tvm.const or python data type."""
+    """
+    judge var if a tvm.var, tvm.const or python data type.
+    """
     var_dict = {
         "python_const": [int, float],
         "tvm_const": [
@@ -618,7 +664,9 @@ def judge_var(num):
 
 
 def check_pad(arg_name, pad, length=None):
-    """Check pad."""
+    """
+    Check pad.
+    """
     if not pad:
         raise ValueError("{} should not be None".format(arg_name))
     if not isinstance(pad, (tuple, list)):
@@ -636,14 +684,18 @@ def check_pad(arg_name, pad, length=None):
 
 
 def check_int_list(array, array_name):
-    """check whether all the elements are integers."""
+    """
+    check whether all the elements are integers.
+    """
     for num in array:
         if not isinstance(num, int):
             raise RuntimeError("Type of value in %s should be int, but got type %s" % (array_name, type(num)))
 
 
 def comp_conv_backprop_out_shape(fmap_shape, filter_shape, pad_, stride_, dilation_):
-    """Computes output shape of  "conv backprop"."""
+    """
+    Computes output shape of  "conv backprop".
+    """
     convolution_format_check(fmap_shape, filter_shape, pad_, stride_, dilation_)
 
     block_size = 16
@@ -670,12 +722,13 @@ def comp_conv_backprop_out_shape(fmap_shape, filter_shape, pad_, stride_, dilati
     dw_shape = (cout, in_c, w_h, w_w)
     return dy_shape, dx_shape, dw_shape
 
+
 def comp_output_params(is_special5d, shape, in_rank, axis):
     if is_special5d:
         axes = [3, 2, 0]
         mid_shape = [1, shape[1], 1, 1, shape[4]]
     else:
-        axes = [i for i in range(in_rank - 1, -1, -1) if i != axis]
+        axes = list(i for i in range(in_rank - 1, -1, -1) if i != axis)
         mid_shape = [1] * in_rank
         mid_shape[axis] = shape[axis]
 
@@ -687,8 +740,11 @@ def comp_output_params(is_special5d, shape, in_rank, axis):
     }
     return out_params
 
+
 def check_inputs_in_rank(data, axis, in_rank, data_format):
-    """check in_rank of  inputs availability for fused_batch_norm and get axis"""
+    """
+    check in_rank of  inputs availability for fused_batch_norm and get axis.
+    """
     if in_rank <= 1:
         raise AssertionError("Do not support 1D data.")
     if data_format == "DefaultFormat":
@@ -714,6 +770,7 @@ def check_inputs_in_rank(data, axis, in_rank, data_format):
         axis = 1
     return axis
 
+
 def is_all_1_but_axis_equal(shape1, shape2, axis):
     if not isinstance(axis, (list, tuple)):
         axis = (axis,)
@@ -731,12 +788,12 @@ def is_all_1_but_axis_equal(shape1, shape2, axis):
                     return False
     return True
 
+
 def check_input_shape_equal_5(data, shape, *input_agrs):
     if len(data.shape) != 5:
-        raise AssertionError("data shape {} mismatch data_format "
-                                "\"NC1HWC0\".".format(data.shape))
+        raise AssertionError("data shape {} mismatch data_format \"NC1HWC0\".".format(data.shape))
     for i, element in enumerate(input_agrs):
         if len(element.shape) != 5 \
                 or not is_all_1_but_axis_equal(element.shape, shape, (1, 4)):
             raise AssertionError("the {} parameter mismatch NC1HWC0 data (while shape "
-                                    "is {}, input shape is {})!!!".format(i, element.shape, data.shape))
+                                 "is {}, input shape is {})!!!".format(i, element.shape, data.shape))

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # coding: utf-8
-# Copyright 2019 Huawei Technologies Co., Ltd
+# Copyright 2019-2022 Huawei Technologies Co., Ltd
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -27,7 +27,6 @@ import akg.tvm
 from akg.tvm import _api_internal
 from akg.tvm import schedule
 
-
 tuning_spaces = None
 help_tiling_level = {
     "None": 0, "General": 1, "Candidates": 2, "Tuning": 3
@@ -37,45 +36,48 @@ L0_DEFAULT_TILING = 1
 
 
 def dump_tiling_info(level):
-    """Dump tiling info."""
+    """
+    Dump tiling info.
+    """
     if tuning_spaces is None:
         return
     logging.getLogger().setLevel(logging.INFO)
-    if level >= help_tiling_level["General"]:
+    if level >= help_tiling_level.get("General"):
         logging.info("==========General tiling help info=============")
-        indice = tuning_spaces["index"]
+        indice = tuning_spaces.get("index")
         if isinstance(indice, list):
             for i in range(len(indice)):
                 info = "index %d, axis %d, l1_tile_ranges [%d, %d](jump by %d),l0_tile_ranges [%d, %d](jump by %d)"
-                logging.info(info, tuning_spaces["index"][i][0], tuning_spaces["index"][i][1],
-                             tuning_spaces["c1_range"][i][0], tuning_spaces["c1_range"][i][1],
-                             tuning_spaces["c1_mod"][i][0], tuning_spaces["c0_range"][i][0],
-                             tuning_spaces["c0_range"][i][1], tuning_spaces["c0_mod"][i][0],
+                logging.info(info, tuning_spaces.get("index")[i][0], tuning_spaces.get("index")[i][1],
+                             tuning_spaces.get("c1_range")[i][0], tuning_spaces.get("c1_range")[i][1],
+                             tuning_spaces.get("c1_mod")[i][0], tuning_spaces.get("c0_range")[i][0],
+                             tuning_spaces.get("c0_range")[i][1], tuning_spaces.get("c0_mod")[i][0],
                              )
             idx_to_str = {0: "x", 1: "y", 2: "z"}
-            for i in range(len(tuning_spaces["thread_range"])):
+            for i in range(len(tuning_spaces.get("thread_range"))):
                 info = "[thread.%s] range [%d, %d](jump by %d), "
-                logging.info(info, idx_to_str[i], tuning_spaces["thread_range"][i][0], tuning_spaces["thread_range"][i][1],
-                             tuning_spaces['thread_mod'][i][0], )
-            for i in range(len(tuning_spaces["block_range"])):
+                logging.info(info, idx_to_str.get(i), tuning_spaces.get("thread_range")[i][0],
+                             tuning_spaces.get("thread_range")[i][1],
+                             tuning_spaces.get("thread_mod")[i][0], )
+            for i in range(len(tuning_spaces.get("block_range"))):
                 info = "[block.%s]  range [%d, %d](jump by %d)"
-                logging.info(info, idx_to_str[i], tuning_spaces["block_range"][i][0],
-                             tuning_spaces["block_range"][i][1], tuning_spaces['block_mod'][i][0],)
+                logging.info(info, idx_to_str.get(i), tuning_spaces.get("block_range")[i][0],
+                             tuning_spaces.get("block_range")[i][1], tuning_spaces.get("block_mod")[i][0], )
             logging.info("===============================================")
         elif isinstance(indice, int) and indice == EMPTY_CODE:
             logging.info("Empty tiling space.")
 
-    if level >= help_tiling_level["Candidates"]:
+    if level >= help_tiling_level.get("Candidates"):
         logging.info("")
         logging.info("==========Detailed tiling help info(Only L1)=============")
-        logging.info("index 0 has %d candidate(s) tiling factors", len(tuning_spaces["tuning_space"]))
-        tuning_spaces_len = len(tuning_spaces["tuning_space"])
+        logging.info("index 0 has %d candidate(s) tiling factors", len(tuning_spaces.get("tuning_space")))
+        tuning_spaces_len = len(tuning_spaces.get("tuning_space"))
         for i in range(tuning_spaces_len):
-            info = "candidate %d:("
-            for l1_candidate in tuning_spaces["tuning_space"][i]:
-                info += ("(" + str(l1_candidate) + ", " + str(L0_DEFAULT_TILING) + "),")
-            info += ")"
-            logging.info(info, i)
+            infos = []
+            for l1_candidate in tuning_spaces.get("tuning_space")[i]:
+                inner_info = "(%s, %s)," % (str(l1_candidate), str(L0_DEFAULT_TILING))
+                infos.append(inner_info)
+            logging.info("candidate %d:(%s)" % (i, ''.join(infos)))
     logging.info("=============================================================")
     logging.info("")
     logging.info("Please read this tiling help info and set tiling factor.")
@@ -85,7 +87,9 @@ def dump_tiling_info(level):
 
 
 def build_config(**kwargs):
-    """build config."""
+    """
+    build config.
+    """
     return akg.tvm.build_config(**kwargs)
 
 
@@ -93,7 +97,9 @@ def build_config(**kwargs):
                           (dict, type(None)), (dict, type(None)), bool, bool, bool, str)
 def lower(sch, args, shape_params=None, name="default_function", binds=None, attrs=None,
           simple_mode=False, polyhedral=False, tuning=False, target="cce"):
-    """Lowering function."""
+    """
+    Lowering function.
+    """
     tmp_binds = None
     if binds is not None:
         tmp_binds = None if not bool(binds) else binds
@@ -116,20 +122,19 @@ def lower(sch, args, shape_params=None, name="default_function", binds=None, att
         space['tune_schedule'] = ret.tune_schedule
         space['tune_constraints'] = ret.tune_constraints
         return space
-    elif tuning or (level is not None and level > help_tiling_level['None']):
-        level = help_tiling_level['Tuning'] if tuning else level
+    elif tuning or (level is not None and level > help_tiling_level.get("None")):
+        level = help_tiling_level.get("Tuning") if tuning else level
         global tuning_spaces
-        tuning_spaces = {}
-        tuning_spaces["index"] = ret.index_table.asnumpy().tolist()
-        tuning_spaces["c1_range"] = ret.c1_tile_range_table.asnumpy().tolist()
-        tuning_spaces["c0_range"] = ret.c0_tile_range_table.asnumpy().tolist()
-        tuning_spaces["c1_mod"] = ret.c1_tile_mod_table.asnumpy().tolist()
-        tuning_spaces["c0_mod"] = ret.c0_tile_mod_table.asnumpy().tolist()
-        tuning_spaces["thread_range"] = ret.gpu_thread_range_table.asnumpy().tolist()
-        tuning_spaces["block_range"] = ret.gpu_block_range_table.asnumpy().tolist()
-        tuning_spaces["thread_mod"] = ret.gpu_thread_mod_table.asnumpy().tolist()
-        tuning_spaces["block_mod"] = ret.gpu_block_mod_table.asnumpy().tolist()
-        if level >= help_tiling_level["Candidates"]:
+        tuning_spaces = {"index": ret.index_table.asnumpy().tolist(),
+                         "c1_range": ret.c1_tile_range_table.asnumpy().tolist(),
+                         "c0_range": ret.c0_tile_range_table.asnumpy().tolist(),
+                         "c1_mod": ret.c1_tile_mod_table.asnumpy().tolist(),
+                         "c0_mod": ret.c0_tile_mod_table.asnumpy().tolist(),
+                         "thread_range": ret.gpu_thread_range_table.asnumpy().tolist(),
+                         "block_range": ret.gpu_block_range_table.asnumpy().tolist(),
+                         "thread_mod": ret.gpu_thread_mod_table.asnumpy().tolist(),
+                         "block_mod": ret.gpu_block_mod_table.asnumpy().tolist()}
+        if level >= help_tiling_level.get("Candidates"):
             tuning_spaces["tuning_space"] = ret.tiling_candidate.asnumpy().tolist()
         if not tuning:
             dump_tiling_info(level)
@@ -140,7 +145,9 @@ def lower(sch, args, shape_params=None, name="default_function", binds=None, att
                           (dict, akg.tvm.container.Map, type(None)), (dict, type(None)), bool, str)
 def build_to_func(inputs, args, shape_params=None, name="default_function",
                   binds=None, attrs=None, polyhedral=False, target="cce"):
-    """Build module."""
+    """
+    Build module.
+    """
     tmp_binds = None
     if binds is not None:
         tmp_binds = None if not bool(binds) else binds
@@ -154,6 +161,7 @@ def build_to_func(inputs, args, shape_params=None, name="default_function",
     cfg = _api_internal._GetCurrentBuildConfig()
     return _api_internal._BuildToFunc(inputs, args, shape_params, name, tmp_binds, tmp_attrs,
                                       polyhedral, target, cfg)
+
 
 @vc_util.check_input_type(schedule.Schedule, (list, tuple), str, (list, tuple), str,
                           (dict, akg.tvm.container.Map, type(None)), (dict, type(None)), bool)

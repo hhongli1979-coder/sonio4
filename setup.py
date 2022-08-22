@@ -32,7 +32,9 @@ package_data = {
 
 
 def collect_dirs(cur_dir, dirs):
-    """Collect all sub dirs in current dir."""
+    """
+    Collect all sub dirs in current dir.
+    """
     for root, all_dirs, files in os.walk(cur_dir, followlinks=True):
         for d in all_dirs:
             if '.' in d:
@@ -50,7 +52,7 @@ def find_files(where=None):
     """
     if where is None:
         where = ['.']
-    dirs = [path.replace(os.path.sep, '.') for path in where]
+    dirs = list(path.replace(os.path.sep, '.') for path in where)
     for selected_root in where:
         collect_dirs(selected_root, dirs)
 
