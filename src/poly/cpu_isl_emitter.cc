@@ -23,6 +23,7 @@ namespace poly {
 static constexpr auto REDUCE_FUNCTION = "Reduce";
 static constexpr auto PACK_A_ATTR = "pack_a";
 static constexpr auto PACK_B_ATTR = "pack_b";
+static constexpr auto NEED_PACK_B = "_need_pack";
 static constexpr auto MATRIX_TRANSPOSE_FUNCTION = "MatrixTranspose";
 static constexpr auto LOCAL_MEMORY = "local";
 static std::unordered_map<std::string, std::function<Expr(Expr, Expr)>> maker_map = {
@@ -49,6 +50,9 @@ Stmt CpuIslEmitter::EmitInfo(const Stmt &stmt) {
     PackBlockSize pack_block_size = info_.analysis_result_.GetPackBlockSize();
     result = AttrStmt::make(Expr("INFO"), PACK_A_ATTR, Expr(pack_block_size.pack_a_size), result);
     result = AttrStmt::make(Expr("INFO"), PACK_B_ATTR, Expr(pack_block_size.pack_b_size), result);
+    auto tensor_name = info_.analysis_result_.GetMatrixName(MATRIX_B);
+    auto pack = info_.user_config_.NeedPackMatrixB();
+    result = AttrStmt::make(Expr("INFO"), tensor_name + NEED_PACK_B, Expr(pack), result);
   }
 
   return result;

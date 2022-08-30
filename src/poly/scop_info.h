@@ -332,6 +332,7 @@ class UserConfig {
       ParseStringAttr(attrs, "feature", &feature_);
       ParseBoolAttr(attrs, "pragma_enable_conv2d_direct", &enable_conv2d_direct_);
       ParseStringAttr(attrs, "gemm_kernel_mnk", &gemm_kernel_mnk_);
+      ParseBoolAttr(attrs, "pack_matrix_b", &pack_matrix_b_);
     }
 
     if (force_remove_self_dependence_) {
@@ -611,6 +612,7 @@ class UserConfig {
 
   std::string GetGemmKernelMNK() { return gemm_kernel_mnk_; }
   void SetGemmKernelMNK(std::string gemm_kernel_mnk) { gemm_kernel_mnk_ = gemm_kernel_mnk; }
+  bool NeedPackMatrixB() { return pack_matrix_b_; }
 
  private:
   // tools for parsing user config
@@ -838,6 +840,7 @@ class UserConfig {
   // cpu type
   std::string feature_{SSE_INSTRUCTION_SET};
   std::string gemm_kernel_mnk_;
+  bool pack_matrix_b_{true};
 
   // csr config
   int csr_thread_num_{128};
@@ -1050,6 +1053,15 @@ class AnalysisResult {
   void RecordContextParams(const isl::set &context_params) { context_params_ = context_params; }
   void RecordMatrixMatmulMap(const std::string matrix_name, const std::string matrix_position) {
     matrix_matmul_map_.emplace(matrix_name, matrix_position);
+  }
+  std::string GetMatrixName(const std::string matrix_position) {
+    std::string res;
+    for (auto &i: matrix_matmul_map_) {
+      if (i.second == matrix_position) {
+        res = i.first;
+      }
+    }
+    return res;
   }
   void RecordCastTensors(const std::string tensor_name) { cast_tensors_.insert(tensor_name); }
   void RecordSharedTensorBitsMap(const std::string tensor_name, const int tensor_bits) {
