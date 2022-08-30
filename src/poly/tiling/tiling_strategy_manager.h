@@ -28,7 +28,10 @@ namespace ir {
 namespace poly {
 class TilingStrategy {
  public:
-  explicit TilingStrategy(const TilingAnalyzer *a) : analyzer_(a), target_(a->scop_info_.user_config_.GetTarget()) {}
+  explicit TilingStrategy(const TilingAnalyzer *a) : analyzer_(a), target_(a->scop_info_.user_config_.GetTarget()) {
+    total_available_thread_ = a->scop_info_.user_config_.GetMaxAvailableThreads();
+    total_available_block_ = a->scop_info_.user_config_.GetMaxAvailableBlocks();
+  }
   virtual ~TilingStrategy() { analyzer_ = nullptr; }
   virtual void AddNpuConstraint(){};
   virtual void AddGpuConstraint(){};
@@ -61,6 +64,7 @@ class TilingStrategy {
   // gpu configs
   int64_t warp_sizes_ = 32;
   int64_t total_available_thread_ = 1024;
+  int64_t total_available_block_ = 2147483647;
   int64_t num_sm_ = 80;
   int64_t max_x_dim_block_ = 2147483647;
   int64_t max_y_z_dim_block_ = 65535;

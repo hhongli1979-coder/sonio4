@@ -312,6 +312,8 @@ class UserConfig {
       ParseMappingCfgAttr(attrs, "bind_block", &block_cfg_);
       ParseMappingCfgAttr(attrs, "bind_thread", &thread_cfg_);
       ParseIntAttr(attrs, "max_elem_per_thread", &max_elem_per_thread_);
+      ParseIntAttr(attrs, "max_available_threads", &max_available_threads_);
+      ParseIntAttr(attrs, "max_available_blocks", &max_available_blocks_);
       ParseBoolAttr(attrs, "pragma_enable_tensor_core", &enable_tensor_core_);
       ParseBoolAttr(attrs, "pragma_enable_emit_core", &pragma_enable_emit_core_);
       ParseBoolAttr(attrs, "pragma_enable_conv_tensor_core", &enable_conv_tensor_core_);
@@ -361,6 +363,10 @@ class UserConfig {
   }
   void SetMaxElemPerThread(int max_elem_per_thread) { max_elem_per_thread_ = max_elem_per_thread; }
   int GetMaxElemPerThread() const { return max_elem_per_thread_; }
+  void SetMaxAvailableThreads(int max_available_threads) { max_available_threads_ = max_available_threads; }
+  int GetMaxAvailableThreads() const { return max_available_threads_; }
+  void SetMaxAvailableBlocks(int max_available_blocks) { max_available_blocks_ = max_available_blocks; }
+  int GetMaxAvailableBlocks() const { return max_available_blocks_; }
   void SetBlockConfig(const std::string &block_cfg) {
     this->block_cfg_.type = BLOCKS;
     this->block_cfg_.BindFromStr(block_cfg);
@@ -756,6 +762,8 @@ class UserConfig {
   int max_elem_per_thread_{1024};
   bool is_symbolic_tiling_{true};
   bool is_force_symbolic_tiling_{false};
+  int max_available_threads_{1024};
+  int max_available_blocks_{2147483647};
   std::vector<NodeRef> custom_tiling_;
   bool pragma_analyze_reuse_buffer_{true};
   bool pragma_speedup_tiling_{false};
