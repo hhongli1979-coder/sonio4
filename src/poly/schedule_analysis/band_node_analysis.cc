@@ -60,7 +60,10 @@ class ExtractAxisNotUsed : public IRVisitor {
 
 class GetBatchNum final : public IRVisitor {
  public:
-  GetBatchNum(const NodeRef node) { IRVisitor::Visit(node); }
+  GetBatchNum(const NodeRef node, const bool is_cpu) {
+    is_cpu_ = is_cpu;
+    IRVisitor::Visit(node);
+  }
   ~GetBatchNum() override = default;
 
   void Visit_(const Call *op) final {
@@ -71,14 +74,26 @@ class GetBatchNum final : public IRVisitor {
         visited_axis_.push_back(op->args[i]);
       }
     } else {
+      if (is_cpu_) {
+        const size_t mn_num = 2;
+        batch_axis_num_ = visited_axis_.size() - mn_num;
+        batch_axis_var_num_ = batch_axis_num_;
+        for (size_t i = 0; i < batch_axis_num_; ++i) {
+          if (visited_axis_[i].as<IntImm>() != nullptr) {
+            --batch_axis_var_num_;
+          }
+        }
+        return IRVisitor::Visit_(op);
+      }
+
       unsigned int same_axis_num = 0;
       unsigned int same_axis_var_num = 0;
       for (size_t i = 0; (i < op->args.size()) && (i < visited_axis_.size()); i++) {
         if (Equal(op->args[i], visited_axis_[i])) {
           if (op->args[i].as<IntImm>() == nullptr) {
-            same_axis_var_num++;
+            ++same_axis_var_num;
           }
-          same_axis_num++;
+          ++same_axis_num;
         } else {
           break;
         }
@@ -90,6 +105,7 @@ class GetBatchNum final : public IRVisitor {
   }
 
  public:
+  bool is_cpu_{false};
   std::vector<Expr> visited_axis_;
   unsigned int batch_axis_num_{0};
   unsigned int batch_axis_var_num_{0};
@@ -277,7 +293,8 @@ class OperatorInfoCollector {
 
       ExtractAxisUsed(vars_reduce, reduce_attrs).Run(op->value);
 
-      GetBatchNum get_batch_num(op->value);
+      bool is_cpu = scop_info_.user_config_.GetTarget() == TARGET_CPU;
+      GetBatchNum get_batch_num(op->value, is_cpu);
       scop_info_.analysis_result_.RecordNotReduceAxisForMatmul(vars_not_reduce);
       scop_info_.analysis_result_.RecordReduceAxisForMatmul(vars_reduce);
       scop_info_.analysis_result_.RecordBatchAxisNumForMatmul(get_batch_num.batch_axis_num_);

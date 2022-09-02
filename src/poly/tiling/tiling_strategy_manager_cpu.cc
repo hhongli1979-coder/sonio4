@@ -195,7 +195,7 @@ void CpuStrategy::SetMatMulTileValue() {
         continue;
       }
 
-      if (attr.attr_value == kDsabi) {
+      if (attr.attr_value == kDsabi || attr.attr_value == kDsabo) {
         value = 1;
       }
       axis->TileRestrainToSingleValue(Expr(value), TileLevel::CACHE1);

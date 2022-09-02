@@ -27,9 +27,19 @@ class TestCase(TestBase):
         self.args_default = [
             ("000_case", batch_matmul_run, ((128, 64), (128, 64), 'float32', 'float32', "NHDT", "NHDT", "NHDT",
                 (1, ), False, False), ["level0"]),
-            ("001_case", batch_matmul_run, ((32, 12, 128, 128), (32, 12, 128, 64), 'float32', 'float32', "NHDT",
-                "NHTD", "NHDT", (1, ), False, False), ["level0"])
         ]
+
+        self.args_cpu = [
+            ("001_case", batch_matmul_run, ((32, 12, 128, 128), (32, 12, 128, 64), 'float32', 'float32', "NHDT",
+                "NHTD", "NHDT", (1, ), False, False), ["level0"]),
+            ("002_case", batch_matmul_run, ((32, 12, 128, 32), (1, 1, 32, 64), 'float32', 'float32', "NHDT",
+                "NHTD", "NHDT", (1, ), False, False), ["level0"]),
+            ("003_case", batch_matmul_run, ((32, 128, 32), (1, 128, 32), 'float32', 'float32', "NHTD",
+                "NHTD", "NHDT", (1, ), False, False), ["level0"]),
+            ("004_case", batch_matmul_run, ((1, 1, 32, 32), (1, 1, 32, 32), 'float32', 'float32', "NHDT",
+                "NHDT", "NHDT", (1, ), False, False), ["level0"]),
+        ]
+
         self.args_gpu = [
             ("001_case", batch_matmul_run, ((32, 12, 128, 128), (32, 12, 128, 64), 'float16', 'float16', "NHDT",
                 "NHTD", "NHDT", (1, ), False, True), ["level0"]),
@@ -51,7 +61,7 @@ class TestCase(TestBase):
         return self.run_cases(self.args_default + self.args_gpu, utils.CUDA, "level0")
     
     def run_cpu_level0(self):
-        return self.run_cases(self.args_default, utils.LLVM, "level0")
+        return self.run_cases(self.args_default + self.args_cpu, utils.LLVM, "level0")
 
     def teardown(self):
         self._log.info("{0} Teardown".format(self.casename))

@@ -32,8 +32,8 @@ def BatchMatMul(x, y, bias, out_dtype="float32", layout1="NHDT", layout2="NHDT",
 
     if add_bias == False:
         bias = None
+    attrs = [bias, out_dtype, layout1, layout2, layout_out]
     if tensor_core == True:
-        attrs = [bias, out_dtype, layout1, layout2, layout_out]
         return tc_batch_matmul(x, y, attrs)
     else:
-        return batch_matmul(x, y, bias, layout1, layout2, layout_out)
+        return batch_matmul(x, y, attrs)

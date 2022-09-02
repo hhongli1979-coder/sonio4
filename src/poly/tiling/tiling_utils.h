@@ -174,8 +174,11 @@ class TileLogger {
 using Band = std::vector<const air::ir::For *>;
 using VarNames = std::vector<std::string>;
 
+std::unordered_map<std::string, std::string> GetMNKVarMap(const VarNames &m_vars, const VarNames &n_vars,
+                                                          const VarNames &k_vars);
 std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatrices(std::vector<VarNames> var_names_list);
 std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatricesConv(std::vector<VarNames> var_names_list);
+std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatricesCpu(std::vector<VarNames> var_names_list);
 
 /* Data format definition */
 constexpr auto kDsaN = "N";
