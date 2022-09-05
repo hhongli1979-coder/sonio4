@@ -107,6 +107,9 @@ constexpr auto kEnableAtomicAdd = "enable_atomic_add";
 constexpr auto kEnableSwizzleGPU = "enable_swizzle_gpu";
 constexpr auto kEnableElementwiseFlatten = "enable_elementwise_flatten";
 constexpr auto kRemoveStoreDependency = "remove_store_dependency";
+constexpr auto kAutoGraphSplit = "auto_graph_split";
+constexpr auto kHalideInfoMap = "halide_info_map";
+constexpr auto kInfoNumber = "info_number";
 
 static std::unordered_map<std::string, int> help_tiling_level = {
   {"None", 0},

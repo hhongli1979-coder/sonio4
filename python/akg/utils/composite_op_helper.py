@@ -418,12 +418,16 @@ def _gen_output_data(desc, infos, input_for_mod, output_indexes, commands):
     idx = 0
     fake_output_tensors = infos["fake_output_tensors"]
     out_nums = len(desc["output_desc"])
+    if isinstance(infos.get("output_fill_in"), (int, float)):
+        fill_in = infos.get("output_fill_in")
+    else:
+        fill_in = np.nan
     for output_desc in desc["output_desc"]:
         tensor_name = output_desc["tensor_name"]
         if infos["gen_data"]:
             shape = [1] if not output_desc["shape"] else output_desc["shape"]
             dtype = output_desc["data_type"]
-            item = np.full(shape, np.nan, dtype)
+            item = np.full(shape, fill_in, dtype)
             input_for_mod.append(item)
         if tensor_name not in fake_output_tensors:
             real_idx = idx - out_nums
@@ -540,9 +544,15 @@ def _update_workspace_data(kernel_name, input_for_mod, output_indexes):
     return output_indexes
 
 
-def gen_json_data(op_desc, with_compute=True, input_for_mod=None):
+def gen_json_data(op_desc, with_compute=True, input_for_mod=None, user_info=None):
     """Generating test data for composite json"""
     desc = json.loads(op_desc)
+    from akg.ms.info_version_adapt import InfoVersionAdapt
+    info_adapter = InfoVersionAdapt(desc)
+    ret = info_adapter.run()
+    if not ret:
+        raise RuntimeError(info_adapter.msg)
+    desc = info_adapter.kernel_info
 
     output_indexes = []
     expect = []
@@ -562,7 +572,8 @@ def gen_json_data(op_desc, with_compute=True, input_for_mod=None):
     if input_for_mod is None:
         input_for_mod = []
         infos["gen_data"] = True
-
+    if user_info and isinstance(user_info, dict):
+        infos.update(user_info)
     # Collect necessary information
     _collect_infos(desc, infos)
 

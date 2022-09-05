@@ -18,6 +18,9 @@
 from .op_build import op_build, op_build_to_func
 from .message import compilewithjson
 from .message import compilewithjsonname
+from .message import poly_graph_split_with_json
+from .message import poly_graph_split_with_json_name
+from .message import poly_graph_split_with_json_dir
 from .ops_general import (tensor_add, add, add_n, assign, cast, equal, less_equal, mul, sub, div, divide, tile,
                           logical_or, logical_and, logical_not, not_equal, greater_equal, tensor_max, neg, log, less,
                           exp, tensor_sum, reshape, reciprocal, sqrt)

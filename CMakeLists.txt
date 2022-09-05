@@ -107,6 +107,17 @@ else()
   file(COPY ${AKG_SOURCE_DIR}/python/akg DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
+if (BUILD_GRAPH_TUNE)
+  set(PY_GRAPHTUNE ${AKG_SOURCE_DIR}/python/akg/auto_graph_split)
+  if (EXISTS ${PY_GRAPHTUNE})
+    file(COPY ${PY_GRAPHTUNE} DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
+  else()
+    message(FATAL_ERROR "Files ${PY_GRAPHTUNE} does not exist. Please build graph tune in tuning-service branch or remove -DBUILD_GRAPH_TUNE option.")
+  endif()
+else()
+  file(COPY ${AKG_SOURCE_DIR}/python/akg DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
+endif()
+
 # Utility functions
 include(${TVM_DIR}/cmake/util/Util.cmake)
 
@@ -211,6 +222,14 @@ if (BUILD_AUTO_TUNE)
   install(TARGETS tune DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/auto_tune)
   return()
 endif()
+
+if (BUILD_GRAPH_TUNE)
+  # Build graph tune lib only
+  file(GLOB COMPILER_SRCS ${AKG_SOURCE_DIR}/src/poly/graph_split/*.cc)
+  add_library(graphtune SHARED ${COMPILER_SRCS})
+  install(TARGETS graphtune DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/auto_graph_split)
+  return()
+endif()
 # Source file lists
 file(
   GLOB
@@ -237,6 +256,7 @@ file(
   ${TVM_DIR}/src/runtime/cce/*.cc
   ${AKG_SOURCE_DIR}/src/light_cp/*.cc
   ${AKG_SOURCE_DIR}/src/poly/*.cc
+  ${AKG_SOURCE_DIR}/src/poly/graph_split/*.cc
   ${AKG_SOURCE_DIR}/src/poly/schedule_pass/*.cc
   ${AKG_SOURCE_DIR}/src/poly/schedule_pass_gpu/*.cc
   ${AKG_SOURCE_DIR}/src/poly/schedule_analysis/*.cc
@@ -255,6 +275,26 @@ file(
   ${AKG_SOURCE_DIR}/src/composite/optimize/*.cc
   ${AKG_SOURCE_DIR}/src/common/*.cc
   ${AKG_SOURCE_DIR}/src/runtime/stub/*.cc)
+
+if (USE_GRAPH_TUNE)
+  find_library(GRAPH_TUNE_LIB NAMES graphtune HINTS ${CMAKE_CURRENT_BINARY_DIR})
+  if (EXISTS ${GRAPH_TUNE_LIB})
+    message("-- Find ${GRAPH_TUNE_LIB}")
+    file(GLOB GRAPH_TUNE_STUB_SRC ${AKG_SOURCE_DIR}/src/poly/graph_split/*.cc)
+    list(REMOVE_ITEM COMPILER_SRCS ${GRAPH_TUNE_STUB_SRC})
+  else()
+    find_python_package(PY_LIB)
+    find_library(GRAPH_TUNE_LIB NAMES graphtune HINTS ${PY_LIB}/auto_graph_split)
+    if (EXISTS ${GRAPH_TUNE_LIB})
+      message("-- Find ${GRAPH_TUNE_LIB} and copy to ${CMAKE_CURRENT_BINARY_DIR}")
+      file(COPY ${GRAPH_TUNE_LIB} DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
+      file(GLOB GRAPH_TUNE_STUB_SRC ${AKG_SOURCE_DIR}/src/poly/graph_split/*.cc)
+      list(REMOVE_ITEM COMPILER_SRCS ${GRAPH_TUNE_STUB_SRC})
+    else()
+      message("Cannot use graph tune: lib not found.")
+    endif()
+  endif()
+endif()
 
 # Check if auto tune lib exists and remove stub if exists
 if (USE_AUTO_TUNE)
@@ -371,6 +411,11 @@ else()
   target_link_libraries(akg ${TVM_LINKER_LIBS} ${TVM_RUNTIME_LINKER_LIBS} akg::isl_fixed pthread)
 endif()
 
+if (EXISTS ${GRAPH_TUNE_LIB})
+  message("Install graph tune lib!")
+  target_link_libraries(akg ${GRAPH_TUNE_LIB})
+endif()
+
 if(USE_CCE_PROFILING)
   set(ASCEND_PATH /usr/local/Ascend)
   set(ASCEND_RUNTIME_PATH ${ASCEND_PATH}/fwkacllib/lib64)
@@ -388,6 +433,9 @@ if(ENABLE_AKG)
   install(TARGETS akg DESTINATION lib${LIB_SUFFIX})
   if (EXISTS ${AUTO_TUNE_LIB})
     install(FILES ${AUTO_TUNE_LIB} DESTINATION lib${LIB_SUFFIX})
+  endif()
+  if (EXISTS ${GRAPH_TUNE_LIB})
+    install(FILES ${GRAPH_TUNE_LIB} DESTINATION lib${LIB_SUFFIX})
   endif()
 else()
   install(TARGETS akg DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/akg/lib)

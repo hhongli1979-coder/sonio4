@@ -381,6 +381,24 @@ void ScopInfo::DumpScopDataAdvanced(std::ofstream &of) {
        << " c0_tiling_size=" << dim_info.c0_tiling_size << " dim_seq=" << dim_info.dim_seq << std::endl;
   }
 
+  auto thread_cfg = user_config_.GetThreadConfig();
+  if (thread_cfg) {
+    PrintHeader(of, "thread_cfg");
+    for (size_t dim = 0; dim < thread_cfg->MaxDim(); ++dim) {
+      auto t = thread_cfg->GetAt(dim);
+      of << t.first << "=" << t.second << " ";
+    }
+  }
+
+  auto block_cfg = user_config_.GetBlockConfig();
+  if (block_cfg) {
+    PrintHeader(of, "block_cfg");
+    for (size_t dim = 0; dim < block_cfg->MaxDim(); ++dim) {
+      auto b = block_cfg->GetAt(dim);
+      of << b.first << "=" << b.second << " ";
+    }
+  }
+
   PrintHeader(of, "fractal_int_info");
   for (const auto &info : mmu_info_.fractal_int_info_) {
     of << info.first << " : " << info.second << std::endl;

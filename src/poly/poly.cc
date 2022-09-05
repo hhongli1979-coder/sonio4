@@ -13,10 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <deque>
 
 #include "poly/scop.h"
 #include "poly/tune_info_adapter.h"
 #include "poly/tiling/hermes/check_visitor.h"
+
 
 namespace akg {
 namespace ir {
@@ -56,6 +58,31 @@ class LoopMinFixer : public IRMutator {
   bool in_reschedule_{false};
 };
 
+/*!
+ * \brief Decode order of info in halide.
+ */
+class HalideInfoOrderDecoder : public IRMutator {
+ public:
+  std::unordered_map<std::string, std::deque<int>> halide_info_map;
+
+ private:
+  Stmt Mutate_(const AttrStmt *op, const Stmt &s) final {
+    if (op->attr_key == kInfoNumber) {
+      CHECK(op->body.as<AttrStmt>());
+      CHECK(op->value.as<IntImm>());
+      auto attr = op->body.as<AttrStmt>();
+      CHECK(attr->body.as<Realize>());
+      auto realize = attr->body.as<Realize>();
+      auto tensor_name = realize->func->func_name();
+      auto info_order = op->value.as<IntImm>()->value;
+      halide_info_map[tensor_name].push_back(info_order);
+      // remove this attr to save space
+      return IRMutator::Mutate(op->body);
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+};
+
 Stmt FixLoopMin(Stmt stmt) {
   stmt = LoopMinFixer().Mutate(stmt);
   return stmt;
@@ -79,11 +106,17 @@ class Poly {
            const Map<std::string, NodeRef> &spec_gemm_attrs, bool is_tuning, bool is_dynamic,
            const Schedule &origin_sch) {
     stmt_ = stmt;
+    auto decoded_stmt = stmt;
+    auto decoder = HalideInfoOrderDecoder();
+    if (g_attrs.count(kAutoGraphSplit)) {
+      stmt_ = decoder.Mutate(stmt_);
+      decoded_stmt = stmt_;
+    }
     scop_.reset(new poly::Scop(Simplify_cce(stmt_), isl_ctx_));
     CHECK(scop_ != nullptr);
     scop_->ParseUserConfig(target, extern_buffer, spec_gemm_attrs, is_tuning, is_dynamic, origin_sch);
-    bool is_spec_gemm = !spec_gemm_attrs.empty();
 
+    bool is_spec_gemm = !spec_gemm_attrs.empty();
     if (scop_->info_.user_config_.IsSymbolicTiling(stmt)) {
       poly::CheckVisitor check_visit;
       check_visit.Clear();
@@ -100,6 +133,14 @@ class Poly {
     TIMER_START;
     isl::schedule sched = scop_->Transform(sch);
     TIMER_SHOW("Transform", std::string(is_spec_gemm ? "_specgemm" : ""));
+
+    if (scop_->info_.user_config_.auto_graph_split_) {
+      LOG(INFO) << "Enter Auto Graph Split Analyze Pass...";
+      AutoGraphSplit(scop_->info_, decoder.halide_info_map);
+      LOG(INFO) << "Leave Auto Graph Split Analyze Pass...";
+      stmt_ = decoded_stmt;
+      return;
+    }
 
     // generate Halide from isl schedule
     TIMER_START;

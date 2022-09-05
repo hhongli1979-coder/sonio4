@@ -33,6 +33,9 @@ void CPUMgrStrategy::RegisterPasses() {
   RegisterNormalizationPasses();
   RegisterConstrainedScheduling();
   RegisterSchedulingPasses();
+  if (scop_info_.user_config_.auto_graph_split_) {
+    return;
+  }
   if (scop_info_.user_config_.GetEnableMatmul()) {
     RegisterPass(std::make_shared<ComputeTransferCopyin>(scop_info_, pass_info_));
   }

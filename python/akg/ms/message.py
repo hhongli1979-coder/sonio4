@@ -19,6 +19,7 @@ import json.decoder as jd
 import logging
 import traceback
 import os
+
 import akg.tvm
 import akg.utils as utils
 from pathlib import Path
@@ -29,6 +30,7 @@ from akg.global_configs import get_dump_ir_flag
 from akg.global_configs import get_dump_code_flag
 from akg.ms.utils import get_op
 from . import op_build
+from .utils import get_target_from_processor
 
 
 @utils.check_input_type(dict, dict, str)
@@ -141,20 +143,8 @@ def _compilewithjson_to_module_op(kernel_info, attrs, processor):
 def _compilewithjson_to_module(kernel_info, attrs):
     """compile with json."""
 
-    def _get_target_from_processor(processor):
-        if processor is None:
-            return None
-        elif processor == "aicore":
-            return utils.CCE
-        elif processor == "cuda":
-            return utils.CUDA
-        elif processor == "cpu":
-            return utils.LLVM
-        else:
-            return None
-
-    processor = kernel_info['process'] if 'process' in kernel_info else utils.CUDA
-    attrs["target"] = _get_target_from_processor(processor)
+    processor = kernel_info.get('process', utils.CUDA)
+    attrs["target"] = get_target_from_processor(processor)
 
     if kernel_info.get('composite', False):
         try:
@@ -184,3 +174,18 @@ def compilewithjson(json_str, attrs=None):
 def compilewithjsonname(json_file, attrs=None):
     with open(json_file, 'r') as f:
         return compilewithjson(f.read().strip(), attrs)
+
+
+def poly_graph_split_with_json_name(json_file, attrs=None):
+    with open(json_file, 'r') as f:
+        return poly_graph_split_with_json(f.read().strip(), attrs)
+
+
+def poly_graph_split_with_json(json_str, attrs=None):
+    from .graph_split import singleprocessing_tune_graph_split
+    return singleprocessing_tune_graph_split(json_str, attrs)
+
+
+def poly_graph_split_with_json_dir(json_dir, attrs=None):
+    from .graph_split import multiprocessing_tune_graph_split
+    return multiprocessing_tune_graph_split(json_dir, attrs)

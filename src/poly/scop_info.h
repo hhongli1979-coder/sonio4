@@ -232,6 +232,8 @@ class UserConfig {
       SetAttrsCPU(attrs);
     }
 
+    SetAttrsAutoGraphSplit(attrs);
+
     if (force_remove_self_dependence_) {
       LOG(WARNING) << "pragma_force_rmselfdep should be used with care. "
                    << "It removes all self dependence and cannot ensure that reduce axis do not use multicore.";
@@ -630,6 +632,12 @@ class UserConfig {
     ParseBoolAttr(attrs, "pack_matrix_b", &pack_matrix_b_);
   }
 
+  void SetAttrsAutoGraphSplit(const Map<std::string, NodeRef> &attrs) {
+    ParseBoolAttr(attrs, "auto_graph_split", &auto_graph_split_);
+    ParseStringAttr(attrs, "auto_graph_kernel_name", &auto_graph_kernel_name_);
+    ParseStringAttr(attrs, "graph_split_log_path", &graph_split_log_path_);
+  }
+
   // tools for parsing user config
   static void ParseIntAttr(const Map<std::string, NodeRef> &attrs, const std::string &attr_name, int *attr_to_set) {
     CHECK(attr_to_set != nullptr);
@@ -704,6 +712,11 @@ class UserConfig {
       }
     }
   }
+
+ public:
+  bool auto_graph_split_{false};
+  std::string auto_graph_kernel_name_{""};
+  std::string graph_split_log_path_{"."};
 
  private:
   isl::ctx ctx_{isl_ctx_alloc()};
@@ -1046,6 +1059,9 @@ class AnalysisResult {
   void RecordInnerBandDependency(const isl::union_map &inter_band_dependency) {
     inter_band_dependency_ = inter_band_dependency;
   }
+  void RecordOuterBandDependency(const isl::union_map &outer_band_dependency) {
+    outer_band_dependency_ = outer_band_dependency;
+  }
 
   void RecordAccess(const Node *node, const isl::id &tensor_id) { accesses_.emplace(node, tensor_id); }
 
@@ -1114,6 +1130,7 @@ class AnalysisResult {
   isl::union_map GetFakeCopyin() const { return fake_copyin_; }
   isl::union_set GetTransferStmt() const { return transfer_stmt_; }
   isl::union_map GetInnerBandDependency() const { return inter_band_dependency_; }
+  isl::union_map GetOuterBandDependency() const { return outer_band_dependency_; }
 
   AccessMap &GetAccessMap() { return accesses_; }
   StatementMap &GetStatementMap() { return statements_; }
@@ -1150,6 +1167,7 @@ class AnalysisResult {
   void SetTransformedSchedule(const isl::schedule &transformed_schedule) {
     transformed_schedule_ = transformed_schedule;
   }
+  isl::schedule GetTransformedSchedule() { return transformed_schedule_; }
   isl::union_set Domain() const { return transformed_schedule_.get_domain(); }
 
   TileSizes &GetTileSizes() { return tile_sizes_; }
@@ -1369,6 +1387,7 @@ class AnalysisResult {
   isl::union_map fake_copyin_;
   isl::union_set transfer_stmt_;
   isl::union_map inter_band_dependency_;
+  isl::union_map outer_band_dependency_;
   AccessMap accesses_;
   StatementMap statements_;
   ForTypeMap directives_;

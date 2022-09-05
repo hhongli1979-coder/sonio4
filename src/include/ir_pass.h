@@ -208,6 +208,8 @@ Stmt UnrollNonConstantExtent(Stmt s);
 
 Stmt ValueNumbering(Stmt stmt);
 
+Stmt EncodeHalideInfoOrder(const Stmt stmt, const Map<std::string, NodeRef> &attrs);
+
 Stmt TensorAccessRewrite(const Stmt stmt);
 
 Stmt SwizzleGPU(const Stmt &stmt, const Map<std::string, NodeRef> &attrs);

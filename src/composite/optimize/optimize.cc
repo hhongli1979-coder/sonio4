@@ -16,6 +16,7 @@
 #include "composite/optimize/optimize.h"
 #include <memory>
 #include "composite/optimize/pass.h"
+#include "common/common_util.h"
 
 namespace akg {
 
@@ -23,42 +24,54 @@ namespace akg {
 
 Stmt Optimize(Stmt &s, BuildInfo &info) {
   auto pm = TranslatePassMgr(&info);
-  ADD_PASS(pm, BroadcastInserter);
-  if (info.opt.target == "aicore") {
-    ADD_PASS(pm, ReshapeTensor);
+
+  int disable_graph_rewrite_opt = akg::common::GetIntegerEnv("DISABLE_GRAPH_REWRITE_OPT");
+  if (!disable_graph_rewrite_opt) {
+    ADD_PASS(pm, BroadcastInserter);
+    if (info.opt.target == "aicore") {
+      ADD_PASS(pm, ReshapeTensor);
+    }
+    if (info.opt.target == "aicore") {
+      ADD_PASS(pm, TransDataRewriter);
+    }
+    if (info.opt.target == "aicore") {
+      ADD_PASS(pm, OpsCombine);
+    }
   }
-  if (info.opt.target == "aicore") {
-    ADD_PASS(pm, TransDataRewriter);
+  ADD_PASS(pm, AxisAttrNormalize);  // 1
+  if (!disable_graph_rewrite_opt) {
+    ADD_PASS(pm, ElimReshapeBackward);
+    ADD_PASS(pm, ElimReshapeForward);
+    if (info.opt.fold_dim) {
+      ADD_PASS(pm, FoldDimension);
+    }
   }
-  if (info.opt.target == "aicore") {
-    ADD_PASS(pm, OpsCombine);
+  ADD_PASS(pm, InplaceAssignOpt);  // 1
+  if (!disable_graph_rewrite_opt) {
+    if (info.opt.target == "aicore") {
+      ADD_PASS(pm, TypeCastInserter);
+    }
   }
-  ADD_PASS(pm, AxisAttrNormalize);
-  ADD_PASS(pm, ElimReshapeBackward);
-  ADD_PASS(pm, ElimReshapeForward);
-  if (info.opt.fold_dim) {
-    ADD_PASS(pm, FoldDimension);
+  ADD_PASS(pm, RenameMatmul);  // 1
+  if (!disable_graph_rewrite_opt) {
+    if (info.opt.target == "cuda") {
+      ADD_PASS(pm, DeleteCast);
+    }
+    if (info.opt.target == "aicore") {
+      ADD_PASS(pm, IntrinRewriter);
+      ADD_PASS(pm, PeelDimension);
+    }
+    ADD_PASS(pm, ComplexExpander);
+    if (info.opt.target == "aicore") {
+      ADD_PASS(pm, CleanZeroAligner);
+    }
   }
-  ADD_PASS(pm, InplaceAssignOpt);
-  if (info.opt.target == "aicore") {
-    ADD_PASS(pm, TypeCastInserter);
-  }
-  ADD_PASS(pm, RenameMatmul);
-  if (info.opt.target == "cuda") {
-    ADD_PASS(pm, DeleteCast);
-  }
-  if (info.opt.target == "aicore") {
-    ADD_PASS(pm, IntrinRewriter);
-    ADD_PASS(pm, PeelDimension);
-  }
-  ADD_PASS(pm, ComplexExpander);
-  if (info.opt.target == "aicore") {
-    ADD_PASS(pm, CleanZeroAligner);
-  }
-  ADD_PASS(pm, AddAttrsForOp);
-  ADD_PASS(pm, BroadcastForSSA);
-  if (info.opt.target == "cuda") {
-    ADD_PASS(pm, LogicalOrToAdd);
+  ADD_PASS(pm, AddAttrsForOp);  // 1
+  ADD_PASS(pm, BroadcastForSSA);  // 1: Do some rename
+  if (!disable_graph_rewrite_opt) {
+    if (info.opt.target == "cuda") {
+      ADD_PASS(pm, LogicalOrToAdd);
+    }
   }
   return pm.Run(s);
 }

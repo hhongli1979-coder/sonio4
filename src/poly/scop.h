@@ -49,6 +49,9 @@ Stmt RestoreCombinedParams(Stmt stmt, ScopInfo &info);
 std::pair<TileSizes, std::deque<ParamInfo>> GenerateTiling(const isl::schedule &sch, ScopInfo &scop_info, Stmt body);
 NodeRef GenerateTilingSpace(const isl::schedule &sch, ScopInfo &scop_info, Stmt body, int dump_level);
 NodeRef GenerateTuningSpace(TuneInfo *tune_info, int dump_level);
+
+// Auto Graph Split
+void AutoGraphSplit(ScopInfo &scop_info, const std::unordered_map<std::string, std::deque<int>> &halide_info_map);
 }  // namespace poly
 }  // namespace ir
 }  // namespace akg
