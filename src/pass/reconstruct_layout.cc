@@ -39,6 +39,7 @@ namespace ir {
 static constexpr auto MATRIX_A = "matrix_a";
 static constexpr auto MATRIX_B = "matrix_b";
 static constexpr auto MATRIX_C = "matrix_c";
+static constexpr auto GEMM_KERNEL = "gemm_kernel";
 static constexpr auto GEMM_PACK_A = "pack_a";
 static constexpr auto GEMM_PACK_B = "pack_b";
 static constexpr auto PROMOTE_TRANSPOSE = "promoted_transpose";
@@ -49,6 +50,7 @@ static constexpr auto ROW_MAJOR = "row_major";
 static constexpr auto TRANS_A = "row_major_matrix_a";
 static constexpr auto TRANS_B = "col_major_matrix_b";
 static constexpr auto PREPARE_PACK = "prepare_pack";
+static constexpr auto INSERT_SYNC = "insert_sync";
 static constexpr auto PACK_A_SIZE = 4;
 static constexpr auto PACK_B_SIZE = 24;
 static constexpr size_t LOOP_NUM = 2;
@@ -65,6 +67,7 @@ static constexpr auto NUM_16 = 16;
 static constexpr auto NUM_32 = 32;
 static constexpr auto NUM_40 = 40;
 static constexpr auto INT32 = 32;
+static constexpr auto INT64 = 64;
 
 class TensorCoreMatcher : public IRVisitor {
  public:
@@ -429,6 +432,18 @@ class CPULocalReconstruction : public IRMutator {
       return IRMutator::Mutate(op->body);
     } else if (op->attr_key == PROMOTE_TRANSPOSE) {
       return PromoteForTranspose(op);
+    } else if (op->attr_key == INSERT_SYNC) {
+      if (auto b = op->body.as<Block>()) {
+        auto body = IRMutator::Mutate(b->rest);
+        if (emit_gemm_kernel_) {
+          emit_gemm_kernel_ = false;
+          return body;
+        }
+      }
+      return IRMutator::Mutate(op->body);
+    } else if (op->attr_key == GEMM_KERNEL) {
+      emit_gemm_kernel_ = true;
+      return EmitGemmKernel(op);
     } else if (op->attr_key == PREPARE_PACK) {
       auto value = op->value.as<StringImm>()->value;
       CHECK(value.size() > NUM_10);
@@ -517,9 +532,16 @@ class CPULocalReconstruction : public IRMutator {
   }
 
   Expr Mutate_(const Call *op, const Expr &e) final {
-    if (op->func == a_func_ || op->func == b_func_) {
+    if (op->func == a_func_) {
       Array<Expr> new_args = GetNewArgs(op);
-      return Call::make(op->type, op->name, new_args, op->call_type, op->func, op->value_index);
+      auto call = Call::make(op->type, op->name, new_args, op->call_type, op->func, op->value_index);
+      a_addr_ = Call::make(Handle(), air::ir::intrinsic::tvm_address_of, {call}, Call::PureIntrinsic);
+      return call;
+    } else if (op->func == b_func_) {
+      Array<Expr> new_args = GetNewArgs(op);
+      auto call = Call::make(op->type, op->name, new_args, op->call_type, op->func, op->value_index);
+      b_addr_ = Call::make(Handle(), air::ir::intrinsic::tvm_address_of, {call}, Call::PureIntrinsic);
+      return call;
     } else if (op->func->func_name() == matrix_b_) {
       int block_size = b_block_size_;
       Array<Expr> new_args;
@@ -529,18 +551,27 @@ class CPULocalReconstruction : public IRMutator {
       for (int i = 0; i < start_pos; ++i) {
         new_args.push_back(op->args[i]);
       }
-      const Operation *operation = static_cast<const Operation *>(&op->func);
-      auto tensor = operation->output(0);
-      Expr K = b_trans_ ? tensor->shape[start_pos + 1] : tensor->shape[start_pos];
-      Expr col = tensor->shape[tensor.ndim() - 1];
+      auto operation = op->func.as<OperationNode>();
+      auto tensor_shape = operation->output_shape(0);
+      Expr K = b_trans_ ? tensor_shape[start_pos + 1] : tensor_shape[start_pos];
+      Expr col = tensor_shape[tensor_shape.size() - 1];
       Expr index = floordiv(n, b_pack_size_) * b_pack_size_ * K + k * block_size + indexmod(n, b_pack_size_);
       new_args.push_back(floordiv(index, col));
       new_args.push_back(indexmod(index, col));
-      return Call::make(op->type, op->name, new_args, op->call_type, op->func, op->value_index);
+      auto call = Call::make(op->type, op->name, new_args, op->call_type, op->func, op->value_index);
+      b_addr_ = Call::make(Handle(), air::ir::intrinsic::tvm_address_of, {call}, Call::PureIntrinsic);
+      return call;
     }
     return IRMutator::Mutate_(op, e);
   }
 
+  Stmt Mutate_(const For *op, const Stmt &s) final {
+    extents_.push_back(op->extent);
+    fors_.push_back(op);
+    return IRMutator::Mutate_(op, s);
+  }
+
+ private:
   template <class T>
   Array<Expr> GetNewArgs(const T *op) {
     Array<Expr> new_args;
@@ -559,13 +590,44 @@ class CPULocalReconstruction : public IRMutator {
     return new_args;
   }
 
-  Stmt Mutate_(const For *op, const Stmt &s) final {
-    extents_.push_back(op->extent);
-    fors_.push_back(op);
-    return IRMutator::Mutate_(op, s);
+  Stmt EmitGemmKernel(const AttrStmt *op) {
+    fors_.clear();
+    auto stmt = IRMutator::Mutate(op->body);
+    if (fors_.size() != NUM_3) {
+      return stmt;
+    }
+    if ((fors_[0]->extent.as<IntImm>()->value) % a_pack_size_ != 0 ||
+        (fors_[1]->extent.as<IntImm>()->value) % b_pack_size_ != 0) {
+        b_block_size_ = (fors_[1]->extent.as<IntImm>()->value) % b_pack_size_;
+      emit_gemm_kernel_ = false;
+      return IRMutator::Mutate(op->body);
+    }
+
+    auto provide = provide_.as<Provide>();
+    auto call = Call::make(provide->value.type(), provide->func->func_name(), provide->args, Call::CallType::Halide,
+                           provide->func);
+    auto c_addr = Call::make(Handle(), air::ir::intrinsic::tvm_address_of, {call}, Call::PureIntrinsic);
+
+    auto operation = provide->func.as<OperationNode>();
+    auto tensor_shape = operation->output_shape(0);
+    Expr ldc = tensor_shape[tensor_shape.size() - 1];
+
+    Array<Expr> args;
+    std::unordered_map<const Variable *, Expr> loop_vars;
+    for (const auto &item : fors_) {
+      args.push_back(Cast::make(Int(INT64), item->extent));
+      loop_vars[item->loop_var.get()] = make_const(Int(INT64), 0);
+    }
+    args.push_back(a_addr_);
+    args.push_back(b_addr_);
+    args.push_back(c_addr);
+    args.push_back(Cast::make(Int(INT64), ldc));
+
+    Expr kernel_call = Call::make(Handle(), GEMM_KERNEL, args, Call::Extern);
+    kernel_call = Substitute(kernel_call, loop_vars);
+    return Evaluate::make(kernel_call);
   }
 
- private:
   Stmt PromoteForTranspose(const AttrStmt *op) {
     extents_.clear();
     auto stmt = IRMutator::Mutate(op->body);
@@ -612,10 +674,13 @@ class CPULocalReconstruction : public IRMutator {
   int b_block_size_{PACK_B_SIZE};
   bool a_trans_{false};
   bool b_trans_{false};
+  bool emit_gemm_kernel_{false};
   std::vector<Expr> extents_;
   std::vector<const For *> fors_;
   Stmt provide_;
   std::string matrix_b_;
+  Expr a_addr_;
+  Expr b_addr_;
 };
 
 Stmt ReconstructLayout(const Stmt &stmt) {

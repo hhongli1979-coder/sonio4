@@ -36,6 +36,11 @@ if(NOT CMAKE_SYSTEM_NAME MATCHES "Windows" AND NOT USE_KC_AIR AND NOT USE_LLVM)
   set(AKG_GLIBCXX_USE_CXX11_ABI OFF)
 endif()
 
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64")
+  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -mavx -march=native -mno-avx256-split-unaligned-store")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -mavx -march=native -mno-avx256-split-unaligned-store")
+endif()
+
 include(cmake/RT.cmake)
 include(cmake/utils.cmake)
 include(cmake/external_libs/isl.cmake)
