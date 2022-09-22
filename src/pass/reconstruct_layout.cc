@@ -432,6 +432,7 @@ class CPULocalReconstruction : public IRMutator {
     } else if (op->attr_key == PREPARE_PACK) {
       auto value = op->value.as<StringImm>()->value;
       CHECK(value.size() > NUM_10);
+      std::cout << op->body << std::endl;
       matrix_b_ = value.substr(0, value.size() - NUM_10);
       b_trans_ = value.substr(value.size() - NUM_9) == ROW_MAJOR ? false : true;
       return IRMutator::Mutate(op->body);
