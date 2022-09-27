@@ -1329,7 +1329,12 @@ class AnalysisResult {
   }
   void ResetProvideStmtsMap() { provide_stmts_.clear(); }
 
+  std::vector<int64_t> &GetMatMulSize() {
+    return mnk_;
+  }
+
  public:
+  std::vector<int64_t> mnk_;
   std::vector<std::pair<std::string, STMT_OP_TYPE>> stmt_type_;
   std::vector<std::pair<isl::union_set, BufferedFootPrintInfo>> active_buffer_footprints_;
   std::vector<BufferDefInfo> buffer_def_infos_;

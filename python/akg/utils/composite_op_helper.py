@@ -363,6 +363,46 @@ def _pack_matrix(data, feature):
     packed_data = packed_data.reshape(shape)
     return packed_data
 
+def _pack_matrix_v2(data, feature):
+    def _get_size(shape):
+        res = 1
+        for i in shape:
+            res *= i
+        return res
+    block_size = 24
+    shape = data.shape
+
+    block_num = shape[-1] // block_size
+    split_pos = []
+    pos = 0
+    strides = [24, 16, 8, 4, 2]
+    i = 0
+    while pos < shape[-1] and i < len(strides):
+        if pos + strides[i] <= shape[-1]:
+            if pos != 0:
+                split_pos.append(pos)
+            pos += strides[i]
+        else:
+            i += 1
+
+    if len(split_pos) == 0:
+        return data
+    new_data = np.split(data, indices_or_sections=split_pos, axis=-1)
+    dim_size = (int)(_get_size(shape) / shape[-1])
+    data_list = []
+    for i in range(len(new_data)):
+        if i == 0:
+            new_shape = dim_size * split_pos[i]
+        elif i != len(new_data) - 1:
+            new_shape = dim_size * (split_pos[i] - split_pos[i - 1])
+        else:
+            new_shape = dim_size * (shape[-1] - split_pos[i - 1])
+
+        data_list.append(new_data[i].reshape((new_shape,)))
+    packed_data = np.concatenate(data_list, axis=-1)
+    packed_data = packed_data.reshape(shape)
+    return packed_data
+
 def _gen_input_data(desc, infos, input_for_mod, commands):
     """Generate input data."""
     idx = 0
@@ -399,6 +439,7 @@ def _gen_input_data(desc, infos, input_for_mod, commands):
             item = gen_indices(infos["indices_input"][tensor_name])
         else:
             item = random_gaussian(shape, miu=input_mean_value, sigma=0.1).astype(dtype)
+
         if target == "cpu" and tensor_name in infos["need_pack_b"].keys() and \
             infos["need_pack_b"][tensor_name]:
             if infos["need_transpose"][tensor_name]:
@@ -406,12 +447,12 @@ def _gen_input_data(desc, infos, input_for_mod, commands):
                 axis[-1] = -2
                 axis[-2] = -1
                 item = item.transpose(axis)
-            input_for_mod.append(_pack_matrix(item, infos["feature"]))
+            input_for_mod.append(_pack_matrix_v2(item, infos["feature"]))
         else:
             input_for_mod.append(item)
+
         infos["input_dict"][tensor_name] = item
         idx += 1
-
 
 def _gen_output_data(desc, infos, input_for_mod, output_indexes, commands):
     """Generate output data."""

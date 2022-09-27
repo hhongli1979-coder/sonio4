@@ -281,6 +281,8 @@ Stmt ToThreeAddress(Stmt stmt, bool reuse_variable = false, int minimum_split = 
 Stmt UnifyLoopVars(const Stmt &stmt, const Map<Tensor, Buffer> &extern_buffer, const Array<NodeRef> &arg_list);
 
 Stmt TileCoverCorrect(Stmt stmt);
+
+Stmt GemmFactor(const Stmt &s);
 }  // namespace ir
 }  // namespace akg
 #endif  // INCLUDE_AKG_IR_PASS_H_

@@ -31,6 +31,8 @@
 #include "pass/expr_alg_simplify.h"
 #include "poly/tiling/tiling_algorithm.h"
 
+std::vector<int64_t> matmul_size;
+std::vector<std::string> matmul_inputs;
 namespace akg {
 namespace ir {
 using std::list;

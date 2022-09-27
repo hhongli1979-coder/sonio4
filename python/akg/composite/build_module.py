@@ -678,7 +678,6 @@ def build(kernel_desc, attrs=None, poly=True, use_repo=True):
     if not ret:
         raise RuntimeError(info_adapter.msg)
     desc_s = _set_backend(desc_d)
-
     if attrs is None:
         attrs = dict()
     backend = desc_d['process']

@@ -25,6 +25,8 @@ constexpr size_t REDUCE_Y_LEAST_AXES_NUM = 2;
 constexpr int REDUCE_Y_TILE_SIZE = 2048;
 constexpr int REDUCE_Y_LEAST_BLOCK_SIZE = 8192;
 constexpr int REDUCE_Y_LEAST_X_SIZE = 8;
+constexpr int THREAD_PROCESS_CAPACITY = 4096;
+constexpr int TILE_SIZE_STRIDE_N = 24;
 
 void CpuStrategy::AddCpuConstraint() {
   BuildAxesQueue();
@@ -182,33 +184,61 @@ void CpuStrategy::SetConv2dTileValue() {
   }
 }
 
-void CpuStrategy::SetMatMulTileValue() {
-  auto pack_size = analyzer_->scop_info_.analysis_result_.GetPackBlockSize();
-  for (int i = 0; i < static_cast<int>(pending_axes_[current_band_].size()); ++i) {
+void CpuStrategy::SetMatMulTileValue(int index) {
+  for (int i = 0; i < static_cast<int>(pending_axes_[index].size()); ++i) {
     TileAxis *axis;
-    int64_t pack = 1;
     int64_t shape;
     std::tie(axis, shape) = pending_axes_[current_band_][i];
     int64_t value = shape;
+    bool need_tile = false;
     for (const auto &attr : axis->attrs) {
       if (attr.attr_key != AT_GEMM) {
         continue;
       }
 
-      if (attr.attr_value == kDsabi) {
-        value = 1;
-      }
-      axis->TileRestrainToSingleValue(Expr(value), TileLevel::CACHE1);
-      if (attr.attr_value == kDsami) {
-        pack = pack_size.pack_a_size;
-      } else if (attr.attr_value == kDsani) {
-        pack = pack_size.pack_b_size;
-      }
-      CHECK(pack != 0);
-      value = value / pack * pack;
-      axis->TileRestrainToSingleValue(Expr(value), TileLevel::CACHE0);
       auto current_outer_node = analyzer_->scop_info_.analysis_result_.GetOuterBandNode(current_band_);
       current_outer_node->mnk_pos[attr.attr_value] = axis->dim_axis;
+
+      if (attr.attr_value == kDsabi || attr.attr_value == kDsabo) {
+        value = 1;
+      }
+
+      if (data_size_ > THREAD_PROCESS_CAPACITY) {
+        need_tile = true;
+      }
+
+      if (need_tile) {
+        int64_t ratio = data_size_ / THREAD_PROCESS_CAPACITY;
+        if (attr.attr_value == kDsani) {
+          int64_t tile = TILE_SIZE_STRIDE_N;
+          int64_t max_tile = TILE_SIZE_STRIDE_N * ratio * 10;
+          if (shape <= tile) {
+            value = shape;
+          } else {
+            while (shape % tile != 0 && tile <= max_tile) {
+              tile += TILE_SIZE_STRIDE_N;
+            }
+            if (shape % tile == 0) {
+              value = tile;
+            } else {
+              int64_t num = shape / TILE_SIZE_STRIDE_N;
+              value = TILE_SIZE_STRIDE_N * static_cast<int64_t>(std::sqrt(num));
+            }
+          }
+        }
+
+        if (attr.attr_value == kDsami) {
+          int64_t num = static_cast<int64_t>(std::sqrt(shape));
+          for (int64_t j = num; j > 0; j--) {
+            if (shape % j == 0) {
+              value = shape / j;
+              break;
+            }
+          }
+        }
+      }
+      axis->TileRestrainToSingleValue(Expr(value), TileLevel::CACHE1);
+      axis->TileRestrainToSingleValue(Expr(value), TileLevel::CACHE0);
     }
   }
 }
@@ -358,6 +388,27 @@ void CpuStrategy::SetTransposeTileValue() {
     SetElementWiseTileValue();
   }
 }
+int64_t CpuStrategy::GetDataSize() {
+  int64_t ret = 1;
+  for (auto idx = 0; idx < static_cast<int>(pending_axes_.size()); ++idx) {
+    for (auto i = 0; i < static_cast<int>(pending_axes_[idx].size()); ++i) {
+      TileAxis *axis;
+      int64_t shape;
+      std::tie(axis, shape) = pending_axes_[idx][i];
+      for (const auto &attr : axis->attrs) {
+        if (attr.attr_key != AT_GEMM) {
+          continue;
+        }
+
+        if (attr.attr_value == kDsabi || attr.attr_value == kDsabo) {
+          continue;
+        }
+        ret *= shape;
+      }
+    }
+  }
+  return ret;
+}
 
 void CpuStrategy::SetMultiLevelTileValue() {
   if (analyzer_->scop_info_.analysis_result_.GetCsr()) {
@@ -372,7 +423,8 @@ void CpuStrategy::SetMultiLevelTileValue() {
       continue;
     }
     if (op_type == Template::MATMUL) {
-      SetMatMulTileValue();
+      data_size_ = GetDataSize();
+      SetMatMulTileValue(idx);
       continue;
     }
     auto reduce_direction = analyzer_->scop_info_.analysis_result_.GetReduceDirection();

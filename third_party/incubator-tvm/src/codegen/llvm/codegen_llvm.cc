@@ -872,6 +872,10 @@ llvm::Value* CodeGenLLVM::CreateIntrinsic(const Call* op) {
     return CreateLog(op);
   } else if (op->is_intrinsic("exp")) {
     return CreateExp(op);
+  } else if (op->is_intrinsic("ColMajorPackB") || op->is_intrinsic("ColMajorPackA") ||
+             op->is_intrinsic("RowMajorPackB") || op->is_intrinsic("RowMajorPackA") ||
+             op->is_intrinsic("SgemmKernel")) {
+    return CreateCallExtern(op);
   } else {
     LOG(FATAL) << "unknown intrinsic " << op->name;
     return nullptr;

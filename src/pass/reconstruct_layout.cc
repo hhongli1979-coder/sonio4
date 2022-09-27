@@ -619,6 +619,7 @@ class CPULocalReconstruction : public IRMutator {
 };
 
 Stmt ReconstructLayout(const Stmt &stmt) {
+  return stmt;
   CPULocalMatcher cpu_local_matcher;
   cpu_local_matcher.Visit(stmt);
   if (cpu_local_matcher.Matched()) {

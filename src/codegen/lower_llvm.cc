@@ -89,6 +89,7 @@ StageResult LLVMLowerBeforeFlattern(Stmt &stmt, LowerData &data) {
       auto bs = AddAdditionalArg(data->arg_list_0, data->binds_0, shape, air::Int(32), "batch");
       stmt = NEXT_PASS(AdaptDynamicBatch, stmt, data->arg_list_0, data->binds_0, bs, g_attrs[kDynamicInputIndex]);
     }
+    stmt = NEXT_PASS(GemmFactor, stmt);
     stmt = NEXT_PASS(AdjustParallelLoop, stmt);
     stmt = NEXT_PASS(ReductionFactor, stmt, data->binds_0);
   }
