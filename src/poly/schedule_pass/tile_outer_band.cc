@@ -1492,7 +1492,12 @@ isl::schedule_node TileOuterBand::TileGemmOperatorForCpu(const isl::schedule_nod
     if (!is_gemm) {
       continue;
     }
-    node = TileVectorizationForGemm(node.child(0), mnk_pos);
+    if (scop_info_.user_config_.UseMicroKernel() && (scop_info_.user_config_.GetFeature() == AVX_INSTRUCTION_SET ||
+                                                     scop_info_.user_config_.GetFeature() == AVX2_INSTRUCTION_SET)) {
+      node = node.child(0).insert_mark(GEMM_KERNEL);
+    } else {
+      node = TileVectorizationForGemm(node.child(0), mnk_pos);
+    }
     seq_node = node.ancestor(node.get_tree_depth() - seq_start_depth);
   }
 

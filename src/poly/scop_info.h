@@ -521,6 +521,7 @@ class UserConfig {
   std::string GetGemmKernelMNK() { return gemm_kernel_mnk_; }
   void SetGemmKernelMNK(std::string gemm_kernel_mnk) { gemm_kernel_mnk_ = gemm_kernel_mnk; }
   bool NeedPackMatrixB() { return pack_matrix_b_; }
+  bool UseMicroKernel() { return micro_kernel_; }
 
  private:
   void SetAttrsCommon(const Map<std::string, NodeRef> &attrs) {
@@ -640,6 +641,7 @@ class UserConfig {
     ParseStringAttr(attrs, "gemm_kernel_mnk", &gemm_kernel_mnk_);
     ParseBoolAttr(attrs, "pragma_enable_transpose", &enable_transpose_);
     ParseBoolAttr(attrs, "pack_matrix_b", &pack_matrix_b_);
+    ParseBoolAttr(attrs, "micro_kernel", &micro_kernel_);
   }
 
   // tools for parsing user config
@@ -874,6 +876,7 @@ class UserConfig {
   std::string feature_{SSE_INSTRUCTION_SET};
   std::string gemm_kernel_mnk_;
   bool pack_matrix_b_{true};
+  bool micro_kernel_{true};
 
   // csr config
   int csr_thread_num_{128};
