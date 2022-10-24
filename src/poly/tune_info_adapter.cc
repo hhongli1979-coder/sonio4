@@ -105,6 +105,16 @@ void ScopInfoAdapter(TuneInfo *tune_info, ScopInfo *scop_info) {
     if (op_template == AT_CONV) {
       auto conv_axes = scop_info->analysis_result_.GetCpuConvolutionAxes();
       tune_info->analysis.Set("conv_axes", StringImm::make(conv_axes));
+    } else if (op_template == AT_MATMUL) {
+      std::vector<int64_t> sizes = scop_info->analysis_result_.GetMatMulSize();
+      while (sizes.size() < 5) {
+        sizes.insert(sizes.begin(), 1);
+      }
+      tune_info->analysis.Set("mma_b0", make_const(Int(BIT32), sizes[0]));
+      tune_info->analysis.Set("mma_b1", make_const(Int(BIT32), sizes[1]));
+      tune_info->analysis.Set("mma_m", make_const(Int(BIT32), sizes[2]));
+      tune_info->analysis.Set("mma_n", make_const(Int(BIT32), sizes[3]));
+      tune_info->analysis.Set("mma_k", make_const(Int(BIT32), sizes[4]));
     }
   }
 
