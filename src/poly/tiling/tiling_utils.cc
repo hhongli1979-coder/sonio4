@@ -15,6 +15,8 @@
  */
 
 #include "tiling_utils.h"
+#include "poly/scop_builder.h"
+constexpr size_t VAR_LIST_SIZE = 3;
 
 namespace akg {
 namespace ir {
@@ -124,18 +126,37 @@ void TileLogger::LogFatalAndSaveLog(const std::string &fatal_log) {
 }
 std::string TileLogger::GetDumpDir() { return this->log_file_name_; }
 
+std::unordered_map<std::string, std::string> GetMNKVarMap(const VarNames &m_vars, const VarNames &n_vars,
+                                                          const VarNames &k_vars) {
+  CHECK_LE(m_vars.size(), FormatM.size());
+  CHECK_LE(n_vars.size(), FormatN.size());
+  CHECK_LE(k_vars.size(), FormatK.size());
+
+  std::unordered_map<std::string, std::string> var_map;
+  for (auto i = static_cast<int>(m_vars.size()) - 1; i >= 0; --i) {
+    var_map[m_vars[i]] = FormatM[static_cast<int>(m_vars.size()) - 1 - i];
+  }
+  for (auto i = static_cast<int>(n_vars.size()) - 1; i >= 0; --i) {
+    var_map[n_vars[i]] = FormatN[static_cast<int>(n_vars.size()) - 1 - i];
+  }
+  for (auto i = static_cast<int>(k_vars.size()) - 1; i >= 0; --i) {
+    var_map[k_vars[i]] = FormatK[static_cast<int>(k_vars.size()) - 1 - i];
+  }
+  return var_map;
+}
+
 /*
- * For a matmul operator C[b, m, n] += A[b, m, k] * B[b, n, k] where `b` indicates batch dim, `m` indicates row dim, `n`
- * indicates col dim and `k` indicates reduction dim, this function can extract `b, m, n, k` from all the loop vars
- * using in the matrices C, A and B. The input should be sorted in `CAB` order, i.e. var_names_list = [C_vars, A_vars,
- * B_vars], which equals [[b, m, n], [b, m, k], [b, n, k]] in the example above.
+ * For a matmul operator C[b, m, n] += A[b, m, k] * B[b, n, k] where `b` indicates batch dim, `m` indicates row dim,
+ * `n` indicates col dim and `k` indicates reduction dim, this function can extract `b, m, n, k` from all the loop
+ * vars using in the matrices C, A and B. The input should be sorted in `CAB` order, i.e. var_names_list = [C_vars,
+ * A_vars, B_vars], which equals [[b, m, n], [b, m, k], [b, n, k]] in the example above.
  */
 std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatrices(std::vector<VarNames> var_names_list) {
-  CHECK_EQ(var_names_list.size(), 3)
+  CHECK_EQ(var_names_list.size(), VAR_LIST_SIZE)
     << "Matmul should have exactly three matrices in C(output), A(lhs) and B(rhs) order.";
   VarNames mx_c = var_names_list[0];
   VarNames mx_a = var_names_list[1];
-  VarNames mx_b = var_names_list[2];
+  VarNames mx_b = var_names_list[VAR_LIST_SIZE - 1];
 
   VarNames gemm_m, gemm_n, gemm_bk, gemm_b, gemm_k;
   std::unordered_set<std::string> stack;
@@ -190,33 +211,87 @@ std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatrices(std:
     }
   }
 
-  CHECK_LE(gemm_m.size(), FormatM.size());
-  CHECK_LE(gemm_n.size(), FormatN.size());
-  CHECK_LE(gemm_k.size(), FormatK.size());
   CHECK_LE(gemm_b.size(), FormatB.size());
-
-  std::unordered_map<std::string, std::string> cube_var_map;
-  for (auto i = static_cast<int>(gemm_m.size()) - 1; i >= 0; --i) {
-    cube_var_map[gemm_m[i]] = FormatM[static_cast<int>(gemm_m.size()) - 1 - i];
-  }
-  for (auto i = static_cast<int>(gemm_n.size()) - 1; i >= 0; --i) {
-    cube_var_map[gemm_n[i]] = FormatN[static_cast<int>(gemm_n.size()) - 1 - i];
-  }
-  for (auto i = static_cast<int>(gemm_k.size()) - 1; i >= 0; --i) {
-    cube_var_map[gemm_k[i]] = FormatK[static_cast<int>(gemm_k.size()) - 1 - i];
-  }
+  auto cube_var_map = GetMNKVarMap(gemm_m, gemm_n, gemm_k);
   for (auto i = static_cast<int>(gemm_b.size()) - 1; i >= 0; --i) {
     cube_var_map[gemm_b[i]] = FormatB[static_cast<int>(gemm_b.size()) - 1 - i];
   }
   return cube_var_map;
 }
 
-std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatricesConv(std::vector<VarNames> var_names_list) {
-  CHECK_EQ(var_names_list.size(), 3)
+/*
+ * Only the following scenarios are supported:
+ * C[m, n] += A[m, k] * B[n, k]
+ * C[b, m, n] += A[b, m, k] * B[b, n, k]
+ * C[b, m, n] += A[b, m, k] * B[1, n, k]
+ * C[b1, b2, m, n] += A[b1, b2, m, k] * B[b1, b2, n, k]
+ * C[b1, b2, m, n] += A[b1, b2, m, k] * B[1, 1, n, k]
+ * In addition, the m/n/k axis can be 1.
+ * Only Tensor_B contains 0 axis in the var_names_list parameter.
+ */
+std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatricesCpu(std::vector<VarNames> var_names_list) {
+  CHECK_EQ(var_names_list.size(), VAR_LIST_SIZE)
     << "Matmul should have exactly three matrices in C(output), A(lhs) and B(rhs) order.";
   VarNames mx_c = var_names_list[0];
   VarNames mx_a = var_names_list[1];
-  VarNames mx_b = var_names_list[2];
+  VarNames mx_b = var_names_list[VAR_LIST_SIZE - 1];
+
+  VarNames gemm_m, gemm_n, gemm_b, gemm_k;
+  // 1. N = B_vars - A_vars;
+  for (const auto &var : mx_b) {
+    if (IsNum(var)) {
+      continue;
+    }
+    if (std::find(mx_a.begin(), mx_a.end(), var) == mx_a.end()) {
+      gemm_n.emplace_back(var);
+    }
+  }
+
+  // 2. K = C_vars - A_vars
+  for (const auto &var : mx_a) {
+    if (IsNum(var)) {
+      continue;
+    }
+    if (std::find(mx_c.begin(), mx_c.end(), var) == mx_c.end()) {
+      gemm_k.emplace_back(var);
+    }
+  }
+
+  // 3. B = C_vars - M - N
+  size_t batch_num = mx_b.size() - (gemm_k.size() + gemm_n.size());
+  for (size_t i = 0; i < batch_num; ++i) {
+    const auto &var = mx_c[i];
+    if (IsNum(var)) {
+      continue;
+    }
+    gemm_b.emplace_back(var);
+  }
+
+  // 4. M = C_vars - B - N
+  for (const auto &var : mx_c) {
+    if (IsNum(var)) {
+      continue;
+    }
+    if (std::find(gemm_b.begin(), gemm_b.end(), var) == gemm_b.end() &&
+        std::find(gemm_n.begin(), gemm_n.end(), var) == gemm_n.end()) {
+      gemm_m.emplace_back(var);
+    }
+  }
+
+  CHECK_LE(gemm_b.size(), FormatB.size());
+  auto var_map = GetMNKVarMap(gemm_m, gemm_n, gemm_k);
+  for (auto i = static_cast<int>(gemm_b.size()) - 1; i >= 0; --i) {
+    var_map[gemm_b[i]] = FormatB[static_cast<int>(gemm_b.size()) - 1 - i];
+  }
+  return var_map;
+}
+
+std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatricesConv(std::vector<VarNames> var_names_list) {
+  CHECK_EQ(var_names_list.size(), VAR_LIST_SIZE)
+    << "Matmul should have exactly three matrices in C(output), A(lhs) and B(rhs) order.";
+  VarNames mx_c = var_names_list[0];
+  VarNames mx_a = var_names_list[1];
+  VarNames mx_b = var_names_list[VAR_LIST_SIZE - 1];
 
   VarNames conv_m, conv_n, conv_k;
   std::unordered_set<std::string> stack;

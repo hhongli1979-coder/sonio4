@@ -196,7 +196,7 @@ void CpuStrategy::SetMatMulTileValue() {
         continue;
       }
 
-      if (attr.attr_value == kDsabi) {
+      if (attr.attr_value == kDsabi || attr.attr_value == kDsabo) {
         value = 1;
       } else if (attr.attr_value == kDsaki) {
         value = std::max(shape / k_align_value * k_align_value, 1L);

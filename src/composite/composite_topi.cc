@@ -764,7 +764,13 @@ void BatchMatMul(const TVMArgs &args, TVMRetValue *rv) {
     Array<Expr> right_indice;
     for (size_t i = 0; i < batch_dim; ++i) {
       left_indice.push_back(indices[i]);
-      right_indice.push_back(indices[i]);
+      Var indice;
+      auto right_shape_i = right_matrix->shape[i];
+      if (right_shape_i.as<IntImm>() && right_shape_i.as<IntImm>()->value == 1) {
+        right_indice.push_back(Expr(0));
+      } else {
+        right_indice.push_back(indices[i]);
+      }
     }
 
     if (transpose_a) {

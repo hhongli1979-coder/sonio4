@@ -159,10 +159,11 @@ void SpaceAnalyzer::IdentifyInsnType() {
 
 void SpaceAnalyzer::EmplaceVarsInMatrices(const ProvideEntry &pe, int *index_a, int *index_b, VarNames &mx_c,
                                           VarNames &mx_a, VarNames &mx_b) {
-  auto EmplaceVarsInTensor = [](TensorEntry tensor, VarNames &var_list) -> void {
+  bool is_cpu = analyzer_->scop_info_.user_config_.GetTarget() == TARGET_CPU;
+  auto EmplaceVarsInTensor = [is_cpu](TensorEntry tensor, VarNames &var_list) -> void {
     for (const auto &vars_i : tensor.var_names) {
       for (const auto &name : vars_i) {
-        if (IsNum(name)) {
+        if (IsNum(name) && !is_cpu) {
           continue;
         }
         var_list.emplace_back(name);
@@ -231,7 +232,9 @@ void SpaceAnalyzer::MarkGemmAxes(const ProvideEntry &pe) {
   }
 
   std::unordered_map<std::string, std::string> loop_indices_map;
-  if (analyzer_->scop_info_.user_config_.GetEnableConvTensorCore()) {
+  if (analyzer_->scop_info_.user_config_.GetTarget() == TARGET_CPU) {
+    loop_indices_map = ExtractLoopIndicesFromMatricesCpu({mx_c, mx_a, mx_b});
+  } else if (analyzer_->scop_info_.user_config_.GetEnableConvTensorCore()) {
     loop_indices_map = ExtractLoopIndicesFromMatricesConv({mx_c, mx_a, mx_b});
   } else {
     loop_indices_map = ExtractLoopIndicesFromMatrices({mx_c, mx_a, mx_b});
