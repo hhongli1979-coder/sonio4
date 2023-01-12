@@ -22,6 +22,17 @@ import numpy as np
 import akg.tvm
 from akg.global_configs import get_kernel_meta_path
 
+def _check_exists(value, error_msg):
+    if not value:
+        raise RuntimeError(error_msg)
+
+def _mkdir(path):
+    if not os.path.exists(path):
+        os.mkdir(path)
+
+def _rmdir(path):
+    if os.path.exists(path):
+        os.remove(path)
 
 def launch(kernel, args, output=(-1,)):
     """
@@ -34,18 +45,6 @@ def launch(kernel, args, output=(-1,)):
     Returns:
         output numpy array, or tuple of numpy array if multi-output.
     """
-
-    def _check_exists(value, error_msg):
-        if not value:
-            raise RuntimeError(error_msg)
-
-    def _mkdir(path):
-        if not os.path.exists(path):
-            os.mkdir(path)
-
-    def _rmdir(path):
-        if os.path.exists(path):
-            os.remove(path)
 
     if isinstance(kernel, akg.tvm.module.Module):
         code = kernel.imported_modules[0].get_source()
@@ -65,12 +64,12 @@ def launch(kernel, args, output=(-1,)):
                   "It should be xxx.spec and the xxx.spec file is under the AIC_MODEL_PATH directory)")
     aic_out_path = os.path.realpath("aic_out")
     _mkdir(aic_out_path)
-    calog_path = aic_out_path + "/calog"
+    calog_path = os.path.join(aic_out_path, '/calog')
     _mkdir(calog_path)
 
-    model_path = aic_out_path + "/model"
+    model_path = os.path.join(aic_out_path, '/model')
     if not os.path.exists(model_path):
-        subprocess.call(["ln", "-s", aic_model_path + "/model", model_path])
+        subprocess.call(["ln", "-s", os.path.join(aic_model_path, '/model'), model_path])
 
     kernel_meta_path = get_kernel_meta_path()
     kernel_meta_realpath = os.path.realpath(kernel_meta_path)
@@ -91,7 +90,7 @@ def launch(kernel, args, output=(-1,)):
             "para_addr": hbm_addr,
             "bin_addr": hbm_addr + 0x100000,
             "bin": "kernel.bin",
-            "block": load_dict["blockDim"],
+            "block": load_dict.get('blockDim'),
             "spec": aic_model_path + '/' + spec_name,
             "path": aic_out_path}
     hbm_addr += hbm_unit
@@ -117,30 +116,30 @@ def launch(kernel, args, output=(-1,)):
         f.write('title="Sim Config"\n')
         f.write('log_open_value=0xffffffff\n')
         f.write('chip_version=1\n')
-        f.write('block_dim=%d\n' % (desc['block']))
-        f.write('specPathName="%s"\n' % (desc["spec"]))
-        f.write('path="%s/"\n' % (desc["path"]))
-        f.write('hbm_para_addr=0x%x\n' % (desc["para_addr"]))
+        f.write('block_dim=%d\n' % (desc.get('block')))
+        f.write('specPathName="%s"\n' % (desc.get('spec')))
+        f.write('path="%s/"\n' % (desc.get('path')))
+        f.write('hbm_para_addr=0x%x\n' % (desc.get('para_addr')))
         f.write('[BIN]\n')
-        f.write('name="%s"\n' % (desc['bin']))
-        f.write('addr=0x%x\n' % (desc['bin_addr']))
+        f.write('name="%s"\n' % (desc.get('bin')))
+        f.write('addr=0x%x\n' % (desc.get('bin_addr')))
         for arg in arg_info:
-            f.write('[[output_para_array]]\n' if arg['out']
+            f.write('[[output_para_array]]\n' if arg.get('out')
                     else '[[input_para_array]]\n')
-            f.write('name="%s"\n' % (arg['bin']))
-            f.write('addr=0x%x\n' % (arg['addr']))
+            f.write('name="%s"\n' % (arg.get('bin')))
+            f.write('addr=0x%x\n' % (arg.get('addr')))
             f.write('valid=1\n')
-            if arg['out']:
-                f.write('size=0x%x\n' % (arg['size']))
+            if arg.get('out'):
+                f.write('size=0x%x\n' % (arg.get('size')))
 
-    run_path = aic_out_path + "/run.sh"
+    run_path = os.path.join(aic_out_path, '/run.sh')
     _rmdir(run_path)
     with os.fdopen(os.open(run_path, os.O_WRONLY | os.O_CREAT, 0o500), 'w') as f:
         f.write("cd " + aic_out_path + "\n")
         f.write("export DVCSPEC_DIR=" + aic_model_path + "\n")
         f.write(aic_model_path +
                 "/v100_ca_tag_master --gtest_filter=test_st_case.test_st_ca\n")
-    subprocess.call(["sh", aic_out_path + "/run.sh"])
+    subprocess.call("sh", os.path.join(aic_out_path, '/run.sh'))
     out_list = []
     for i, arg_ in enumerate(args):
         if arg_info[i]['out']:
