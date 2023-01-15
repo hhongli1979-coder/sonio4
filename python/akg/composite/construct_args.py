@@ -19,7 +19,8 @@ from os import stat
 from .split_block import parallel_json_split
 from .split_stitch import stitch_json_split
 from .split_pass_through import pass_through_json_split, concat_json_split
-
+from .split_layout_transform import layout_transform_split
+from .sparse_split_layout_transform import sparse_layout_transform_split
 
 class ConstructType:
     P = "P"
@@ -511,6 +512,79 @@ class ConcatNodeAnalyze(PassThroughNodeAnalyze):
         self.segment_infos[self.get_name()][ConstructKey.CONCAT_SHAPES] = concat_shapes
         return self.total_jsons, self.total_attrs, self.segment_infos
 
+class LayoutTransformNodeAnalyze():
+    def __init__(self):
+        self.layout_transform_ops = ["Slice", "InplaceAssign", "Reshape", "InplaceAssignEx", "InverseSlice", "Transpose", "Im2Col", "BroadcastTo", "Reorder", "Pad"]
+    
+    def get_name(self):
+        return "LayoutTransform"
+
+    def check_type(self, desc_d):
+        """Check whether the json object is LayoutTransform type."""
+        if 'layout_transform' in desc_d.keys() and desc_d['layout_transform'] == 'on':
+            return self.get_name()
+        return ConstructType.UNKNOWN
+    
+    def extract_infos(self, desc_d, attrs):
+        self.total_jsons, all_redirect_paths, tensors_rebinding_map, origin_tensor_names = layout_transform_split(desc_d, self.layout_transform_ops)
+        # print('all_redirect_paths:\n', all_redirect_paths)
+        # print('tensors_rebinding_map:\n', tensors_rebinding_map)
+        self.total_attrs = [attrs.copy() for _ in range(len(self.total_jsons))]
+        type_name = self.get_name()
+        
+        input_tensor_names = [tensor[0]['tensor_name'] for tensor in desc_d['input_desc']] if desc_d['input_desc'] else []
+        output_tensor_names = [tensor['tensor_name'] for tensor in desc_d['output_desc']] if desc_d['output_desc'] else []
+
+        input_tensor_shapes = [tensor[0]['shape'] for tensor in desc_d['input_desc']] if desc_d['input_desc'] else []
+        output_tensor_shapes = [tensor['shape'] for tensor in desc_d['output_desc']] if desc_d['output_desc'] else []
+        
+        input_tensor_types = [tensor[0]['data_type'] for tensor in desc_d['input_desc']] if desc_d['input_desc'] else []
+        output_tensor_types = [tensor['data_type'] for tensor in desc_d['output_desc']] if desc_d['output_desc'] else []
+
+        self.segment_infos = {
+            type_name: {
+                "kernel_name": desc_d['op'],
+                "input_tensor_names": input_tensor_names,
+                "output_tensor_names": output_tensor_names,
+                "input_tensor_shapes": input_tensor_shapes,
+                "output_tensor_shapes": output_tensor_shapes,
+                "input_tensor_types": input_tensor_types,
+                "output_tensor_types": output_tensor_types,
+                "all_redirect_paths": all_redirect_paths,
+                "tensors_rebinding_map": tensors_rebinding_map,
+                "origin_tensor_names": origin_tensor_names
+            }
+        }
+        return self.total_jsons, self.total_attrs, self.segment_infos
+    
+    def analyze_children(self, analyze_json_func, analye_res, ct, type_infos, poly, func):
+        """Process children of LayoutTransformNode."""
+        type_name = self.get_name()
+        BaseNodeAnalyze.multi_children_analyze(type_name, analyze_json_func, analye_res, ct, type_infos, poly, func)
+
+class SparseLayoutTransformNodeAnalyze(LayoutTransformNodeAnalyze):
+    def __init__(self):
+        super().__init__()
+        
+    def get_name(self):
+        return "SparseLayoutTransform"
+
+    def check_type(self, desc_d):
+        """Check whether the json object is SparseLayoutTransform type."""
+        if 'layout_transform' in desc_d.keys() and desc_d['layout_transform'] == 'on' and 'Sparse' in desc_d['op']:
+            return self.get_name()
+        return ConstructType.UNKNOWN
+
+    def extract_infos(self, desc_d, attrs):
+        super().extract_infos(desc_d, attrs)
+        compile_cache = sparse_layout_transform_split(desc_d)
+        self.segment_infos[self.get_name()]['compile_cache'] = compile_cache
+        return self.total_jsons, self.total_attrs, self.segment_infos
+    
+    def analyze_children(self, analyze_json_func, analye_res, ct, type_infos, poly, func):
+        return super().analyze_children(analyze_json_func, analye_res, ct, type_infos, poly, func)
+
+
 class ElemAnyNodeAnalyze(BaseNodeAnalyze):
     @staticmethod
     def get_name():
@@ -545,7 +619,7 @@ class ElemAnyNodeAnalyze(BaseNodeAnalyze):
         BaseNodeAnalyze.leaf_analyze(ElemAnyNodeAnalyze.get_name(), ct)
 
 class AnalyzeUtils:
-    check_cls_list = [ParallelNodeAnalyze, StitchNodeAnalyze, ConcatNodeAnalyze(), TotNodeAnalyze, ElemAnyNodeAnalyze, NormalNodeAnalyze]
+    check_cls_list = [ParallelNodeAnalyze, StitchNodeAnalyze, SparseLayoutTransformNodeAnalyze(), LayoutTransformNodeAnalyze(), ConcatNodeAnalyze(), TotNodeAnalyze, ElemAnyNodeAnalyze, NormalNodeAnalyze]
 
     @staticmethod
     def check_json_type(desc_d):
