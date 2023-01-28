@@ -21,6 +21,7 @@ import akg.topi
 import akg.tvm
 import akg.utils as  utils
 
+
 def check_args(begin, end, strides, begin_mask, end_mask, ellipsis_mask, new_axis_mask, shrink_axis_mask):
     """check args."""
     if len(begin) != len(end):
@@ -51,6 +52,7 @@ def check_args(begin, end, strides, begin_mask, end_mask, ellipsis_mask, new_axi
 
     if shrink_axis_mask < 0 or shrink_axis_mask >= (2 ** len(begin)):
         raise Exception("Illegal shrink_axis_mask[{}]".format(shrink_axis_mask))
+
 
 def args_to_slices(begin, end, strides, begin_mask, end_mask, ellipsis_mask, new_axis_mask, shrink_axis_mask):
     """args to slice."""
@@ -121,12 +123,11 @@ def complete_args(inputs_shape, begin, end, strides, begin_mask,
     strides = copy.copy(strides)
 
     # step1: store all bits and calculate new_axis_count
-    check_args(begin, end, strides, begin_mask, end_mask, ellipsis_mask, new_axis_mask, shrink_axis_mask)
     begin_list = [(begin_mask >> dim) & 1 for dim in range(len(begin))]
     end_list = [(end_mask >> dim) & 1 for dim in range(len(begin))]
     ellipsis_list = [(ellipsis_mask >> dim) & 1 for dim in range(len(begin))]
     new_axis_list = [(new_axis_mask >> dim) & 1 for dim in range(len(begin))]
-    new_axis_count = len([dim for dim in range(len(begin)) if (new_axis_mask >> dim) & 1])
+    new_axis_count = sum(1 for dim in range(len(begin)) if (new_axis_mask >> dim) & 1)
     shrink_list = [(shrink_axis_mask >> dim) & 1 for dim in range(len(begin))]
 
     # step2: fill the ellipsis using ellipsis_list
@@ -137,26 +138,24 @@ def complete_args(inputs_shape, begin, end, strides, begin_mask,
             break
     if ellipsis_idx is not None:
         ellipsis_length = len(inputs_shape) - (len(begin) - 1 - new_axis_count)
-        idx = ellipsis_idx
-
-        begin.pop(idx)
-        end.pop(idx)
-        strides.pop(idx)
-        begin_list.pop(idx)
-        end_list.pop(idx)
-        ellipsis_list.pop(idx)
-        new_axis_list.pop(idx)
-        shrink_list.pop(idx)
+        begin.pop(ellipsis_idx)
+        end.pop(ellipsis_idx)
+        strides.pop(ellipsis_idx)
+        begin_list.pop(ellipsis_idx)
+        end_list.pop(ellipsis_idx)
+        ellipsis_list.pop(ellipsis_idx)
+        new_axis_list.pop(ellipsis_idx)
+        shrink_list.pop(ellipsis_idx)
 
         for _ in range(ellipsis_length):
-            begin.insert(idx, None)
-            end.insert(idx, None)
-            strides.insert(idx, 1)
-            begin_list.insert(idx, 1)
-            end_list.insert(idx, 1)
-            ellipsis_list.insert(idx, 0)
-            new_axis_list.insert(idx, 0)
-            shrink_list.insert(idx, 0)
+            begin.insert(ellipsis_idx, None)
+            end.insert(ellipsis_idx, None)
+            strides.insert(ellipsis_idx, 1)
+            begin_list.insert(ellipsis_idx, 1)
+            end_list.insert(ellipsis_idx, 1)
+            ellipsis_list.insert(ellipsis_idx, 0)
+            new_axis_list.insert(ellipsis_idx, 0)
+            shrink_list.insert(ellipsis_idx, 0)
 
     # step3: remove new_axis using new_axis_list
     new_axis_index = [idx for idx, x in enumerate(new_axis_list) if x]
@@ -176,16 +175,17 @@ def complete_args(inputs_shape, begin, end, strides, begin_mask,
             end[dim] = bgn + 1
             strides[dim] = 1
             continue
-        if begin_list[dim]:
-            begin[dim] = 0
-        if end_list[dim]:
-            end[dim] = inputs_shape[dim]
+
+        begin[dim] = 0 if begin_list[dim]
+        end[dim] = inputs_shape[dim] if end_list[dim]
 
     return begin, end, strides, new_axis_index, shrink_list
 
+
 @utils.check_input_type(akg.tvm.tensor.Tensor, ((list, tuple), int), ((list, tuple), int),
                           ((list, tuple), int), int, int, int, int, int, (str, type(None)))
-def StridedSlice(inputs, begin, end, strides, begin_mask, end_mask, ellipsis_mask, new_axis_mask, shrink_axis_mask, target=utils.CCE):
+def StridedSlice(inputs, begin, end, strides, begin_mask, end_mask,
+                 ellipsis_mask, new_axis_mask, shrink_axis_mask, target=utils.CCE):
     """
     Generate an array by slicing input tensor
 
@@ -201,7 +201,7 @@ def StridedSlice(inputs, begin, end, strides, begin_mask, end_mask, ellipsis_mas
         shrink_axis_mask (int): int32 mask for shrinking the dims.
     Returns:
         tvm.tensor.Tensor, with the same dtype as inputs.
-    
+
     Supported Platforms:
         'Ascend'
     """

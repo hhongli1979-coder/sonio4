@@ -14,8 +14,8 @@
 
 """squeeze grad"""
 import akg.topi as topi
-import akg.utils as utils
 import akg
+import default_schedule
 
 
 def gpu_schedule_squeeze_grad(outs):
@@ -28,7 +28,6 @@ def gpu_schedule_squeeze_grad(outs):
     Returns:
         sch (schedule.Schedule): The created schedule.
     """
-    import default_schedule
     return default_schedule.default_schedule(outs)
 
 

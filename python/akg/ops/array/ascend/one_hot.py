@@ -20,6 +20,7 @@ import akg.utils as utils
 from akg.tvm.hybrid import script
 from akg.utils import custom_tiling as ct_util
 
+
 def onehot_tiling_strategy(tensor, axis):
     """Custom tiling strategy for onehot op."""
     tot_axis = ct_util.create_constraint_on_tensor(tensor=tensor,
@@ -30,7 +31,7 @@ def onehot_tiling_strategy(tensor, axis):
 
 
 @utils.check_input_type(akg.tvm.tensor.Tensor, int, str, (int, float, type(None)),
-                  (int, float, type(None)), (int, type(None)), (str, type(None)))
+                        (int, float, type(None)), (int, type(None)), (str, type(None)))
 def OneHot(indices, depth, dtype, on_value=None, off_value=None, axis=None, target=utils.CCE):
     """
     generate the one-hot code for input indices
@@ -47,36 +48,34 @@ def OneHot(indices, depth, dtype, on_value=None, off_value=None, axis=None, targ
 
     Returns:
         akg.tvm.module. A module that combines both host and device code.
-    
+
     Supported Platforms:
         'Ascend'
     """
 
-    utils.ops_dtype_check([indices.dtype, dtype], utils.DtypeForDavinci.INT32.value + utils.DtypeForDavinci.ALL_FLOAT.value)
-
     shape = [x.value for x in indices.shape]
-    utils.check_shape(shape)
 
-    # Tensor of tensor do not support tensor with more than 3 dimensions for now
-    if len(shape) > 3:
-        raise RuntimeError("one_hot do not support input shape %d dimensions which is more than 3" % len(shape))
+    if axis is None or axis == -1:
+        axis = len(shape)
+
+    in_shape = [x for x in indices.shape]
+    in_shape.insert(axis, depth)
+    out_shape = tuple(in_shape)
 
     on_value_const = akg.tvm.const(1, dtype) if on_value is None else akg.tvm.const(on_value, dtype)
     off_value_const = akg.tvm.const(0, dtype) if off_value is None else akg.tvm.const(off_value, dtype)
 
-    if axis is None:
-        axis = -1
+    def check(indices, dtype, shape, axis):
+        utils.ops_dtype_check([indices.dtype, dtype],
+                              utils.DtypeForDavinci.INT32.value + utils.DtypeForDavinci.ALL_FLOAT.value)
 
-    if axis == -1:
-        axis = len(shape)
+        utils.check_shape(shape)
+        # Tensor of tensor do not support tensor with more than 3 dimensions for now
+        if len(shape) > 3:
+            raise RuntimeError("one_hot do not support input shape %d dimensions which is more than 3" % len(shape))
 
-    if axis <= -2 or axis > len(shape):
-        raise RuntimeError("axis(%s) is not an valid index" % axis)
-
-    in_shape = [x for x in indices.shape]
-
-    in_shape.insert(axis, depth)
-    out_shape = tuple(in_shape)
+        if axis <= -2 or axis > len(shape):
+            raise RuntimeError("axis(%s) is not an valid index" % axis)
 
     @script
     def one_hot_hybrid_1(indices_in, on_value_const_in, off_value_const_in):
@@ -165,6 +164,8 @@ def OneHot(indices, depth, dtype, on_value=None, off_value=None, axis=None, targ
                             out[i, j, c, indices_in[i, j, c]] = on_value_const_in
         return out
 
+    check(indices, dtype, shape, axis)
+
     if len(shape) == 1:
         out = one_hot_hybrid_1(indices, on_value_const, off_value_const)
     elif len(shape) == 2:
@@ -180,7 +181,7 @@ def OneHot(indices, depth, dtype, on_value=None, off_value=None, axis=None, targ
 
 
 @utils.check_input_type(akg.tvm.tensor.Tensor, akg.tvm.tensor.Tensor, akg.tvm.tensor.Tensor,
-                  int, (int, type(None)), (str, type(None)))
+                        int, (int, type(None)), (str, type(None)))
 def OneHotV2(indices, on_value, off_value, depth, axis=None, target=utils.CCE):
     """
     generate the one-hot code for input indices
@@ -196,34 +197,31 @@ def OneHotV2(indices, on_value, off_value, depth, axis=None, target=utils.CCE):
 
     Returns:
         akg.tvm.module. A module that combines both host and device code.
-    
+
     Supported Platforms:
         'Ascend'
     """
 
-    utils.ops_dtype_check(indices.dtype, utils.DtypeForDavinci.INT32)
-    utils.ops_dtype_check([on_value.dtype, off_value.dtype], [utils.DtypeForDavinci.INT32, utils.DtypeForDavinci.ALL_FLOAT])
-
     shape = [x.value for x in indices.shape]
-    utils.check_shape(shape)
 
-    # OneHot do not support tensor with more than 3 dimensions for now
-    if len(shape) > 3:
-        raise RuntimeError("one_hot do not support input shape %d dimensions which is more than 3" % len(shape))
-
-    if axis is None:
-        axis = -1
-
-    if axis == -1:
+    if axis is None or axis == -1:
         axis = len(shape)
 
-    if axis <= -2 or axis > len(shape):
-        raise RuntimeError("axis(%s) is not an valid index" % axis)
-
     in_shape = [x for x in indices.shape]
-
     in_shape.insert(axis, depth)
     out_shape = tuple(in_shape)
+
+    def check(indices, on_value, off_value, shape, axis)
+        utils.ops_dtype_check(indices.dtype, utils.DtypeForDavinci.INT32)
+        utils.ops_dtype_check([on_value.dtype, off_value.dtype],
+                              [utils.DtypeForDavinci.INT32, utils.DtypeForDavinci.ALL_FLOAT])
+        utils.check_shape(shape)
+
+        # OneHot do not support tensor with more than 3 dimensions for now
+        if len(shape) > 3:
+            raise RuntimeError("one_hot do not support input shape %d dimensions which is more than 3" % len(shape))
+        if axis <= -2 or axis > len(shape):
+            raise RuntimeError("axis(%s) is not an valid index" % axis)
 
     @script
     def one_hot_hybrid_1(indices_in, on_value_const_in, off_value_const_in):
@@ -313,6 +311,7 @@ def OneHotV2(indices, on_value, off_value, depth, axis=None, target=utils.CCE):
                             out[i, j, c, indices_in[i, j, c]] = on_value_const_in[0]
         return out
 
+    check(indices, on_value, off_value, shape, axis)
     if len(shape) == 1:
         out = one_hot_hybrid_1(indices, on_value, off_value)
     elif len(shape) == 2:

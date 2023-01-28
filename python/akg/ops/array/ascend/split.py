@@ -17,6 +17,7 @@ import akg
 import akg.topi
 import akg.tvm
 
+
 def Split(data, num_or_size_splits, split_axis=0, num=None, target="cce"):
     """
     Splits a tensor into sub tensors.

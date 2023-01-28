@@ -17,7 +17,6 @@
 import akg
 import akg.utils as utils
 
-min_size = 1
 
 @utils.check_input_type((list, tuple), int, (str, type(None)))
 def Concat(data, axis, target=utils.CCE):
@@ -31,10 +30,10 @@ def Concat(data, axis, target=utils.CCE):
     Returns:
         tvm.tensor.Tensor of same type as data.
     """
-  
+
     data_size = len(data)
-    if data_size < min_size:
-       raise RuntimeError("The size of data must be greater equal 1")
+    if data_size < 1:
+        raise RuntimeError("The size of data must be greater equal 1")
 
     dtype = data[0].dtype
     utils.ops_dtype_check(dtype, utils.DtypeForDavinci.ALL_TYPES)
