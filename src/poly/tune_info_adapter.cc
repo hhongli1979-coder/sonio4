@@ -170,7 +170,17 @@ std::unique_ptr<TuneInfo> GenerateTuningInfo(const isl::schedule &sch, ScopInfo 
     if (!analyzer.GetTileLogger().DumpLogFile()) LOG(WARNING) << "Write tiling log fail.";
   } else {
     TilingGenerator generator(analyzer);
-    dims = generator.GenerateQuickly();
+    std::deque<ParamInfo> param_info;
+    if (analyzer.scop_info_.user_config_.GetIsDynamic()) {
+      std::tie(dims, param_info) = generator.GenerateDynamic();
+    } else if ((analyzer.scop_info_.user_config_.GetPragmaSpeedUpTiling() &&
+                analyzer.op_type_ == TileOpType::VECTOR_OP) ||
+               !g_attrs.GetStr(kErrorInfo, "").empty() || analyzer.scop_info_.user_config_.GetTarget() == TARGET_CUDA ||
+               analyzer.scop_info_.user_config_.GetTarget() == TARGET_CPU) {
+      dims = generator.GenerateQuickly();
+    } else {
+      dims = generator.Generate();
+    }
     for (auto d : dims) {
       LOG(INFO) << d.index << "_" << d.axis << " l1 = " << d.c1_tiling_size << ", l0 = " << d.c0_tiling_size;
     }
