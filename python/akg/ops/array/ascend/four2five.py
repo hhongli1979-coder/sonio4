@@ -24,8 +24,6 @@ import akg.utils as  utils
 from akg.utils import custom_tiling as ct_util
 from akg.utils import dynamic_shape as ds
 
-C_LIMIT_FOR_CAST = 3600
-
 
 def get_attrs():
     """get attrs."""
@@ -98,6 +96,7 @@ def four2five_tiling_strategy(tensor, input_format, expansion=None):
                                                             constraints=ct_util.TileConstraint.SET_EXPANSION)[0])
     return strategy
 
+
 def four2five_tiling_strategy_dynamic(tensor, input_format):
     """Custom tiling strategy for four2five op."""
     strategy = list()
@@ -117,6 +116,7 @@ def four2five_tiling_strategy_dynamic(tensor, input_format):
             strategy.append(ct_util.create_constraint_on_tensor(tensor, 16, ct_util.TileConstraint.FACTOR, 4)[0])
     return strategy
 
+
 @utils.check_input_type(akg.tvm.tensor.Tensor, str, str, bool, (str, type(None)))
 def Four2Five(data, format_, dst_dtype='float16', need_custom_tiling=True, target=utils.CCE):
     """
@@ -133,39 +133,30 @@ def Four2Five(data, format_, dst_dtype='float16', need_custom_tiling=True, targe
 
     Raises:
         ValueError: If the type of format_ is invalid.
-    
+
     Supported Platforms:
         'Ascend'
     """
-    # Check dtype
-    utils.ops_dtype_check(data.dtype, utils.DtypeForDavinci.ALL_FLOAT)
-    # Check shape
-    shape = get_shape(data)
-    utils.davinci_format_check(shape, format_, dim=4)
 
-    # Check format
-    if format_ not in ['NCHW', 'NHWC']:
-        raise ValueError("{} format is not support, four2five only support NCHW and NHWC format input"
-                         .format(format_))
-    last_channel = 16
-    if format_ == "NCHW":
-        bs, c, h, w = get_shape(data)
-    else:
-        bs, h, w, c = get_shape(data)
-    pad_c = c
-    if c % last_channel != 0:
-        pad_c = (c + 15) // last_channel * last_channel
-    c1 = pad_c // last_channel
-    c0 = last_channel
-    is_dynamic = ds.shape_is_dynamic(data)
-    if not is_dynamic:
-        attrs = get_attrs()
-    else:
-        attrs = get_dynamic_attrs()
-    # Check size c when casting happens
-    if data.dtype != dst_dtype and c0 * c1 >= C_LIMIT_FOR_CAST:
-        raise ValueError("When input and output data type is not matched, shape of 'c' axis should not exceed {}, "
-                         "while currently set is {}".format(C_LIMIT_FOR_CAST, c0 * c1))
+    def check(data, format_, dst_dtype, c):
+        # Check dtype
+        utils.ops_dtype_check(data.dtype, utils.DtypeForDavinci.ALL_FLOAT)
+        # Check shape
+        shape = get_shape(data)
+        utils.davinci_format_check(shape, format_, dim=4)
+
+        # Check format
+        if format_ not in ['NCHW', 'NHWC']:
+            raise ValueError("{} format is not support, four2five only support NCHW and NHWC format input"
+                             .format(format_))
+
+        # Check size c when casting happens
+        c_limit_for_cast = 3600
+        last_channel = 16
+        pad_c = (c + last_channel - 1) // last_channel * last_channel
+        if data.dtype != dst_dtype and pad_c >= c_limit_for_cast:
+            raise ValueError("When input and output data type is not matched, shape of 'c' axis should not exceed {}, "
+                             "while currently set is {}".format(c_limit_for_cast, pad_c))
 
     @script(capture=locals())
     def nchw_to_nc1hwc0_step(inputs, bs, c1, h, w, c0):
@@ -211,19 +202,13 @@ def Four2Five(data, format_, dst_dtype='float16', need_custom_tiling=True, targe
 
         return output
 
-    cast_data = data
-    need_cast = data.dtype == 'float32' and dst_dtype == 'float16'
-    if c % last_channel != 0 or need_cast:
-        expansion = int(ct_util.BLOCK_SIZE / get_bytes(data.dtype))
-    else:
-        expansion = None
-    # float32 -> float16, need to cast before transform
-    if need_cast:
-        cast_data = akg.lang.ascend.cast_to(data, dst_dtype)
-
-    zero_ = akg.tvm.const(0.0, cast_data.dtype)
-    if format_ == "NCHW":
+    def nchw_to_five(data, bs, c, h, w):
+        last_channel = 16
+        c1 = c // last_channel
+        c0 = last_channel
         if c % last_channel != 0:
+            pad_c = (c + last_channel - 1) // last_channel * last_channel
+            c1 = pad_c // last_channel
             pad_shape = [bs, pad_c, h, w]
             if h == 1 and w == 1:
                 # if h and w both are 1, it is pad last dim case
@@ -231,14 +216,15 @@ def Four2Five(data, format_, dst_dtype='float16', need_custom_tiling=True, targe
 
                 output = akg.tvm.compute(output_shape,
                                          lambda i, c1, k, l, c0: akg.tvm.expr.Select(
-                                             c0 < c - c1 * last_channel, cast_data[i, c1 * last_channel + c0, k, l],
-                                             akg.tvm.const(0, cast_data.dtype)),
+                                             c0 < c - c1 * last_channel, data[i, c1 * last_channel + c0, k, l],
+                                             akg.tvm.const(0, data.dtype)),
                                          name="output")
             else:
                 # if need to pad c dim, separate transpose to two steps
                 # first is nchw -> nc1hc0w, second is nc1hc0w -> nc1hwc0
                 pad_data = akg.tvm.compute(pad_shape,
-                                           lambda i, j, k, l: akg.tvm.expr.Select(j < c, cast_data[i, j, k, l], zero_),
+                                           lambda i, j, k, l: akg.tvm.expr.Select(j < c, data[i, j, k, l],
+                                                                                  akg.tvm.const(0, data.dtype)),
                                            name="pad_data")
                 output = nchw_to_nc1hwc0_step(
                     pad_data,
@@ -249,23 +235,26 @@ def Four2Five(data, format_, dst_dtype='float16', need_custom_tiling=True, targe
                     to_tvm_const(c0))
 
         else:
-            if not is_dynamic and data.dtype == "float16" and h * w % last_channel == 0 and h * w < 3600:
+            if not ds.shape_is_dynamic(data) and data.dtype == "float16" and h * w % last_channel == 0 and h * w < 3600:
                 output_shape = [bs, c1, h, w, c0]
                 output = akg.tvm.compute(output_shape, lambda n, c1, h, w, c0:
-                                         akg.lang.ascend.four2five_nchw(cast_data[n, c1 * last_channel + c0, h, w]),
+                                         akg.lang.ascend.four2five_nchw(data[n, c1 * last_channel + c0, h, w]),
                                          name="output")
 
             else:
                 output = nchw_to_nc1hwc0(
-                    cast_data,
+                    data,
                     to_tvm_const(bs),
                     to_tvm_const(c1),
                     to_tvm_const(h),
                     to_tvm_const(w),
                     to_tvm_const(c0))
 
-    else:
-        if not is_dynamic and c < last_channel:
+        return output
+
+    def nhwc_to_five(data, bs, h, w, c):
+        last_channel = 16
+        if not ds.shape_is_dynamic(data) and c < last_channel:
             rank = 5  # (n, c1, h, w, c0)
             pad_before = []
             pad_after = []
@@ -274,18 +263,43 @@ def Four2Five(data, format_, dst_dtype='float16', need_custom_tiling=True, targe
                 pad_after.append(0)
             pad_after[-1] = last_channel - c
             # As c < last_channel, c1 is 1
-            output = akg.tvm.compute((bs, c1, h, w, c), lambda bs_i, _, h_i, w_i, c_i: cast_data[
-                bs_i, h_i, w_i, c_i], name="output")
+            output = akg.tvm.compute((bs, c1, h, w, c), lambda bs_i, _, h_i, w_i, c_i: data[bs_i, h_i, w_i, c_i],
+                                     name="output")
             output = tvm_pad(output, pad_before, pad_after=pad_after, name='pad_output')
         else:
             output = nhwc_to_nc1hwc0(
-                cast_data,
-                zero_,
+                data,
+                akg.tvm.const(0, data.dtype),
                 to_tvm_const(bs),
                 to_tvm_const(c1),
                 to_tvm_const(h),
                 to_tvm_const(w),
                 to_tvm_const(c0))
+        return output
+
+
+    if format_ == "NCHW":
+        bs, c, h, w = get_shape(data)
+    else:
+        bs, h, w, c = get_shape(data)
+
+    check(data, format_, dst_dtype, c)
+
+    last_channel = 16
+    cast_data = data
+    need_cast = data.dtype == 'float32' and dst_dtype == 'float16'
+    if c % last_channel != 0 or need_cast:
+        expansion = int(float(ct_util.BLOCK_SIZE) / get_bytes(data.dtype))
+    else:
+        expansion = None
+    # float32 -> float16, need to cast before transform
+    if need_cast:
+        cast_data = akg.lang.ascend.cast_to(data, dst_dtype)
+
+    if format_ == "NCHW":
+        output = nchw_to_five(cast_data, bs, c, h, w)
+    else:
+        output = nhwc_to_five(cast_data, bs, h, w, c)
 
     # float16 -> float32, need to cast after transform
     if data.dtype == 'float16' and dst_dtype == 'float32':
@@ -293,15 +307,17 @@ def Four2Five(data, format_, dst_dtype='float16', need_custom_tiling=True, targe
 
     utils.davinci_format_check(output.shape, "NC1HWC0", dim=5)
 
-    if not is_dynamic:
+    if not ds.shape_is_dynamic(data):
+        attrs = get_attrs()
         dim_info, _ = four2five_set_dim_func(data, format_, dst_dtype)
         if dim_info != "":
             attrs["dim"] = dim_info
         if need_custom_tiling:
             attrs["custom_tiling"] = four2five_tiling_strategy(output, format_, expansion)
-    elif need_custom_tiling:
-        attrs["custom_tiling"] = four2five_tiling_strategy_dynamic(output, format_)
-
-    if is_dynamic:
+    else:
+        attrs = get_dynamic_attrs()
         attrs["enable_feature_library_pre_poly"] = True
+        if need_custom_tiling:
+            attrs["custom_tiling"] = four2five_tiling_strategy_dynamic(output, format_)
+
     return output, attrs

@@ -23,9 +23,6 @@ from akg.utils.format_transform import get_shape, get_bytes, to_tvm_const
 from akg.utils.dynamic_shape import shape_is_dynamic
 
 
-C_LIMIT_FOR_CAST = 3600
-
-
 def get_attrs():
     """get attrs."""
     attrs = {
@@ -83,41 +80,36 @@ def Five2Four(data, shape4d, dst_type, format_, target=utils.CCE):
     Supported Platforms:
         'Ascend'
     """
-    utils.ops_dtype_check([data.dtype, dst_type], utils.DtypeForDavinci.ALL_FLOAT)
-    shape5d = get_shape(data)
-    if not shape_is_dynamic(data):
-        if len(shape5d) != 5 or shape5d[-1] != 16:
-            raise ValueError("five2four_cce only support 5-dim data and last dim should be 16")
 
-    bs, c1, h, w, c0 = shape5d
-    if not shape_is_dynamic(data):
-        utils.davinci_format_check(shape5d, "NC1HWC0", dim=5)
-    # Check format
-    if format_ not in ['NCHW', 'NHWC']:
-        raise ValueError("{} format is not support, five2four only support NCHW and NHWC format input"
-                         .format(format_))
-    if format_ == "NCHW":
-        if shape_is_dynamic(data):
-            shape4d = [bs, c1 * c0, h, w]
-        _, c, h_4d, w_4d = shape4d
-    else:
-        if shape_is_dynamic(data):
-            shape4d = [bs, h, w, c1 * c0]
-        _, h_4d, w_4d, c = shape4d
-    utils.davinci_format_check(shape4d, format_, dim=4)
+    def check(data, shape5d, shape4d):
+        utils.ops_dtype_check([data.dtype, dst_type], utils.DtypeForDavinci.ALL_FLOAT)
+        if not shape_is_dynamic(data):
+            if len(shape5d) != 5 or shape5d[-1] != 16:
+                raise ValueError("five2four_cce only support 5-dim data and last dim should be 16")
 
-    # Check is shape4d and shape5d match
-    if False not in [isinstance(s, (int, akg.tvm.expr.IntImm)) for s in shape5d]:
-        if h_4d != h or w_4d != w:
-            raise ValueError("five2four_cce's shape4d h and w should equal to data shape's h and w")
-        if c > c1 * c0 or c <= (c1 - 1) * c0:
-            raise ValueError("five2four_cce's shape4d c should in set ((c1 - 1) * c0, c1 * c0]")
+        bs, c1, h, w, c0 = shape5d
+        c = c0 * c1
+        if not shape_is_dynamic(data):
+            utils.davinci_format_check(shape5d, "NC1HWC0", dim=5)
+        # Check format
+        if format_ not in ['NCHW', 'NHWC']:
+            raise ValueError("{} format is not support, five2four only support NCHW and NHWC format input"
+                             .format(format_))
+        utils.davinci_format_check(shape4d, format_, dim=4)
 
-    # Check size c when casting happens
-    if not shape_is_dynamic(data):
-        if data.dtype != dst_type and c >= C_LIMIT_FOR_CAST:
-            raise ValueError("When input and output data type is not matched, shape of 'c' axis should not exceed {}, "
-                             "while currently set is {}".format(C_LIMIT_FOR_CAST, c))
+        # Check is shape4d and shape5d match
+        if False not in [isinstance(s, (int, akg.tvm.expr.IntImm)) for s in shape5d]:
+            if h_4d != h or w_4d != w:
+                raise ValueError("five2four_cce's shape4d h and w should equal to data shape's h and w")
+            if c > c1 * c0 or c <= (c1 - 1) * c0:
+                raise ValueError("five2four_cce's shape4d c should in set ((c1 - 1) * c0, c1 * c0]")
+
+        # Check size c when casting happens
+        c_limit_for_cast = 3600
+        if not shape_is_dynamic(data):
+            if data.dtype != dst_type and c >= c_limit_for_cast:
+                raise ValueError("When input and output data type is not matched, shape of 'c' axis should not "
+                                 "exceed {}, while currently set is {}".format(c_limit_for_cast, c))
 
     @script(capture=locals())
     def nc1hwc0_to_nhwc(inputs, bs, h, w, c, c1, c0):
@@ -141,14 +133,10 @@ def Five2Four(data, shape4d, dst_type, format_, target=utils.CCE):
                             output[n_i, c_i * c0 + c_i0, h_i, w_i] = inputs[n_i, c_i, h_i, w_i, c_i0]
         return output
 
-    # if c % 16 == 0, h and w == 1, five2four is a reshape operation
-    if shape_is_dynamic(data):
-        call_reshape = isinstance(h, int) and isinstance(w, int) and h == 1 and w == 1
-    else:
-        call_reshape = h == 1 and w == 1 and c % 16 == 0
-    c_value = None
-    expansion = None
-    if format_ == "NHWC":
+    def five_to_nhwc(call_reshape, data):
+        shape5d = get_shape(data)
+        bs, c1, h, w, c0 = shape5d
+        c = c0 * c1
         if call_reshape:
             output = akg.topi.reshape(data, (bs, h, w, c))
             if shape_is_dynamic(data):
@@ -165,8 +153,12 @@ def Five2Four(data, shape4d, dst_type, format_, target=utils.CCE):
                 to_tvm_const(c),
                 to_tvm_const(c1),
                 to_tvm_const(c0))
+        return output
 
-    else:
+    def five_to_nchw(call_reshape, data):
+        shape5d = get_shape(data)
+        bs, c1, h, w, c0 = shape5d
+        c = c0 * c1
         if call_reshape:
             output = akg.topi.reshape(data, (bs, c, h, w))
             if shape_is_dynamic(data):
@@ -180,13 +172,35 @@ def Five2Four(data, shape4d, dst_type, format_, target=utils.CCE):
                 to_tvm_const(c),
                 to_tvm_const(c1),
                 to_tvm_const(c0))
+        return output
 
+    shape5d = get_shape(data)
+
+    # if c % 16 == 0, h and w == 1, five2four is a reshape operation
+    if shape_is_dynamic(data):
+        if format_ == "NCHW":
+            shape4d = [bs, c1 * c0, h, w]
+        else:
+            shape4d = [bs, h, w, c1 * c0]
+        call_reshape = isinstance(h, int) and isinstance(w, int) and h == 1 and w == 1
+    else:
+        call_reshape = h == 1 and w == 1 and c % 16 == 0
+
+    check(data, shape5d, shape4d)
+
+    if format_ == "NHWC":
+        output = five_to_nhwc(call_reshape, data)
+    else:
+        output = five_to_nchw(call_reshape, data)
+
+    c_value = None
+    expansion = None
     # two special cases for tiling strategy
     if not shape_is_dynamic(data):
         if c < c0 or output.dtype != dst_type:
             c_value = c
         if c % c0 != 0 and output.dtype != dst_type:
-            expansion = int(ct_util.BLOCK_SIZE / get_bytes(data.dtype))
+            expansion = int(float(ct_util.BLOCK_SIZE) / get_bytes(data.dtype))
     attrs = get_attrs()
     if not call_reshape:
         attrs["custom_tiling"] = five2four_tiling_strategy(data, c_value, expansion)

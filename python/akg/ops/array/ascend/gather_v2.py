@@ -21,14 +21,6 @@ from akg.utils.format_transform import get_shape
 from akg.utils import custom_tiling as ct_util
 
 
-attrs = {
-    "RewriteVarTensorIdx": True,
-    "enable_double_buffer": False,
-}
-
-gather_v2_set_dim_map = {
-}
-
 def gather_v2_set_dim_func(params, indices, axis):
     """set dim info for attr"""
     key = []
@@ -39,9 +31,11 @@ def gather_v2_set_dim_func(params, indices, axis):
     key.append(indices.dtype)
     hash_key = str(tuple(key))
 
+    gather_v2_set_dim_map = {}
     if hash_key in gather_v2_set_dim_map.keys():
-        return ct_util.set_dims(gather_v2_set_dim_map[hash_key]), hash_key
+        return ct_util.set_dims(gather_v2_set_dim_map.get(hash_key)), hash_key
     return "", hash_key
+
 
 def gather_tiling_strategy(data, axis):
     """Custom tiling strategy for gather op"""
@@ -111,6 +105,10 @@ def GatherV2(params, indices, axis=0, target=utils.CCE):
     output = akg.tvm.compute(
         output_shape, lambda *indices_output: params(*_get_input_index(
             indices_output)), name="gather_output")
+
+    attrs = {
+        "RewriteVarTensorIdx": True,
+        "enable_double_buffer": False, }
 
     dim_info = gather_v2_set_dim_func(params, indices, axis)[0]
     if dim_info != "":

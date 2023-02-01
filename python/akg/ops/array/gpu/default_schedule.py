@@ -14,10 +14,7 @@
 
 """default schedule function for GPU"""
 from queue import Queue
-
 import akg.tvm as tvm
-
-DEFAULT_GPU_THREAD = 1024
 
 
 def get_op_list(outs_list):
@@ -47,6 +44,7 @@ def default_schedule(outs):
     if not isinstance(outs, tvm.tensor.Tensor) and not isinstance(outs, list):
         raise ValueError("outs should be list of akg.tvm.tensor.Tensor or akg.tvm.tensor.Tensor")
     device = 'cuda'
+    default_gpu_thread = 1024
     ctx = tvm.context(device, 0)
     if not ctx.exist:
         raise SystemError("Skip because %s is not enabled" % device)
@@ -56,7 +54,7 @@ def default_schedule(outs):
         op_list = get_op_list(outs_list)
         for op in op_list:
             stage = sch[op.output(0)]
-            bx, tx = stage.split(op.axis[0], factor=DEFAULT_GPU_THREAD)
+            bx, tx = stage.split(op.axis[0], factor=default_gpu_thread)
             stage.bind(bx, tvm.thread_axis("blockIdx.x"))
             stage.bind(tx, tvm.thread_axis("threadIdx.x"))
     return sch
