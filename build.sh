@@ -177,7 +177,7 @@ cd ${OUTPUT_PATH}
 tar czvf libakg.tar.gz libakg.so
 rm -rf libakg.so
 write_checksum_tar
-source ${AKG_DIR}/scripts/package.sh
+# source ${AKG_DIR}/scripts/package.sh
 
 cd -
 echo "---------------- AKG: build end ----------------"

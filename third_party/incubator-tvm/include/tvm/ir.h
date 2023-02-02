@@ -42,6 +42,10 @@
  * 2022.06.15 - Add mark of input buffers alignment.
  */
 
+/*
+ * 2023.02.03 - Add bounds, stride and attrs of node.
+ */
+
 #ifndef TVM_IR_H_
 #define TVM_IR_H_
 
@@ -548,6 +552,8 @@ class Call : public ExprNode {
   FunctionRef func;
   /*! \brief The output value index if func's value is a tuple. */
   int value_index{0};
+  /*! \brief The attributes. */
+  Map<std::string, NodeRef> attrs;
 
   void VisitAttrs(AttrVisitor* v) {
     v->Visit("dtype", &type);
@@ -556,6 +562,7 @@ class Call : public ExprNode {
     v->Visit("call_type", &call_type);
     v->Visit("func", &func);
     v->Visit("value_index", &value_index);
+    v->Visit("attrs", &attrs);
   }
 
   TVM_DLL static Expr make(Type type,
@@ -563,7 +570,8 @@ class Call : public ExprNode {
                            Array<Expr> args,
                            CallType call_type,
                            FunctionRef func = FunctionRef(),
-                           int value_index = 0);
+                           int value_index = 0,
+                           Map<std::string, NodeRef> attrs = {});
 
   /*! \return Whether call node is pure. */
   bool is_pure() const {
@@ -796,18 +804,22 @@ class AttrStmt : public StmtNode {
   Expr value;
   /*! \brief The body statement to be executed */
   Stmt body;
+    /*! \brief saving allocate at bounds */
+  Region bounds;
 
   void VisitAttrs(AttrVisitor* v) {
     v->Visit("node", &node);
     v->Visit("attr_key", &attr_key);
     v->Visit("value", &value);
     v->Visit("body", &body);
+    v->Visit("bounds", &bounds);
   }
 
   TVM_DLL static Stmt make(NodeRef node,
                            std::string type_key,
                            Expr value,
-                           Stmt body);
+                           Stmt body,
+                           Region bounds = Region());
 
   static constexpr const char* _type_key = "AttrStmt";
   TVM_DECLARE_NODE_TYPE_INFO(AttrStmt, StmtNode);
@@ -1171,13 +1183,16 @@ class For : public StmtNode {
   DeviceAPI device_api;
   /*! \brief The body of the for loop. */
   Stmt body;
+    /*! \brief The stride when for loop execution. */
+  Expr stride;
 
   TVM_DLL static Stmt make(Var loop_var,
                            Expr min,
                            Expr extent,
                            ForType for_type,
                            DeviceAPI device_api,
-                           Stmt body);
+                           Stmt body,
+                           Expr stride = Expr());
 
   void VisitAttrs(AttrVisitor* v) {
     v->Visit("loop_var", &loop_var);
@@ -1186,6 +1201,7 @@ class For : public StmtNode {
     v->Visit("for_type", &for_type);
     v->Visit("device_api", &device_api);
     v->Visit("body", &body);
+    v->Visit("stride", &stride);
   }
 
   static constexpr const char* _type_key = "For";
