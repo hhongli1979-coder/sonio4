@@ -618,6 +618,20 @@ def mod_launch(mod, args, outputs=(-1,), tuning=False, device_id=-1, expect=None
     if device_id == -1:
         device_id = int(os.environ.get("DEVICE_ID", 0))
 
+    # akg-tbe process
+    if isinstance(mod, str):
+        kernel_name = mod
+        run_func = ascend_run
+        run_args = [kernel_name, args, outputs, device_id]
+        if os.environ.get("PROFILING_MODE") == "true":
+            run_func = profiling_mode_run
+            run_args = [kernel_name, args, outputs, tuning, device_id]
+            if os.environ.get("PROFILING_DIR", None) is None:
+                os.environ["PROFILING_DIR"] = "."
+                print("[RUNTIME_WARNING] In profiling mode, while profiling dir is not set! Set to current dir by default.")
+        output = run_func(*run_args)
+        return output
+
     module = mod if mod.type_key == LLVM else mod.imported_modules[0]
     target = module.type_key
     if target == LLVM or target == CUDA:
@@ -1213,6 +1227,18 @@ def op_build(op_func, input_shapes, input_types, op_attrs=None, kernel_name="",
         compute_func(s)
         polyhedral = False
 
+    if attrs.get("simple_mode"):
+        kernel_name += "_tbe"
+        from akg.utils.tbe_utils import save_tvm_node_to_json
+        save_tvm_node_to_json(inputs, "INPUTS")
+        save_tvm_node_to_json(output, "OUTPUTS")
+        with open(kernel_name+"_name.json", "wt") as f:
+            f.write(kernel_name)
+        with open("KERNEL_NAME.json", "wt") as f:
+            f.write(kernel_name)            
+        attrs.pop("simple_mode")
+        return s, inputs, output, attrs
+
     level = attrs.get("help_tiling") if attrs and "help_tiling" in attrs else None
     if tuning or (level is not None and level > help_tiling_level.get('None')):
         return gen_spaces_dim_key(op_func, args, s, op_var, kernel_name, attrs, polyhedral, tuning, target)
@@ -1231,10 +1257,69 @@ def op_build(op_func, input_shapes, input_types, op_attrs=None, kernel_name="",
                             polyhedral=polyhedral, binds=binds)
             source_code = mod.get_source()
     elif target_name == CCE:
-        with akg.build_config(dump_pass_ir=dump_ir):
-            mod = akg.build(s, op_var, target, shape_var, name=kernel_name, attrs=attrs,
-                            polyhedral=polyhedral, binds=binds)
-            source_code = mod.imported_modules[0].get_source()
+        print("\n", "[KERNEL NAME]", kernel_name, "\n")
+        st_time = time.time()
+        if "USE_AKG_EMIT_ASCEND" not in os.environ:
+            os.environ["USE_AKG_EMIT_ASCEND"] = "BOTH"
+            
+        if os.environ["USE_AKG_EMIT_ASCEND"] == "TBE":
+            # use .o & .json file created by TBE in ./kernel_meta
+            return kernel_name
+        
+        elif os.environ["USE_AKG_EMIT_ASCEND"] == "AKG":
+            # use the whole akg complie
+            with akg.build_config(dump_pass_ir=dump_ir):
+                mod = akg.build(s, op_var, target, shape_var, name=kernel_name, attrs=attrs,
+                                polyhedral=polyhedral, binds=binds)
+                print("[COMPILE TIME]", time.time()-st_time)
+                source_code = mod.imported_modules[0].get_source()
+        else:
+            # use akg + tbe compile
+            from akg.tvm import build_module
+
+            from akg.utils.tbe_utils import get_akg_lowered_passes, build_cce_with_tbe
+            cfg = akg.build_config(dump_pass_ir=True)
+            cfg.activated_passes = get_akg_lowered_passes(attrs.get("dynamic", False))
+            if attrs is None:
+                attrs = {} 
+            kernel_name += "_tbe"
+            attrs.update({"frontend_lower":True})
+            akg.tvm._api_internal._EnterBuildConfigScope(cfg)
+            binds, arg_list = build_module.get_binds(op_var)
+            with open(kernel_name + "_name.json", "wt") as f:
+                f.write(kernel_name)
+            stmt = akg.lower(s, op_var, shape_params=shape_var, name=kernel_name, binds=binds, attrs=attrs,
+                simple_mode=True, polyhedral=polyhedral, tuning=False, target="cce")
+
+            write_cfg = False  # currently, we don't need to pass config to TBE
+            if write_cfg:
+                with open(kernel_name + "_cfg.json", "wt") as f:
+                    f.write(akg.tvm.save_json(akg.tvm.build_module.current_build_config()))
+
+            json_str = akg.tvm.save_json(stmt)
+            with open(kernel_name + "_ir.json", "wt") as f:
+                f.write(json_str)
+
+            args_dict = {}
+            for i, buf in enumerate(arg_list):
+                args_dict[i] = akg.tvm.save_json(buf)
+
+            with open(kernel_name + "_arglist.json", "w") as f:
+                import json
+                s = json.dumps(args_dict)
+                f.write(s)
+            
+            from multiprocessing import Process
+            p = Process(target=build_cce_with_tbe,
+                        args=(kernel_name, attrs.get("dynamic", False)))
+            p.start()
+            p.join()
+            print("[COMPILE TIME]", time.time()-st_time)
+
+            return kernel_name
+
+
+        
 
     if log_code:
         logging.debug("#################code####################")

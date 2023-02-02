@@ -120,12 +120,18 @@ class Variable : public ExprNode {
    * \note Each variable is uniquely identified by its address.
    */
   std::string name_hint;
+  int64_t lower_bound;
+  int64_t upper_bound;
+  bool specified_range{false};
 
   static Var make(DataType dtype, std::string name_hint);
 
   void VisitAttrs(AttrVisitor* v) {
     v->Visit("dtype", &type);
     v->Visit("name", &name_hint);
+    v->Visit("lower_bound", &lower_bound);
+    v->Visit("upper_bound", &upper_bound);
+    v->Visit("specified_range", &specified_range);
   }
 
   static constexpr const char* _type_key = "Variable";
@@ -152,6 +158,9 @@ class Var : public Expr {
    */
   const Variable* operator->() const {
     return get();
+  }
+  Variable* operator->() {
+    return static_cast<Variable*>(get_mutable());
   }
   /*!
    * \brief Get pointer to the internal value.

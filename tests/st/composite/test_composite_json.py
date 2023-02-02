@@ -11,15 +11,19 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+from copy import copy
 import os
 import sys
 import json
+import shutil
 import time
 import functools
-import pytest
+import glob
 import logging
+from multiprocessing import Process
+import pytest
 import numpy as np
+import akg
 import akg.tvm as tvm
 from akg import composite
 from akg.utils import kernel_exec as utils
@@ -29,9 +33,18 @@ from akg.utils.composite_op_helper import gen_json_data
 from tests.common.base import get_rtol_atol
 from tests.common.tensorio import compare_tensor, dump_tensor
 from akg.ms import compilewithjson
+from akg.utils.composite_op_helper import random_data_to_disk
+from akg.utils.tbe_utils import build_cce_with_tbe
 
 logging.getLogger().setLevel(logging.INFO)
 
+
+def enable_input_cache():
+    if os.environ.get("RANDOM_DATA_DISK_PATH", None) is None:
+        os.environ["RANDOM_DATA_DISK_PATH"] = "."
+    random_files = os.environ.get("RANDOM_DATA_DISK_PATH") + "/random_data*bin"
+    if len(glob.glob(random_files)) == 0:
+        random_data_to_disk(size=10485760, miu=[1, 0.5, 0.1], sigma=[0.1, 0.05, 0.01])
 
 def print_usage():
     template = "  {0:15}{1}"
@@ -129,17 +142,127 @@ def _dump_info(desc, build_attrs, poly, inputs, output, expect):
     _dump_data(dump_path, inputs, output, expect)
 
 
-def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precision_check=True):
+def get_akg_result(desc, poly, attrs=None, profiling=True, need_compare=True, precision_check=True, kernel_name=""):
     backend = _get_backend(desc)
+    if attrs and attrs.get("frontend_lower"):
+        attrs.pop("frontend_lower")
 
+    # use the whole akg complie
+    if os.environ.get("SYMBOLIC_TILING") == "1":
+        kernel_name_str = "ST_AKG_" + kernel_name
+    else:
+        kernel_name_str = "AT_AKG_" + kernel_name
+
+    print("\n", "[KERNEL NAME]", kernel_name_str, "\n")
+    st_time = time.time()
     mod = composite.build(desc, attrs, poly=poly)
-    if not need_compare:
-        return True
-    input_for_mod, expect, output_indexes = gen_json_data(desc, with_compute=precision_check)
-    output = utils.mod_launch(mod, input_for_mod, output_indexes)
+    print("[COMPILE TIME]", time.time()-st_time)
+
+    input_for_mod, expect, output_indexes = gen_json_data(desc)
+    output = utils.mod_launch(mod, input_for_mod, output_indexes, with_compute=precision_check)
     if not precision_check:
         logging.info("No precision error check!")
         return True
+
+    if not need_compare:
+        return True
+
+    compare_res = get_compare_result(desc, output, expect, output_indexes)
+
+    if not all(compare_res):
+        try:
+            source = (mod.imported_modules[0] if backend == "cuda" else mod).get_source()
+            logging.debug(source)
+            _dump_info(desc, attrs, poly, input_for_mod, output, expect)
+            logging.warning("Compare results: %s", str(compare_res))
+        except Exception as e:
+            print("Unknown error: {}".format(e))
+        print("Compare Fail!")
+        return False
+    if profiling and backend in ["cuda", "cpu"]:
+        ctx = tvm.context(backend, 0)
+        has_complex = False
+        for i in input_for_mod:
+            if i.dtype == "complex64" or i.dtype == "complex128":
+                has_complex = True
+                break
+        if has_complex == False:
+            inputs = to_tvm_nd_array(input_for_mod, ctx)
+            target_profiling(mod, *inputs, target=backend, repeat_time=1000)
+    return True
+
+def get_tbe_result(desc, poly, attrs=None, need_compare=True, kernel_name=""):
+    # use akg + tbe compile
+    if attrs is None:
+        attrs = {} 
+    attrs.update({"frontend_lower":True})
+    if os.environ.get("SYMBOLIC_TILING") == "1":
+        kernel_name_str = "ST_TBE_" + kernel_name
+    else:
+        kernel_name_str = "AT_TBE_" + kernel_name
+
+    print("\n", "[KERNEL NAME]", kernel_name_str, "\n")
+    kernel_name += "_tbe"
+
+    st_time = time.time()
+
+    write_cfg = False  # currently, we don't need to pass config to TBE
+    if write_cfg:
+        with open(kernel_name + "_cfg.json", "wt") as f:
+            f.write(akg.tvm.save_json(akg.tvm.build_module.current_build_config()))
+    lowered_stmt, arg_list = composite.build(desc, attrs, poly=poly)
+    var_arg_list = [akg.tvm.expr.Var(tensor_arg.op.name, tensor_arg.dtype) for tensor_arg in arg_list if "fake" not in tensor_arg.op.name]
+
+    json_str = akg.tvm.save_json(lowered_stmt)
+    with open(kernel_name + "_ir.json", "wt") as f:
+        f.write(json_str)
+
+    args_dict = {}
+    for i, buf in enumerate(var_arg_list):
+        args_dict[i] = akg.tvm.save_json(buf)
+    with open(kernel_name + "_arglist.json", "w") as f:
+        s = json.dumps(args_dict)
+        f.write(s)
+
+    with open(kernel_name + "_name.json", "wt") as f:
+        f.write(kernel_name)
+
+    p = Process(target=build_cce_with_tbe,
+                args=(kernel_name, attrs.get("dynamic", False), False))
+    p.start()
+    p.join()
+    print("[COMPILE TIME]", time.time()-st_time)
+
+    source = "kernel_meta/" + kernel_name
+    target = "akg_kernel_meta/" + kernel_name
+    postfixs = [".o", ".cce", ".json"]
+    if not os.path.exists("akg_kernel_meta"):
+        os.mkdir("akg_kernel_meta")
+    for postfix in postfixs:
+        if os.path.exists(source + postfix):
+            try:
+                shutil.move(source + postfix, target + postfix)
+            except IOError as e:
+                print("Unable to move file. {}".format(e))
+            except Exception as e:
+                print("Unexpected error:", e)
+        else:
+            print("Move {} fail, exit.".format(source + postfix))
+            return False
+    input_for_mod, expect, output_indexes = gen_json_data(desc)
+    output = utils.mod_launch(kernel_name, input_for_mod, output_indexes)
+    
+    if not need_compare:
+        return True
+
+    compare_res = get_compare_result(desc, output, expect, output_indexes)
+
+    if not all(compare_res):
+        raise UnboundLocalError("Maybe you are using TBE for codegen and there is no mod. Please try `export USE_AKG_EMIT_ASCEND=AKG`")
+    return True
+
+
+def get_compare_result(desc, output, expect, output_indexes):
     # In profiling mode, mod_launch will return compute outputs and profiling value, only compute outputs needed here
     if isinstance(output, tuple) and len(output) > 0 and isinstance(output[-1], dict):
         output = output[0]
@@ -165,23 +288,26 @@ def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precis
 
     compare_tolerance = get_compare_tolerance(desc, output_indexes)
     compare_res = list(map(_compare_func, output, expect, compare_tolerance))
-    if not all(compare_res):
-        source = (mod.imported_modules[0] if backend == "cuda" else mod).get_source()
-        logging.debug(source)
-        _dump_info(desc, attrs, poly, input_for_mod, output, expect)
-        logging.warning("Compare results: %s", str(compare_res))
-        return False
-    if profiling and backend in ["cuda", "cpu"]:
-        ctx = tvm.context(backend, 0)
-        has_complex = False
-        for i in input_for_mod:
-            if i.dtype == "complex64" or i.dtype == "complex128":
-                has_complex = True
-                break
-        if has_complex == False:
-            inputs = to_tvm_nd_array(input_for_mod, ctx)
-            target_profiling(mod, *inputs, target=backend, repeat_time=1000)
-    return True
+    return compare_res
+
+
+def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precision_check=True):
+    if "USE_AKG_EMIT_ASCEND" not in os.environ:
+        os.environ["USE_AKG_EMIT_ASCEND"] = "AKG"
+    
+    if attrs.get("frontend_lower"):
+        os.environ["USE_AKG_EMIT_ASCEND"] = "BOTH"
+    kernel_name = json.loads(desc).get("op", "test")
+    
+    if not need_compare:
+        return True
+
+    if os.environ["USE_AKG_EMIT_ASCEND"] == "AKG":
+        return get_akg_result(desc, poly, attrs, profiling, need_compare, precision_check, kernel_name)
+    elif os.environ["USE_AKG_EMIT_ASCEND"] == "BOTH":
+        return get_tbe_result(desc, poly, attrs, need_compare, kernel_name)
+    else:
+        raise ValueError("Composite for TBE is not implemented yet.")
 
 
 @pytest.mark.skip
@@ -190,6 +316,9 @@ def test_single_file(input_file, attrs, poly, profiling=True, max_run_times=3):
         print("Skip {}, only process file with .info or .json suffix".format(input_file))
         return
     logging.info("test file: %s", input_file)
+
+    enable_input_cache()
+
     with open(input_file, 'r') as f:
         desc = f.read()
         for i in range(max_run_times):
@@ -202,6 +331,9 @@ def test_single_file(input_file, attrs, poly, profiling=True, max_run_times=3):
 
 @pytest.mark.skip
 def test_json_dir(poly, use_custom, json_dir="./json_dir/", online_tuning=0):
+    # enable input cache for json dir testing
+    enable_input_cache()
+
     json_dims_file = json_dir + "dims.json"
     dims_dict = {}
     if use_custom:
@@ -396,7 +528,7 @@ def main(argv):
     # disable pylint too broad Exception
     # pylint: disable=W0703
     try:
-        options, args = getopt.getopt(argv, "atdcf:mh", ["auto", "manual", "ci", "profile", "tune"
+        options, args = getopt.getopt(argv, "atldcf:mh", ["auto", "manual", "ci", "profile", "tune", "lower", "benchmark=",
                                                          "enable_atomic_add=", "dim=", "bind_block=", "bind_thread=",
                                                          "mind-trick-enable=", "mind-trick-file=", "mind-trick-string=",
                                                          "help"])
@@ -419,6 +551,10 @@ def main(argv):
             elif option in ("-t", "--tune"):
                 online_tuning = 1
                 attrs_list["online_tuning"] = 1
+            elif option in ("-l", "--lower"):
+                attrs_list["frontend_lower"] = True
+            elif option in ("-bm", "--benchmark"):
+                attrs_list["benchmark"] = True
             elif option == "--ci":
                 ci_test = True
             elif option == "--profile":
@@ -449,30 +585,94 @@ def main(argv):
         print_usage()
         return
 
-    if single_file:
-        test_single_file(file_name, attrs_list, poly)
-    elif dir_test:
-        if len(args) == 1:
-            all_json_path = list()
-            json_path = args[0]
-            if os.path.exists(json_path) and os.path.isdir(json_path):
-                files = os.listdir(json_path)
-                if len(files) > 0 and os.path.isfile(json_path + files[0]):
-                    all_json_path.append(json_path)
-                else:
-                    # parent dir
-                    for f in files:
-                        all_json_path.append(json_path + f + "/")
-            for p in all_json_path:
-                test_json_dir(poly, use_custom, p, online_tuning)
-        else:
-            test_json_dir(poly, use_custom, online_tuning=online_tuning)
 
-    elif ci_test:
-        poly = False
-        test_ci(use_profiling, poly)
+    if attrs_list.get("benchmark"):
+        frontend_envdict = [
+            {"SYMBOLIC_TILING": "0"},
+            {"SYMBOLIC_TILING": "1"},
+        ]
+        backend_envdict = [
+            {"USE_AKG_EMIT_ASCEND": "BOTH"},
+            {"USE_AKG_EMIT_ASCEND": "AKG"},
+        ]
+        file_names = []
+        if single_file:
+            file_names.append(file_name)
+        elif dir_test:
+            if len(args) == 1:
+                all_json_path = list()
+                json_path = args[0]
+                if os.path.exists(json_path) and os.path.isdir(json_path):
+                    files = os.listdir(json_path)
+                    if len(files) > 0 and os.path.isfile(json_path + files[0]):
+                        all_json_path.append(json_path)
+                    else:
+                        # parent dir
+                        for f in files:
+                            all_json_path.append(json_path + f + "/")
+                for p in all_json_path:
+                    files = os.listdir(p)
+                    for input_file in files:
+                        file_names.append(p + "/" + input_file)
+        for file_name in file_names:
+            for frontend_choice in frontend_envdict:
+                for fk, fv in frontend_choice.items():
+                    os.environ[fk] = fv
+                    for backend_choice in backend_envdict:
+                        for bk, bv in backend_choice.items():
+                            os.environ[bk] = bv
+                            print("Frontend Choice: {}={}, Backend Choice: {}={}".format(fk, os.environ[fk], bk, os.environ[bk]))
+                            if attrs_list.get("frontend_lower"):
+                                attrs_list.pop("frontend_lower")
+                            attrs_copy = copy.deepcopy(attrs_list)
+                            if 1:
+                                p = Process(target=test_single_file,
+                                    args=(file_name, attrs_copy, poly, True,1))
+                                p.start()
+                                p.join()
+                            else:
+                                try:
+                                    test_single_file(file_name, attrs_copy, True, profiling=True, max_run_times=1)
+                                except ValueError:
+                                    print("=====parsing cycles==============================")
+                                    print("-1")
+                                    print("=====parsing cycles==============================")
+                                except Exception as e:
+                                    print("=====parsing cycles==============================")
+                                    print("-2")
+                                    print("=====parsing cycles==============================")
+                            
+
     else:
-        print_usage()
+        if single_file:
+            p = Process(target=test_single_file,
+                args=(file_name, attrs_list, poly, True))
+            p.start()
+            p.join()
+            # test_single_file(file_name, attrs_list, poly)
+
+        elif dir_test:
+            if len(args) == 1:
+                all_json_path = list()
+                json_path = args[0]
+                if os.path.exists(json_path) and os.path.isdir(json_path):
+                    files = os.listdir(json_path)
+                    if len(files) > 0 and os.path.isfile(json_path + files[0]):
+                        all_json_path.append(json_path)
+                    else:
+                        # parent dir
+                        for f in files:
+                            all_json_path.append(json_path + f + "/")
+                for p in all_json_path:
+                    test_json_dir(poly, use_custom, p, online_tuning)
+            else:
+                test_json_dir(poly, use_custom, online_tuning=online_tuning)
+
+        elif ci_test:
+            poly = False
+            test_ci(use_profiling, poly)
+        else:
+            print_usage()
 
 
 if __name__ == "__main__":
