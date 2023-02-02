@@ -32,10 +32,11 @@ else
   CUR_DIR="$( cd "$( dirname "${BASH_SOURCE[0]:-${(%):-%x}}" )" && pwd )"
   AKG_DIR="${AKG_DIR:-${CUR_DIR}/..}"
   AKG_BUILD_DIR="${AKG_BUILD_DIR:-${AKG_DIR}/build}"
+  AKG_BINARY_BUILD_DIR="${AKG_BINARY_BUILD_DIR:-${CUR_DIR}/../../build}"
   TVM_ROOT="${AKG_DIR}/third_party/incubator-tvm"
 
-  export LD_LIBRARY_PATH=${AKG_BUILD_DIR}:${LD_LIBRARY_PATH}
-  export PYTHONPATH=${TVM_ROOT}/python:${TVM_ROOT}/topi:${TVM_ROOT}/topi/python:${AKG_DIR}:${AKG_DIR}/tests/common:${AKG_DIR}/python:${AKG_DIR}/tests/operators/gpu:${AKG_DIR}/tests/fuzz/tune_for_gpu:${PYTHONPATH}
+  export LD_LIBRARY_PATH=${AKG_BUILD_DIR}:${AKG_BINARY_BUILD_DIR}:${LD_LIBRARY_PATH}
+  export PYTHONPATH=${TVM_ROOT}/python:${TVM_ROOT}/topi:${TVM_ROOT}/topi/python:${AKG_DIR}:${AKG_DIR}/tests/common:${AKG_DIR}/python:${PYTHONPATH}
   if [ $# -eq 1 ] && [ $1 = "gpu" ]; then
     export LD_LIBRARY_PATH=/usr/local/cuda/extras/CUPTI/lib64:${LD_LIBRARY_PATH}
   elif [ $# -eq 1 ] && [ $1 = "tune" ] ; then
@@ -45,3 +46,6 @@ else
   echo "LD_LIBRARY_PATH: ${LD_LIBRARY_PATH}"
   echo "PYTHONPATH: ${PYTHONPATH}"
 fi
+
+# for test_akg_with_tbe
+export AKG_DIR=${AKG_DIR}

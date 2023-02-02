@@ -125,6 +125,9 @@ class Poly {
     if (scop_->info_.user_config_.GetEnableFeatureLib() || scop_->info_.user_config_.GetOptimizeForNPU()) {
       stmt_ = poly::DsaHalideOptimizer(stmt_, !scop_->info_.user_config_.GetParams().empty());
     }
+    if (scop_->info_.user_config_.GetTarget() == TARGET_CCE) {
+      stmt_ = poly::DsaHalideFixer(stmt_, scop_->info_.analysis_result_.mmu_bias_init_c_ != nullptr);
+    }
     gen_empty_tiling = scop_->info_.analysis_result_.GetIsTiled();
   }
 

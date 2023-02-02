@@ -27,6 +27,11 @@ namespace ir {
 namespace poly {
 class MadMarker : public IRMutator {
  public:
+  Stmt Mutate_(const For *op, const Stmt &s) final {
+    ++cur_loop_;
+    return IRMutator::Mutate_(op, s);
+  }
+
   Stmt Mutate_(const Provide *op, const Stmt &s) final {
     Stmt stmt = ParseStmtOps(op, s);
     return stmt;
@@ -53,7 +58,7 @@ class MadMarker : public IRMutator {
     if (op && op->name == "mad") InsertInsnAttr(pop, std::string("mad"));
   }
 
-  Stmt Run(Stmt stmt) {
+  Stmt Run(Stmt stmt, Expr mad_pattern) {
     stmt = this->Mutate(stmt);
     if (insn_attrs_.empty()) return stmt;
 
@@ -67,6 +72,19 @@ class MadMarker : public IRMutator {
         }
       }
       if (i->second == "mad") {
+        bool is_frontend_lower = mad_pattern.defined();
+        if (is_frontend_lower) {
+          // Move in if poly emits larger than 6 axes for mad
+          while (cur_loop_ > support_mad_loop_) {
+            auto for_body = stmt.as<For>();
+            CHECK(for_body);
+            CHECK(for_body->extent.as<IntImm>());
+            CHECK_EQ(for_body->extent.as<IntImm>()->value, 1);
+            stmt = for_body->body;
+            --cur_loop_;
+          }
+          stmt = AttrStmt::make(make_zero(Int(INT_32)), "pragma_emit_insn_attr_mad_pattern", mad_pattern, stmt);
+        }
         stmt = AttrStmt::make(make_zero(Int(INT_32)), "pragma_emit_insn", Expr(i->second), stmt);
       }
     }
@@ -79,6 +97,8 @@ class MadMarker : public IRMutator {
 
  private:
   std::vector<std::pair<const Provide *, std::string>> insn_attrs_;
+  int cur_loop_{0};
+  int support_mad_loop_{6};
 };
 
 class GatherVar : public air::ir::IRVisitor {
@@ -1755,7 +1775,11 @@ Stmt NPUIslEmitter::EmitBlock(const isl::ast_node_block &block_node) {
     Stmt body = (EmitAst(child));
 
     if (is_mmu_) {
-      body = MadMarker().Run(body);
+      Expr mad_pattern;
+      if (info_.user_config_.GetFrontendLower()) {
+        mad_pattern = info_.mmu_info_.IsGemm() ? Expr(0) : info_.mmu_info_.IsConv() ? Expr(1) : Expr(-1);
+      }
+      body = MadMarker().Run(body, mad_pattern);
       body = IfThenElseSplitter().Run(body);
       opinfo_.ops.clear();
       opinfo_.isMMU = false;
@@ -1993,7 +2017,12 @@ Stmt NPUIslEmitter::EmitMarkMulticore(const isl::ast_node_mark &node) {
     is_mmu_ = false;
     Stmt body = EmitAst(node.get_node());
     if (is_mmu_) {
-      body = MadMarker().Run(body);
+      Expr mad_pattern;
+      if (info_.user_config_.GetFrontendLower()) {
+        mad_pattern = info_.mmu_info_.IsGemm() ? Expr(0) : info_.mmu_info_.IsConv() ? Expr(1) : Expr(-1);
+      }
+
+      body = MadMarker().Run(body, mad_pattern);
       body = IfThenElseSplitter().Run(body);
       opinfo_.ops.clear();
       opinfo_.isMMU = false;

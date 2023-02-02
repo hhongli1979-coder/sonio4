@@ -26,6 +26,8 @@ namespace {
 constexpr auto kAttrs = "attrs";
 constexpr auto kJsonStr = "json_str";
 constexpr auto kKernelName = "kernel_name";
+constexpr auto kFrontendLower = "frontend_lower";
+constexpr auto kArgs = "args";
 }  // namespace
 void JsonLowerLeaf::Lower(StageType s) {
   auto info = GenBuildInfo(attrs_);
