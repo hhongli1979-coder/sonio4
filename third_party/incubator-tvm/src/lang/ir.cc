@@ -222,9 +222,13 @@ Expr Call::make(DataType type,
                 Array<Expr> args,
                 CallType call_type,
                 FunctionRef func,
-                int value_index) {
+                int value_index,
+                Map<std::string, NodeRef> attrs) {
   for (size_t i = 0; i < args.size(); ++i) {
     CHECK(args[i].defined());
+  }
+  for (auto iv : attrs) {
+    CHECK(iv.second.defined());
   }
 
   if (call_type == Halide) {
@@ -240,6 +244,7 @@ Expr Call::make(DataType type,
   node->call_type = call_type;
   node->func = std::move(func);
   node->value_index = value_index;
+  node->attrs = std::move(attrs);
   return Expr(node);
 }
 
@@ -352,12 +357,14 @@ Stmt LetStmt::make(Var var, Expr value, Stmt body) {
 Stmt AttrStmt::make(NodeRef node,
                     std::string attr_key,
                     Expr value,
-                    Stmt body) {
+                    Stmt body,
+                    Region bounds) {
   auto n = make_node<AttrStmt>();
   n->node = node;
   n->attr_key = std::move(attr_key);
   n->value = std::move(value);
   n->body = std::move(body);
+  n->bounds = std::move(bounds);
   return Stmt(n);
 }
 
@@ -390,7 +397,8 @@ Stmt For::make(Var loop_var,
                Expr extent,
                ForType for_type,
                DeviceAPI device_api,
-               Stmt body) {
+               Stmt body,
+               Expr stride) {
   CHECK(min.defined());
   CHECK(extent.defined());
   CHECK(min.type().is_scalar());
@@ -405,6 +413,7 @@ Stmt For::make(Var loop_var,
   node->for_type = for_type;
   node->device_api = device_api;
   node->body = std::move(body);
+  node->stride = std::move(stride);
   return Stmt(node);
 }
 

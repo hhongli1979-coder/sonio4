@@ -1265,6 +1265,8 @@ void ScopInfo::CreateDataFlow() {
   auto GetStmtType = [this](const StmtOpInfo &stmt) {
     if (stmt.isMMU && mmu_info_.IsConv()) {
       return STMT_OP_TYPE::MMU_CONV;
+    } else if (!stmt.C_IN_.empty()) {
+      return STMT_OP_TYPE::MMU_BIAS_ADD;
     } else if (stmt.isMMU && !mmu_info_.IsConv()) {
       if (stmt.A_.find(_FRACTAL_C1) != std::string::npos || stmt.A_.find(LOCAL_C1) != std::string::npos ||
           stmt.B_.find(LOCAL_C1) != std::string::npos || stmt.B_.find(_FRACTAL_C1) != std::string::npos) {
