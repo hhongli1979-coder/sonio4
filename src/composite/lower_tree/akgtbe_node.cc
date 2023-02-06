@@ -24,43 +24,16 @@
 
 namespace akg {
 namespace lower {
-void AttachArgsDecorator(Map<std::string, NodeRef> *backward_infos, BaseLowerNode *child) {
-  auto func = [backward_infos](BaseLowerNode *node, LowerRunner *next, StageType s) {
-    JsonLowerLeaf *leaf = static_cast<JsonLowerLeaf *>(node);
-    next->Lower(s);
-
-    auto &attrs = leaf->Attrs();
-    if (attrs.find(kFrontendLower) != attrs.end()) {
-      LOG(INFO) << "Use AKG Schedule and TBE Codegen";
-      backward_infos->Set(kArgs, leaf->info_.args);
-    } else {
-      LOG(INFO) << "Not found attr";
-      backward_infos->Set(kArgs, leaf->info_.args);
-    }
-  };
-  child->VisitLeaf([&func](JsonLowerLeaf *node) { node->Decorate(func); });
-}
+#ifdef USE_AKG_COMPILE_STUB
 void AkgTbeNode::Lower(StageType stage) {
-  CHECK(children_.size() == 1);
-  // children_[0]->Run(this);
-  LOG(INFO) << "AttachArgsDecorator";
-  AttachArgsDecorator(&backward_infos_, children_[0].get());
-  children_[0]->Run(this);
-
-  StageLower stage_lower(children_[0]->Data());
-
-  stage_lower.RunTo(stage);
-  node_ref_ = stage_lower.Node();
-  data_ = stage_lower.Data();
-  current_stage_ = stage;
+  LOG(INFO) << "akg tbe node stub";
 }
 
 NodeRef AkgTbeNode::GetArgs() {
-  std::string args = "args";
-  auto res = backward_infos_[args];
-  LOG(INFO) << "Return args " << res;
-  return res;
+  LOG(INFO) << "Return args stub";
+  return NodeRef();
 }
+#endif
 
 BaseLowerNodePtr CreateAkgTbeLowerNode(const std::string &target, bool, const Map<std::string, NodeRef> &) {
   return std::make_shared<AkgTbeNode>(target);

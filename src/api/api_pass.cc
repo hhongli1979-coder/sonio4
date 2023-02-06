@@ -148,7 +148,5 @@ REGISTER_PASS(MatrixTranspose);
 REGISTER_PASS(AdaptDynamicBatch);
 REGISTER_PASS(AdjustParallelLoop);
 REGISTER_PASS(ReductionFactor);
-REGISTER_PASS(IdentityPass);
-REGISTER_PASS(InitMatrixcWithBias);
 }  // namespace ir
 }  // namespace akg
