@@ -826,7 +826,9 @@ bool UserConfig::IsSymbolicTiling(const Stmt &stmt) {
       LOG(DEBUG) << "Symbolic tiling disabled: does not support CPU or GPU yet";
       is_symbolic_tiling_ = false;
     } else {
-      is_force_symbolic_tiling_ = (akg::common::GetIntegerEnv("FORCE_SYMBOLIC_TILING") != 0);
+      if (!is_force_symbolic_tiling_) {
+        is_force_symbolic_tiling_ = (akg::common::GetIntegerEnv("FORCE_SYMBOLIC_TILING") != 0);
+      }
       if (!is_force_symbolic_tiling_) {
         auto symbolic_survey = TilingIRSurvey();
         symbolic_survey.Visit(stmt);
@@ -940,14 +942,20 @@ void CubeInfo::UpdateFractalIntFirstInfoConvBackpropFilter(std::vector<size_t> i
 void CubeInfo::UpdateFractalIntFirstInfoConvForward(std::vector<size_t> im2col_fp_cluster_size,
                                                     std::vector<size_t> fractal_fp_cluster_size) {
   CHECK_EQ(fractal_fp_cluster_size.size(), CONV_INPUT_DIM);
-  fractal_int_info_[ATTR_CONV_BATCH] = (int64_t)fractal_fp_cluster_size[0];
-  fractal_int_info_[ATTR_CONV_TILE_M] = (int64_t)fractal_fp_cluster_size[1];
-  fractal_int_info_[ATTR_CONV_TILE_K] = (int64_t)fractal_fp_cluster_size[2];
-  fractal_int_info_[ATTR_CONV_M_INNER] = (int64_t)fractal_fp_cluster_size[3];
-  fractal_int_info_[ATTR_CONV_K_INNER] = (int64_t)fractal_fp_cluster_size[4];
+  const int conv_batch = 0;
+  const int conv_tile_m = 1;
+  const int conv_tile_k = 2;
+  const int conv_m_inner = 3;
+  const int conv_k_inner = 4;
+  const int conv_gmm_m = 1;
+  fractal_int_info_[ATTR_CONV_BATCH] = (int64_t)fractal_fp_cluster_size[conv_batch];
+  fractal_int_info_[ATTR_CONV_TILE_M] = (int64_t)fractal_fp_cluster_size[conv_tile_m];
+  fractal_int_info_[ATTR_CONV_TILE_K] = (int64_t)fractal_fp_cluster_size[conv_tile_k];
+  fractal_int_info_[ATTR_CONV_M_INNER] = (int64_t)fractal_fp_cluster_size[conv_m_inner];
+  fractal_int_info_[ATTR_CONV_K_INNER] = (int64_t)fractal_fp_cluster_size[conv_k_inner];
 
   CHECK_EQ(im2col_fp_cluster_size.size(), CONV_INPUT_DIM + 1);
-  fractal_int_info_[ATTR_CONV_GMM_M] = (int64_t)im2col_fp_cluster_size[1];
+  fractal_int_info_[ATTR_CONV_GMM_M] = (int64_t)im2col_fp_cluster_size[conv_gmm_m];
 }
 
 void CubeInfo::UpdateFractalIntInfoConvForward(int isolate_idx) {

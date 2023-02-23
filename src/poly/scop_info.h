@@ -555,6 +555,7 @@ class UserConfig {
     ParseBoolAttr(attrs, "polytops_dump_problems", &polytops_dump_problems_);
 
     ParseCustomTilingAttr(attrs, "custom_tiling", &custom_tiling_);
+    ParseBoolAttr(attrs, "force_symbolic_tiling", &is_force_symbolic_tiling_);
     ParseBoolAttr(attrs, "pragma_analyze_reuse_buffer", &pragma_analyze_reuse_buffer_);
     ParseBoolAttr(attrs, "pragma_speedup_tiling", &pragma_speedup_tiling_);
     ParseBoolAttr(attrs, "pragma_allow_tail_tiling", &pragma_allow_tail_tiling_);

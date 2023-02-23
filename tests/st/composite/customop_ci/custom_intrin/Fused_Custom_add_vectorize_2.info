@@ -48,7 +48,7 @@
             { 
               "data_type" : "str",
               "name" : "func_compile_attrs",
-              "value" : "{\"enable_polytops\": \"always\"}"
+              "value" : "{\"enable_polytops\": \"always\", \"force_symbolic_tiling\": true}"
             },
             { 
               "data_type" : "bool",

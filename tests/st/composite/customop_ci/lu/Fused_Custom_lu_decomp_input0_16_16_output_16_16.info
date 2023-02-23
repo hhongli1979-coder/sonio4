@@ -32,7 +32,7 @@
             { 
               "data_type" : "str",
               "name" : "func_compile_attrs",
-              "value" : "{\"pragma_enable_reschedule\": false, \"enable_hoist_cond_write\": false, \"enable_double_buffer\": false, \"enable_pre_poly_loop_partition\": false, \"enable_post_poly_loop_partition\": false, \"enable_to_three_address\": false, \"enable_polytops\": \"always\"}"
+              "value" : "{\"pragma_enable_reschedule\": false, \"enable_hoist_cond_write\": false, \"enable_double_buffer\": false, \"enable_pre_poly_loop_partition\": false, \"enable_post_poly_loop_partition\": false, \"enable_to_three_address\": false, \"enable_polytops\": \"always\", \"force_symbolic_tiling\": true}"
             },
             { 
               "data_type" : "bool",
