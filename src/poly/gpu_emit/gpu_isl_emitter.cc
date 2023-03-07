@@ -399,6 +399,10 @@ Stmt GpuIslEmitter::EmitMark(const isl::ast_node_mark &node) {
 
   Stmt stmt;
 
+  if (mark == SKIP_MARKER) {
+    return Stmt();
+  }
+
   if ((mark == FOR_VECTORIZED) || (mark == PROMOTE_REGISTER_TO_GLOBAL) || (mark == PROMOTE_REGISTER_TO_SHARED) ||
       (mark == PROMOTE_SHARED_TO_GLOBAL) || (mark == SHARED_MEM_PROMOTED_COMPLETE) ||
       IsStartsWith(mark, REDUCE_ATOMIC_FLAG)) {

@@ -1032,7 +1032,8 @@ isl::multi_val TileOuterBand::GetMappedTileSize(const isl::schedule_node &orig_n
 
 isl::schedule_node TileOuterBand::TileThreadAndBlockConfig(const isl::schedule_node &orig_node,
                                                            const bool is_block_mapping) {
-  if (is_sequence_node_ && is_block_mapping) {
+  if (is_sequence_node_ && is_block_mapping &&
+      !(scop_info_.user_config_.GetEnableForwardsFusion() && scop_info_.user_config_.GetEnableConvTensorCore())) {
     return orig_node;
   }
 
@@ -1075,6 +1076,13 @@ isl::schedule_node TileOuterBand::TileThreadAndBlockConfig(const isl::schedule_n
 isl::schedule_node TileOuterBand::TileMatmulOperatorForCuda(const isl::schedule_node &node) {
   auto tile_node = node;
   size_t start_depth = tile_node.get_tree_depth();
+
+  if (scop_info_.user_config_.GetEnableConvTensorCore() &&
+      scop_info_.user_config_.GetEnableForwardsFusion() && !found_forwards_fusion_group_) {
+    tile_node = node.insert_mark(SKIP_MARKER);
+    found_forwards_fusion_group_ = true;
+    return tile_node;
+  }
 
   tile_node = TileThreadAndBlockConfig(tile_node, true);
   tile_node = TileBand(tile_node, GetTileSizeOfLevelForCuda(tile_node, TileType::C1));

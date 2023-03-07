@@ -387,6 +387,22 @@ bool IsReadOrWriteTensor(const isl::schedule_node &node, const std::string &read
   return is_all_sets_read_or_write;
 }
 
+bool IsFusedReadTensor(const isl::schedule_node &node, const std::string &read_name) {
+  // transform isl::union_set to a vector of isl::set
+  if (!node.isa<isl::schedule_node_filter>()) {
+    return false;
+  }
+  isl::union_set uset = node.as<isl::schedule_node_filter>().get_filter();
+  std::vector<isl::set> vset;
+  uset.foreach_set([&vset](isl::set s) { vset.push_back(s); });
+
+  bool is_all_sets_fused_read = std::all_of(vset.begin(), vset.end(), [read_name](isl::set s) {
+    auto read_id = isl::id(s.ctx(), read_name);
+    return s.get_tuple_id() == read_id;
+  });
+  return is_all_sets_fused_read;
+}
+
 isl::schedule_node GetCanMappingNode(const isl::schedule_node &node) {
   // It is not allowed multi filter-band pairs below a read/write filter.
   int count_filter_band_pair = 0;

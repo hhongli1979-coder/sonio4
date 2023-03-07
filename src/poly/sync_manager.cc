@@ -87,8 +87,8 @@ std::string SyncManager::GetCurrentFilterName(const isl::schedule_node orig_node
   return cur_filter_name;
 }
 
-isl::schedule SyncManager::InsertPromotionSync(const isl::schedule &sch) {
-  auto InsertSyncForSequence = [this](isl::schedule_node node) -> isl::schedule_node {
+isl::schedule SyncManager::InsertPromotionSync(const isl::schedule &sch, bool tensorcore_need_forwards_fusion) {
+  auto InsertSyncForSequence = [this, tensorcore_need_forwards_fusion](isl::schedule_node node) -> isl::schedule_node {
     if (!node.isa<isl::schedule_node_sequence>()) {
       return node;
     }
@@ -117,6 +117,10 @@ isl::schedule SyncManager::InsertPromotionSync(const isl::schedule &sch) {
       return node;
     }
 
+    if (tensorcore_need_forwards_fusion) {
+      shared_promotion_set.emplace(FORWARDS_FUSED_READ_ID_NAME);
+    }
+
     std::string cur_filter_name = "";
     std::string next_filter_name = "";
     for (int i = node.n_children() - 1; i >= 0; --i) {
@@ -137,7 +141,7 @@ isl::schedule SyncManager::InsertPromotionSync(const isl::schedule &sch) {
 
       bool is_continue = false;
       // When the current filter and the next filter have nothing to do with shared_read and shared_write, do not insert
-      // synchronizatio
+      // synchronization
       if (shared_promotion_set.find(cur_filter_name) == shared_promotion_set.end() &&
           shared_promotion_set.find(next_filter_name) == shared_promotion_set.end()) {
         is_continue = true;

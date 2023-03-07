@@ -209,6 +209,13 @@ TileCandidate *GpuSolver::Solve() {
   for (auto sorted_idx : analyzer_.GetSortedBands()) {
     tiling_band_ = sorted_idx;
 
+    auto current_outer_band = analyzer_.scop_info_.analysis_result_.GetOuterBandNode(tiling_band_);
+    if (analyzer_.scop_info_.user_config_.GetEnableConvTensorCore() &&
+        analyzer_.scop_info_.user_config_.GetEnableForwardsFusion() &&
+        current_outer_band->template_type == Template::PAD_OP) {
+      continue;
+    }
+
     CollectTileAxisTopDown();
     auto tile_axes = cand_.GetTileAxis();
     TotSpeedup();

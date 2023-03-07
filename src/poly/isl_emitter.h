@@ -183,6 +183,62 @@ class ReplaceLoopVar : public air::ir::IRMutator {
   VarMap var_map;
 };
 
+class EmitExpr : public air::ir::IRMutator {
+ public:
+  EmitExpr(const std::function<Stmt(const std::string &, const Node *, const Array<Expr> &, VarMap)> &f, VarMap vm)
+      : func(f), var_map(std::move(vm)) {}
+  ~EmitExpr() override = default;
+
+  Expr Mutate(Expr e) final {
+    // use cache first
+    for (auto i : cache_) {
+      if (Equal(e, i.first) && e.type() == i.first.type()) {
+        return i.second;
+      }
+    }
+
+    Expr new_e = IRMutator::Mutate(e);
+    cache_.Set(e, new_e);
+    return new_e;
+  }
+
+  Expr Mutate_(const Call *op, const Expr &e) final {
+    if (op->call_type == Call::Halide) {
+      Stmt stmt = func(op->name, op, op->args, var_map);
+      const auto eval = stmt.as<Evaluate>();
+      return eval ? eval->value : Expr("error");
+    } else {
+      return air::ir::IRMutator::Mutate_(op, e);
+    }
+  }
+
+  // replace var if need
+  Expr Mutate_(const Variable *op, const Expr &e) final {
+    for (auto &i : var_map) {
+      if (op->name_hint == i.first.get_name()) {
+        return i.second;
+      }
+    }
+    return e;
+  }
+
+  Expr Mutate_(const Select *op, const Expr &e) final {
+    Expr cond = this->Mutate(op->condition);
+    Expr f = this->Mutate(op->false_value);
+    Expr t = this->Mutate(op->true_value);
+    if (cond.same_as(op->condition) && t.same_as(op->true_value) && f.same_as(op->false_value)) {
+      return e;
+    } else {
+      return Select::make(cond, t, f);
+    }
+  }
+  const std::function<Stmt(std::string, const Node *, const Array<Expr> &, VarMap)> func;
+  VarMap var_map;
+
+ private:
+  Map<Expr, Expr> cache_;
+};
+
 }  // namespace poly
 }  // namespace ir
 }  // namespace akg

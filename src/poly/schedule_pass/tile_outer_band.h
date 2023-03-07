@@ -139,6 +139,7 @@ class TileOuterBand : public SchedulePass {
   int vectorization_axis_pos_{-1};
   int start_pos_{0};
   isl::union_set reduce_statements_;
+  bool found_forwards_fusion_group_{false};
 };
 
 }  // namespace poly

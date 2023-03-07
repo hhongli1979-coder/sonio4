@@ -32,7 +32,9 @@ isl::id RealizeManager::GetRealizeId(const isl::schedule_node &node, const std::
 isl::schedule_node RealizeManager::BreadthFirstTopDown(const isl::schedule_node &root, bool &end) {
   std::queue<isl::schedule_node> bfs_queue;
   bfs_queue.push(root);
-  std::unordered_set<std::string> promotion_read_set = {READ_ID_NAME, SHARED_READ_ID_NAME, GML_READ_ID_NAME};
+  std::unordered_set<std::string> promotion_read_set = {
+    READ_ID_NAME, FORWARDS_FUSED_READ_ID_NAME, SHARED_READ_ID_NAME, GML_READ_ID_NAME
+  };
   std::unordered_set<std::string> promotion_write_set = {WRITE_ID_NAME, SHARED_WRITE_ID_NAME, GML_WRITE_ID_NAME};
 
   isl::schedule_node top;
@@ -199,7 +201,9 @@ isl::schedule RealizeManager::InsertPromotionMajor(const isl::schedule &sch) {
 
 isl::schedule RealizeManager::Run(isl::schedule sch) {
   if (scop_info_.user_config_.GetTarget() == TARGET_CUDA) {
-    sch = scop_info_.sync_manager_.InsertPromotionSync(sch);
+    bool tensorcore_need_forwards_fusion = scop_info_.user_config_.GetEnableConvTensorCore() &&
+                                      scop_info_.user_config_.GetEnableForwardsFusion();
+    sch = scop_info_.sync_manager_.InsertPromotionSync(sch, tensorcore_need_forwards_fusion);
   } else if (scop_info_.user_config_.GetTarget() == TARGET_CPU) {
     sch = InsertPromotionMajor(sch);
   }

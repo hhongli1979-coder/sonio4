@@ -435,6 +435,8 @@ std::vector<int> ScopInfo::GetShapeOf(const std::string &tensor_name) const {
           shape.emplace_back(dim.as<IntImm>()->value);
         }
       }
+      // there exists duplicate (tensor, buffer) binding, so you should only take one
+      break;
     }
   }
   return shape;
@@ -1607,7 +1609,7 @@ static std::string MemTypeToString(const MemType &memType) {
   }
 }
 
-std::string ScopInfo::GetIslReadName(const isl::id &cluster_id) {
+std::string ScopInfo::GetIslReadName(const isl::id &cluster_id, bool tensorcore_need_forwards_fusion) {
   auto tensor_info = analysis_result_.GetBufferDefInfo(cluster_id);
   MemType src_memType = tensor_info.SrcMemType();
   if (user_config_.GetTarget() == TARGET_CUDA) {
@@ -1615,6 +1617,9 @@ std::string ScopInfo::GetIslReadName(const isl::id &cluster_id) {
     if (src_memType == MemType::DDR && dst_memType == MemType::LOCAL_) {
       return MemTypeToString(MemType::DDR_LOCAL_) + "read";
     }
+  }
+  if (tensorcore_need_forwards_fusion) {
+    return FORWARDS_FUSED_READ_ID_NAME;
   }
   return MemTypeToString(src_memType) + "read";
 }

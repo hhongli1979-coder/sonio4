@@ -157,8 +157,20 @@ class TransferBufferInjector : public IRMutator {
         const Expr read_index = old_store->index;
         const Var write_buffer = Downcast<Var>(op->node);
         const Expr write_index = op->value;
-        Expr transfer_load = Load::make(old_store->value.as<Load>()->type, read_buffer, read_index,
+        Expr transfer_load;
+        if (old_store->value.as<Load>()) {
+          transfer_load = Load::make(old_store->value.as<Load>()->type, read_buffer, read_index,
                                         old_store->value.as<Load>()->predicate);
+        } else if (old_store->value.as<Call>()) {
+          auto call = old_store->value.as<Call>();
+          for (size_t i = 0; i < call->args.size(); ++i) {
+            if (call->args[i].as<Load>()) {
+              transfer_load = Load::make(call->args[i].as<Load>()->type, read_buffer, read_index,
+                                          call->args[i].as<Load>()->predicate);
+              break;
+            }
+          }
+        }
         Stmt transfer_store =
             Store::make(write_buffer, transfer_load, write_index, old_store->predicate);
         return transfer_store;
@@ -403,15 +415,31 @@ class DoubleBufferInjector : public IRMutator {
           transfer_extent *= transfer_loop_nest_[i]->extent - transfer_loop_nest_[i]->min;
         }
         e.transfer_buffer_extents.push_back(transfer_extent);
-        air::DataType transfer_type = store->value.as<Load>()->type;
+        air::DataType transfer_type;
+        if (store->value.as<Load>()) {
+          transfer_type = store->value.as<Load>()->type;
+          auto val = store->value.as<Load>()->index.as<Ramp>();
+          if (val) {
+            transfer_index = Ramp::make(transfer_index, val->stride, val->lanes);
+          }
+        } else if (store->value.as<Call>()) {
+          auto call = store->value.as<Call>();
+          for (size_t i = 0; i < call->args.size(); ++i) {
+            if (call->args[i].as<Load>()) {
+              transfer_type = call->args[i].as<Load>()->type;
+              auto val = call->args[i].as<Load>()->index.as<Ramp>();
+              if (val) {
+                transfer_index = Ramp::make(transfer_index, val->stride, val->lanes);
+              }
+              break;
+            }
+          }
+        }
         if (e.type != transfer_type) {
           e.type = transfer_type;
         }
         int lanes = std::max(store->value.type().lanes(), transfer_index.type().lanes());
-        auto val = store->value.as<Load>()->index.as<Ramp>();
-        if (val) {
-          transfer_index = Ramp::make(transfer_index, val->stride, val->lanes);
-        }
+        
         Stmt transfer_store =
             Store::make(e.transfer_buffer, BroadcastTo(store->value, lanes),
                         BroadcastTo(transfer_index, lanes), BroadcastTo(store->predicate, lanes));

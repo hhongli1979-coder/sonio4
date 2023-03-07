@@ -18,7 +18,7 @@ import akg.topi as topi
 import akg.utils as utils
 
 def TensorcoreConv(data, weight, stride=[1, 1], pad=[0, 0, 0, 0], dilation=[1, 1], out_dtype="float32",
-                    name="out", target=utils.CUDA):
+                    name="Conv", target=utils.CUDA):
     batch, in_h, in_w, in_c = data.shape
     out_c, k_h, k_w, _ = weight.shape
     pad_top, pad_bottom, pad_left, pad_right  = pad

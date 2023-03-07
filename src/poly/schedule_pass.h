@@ -102,6 +102,8 @@ std::string GetPromotionTensorName(const isl::schedule_node &node, const std::ve
 
 bool IsReadOrWriteTensor(const isl::schedule_node &node, const std::string &read_name, const std::string &write_name);
 
+bool IsFusedReadTensor(const isl::schedule_node &node, const std::string &read_name);
+
 isl::schedule_node GetCanMappingNode(const isl::schedule_node &node);
 
 #ifdef AKG_USE_POLYTOPS
