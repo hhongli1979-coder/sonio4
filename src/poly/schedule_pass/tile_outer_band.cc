@@ -179,6 +179,14 @@ isl::schedule_node TileOuterBand::ReverseTraverseChild(isl::schedule_node node,
       if (!IsContainBandNode(node.child(i).child(0)) && scop_info_.user_config_.GetTarget() != TARGET_CCE) {
         continue;
       }
+
+      if ((scop_info_.user_config_.GetTarget() == TARGET_CUDA &&
+           scop_info_.user_config_.GetEnableConvTensorCore() &&
+           scop_info_.user_config_.GetEnableForwardsFusion() &&
+           !GetMarkerName(node.child(i).child(0), SKIP_MARKER).empty())) {
+        continue;
+      }
+
       tile_sizes_ = cur_band_index_ < tiles_.size() ? tiles_[cur_band_index_].dim_infos : tiles_[0].dim_infos;
       node = node.child(i).map_descendant_bottom_up(f);
       node = node.parent();
@@ -1032,7 +1040,8 @@ isl::multi_val TileOuterBand::GetMappedTileSize(const isl::schedule_node &orig_n
 
 isl::schedule_node TileOuterBand::TileThreadAndBlockConfig(const isl::schedule_node &orig_node,
                                                            const bool is_block_mapping) {
-  if (is_sequence_node_ && is_block_mapping) {
+  if (is_sequence_node_ && is_block_mapping &&
+      !(scop_info_.user_config_.GetEnableForwardsFusion() && scop_info_.user_config_.GetEnableConvTensorCore())) {
     return orig_node;
   }
 

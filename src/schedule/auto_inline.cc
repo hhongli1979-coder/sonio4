@@ -23,6 +23,8 @@
 #include <vector>
 #include <stack>
 
+#include "build_module.h"
+
 namespace air {
 namespace schedule {
 bool IsElemWise(const Operation &op);
@@ -32,6 +34,7 @@ bool IsElemWise(const Operation &op);
 namespace akg {
 namespace schedule {
 using air::Stage;
+constexpr int BIT32 = 32;
 
 // filter for op can not be inlined
 class InlineFilter : public IRVisitor {
@@ -94,6 +97,7 @@ bool IsConvInline(const Operation &op, const std::unordered_set<std::string> &in
         auto call = e.as<Call>();
         if (!(call && call->call_type == Call::Halide)) {
           can_inline = false;
+          g_attrs.Set(kEnableForwardsFusion, air::make_const(Int(BIT32), true));
         }
       }
       return can_inline;
@@ -336,7 +340,7 @@ void AutoInline(Schedule sch, const Target &target, bool enable_cse) {
   bool has_conv = false;
   std::unordered_set<std::string> conv_inputs;
   for (const Stage &s : sch->stages) {
-    if ((s->op->attrs.count("feature")) && (s->op->attrs.count("filter"))) {
+    if (s->op->name == "Conv") {
       has_conv = true;
       GetConvInputName(s->op, conv_inputs);
     }

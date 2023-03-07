@@ -745,7 +745,7 @@ isl::union_set GatherMappingsTo(const isl::schedule_node &root, MappingCfg *mapp
       uset.foreach_set([&vset](isl::set s) { vset.push_back(s); });
       if (!vset.empty()) {
         auto filter_name = vset[0].get_tuple_name();
-        if (filter_name == READ_ID_NAME || filter_name == WRITE_ID_NAME) {
+        if (filter_name == READ_ID_NAME || filter_name == WRITE_ID_NAME || filter_name == FORWARDS_FUSED_READ_ID_NAME) {
           continue;
         }
       }

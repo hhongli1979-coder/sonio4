@@ -483,9 +483,11 @@ constexpr auto FOR_UNROLLED = "for_unrolled";
 constexpr auto FOR_SWIZZLED = "for_swizzled";
 
 constexpr auto SHARED_MEM_PROMOTED_COMPLETE = "shared_mem_promoted_complete";
+constexpr auto PAD_SHARED = "Pad_shared";
 constexpr auto THREAD_MARKER = "thread_marker";
 constexpr auto BLOCK_MARKER = "block_marker";
 constexpr auto WARP_MARKER = "warp_marker";
+constexpr auto SKIP_MARKER = "skip_marker";
 constexpr auto KH_KW_MARKER = "kh_kw_marker";
 constexpr auto REDUCE_MARKER = "reduce_marker_";
 constexpr auto ATOMIC_MARKER = "atomic";
@@ -495,6 +497,7 @@ constexpr auto INSERT_SYNC = "insert_sync";
 
 constexpr auto READ_ID_NAME = "GMread";
 constexpr auto WRITE_ID_NAME = "GMwrite";
+constexpr auto FORWARDS_FUSED_READ_ID_NAME = "ForwardsFusedGMread";
 constexpr auto SHARED_READ_ID_NAME = "SHAREDread";
 constexpr auto SHARED_WRITE_ID_NAME = "SHAREDwrite";
 constexpr auto GML_READ_ID_NAME = "GMLread";

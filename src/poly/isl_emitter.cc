@@ -44,6 +44,62 @@ constexpr auto ATTR_INFO = "INFO";
 constexpr auto STMT_ID = "stmt_id";
 }
 
+class EmitExpr : public air::ir::IRMutator {
+ public:
+  EmitExpr(const std::function<Stmt(const std::string &, const Node *, const Array<Expr> &, VarMap)> &f, VarMap vm)
+      : func(f), var_map(std::move(vm)) {}
+  ~EmitExpr() override = default;
+
+  Expr Mutate(Expr e) final {
+    // use cache first
+    for (auto i : cache_) {
+      if (Equal(e, i.first) && e.type() == i.first.type()) {
+        return i.second;
+      }
+    }
+
+    Expr new_e = IRMutator::Mutate(e);
+    cache_.Set(e, new_e);
+    return new_e;
+  }
+
+  Expr Mutate_(const Call *op, const Expr &e) final {
+    if (op->call_type == Call::Halide) {
+      Stmt stmt = func(op->name, op, op->args, var_map);
+      const auto eval = stmt.as<Evaluate>();
+      return eval ? eval->value : Expr("error");
+    } else {
+      return air::ir::IRMutator::Mutate_(op, e);
+    }
+  }
+
+  // replace var if need
+  Expr Mutate_(const Variable *op, const Expr &e) final {
+    for (auto &i : var_map) {
+      if (op->name_hint == i.first.get_name()) {
+        return i.second;
+      }
+    }
+    return e;
+  }
+
+  Expr Mutate_(const Select *op, const Expr &e) final {
+    Expr cond = this->Mutate(op->condition);
+    Expr f = this->Mutate(op->false_value);
+    Expr t = this->Mutate(op->true_value);
+    if (cond.same_as(op->condition) && t.same_as(op->true_value) && f.same_as(op->false_value)) {
+      return e;
+    } else {
+      return Select::make(cond, t, f);
+    }
+  }
+  const std::function<Stmt(std::string, const Node *, const Array<Expr> &, VarMap)> func;
+  VarMap var_map;
+
+ private:
+  Map<Expr, Expr> cache_;
+};
+
 bool AOutThanB(std::vector<const Node *> a, std::vector<const Node *> b) {
   if (a.size() > b.size()) {
     return false;
@@ -272,7 +328,32 @@ Stmt IslEmitter::EmitRead(const isl::ast_node_user &node) {
   Type type = info_.GetDtypeOf(rhs);
   if (auto op = lhs.as<isl::ast_expr_op>()) {
     if (auto access = op.as<isl::ast_expr_op_access>()) {
-      Expr value = EmitLoad(rhs, type);
+      Expr value;
+      isl::ast_expr_op usr_expr = node.get_expr().as<isl::ast_expr_op>();
+      auto stmt_id = usr_expr.get_arg(0).as<isl::ast_expr_id>().get_id();
+      if (stmt_id.get_name() == FORWARDS_FUSED_READ_ID_NAME) {
+        isl::union_map writes = info_.analysis_result_.GetWrites().domain_factor_domain();
+        isl::pw_multi_aff fused_stmt = isl::pw_multi_aff(isl::map::from(writes.reverse().preimage_domain(original)));
+        isl::id fused_stmt_id = fused_stmt.get_tuple_id(isl_dim_out);
+        const Node *stmt_node = info_.analysis_result_.GetStatementMap().at(fused_stmt_id);
+        CHECK(stmt_node->IsInstance<Provide>());
+        // compute VarMap to replace old iterators
+        auto tuple = info_.analysis_result_.GetOperatorDomainMap().at(fused_stmt_id).tuple;
+
+        var_map_.clear();
+        for (unsigned int i = 0; i < tuple.size(); ++i) {
+          isl::id isl_old_iter = tuple.get_id(i);
+          auto isl_expr = build.expr_from(fused_stmt.get_pw_aff(i));
+          Expr halide_new_iter = Interpret(isl_expr);
+          var_map_.emplace(isl_old_iter, halide_new_iter);
+        }
+        const std::function<Stmt(std::string, const Node *, const Array<Expr> &, VarMap)> f =
+          std::bind(&IslEmitter::EmitAccessNode, this, _1, _2, _3, _4);
+        value = EmitExpr(f, var_map_).Mutate(static_cast<const Provide *>(stmt_node)->value);
+      } else {
+        value = EmitLoad(rhs, type);
+      }
+      
       auto var = op.get_arg(0).as<isl::ast_expr_id>().get_id();
 
       Array<Expr> local_args;
@@ -352,62 +433,6 @@ isl::multi_aff IslEmitter::TensorAccessMultAff(isl::id &tensor_id, const Array<E
   }
   return ma;
 }
-
-class EmitExpr : public air::ir::IRMutator {
- public:
-  EmitExpr(const std::function<Stmt(const std::string &, const Node *, const Array<Expr> &, VarMap)> &f, VarMap vm)
-      : func(f), var_map(std::move(vm)) {}
-  ~EmitExpr() override = default;
-
-  Expr Mutate(Expr e) final {
-    // use cache first
-    for (auto i : cache_) {
-      if (Equal(e, i.first) && e.type() == i.first.type()) {
-        return i.second;
-      }
-    }
-
-    Expr new_e = IRMutator::Mutate(e);
-    cache_.Set(e, new_e);
-    return new_e;
-  }
-
-  Expr Mutate_(const Call *op, const Expr &e) final {
-    if (op->call_type == Call::Halide) {
-      Stmt stmt = func(op->name, op, op->args, var_map);
-      const auto eval = stmt.as<Evaluate>();
-      return eval ? eval->value : Expr("error");
-    } else {
-      return air::ir::IRMutator::Mutate_(op, e);
-    }
-  }
-
-  // replace var if need
-  Expr Mutate_(const Variable *op, const Expr &e) final {
-    for (auto &i : var_map) {
-      if (op->name_hint == i.first.get_name()) {
-        return i.second;
-      }
-    }
-    return e;
-  }
-
-  Expr Mutate_(const Select *op, const Expr &e) final {
-    Expr cond = this->Mutate(op->condition);
-    Expr f = this->Mutate(op->false_value);
-    Expr t = this->Mutate(op->true_value);
-    if (cond.same_as(op->condition) && t.same_as(op->true_value) && f.same_as(op->false_value)) {
-      return e;
-    } else {
-      return Select::make(cond, t, f);
-    }
-  }
-  const std::function<Stmt(std::string, const Node *, const Array<Expr> &, VarMap)> func;
-  VarMap var_map;
-
- private:
-  Map<Expr, Expr> cache_;
-};
 
 BufferedFootPrintInfo FindBufferFootprintById(const std::vector<BufferedFootPrintInfo> &active_buf_footprints,
                                               const isl::id &fp_id) {

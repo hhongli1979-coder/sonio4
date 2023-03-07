@@ -461,6 +461,9 @@ class UserConfig {
   bool GetEnableConvTensorCore() { return enable_conv_tensor_core_; }
   void SetEnableConvTensorCore(bool enable_conv_tensor_core) { enable_conv_tensor_core_ = enable_conv_tensor_core; }
 
+  bool GetEnableForwardsFusion() { return enable_forwards_fusion_; }
+  void SetEnableForwardsFusion(bool enable_forwards_fusion) { enable_forwards_fusion_ = enable_forwards_fusion; }
+
   bool GetEnableConv2dDirect() { return enable_conv2d_direct_; }
   void SetEnableConv2dDirect(bool enable_conv2d_direct) { enable_conv2d_direct_ = enable_conv2d_direct; }
 
@@ -619,6 +622,7 @@ class UserConfig {
     ParseBoolAttr(attrs, "pragma_enable_tensor_core", &enable_tensor_core_);
     ParseBoolAttr(attrs, "pragma_enable_emit_core", &pragma_enable_emit_core_);
     ParseBoolAttr(attrs, "pragma_enable_conv_tensor_core", &enable_conv_tensor_core_);
+    ParseBoolAttr(attrs, "pragma_enable_forwards_fusion", &enable_forwards_fusion_);
     ParseBoolAttr(attrs, "enable_tensor_core_use_poly", &enable_tensor_core_use_poly_);
     ParseBoolAttr(attrs, "enable_akg_reduce_lib", &enable_akg_reduce_lib_);
     ParseBoolAttr(attrs, "has_tot_ops", &has_tot_ops_);
@@ -749,6 +753,8 @@ class UserConfig {
   // conv config
   bool enable_conv_tensor_core_{false};
   bool enable_conv2d_direct_{false};
+  // forwards fusion config
+  bool enable_forwards_fusion_{false};
   // lib config
   bool enable_akg_reduce_lib_{true};
   // tensor of tensor config
@@ -1618,7 +1624,7 @@ class ScopInfo {
                                 const std::vector<std::pair<isl::id, isl::id>> &write_stmts) const;
   void CollectConditionalWritePromotions();
   void AddPartitionInfoToData(const std::vector<std::vector<int>> &partition_info);
-  std::string GetIslReadName(const isl::id &cluster_id);
+  std::string GetIslReadName(const isl::id &cluster_id, bool tensorcore_need_forwards_fusion = false);
   std::string GetIslWriteName(const isl::id &cluster_id);
   std::set<std::string> GetInitPromotedTensor();
   std::set<std::string> GetTempPromotedTensor();
