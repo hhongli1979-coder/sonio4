@@ -21,6 +21,11 @@
  * \file node/serialization.cc
  * \brief Utilities to serialize TVM AST/IR objects.
  */
+
+/*
+ * 2023.03.25 - Add TVM 0.8 attributes to the node and conversion pass for exporting TVM 0.8 IR.
+ */
+
 #include <dmlc/json.h>
 #include <dmlc/memory_io.h>
 
@@ -35,7 +40,7 @@
 #include <map>
 
 #include "../common/base64.h"
-
+#include "../pass/tir_mutator.h"
 namespace air {
 
 inline std::string Type2String(const DataType& t) {
@@ -340,11 +345,13 @@ class JSONAttrSetter : public AttrVisitor {
 };
 
 // json graph structure to store node
+template <typename JSONNodeType = JSONNode, typename NodeIndexerType = NodeIndexer,
+          typename JSONAttrGetterType = JSONAttrGetter>
 struct JSONGraph {
   // the root of the graph
   size_t root;
   // the nodes of the graph
-  std::vector<JSONNode> nodes;
+  std::vector<JSONNodeType> nodes;
   // base64 b64ndarrays of arrays
   std::vector<std::string> b64ndarrays;
   // global attributes
@@ -373,13 +380,13 @@ struct JSONGraph {
 
   static JSONGraph Create(const ObjectRef& root) {
     JSONGraph g;
-    NodeIndexer indexer;
+    NodeIndexerType indexer;
     indexer.MakeIndex(const_cast<Object*>(root.get()));
-    JSONAttrGetter getter;
+    JSONAttrGetterType getter;
     getter.node_index_ = &indexer.node_index_;
     getter.tensor_index_ = &indexer.tensor_index_;
     for (Object* n : indexer.node_list_) {
-      JSONNode jnode;
+      JSONNodeType jnode;
       getter.node_ = &jnode;
       getter.Get(n);
       g.nodes.emplace_back(std::move(jnode));
@@ -399,8 +406,219 @@ struct JSONGraph {
   }
 };
 
+
+// indexer to index all the nodes
+class NodeIndexerForNewIR : public AttrVisitor {
+ public:
+ public:
+  std::unordered_map<Object*, size_t> node_index_{{nullptr, 0}};
+  std::vector<Object*> node_list_{nullptr};
+  std::unordered_map<DLTensor*, size_t> tensor_index_;
+  std::vector<DLTensor*> tensor_list_;
+  ReflectionVTable* reflection_ = ReflectionVTable::Global();
+
+  void Visit(const char* key, double* value) final {}
+  void Visit(const char* key, int64_t* value) final {}
+  void Visit(const char* key, uint64_t* value) final {}
+  void Visit(const char* key, int* value) final {}
+  void Visit(const char* key, bool* value) final {}
+  void Visit(const char* key, std::string* value) final {}
+  void Visit(const char* key, void** value) final {}
+  void Visit(const char* key, DataType* value) final {}
+
+  void Visit(const char* key, runtime::NDArray* value) final {
+    DLTensor* ptr = const_cast<DLTensor*>((*value).operator->());
+    if (tensor_index_.count(ptr)) return;
+    CHECK_EQ(tensor_index_.size(), tensor_list_.size());
+    tensor_index_[ptr] = tensor_list_.size();
+    tensor_list_.push_back(ptr);
+  }
+
+  void Visit(const char* key, ObjectRef* value) final {
+    MakeIndex(const_cast<Object*>(value->get()));
+  }
+  // make index of all the children of node
+  void MakeIndex(Object* node) {
+    if (node == nullptr) return;
+    CHECK(node->IsInstance<Node>());
+    if (node_index_.count(node)) return;
+    CHECK_EQ(node_index_.size(), node_list_.size());
+    node_index_[node] = node_list_.size();
+    node_list_.push_back(node);
+
+    if (node->IsInstance<ArrayNode>()) {
+      ArrayNode* n = static_cast<ArrayNode*>(node);
+      for (const auto& sp : n->data) {
+        MakeIndex(const_cast<Object*>(sp.get()));
+      }
+    } else if (node->IsInstance<MapNode>()) {
+      MapNode* n = static_cast<MapNode*>(node);
+      for (const auto& kv : n->data) {
+        MakeIndex(const_cast<Object*>(kv.first.get()));
+        MakeIndex(const_cast<Object*>(kv.second.get()));
+      }
+    } else if (node->IsInstance<StrMapNode>()) {
+      StrMapNode* n = static_cast<StrMapNode*>(node);
+      for (const auto& kv : n->data) {
+        MakeIndex(const_cast<Object*>(kv.second.get()));
+      }
+    } else {
+      if (!reflection_->GetReprBytes(node, nullptr)) {
+        reflection_->VisitAttrsForNewAttrs(node, this);
+      }
+    }
+  }
+};
+
+/*! \brief Node structure for json format. */
+struct JSONNodeForNewIR : public JSONNode {
+  /*! \brief The str repr representation. */
+  std::string repr_bytes;
+
+  void Save(dmlc::JSONWriter* writer) const {
+    writer->BeginObject();
+    writer->WriteObjectKeyValue("type_key", type_key);
+    if (repr_bytes.size() != 0) {
+      // choose to use str representation or base64, based on whether
+      // the byte representation is printable.
+      writer->WriteObjectKeyValue("repr_str", repr_bytes);
+    }
+    if (attrs.size() != 0) {
+      writer->WriteObjectKeyValue("attrs", attrs);
+    }
+    if (keys.size() != 0) {
+      writer->WriteObjectKeyValue("keys", keys);
+    }
+    if (data.size() != 0) {
+      writer->WriteObjectKeyValue("data", data);
+    }
+    writer->EndObject();
+  }
+
+  void Load(dmlc::JSONReader* reader) {
+    attrs.clear();
+    data.clear();
+    repr_bytes.clear();
+    type_key.clear();
+    std::string repr_b64, repr_str;
+    dmlc::JSONObjectReadHelper helper;
+    helper.DeclareOptionalField("type_key", &type_key);
+    helper.DeclareOptionalField("repr_str", &repr_str);
+    helper.DeclareOptionalField("attrs", &attrs);
+    helper.DeclareOptionalField("keys", &keys);
+    helper.DeclareOptionalField("data", &data);
+    helper.ReadAllFields(reader);
+  }
+};
+
+
+class JSONAttrGetterForNewIR : public AttrVisitor {
+ public:
+  const std::unordered_map<Object*, size_t>* node_index_;
+  const std::unordered_map<DLTensor*, size_t>* tensor_index_;
+  JSONNodeForNewIR* node_;
+  ReflectionVTable* reflection_ = ReflectionVTable::Global();
+
+  void Visit(const char* key, double* value) final {
+    std::ostringstream s;
+    // Type <double> have approximately 16 decimal digits
+    s.precision(16);
+    s << (*value);
+    node_->attrs[key] = s.str();
+  }
+  void Visit(const char* key, int64_t* value) final {
+    node_->attrs[key] = std::to_string(*value);
+  }
+  void Visit(const char* key, uint64_t* value) final {
+    node_->attrs[key] = std::to_string(*value);
+  }
+  void Visit(const char* key, int* value) final {
+    node_->attrs[key] = std::to_string(*value);
+  }
+  void Visit(const char* key, bool* value) final {
+    node_->attrs[key] = std::to_string(*value);
+  }
+  void Visit(const char* key, std::string* value) final {
+    node_->attrs[key] = *value;
+  }
+  void Visit(const char* key, void** value) final {
+    LOG(FATAL) << "not allowed to serialize a pointer";
+  }
+  void Visit(const char* key, DataType* value) final {
+    node_->attrs[key] = Type2String(*value);
+  }
+
+  void Visit(const char* key, runtime::NDArray* value) final {
+    node_->attrs[key] = std::to_string(
+        tensor_index_->at(const_cast<DLTensor*>((*value).operator->())));
+  }
+
+  void Visit(const char* key, ObjectRef* value) final {
+    node_->attrs[key] = std::to_string(
+        node_index_->at(const_cast<Object*>(value->get())));
+  }
+
+  // Get the node
+  void Get(Object* node) {
+    if (node == nullptr) {
+      node_->type_key.clear();
+      return;
+    }
+    
+    node_->global_key = reflection_->GetGlobalKey(node);
+    if (!reflection_->RenameTypeKey(node, &(node_->type_key))) {//优先使用注册的type_key
+      node_->type_key = node->GetTypeKey();
+    }
+    if (reflection_->GetReprBytes(node, &(node_->repr_bytes))) return;
+
+    // No need to recursively visit fields of global singleton
+    // They are registered via the environment.
+    if (node_->global_key.length() != 0) return;
+
+    // populates the fields.
+    node_->attrs.clear();
+    node_->data.clear();
+
+    if (node->IsInstance<ArrayNode>()) {
+      ArrayNode* n = static_cast<ArrayNode*>(node);
+      for (size_t i = 0; i < n->data.size(); ++i) {
+        node_->data.push_back(
+            node_index_->at(const_cast<Object*>(n->data[i].get())));
+      }
+    } else if (node->IsInstance<MapNode>()) {
+      MapNode* n = static_cast<MapNode*>(node);
+      for (const auto& kv : n->data) {
+        node_->data.push_back(
+            node_index_->at(const_cast<Object*>(kv.first.get())));
+        node_->data.push_back(
+            node_index_->at(const_cast<Object*>(kv.second.get())));
+      }
+    } else if (node->IsInstance<StrMapNode>()) {
+      StrMapNode* n = static_cast<StrMapNode*>(node);
+      for (const auto& kv : n->data) {
+        node_->keys.push_back(kv.first);
+        node_->data.push_back(
+            node_index_->at(const_cast<Object*>(kv.second.get())));
+      }
+    } else {
+      // recursively index normal object.
+      reflection_->VisitAttrsForNewAttrs(node, this);
+    }
+  }
+};
+
+
 std::string SaveJSON(const ObjectRef& n) {
-  auto jgraph = JSONGraph::Create(n);
+  auto jgraph = JSONGraph<>::Create(n);
+  std::ostringstream os;
+  dmlc::JSONWriter writer(&os);
+  jgraph.Save(&writer);
+  return os.str();
+}
+
+std::string SaveToTVM08JSON(const ObjectRef& n) {
+  ir::IR_Conversion(n);
+  auto jgraph = JSONGraph<JSONNodeForNewIR,NodeIndexerForNewIR,JSONAttrGetterForNewIR>::Create(n);
   std::ostringstream os;
   dmlc::JSONWriter writer(&os);
   jgraph.Save(&writer);
@@ -410,8 +628,7 @@ std::string SaveJSON(const ObjectRef& n) {
 ObjectRef LoadJSON(std::string json_str) {
   std::istringstream is(json_str);
   dmlc::JSONReader reader(&is);
-  JSONGraph jgraph;
-  // load in json graph.
+  JSONGraph<> jgraph;
   jgraph.Load(&reader);
   std::vector<ObjectPtr<Object> > nodes;
   std::vector<runtime::NDArray> tensors;
