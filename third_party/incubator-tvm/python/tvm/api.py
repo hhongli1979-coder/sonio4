@@ -170,6 +170,20 @@ def save_json(node):
     """
     return _api_internal._save_json(node)
 
+def save_to_tvm08_json(stmt):
+    """Save stmt as json string.
+
+    Parameters
+    ----------
+    stmt : Stmt
+        A TVM Stmt object to be saved.
+
+    Returns
+    -------
+    json_str : str
+        Saved json string.
+    """
+    return _api_internal._save_to_tvm08_json(stmt)
 
 def var(name="tindex", dtype=int32):
     """Create a new variable with specified name and dtype

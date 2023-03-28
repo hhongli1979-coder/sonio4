@@ -20,17 +20,22 @@
  * \file tvm/node/reflection.h
  * \brief Reflection and serialization of compiler IR/AST nodes.
  */
+
+/*
+ * 2023.03.25 - Add TVM 0.8 attributes to the node and conversion pass for exporting TVM 0.8 IR.
+ */
+
 #ifndef TVM_NODE_REFLECTION_H_
 #define TVM_NODE_REFLECTION_H_
 
 #include <tvm/runtime/c_runtime_api.h>
-#include <tvm/runtime/object.h>
 #include <tvm/runtime/memory.h>
-#include <tvm/runtime/packed_func.h>
 #include <tvm/runtime/ndarray.h>
+#include <tvm/runtime/object.h>
+#include <tvm/runtime/packed_func.h>
 
-#include <vector>
 #include <string>
+#include <vector>
 
 namespace air {
 
@@ -50,7 +55,7 @@ using runtime::ObjectRef;
  */
 class AttrVisitor {
  public:
-//! \cond Doxygen_Suppress
+  //! \cond Doxygen_Suppress
   TVM_DLL virtual ~AttrVisitor() = default;
   TVM_DLL virtual void Visit(const char* key, double* value) = 0;
   TVM_DLL virtual void Visit(const char* key, int64_t* value) = 0;
@@ -69,7 +74,7 @@ class AttrVisitor {
                   "declare enum to be enum int to use visitor");
     this->Visit(key, reinterpret_cast<int*>(ptr));
   }
-//! \endcond
+  //! \endcond
 };
 
 /*!
@@ -101,17 +106,45 @@ class ReflectionVTable {
    */
   typedef std::string (*FGlobalKey)(const Object* self);
   /*!
+   * \brief Function to get a byte representation that can be used to recover the object.
+   * \param node The node pointer.
+   * \return bytes The bytes that can be used to recover the object.
+   */
+  typedef std::string (*FReprBytes)(const Object* self);
+  /*!
    * \brief Dispatch the VisitAttrs function.
    * \param self The pointer to the object.
    * \param visitor The attribute visitor.
    */
   inline void VisitAttrs(Object* self, AttrVisitor* visitor) const;
   /*!
+   * \brief Dispatch the VisitAttrs function.
+   * \param self The pointer to the object.
+   * \param visitor The attribute visitor.
+   */
+  inline void VisitAttrsForNewAttrs(Object* self, AttrVisitor* visitor) const;
+  /*!
    * \brief Get global key of the object, if any.
    * \param self The pointer to the object.
    * \return the global key if object has one, otherwise return empty string.
    */
   inline std::string GetGlobalKey(Object* self) const;
+  /*!
+   * \brief Get repr bytes if any.
+   * \param self The pointer to the object.
+   * \param repr_bytes The output repr bytes, can be null, in which case the function
+   *                   simply queries if the ReprBytes function exists for the type.
+   * \return Whether repr bytes exists.
+   */
+  inline bool GetReprBytes(const Object* self, std::string* repr_bytes) const;
+  /*!
+   * \brief Rename the type_key of object.
+   * \param self The pointer to the object.
+   * \param rename_str The output rename string, can be null, in which case the function
+   *                   simply queries if the RenameTypeKey function exists for the type.
+   * \return Whether rename str exists.
+   */
+  inline bool RenameTypeKey(const Object* self, std::string* rename_str) const;
   /*!
    * \brief Create an initial object using default constructor
    *        by type_key and global key.
@@ -140,16 +173,28 @@ class ReflectionVTable {
   TVM_DLL static ReflectionVTable* Global();
 
   class Registry;
-  template<typename T>
+  template<typename T, typename TraitName>
   inline Registry Register();
+
+  // template<typename T>
+  // inline Registry RegisterMutator();
 
  private:
   /*! \brief Attribute visitor. */
   std::vector<FVisitAttrs> fvisit_attrs_;
+  /*! \brief Attribute visitor. */
+  std::vector<FVisitAttrs> fvisit_new_attrs_;
+  /*! \brief Attribute mutator*/
+  // std::vector<FVisitAttrs> fmutator_attrs_;
   /*! \brief Creation function. */
   std::vector<FCreate> fcreate_;
   /*! \brief Global key function. */
   std::vector<FGlobalKey> fglobal_key_;
+  /*! \brief ReprBytes function. */
+  std::vector<FReprBytes> frepr_bytes_;
+  /*! \brief rename type_key. */
+  std::vector<std::string> rename_type_key;
+
 };
 
 /*! \brief Registry of a reflection table. */
@@ -177,49 +222,114 @@ class ReflectionVTable::Registry {
     parent_->fglobal_key_[type_index_] = f;
     return *this;
   }
+  /*!
+   * \brief Set bytes repr function.
+   * \param f The ReprBytes function.
+   * \return Reference to self.
+   */
+  Registry& set_repr_bytes(FReprBytes f) {  // NOLINT(*)
+    CHECK_LT(type_index_, parent_->frepr_bytes_.size());
+    parent_->frepr_bytes_[type_index_] = f;
+    return *this;
+  }
+
+  Registry& set_rename_type_key(std::string s) {
+    CHECK_LT(type_index_, parent_->rename_type_key.size());
+    parent_->rename_type_key[type_index_] = s;
+    return *this;
+  }
 
  private:
   ReflectionVTable* parent_;
   uint32_t type_index_;
 };
 
+#define TVM_REFLECTION_REG_VAR_DEF \
+  static TVM_ATTRIBUTE_UNUSED ::air::ReflectionVTable::Registry __make_reflection
+
+/*!
+ * \brief Directly register reflection VTable.
+ * \param TypeName The name of the type.
+ * \param TraitName A trait class that implements functions like VisitAttrs and SEqualReduce.
+ *
+ * \note This macro can be called in different place as TVM_REGISTER_OBJECT_TYPE.
+ *       And can be used to register the related reflection functions for runtime objects.
+ */
+#define TVM_REGISTER_REFLECTION_VTABLE(TypeName, TraitName) \
+  TVM_STR_CONCAT(TVM_REFLECTION_REG_VAR_DEF, __COUNTER__) = \
+      ::air::ReflectionVTable::Global()->Register<TypeName, TraitName>()
+
 /*!
  * \brief Register a node type to object registry and reflection registry.
  * \param TypeName The name of the type.
  * \note This macro will call TVM_REGISTER_OBJECT_TYPE for the type as well.
  */
-#define TVM_REGISTER_NODE_TYPE(TypeName)                                \
-  TVM_REGISTER_OBJECT_TYPE(TypeName);                                   \
-  static DMLC_ATTRIBUTE_UNUSED ::air::ReflectionVTable::Registry &      \
-  __make_Node ## _ ## TypeName ## __ =                                  \
-      ::air::ReflectionVTable::Global()->Register<TypeName>()           \
-      .set_creator([](const std::string&) -> ObjectPtr<Object> {        \
-          return ::air::runtime::make_object<TypeName>();               \
-        })
+#define TVM_REGISTER_NODE_TYPE(TypeName)                                             \
+  TVM_REGISTER_OBJECT_TYPE(TypeName);                                                \
+  TVM_REGISTER_REFLECTION_VTABLE(TypeName, ::air::detail::ReflectionTrait<TypeName>) \
+      .set_creator([](const std::string&) -> ObjectPtr<Object> {                     \
+        return ::air::runtime::make_object<TypeName>();                              \
+      })
 
 // Implementation details
-template<typename T>
-inline ReflectionVTable::Registry
-ReflectionVTable::Register() {
+namespace detail {
+
+template <typename T>
+struct ImplVisitAttrs {
+  static void VisitAttrs(T* self, AttrVisitor* v) { self->VisitAttrs(v); }
+};
+
+template <typename T>
+struct ImplVisitAttrsForNewAttrs {
+  static void VisitAttrsForNewAttrs(T* self, AttrVisitor* v) { self->VisitAttrsForNewAttrs(v); }
+};
+
+template <typename T>
+struct ReflectionTrait : public ImplVisitAttrs<T>,
+                         public ImplVisitAttrsForNewAttrs<T> {};
+
+template <typename T, typename TraitName>
+struct SelectVisitAttrs {
+  static void VisitAttrs(Object* self, AttrVisitor* v) {
+    TraitName::VisitAttrs(static_cast<T*>(self), v);
+  }
+};
+
+template <typename T, typename TraitName, bool = T::_type_has_method_visit_new_attrs>
+struct SelectVisitAttrsForNewAttrs : public SelectVisitAttrs<T, TraitName> {
+  static constexpr const auto VisitAttrsForNewAttrs = SelectVisitAttrs<T, TraitName>::VisitAttrs;
+};
+
+template <typename T, typename TraitName>
+struct SelectVisitAttrsForNewAttrs<T, TraitName, true> {
+  static void VisitAttrsForNewAttrs(Object* self, AttrVisitor* v) {
+    TraitName::VisitAttrsForNewAttrs(static_cast<T*>(self), v);
+  }
+};
+
+}  // namespace detail
+
+// Implementation details
+template <typename T, typename TraitName>
+inline ReflectionVTable::Registry ReflectionVTable::Register() {
   uint32_t tindex = T::RuntimeTypeIndex();
   if (tindex >= fvisit_attrs_.size()) {
     fvisit_attrs_.resize(tindex + 1, nullptr);
+    fvisit_new_attrs_.resize(tindex + 1, nullptr);
     fcreate_.resize(tindex + 1, nullptr);
+    frepr_bytes_.resize(tindex + 1, nullptr);
+    rename_type_key.resize(tindex + 1, "");
     fglobal_key_.resize(tindex + 1, nullptr);
   }
-  // functor that implemnts the redirection.
-  struct Functor {
-    static void VisitAttrs(Object* self, AttrVisitor* v) {
-      static_cast<T*>(self)->VisitAttrs(v);
-     }
-  };
 
-  fvisit_attrs_[tindex] = Functor::VisitAttrs;
+  fvisit_attrs_[tindex] = ::air::detail::SelectVisitAttrs<T, TraitName>::VisitAttrs;
+  fvisit_new_attrs_[tindex] =
+      ::air::detail::SelectVisitAttrsForNewAttrs<T, TraitName>::VisitAttrsForNewAttrs;
+
   return Registry(this, tindex);
 }
 
-inline void ReflectionVTable::
-VisitAttrs(Object* self, AttrVisitor* visitor) const {
+inline void ReflectionVTable::VisitAttrs(Object* self, AttrVisitor* visitor) const {
   uint32_t tindex = self->type_index();
   if (tindex >= fvisit_attrs_.size() || fvisit_attrs_[tindex] == nullptr) {
     LOG(FATAL) << "TypeError: " << self->GetTypeKey()
@@ -228,12 +338,45 @@ VisitAttrs(Object* self, AttrVisitor* visitor) const {
   fvisit_attrs_[tindex](self, visitor);
 }
 
+inline void ReflectionVTable::VisitAttrsForNewAttrs(Object* self, AttrVisitor* visitor) const {
+  uint32_t tindex = self->type_index();
+  if (tindex >= fvisit_new_attrs_.size() || fvisit_new_attrs_[tindex] == nullptr) {
+    LOG(FATAL) << "TypeError: " << self->GetTypeKey()
+               << " is not registered via TVM_REGISTER_NODE_TYPE";
+  }
+  fvisit_new_attrs_[tindex](self, visitor);
+}
+
 inline std::string ReflectionVTable::GetGlobalKey(Object* self) const {
   uint32_t tindex = self->type_index();
   if (tindex < fglobal_key_.size() && fglobal_key_[tindex] != nullptr) {
     return fglobal_key_[tindex](self);
   } else {
     return std::string();
+  }
+}
+
+inline bool ReflectionVTable::GetReprBytes(const Object* self, std::string* repr_bytes) const {
+  uint32_t tindex = self->type_index();
+  if (tindex < frepr_bytes_.size() && frepr_bytes_[tindex] != nullptr) {
+    if (repr_bytes != nullptr) {
+      *repr_bytes = frepr_bytes_[tindex](self);
+    }
+    return true;
+  } else {
+    return false;
+  }
+}
+
+inline bool ReflectionVTable::RenameTypeKey(const Object* self, std::string* type_key_str) const {
+  uint32_t tindex = self->type_index();
+  if (tindex < rename_type_key.size() && rename_type_key[tindex] != "") {
+    if (type_key_str != nullptr) {
+      *type_key_str = rename_type_key[tindex];
+    }
+    return true;
+  } else {
+    return false;
   }
 }
 
