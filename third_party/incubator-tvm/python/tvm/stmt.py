@@ -237,7 +237,7 @@ class AttrStmt(Stmt):
     """
     def __init__(self, node, attr_key, value, body):
         self.__init_handle_by_constructor__(
-            _make.AttrStmt, node, attr_key, value, body)
+            _make.AttrStmt, node, attr_key, value, body, None)
 
 
 @register_node
