@@ -24,12 +24,15 @@
 /*
  * 2019.12.30 - Add new conditions for call types.
  * 2022.05.30 - Fix types of base and stride did not match in Ramp.
+ * 2023.03.25 - Add TVM 0.8 attributes to the node and conversion pass for exporting TVM 0.8 IR.
  */
 
 #include <tvm/base.h>
 #include <tvm/expr.h>
 #include <tvm/ir.h>
 #include <tvm/ir_pass.h>
+#include <tvm/string.h>
+
 #include <memory>
 #include "../pass/ir_util.h"
 
@@ -156,10 +159,10 @@ Expr Ramp::make(Expr base, Expr stride, int lanes) {
   CHECK(stride.type().is_scalar());
   CHECK_GT(lanes, 1);
   bool need_cast = ((base.type() != stride.type()) && ((base.type().is_int() || base.type().is_uint()) &&
-                   (stride.type().is_int() || stride.type().is_uint())));
+                                          (stride.type().is_int() || stride.type().is_uint())));
   if (need_cast) {
     bool cast_base = ((base.type().bits() < stride.type().bits()) ||
-                     ((base.type().bits() == stride.type().bits()) && (stride.type().is_int())));
+                      ((base.type().bits() == stride.type().bits()) && (stride.type().is_int())));
     if (cast_base) {
       base = Cast::make(stride.type(), base);
     } else {
@@ -222,9 +225,13 @@ Expr Call::make(DataType type,
                 Array<Expr> args,
                 CallType call_type,
                 FunctionRef func,
-                int value_index) {
+                int value_index,
+                Map<std::string, NodeRef> attrs) {
   for (size_t i = 0; i < args.size(); ++i) {
     CHECK(args[i].defined());
+  }
+  for (auto iv : attrs) {
+    CHECK(iv.second.defined());
   }
 
   if (call_type == Halide) {
@@ -240,6 +247,7 @@ Expr Call::make(DataType type,
   node->call_type = call_type;
   node->func = std::move(func);
   node->value_index = value_index;
+  node->attrs = std::move(attrs);
   return Expr(node);
 }
 
@@ -352,12 +360,14 @@ Stmt LetStmt::make(Var var, Expr value, Stmt body) {
 Stmt AttrStmt::make(NodeRef node,
                     std::string attr_key,
                     Expr value,
-                    Stmt body) {
+                    Stmt body,
+                    Region bounds) {
   auto n = make_node<AttrStmt>();
   n->node = node;
   n->attr_key = std::move(attr_key);
   n->value = std::move(value);
   n->body = std::move(body);
+  n->bounds = std::move(bounds);
   return Stmt(n);
 }
 
@@ -390,7 +400,8 @@ Stmt For::make(Var loop_var,
                Expr extent,
                ForType for_type,
                DeviceAPI device_api,
-               Stmt body) {
+               Stmt body,
+               Expr stride) {
   CHECK(min.defined());
   CHECK(extent.defined());
   CHECK(min.type().is_scalar());
@@ -405,6 +416,7 @@ Stmt For::make(Var loop_var,
   node->for_type = for_type;
   node->device_api = device_api;
   node->body = std::move(body);
+  node->stride = std::move(stride);
   return Stmt(node);
 }
 
@@ -447,23 +459,23 @@ Stmt Allocate::make(Var buffer_var,
                     Stmt body,
                     Expr new_expr,
                     std::string free_function) {
-    for (size_t i = 0; i < extents.size(); ++i) {
-      CHECK(extents[i].defined());
-      CHECK(extents[i].type().is_scalar());
-    }
-    CHECK(body.defined());
-    CHECK(condition.defined());
-    CHECK(condition.type().is_bool());
+  for (size_t i = 0; i < extents.size(); ++i) {
+    CHECK(extents[i].defined());
+    CHECK(extents[i].type().is_scalar());
+  }
+  CHECK(body.defined());
+  CHECK(condition.defined());
+  CHECK(condition.type().is_bool());
 
-    NodePtr<Allocate> node = make_node<Allocate>();
-    node->buffer_var = std::move(buffer_var);
-    node->type = type;
-    node->extents = std::move(extents);
-    node->condition = std::move(condition);
-    node->body = std::move(body);
-    node->new_expr = std::move(new_expr);
-    node->free_function = std::move(free_function);
-    return Stmt(node);
+  NodePtr<Allocate> node = make_node<Allocate>();
+  node->buffer_var = std::move(buffer_var);
+  node->type = type;
+  node->extents = std::move(extents);
+  node->condition = std::move(condition);
+  node->body = std::move(body);
+  node->new_expr = std::move(new_expr);
+  node->free_function = std::move(free_function);
+  return Stmt(node);
 }
 
 int32_t Allocate::constant_allocation_size(const Array<Expr>& extents) {
@@ -576,358 +588,373 @@ Stmt Evaluate::make(Expr value) {
   return Stmt(node);
 }
 
+struct RefToObjectPtr : public ObjectRef {
+  static ObjectPtr<Object> Get(const ObjectRef& ref) { return GetDataPtr<Object>(ref); }
+};
+
+TVM_REGISTER_REFLECTION_VTABLE(runtime::StringObj,
+                               ::air::detail::ReflectionTrait<runtime::StringObj>)
+    .set_creator([](const std::string& bytes) {
+      return RefToObjectPtr::Get(runtime::String(bytes));
+    })
+    .set_repr_bytes([](const Object* n) -> std::string {
+      return GetRef<runtime::String>(static_cast<const runtime::StringObj*>(n))
+          .
+          operator std::string();
+    });
+
 // Printers
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<UIntImm>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const UIntImm*>(node.get());
-    p->stream << "(" << op->type << ")" << op->value;
-  });
+    .set_dispatch<UIntImm>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const UIntImm*>(node.get());
+      p->stream << "(" << op->type << ")" << op->value;
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<FloatImm>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const FloatImm*>(node.get());
-    auto& stream = p->stream;
-    switch (op->type.bits()) {
-      case 64:
-        stream << op->value;
-        break;
-      case 32:
-        stream << op->value << 'f';
-        break;
-      case 16:
-        stream << op->value << 'h';
-        break;
-      default:
-        LOG(FATAL) << "Unknown float type bits=" << op->type.bits();
-    }
-  });
+    .set_dispatch<FloatImm>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const FloatImm*>(node.get());
+      auto& stream = p->stream;
+      switch (op->type.bits()) {
+        case 64:
+          stream << op->value;
+          break;
+        case 32:
+          stream << op->value << 'f';
+          break;
+        case 16:
+          stream << op->value << 'h';
+          break;
+        default:
+          LOG(FATAL) << "Unknown float type bits=" << op->type.bits();
+      }
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<StringImm>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const StringImm*>(node.get());
-    auto& stream = p->stream;
-    stream << '"';
-    for (size_t i = 0; i < op->value.size(); ++i) {
-      unsigned char c = op->value[i];
-      if (c >= ' ' && c <= '~' && c != '\\' && c != '"') {
-        stream << c;
-      } else {
-        stream << '\\';
-        switch (c) {
-          case '"':
-            stream << '"';
-            break;
-          case '\\':
-            stream << '\\';
-            break;
-          case '\t':
-            stream << 't';
-            break;
-          case '\r':
-            stream << 'r';
-            break;
-          case '\n':
-            stream << 'n';
-            break;
-          default:
-            const char* hex_digits = "0123456789ABCDEF";
-            stream << 'x' << hex_digits[c >> 4] << hex_digits[c & 0xf];
+    .set_dispatch<StringImm>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const StringImm*>(node.get());
+      auto& stream = p->stream;
+      stream << '"';
+      for (size_t i = 0; i < op->value.size(); ++i) {
+        unsigned char c = op->value[i];
+        if (c >= ' ' && c <= '~' && c != '\\' && c != '"') {
+          stream << c;
+        } else {
+          stream << '\\';
+          switch (c) {
+            case '"':
+              stream << '"';
+              break;
+            case '\\':
+              stream << '\\';
+              break;
+            case '\t':
+              stream << 't';
+              break;
+            case '\r':
+              stream << 'r';
+              break;
+            case '\n':
+              stream << 'n';
+              break;
+            default:
+              const char* hex_digits = "0123456789ABCDEF";
+              stream << 'x' << hex_digits[c >> 4] << hex_digits[c & 0xf];
+          }
         }
       }
-    }
-    stream << '"';
-  });
+      stream << '"';
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Cast>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Cast*>(node.get());
-    p->stream << op->type << '(';
-    p->Print(op->value);
-    p->stream << ')';
-  })
-.set_dispatch<Variable>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Variable*>(node.get());
-    // omit the type
-    // stream << op->name << "." << op->type;
-    p->stream << op->name_hint;
-  })
-.set_dispatch<Add>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Add*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " + ";
-    p->Print(op->b);
-    p->stream << ')';
-  })
-.set_dispatch<Sub>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Sub*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " - ";
-    p->Print(op->b);
-    p->stream << ')';
-  })
-.set_dispatch<Mul>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Mul*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << "*";
-    p->Print(op->b);
-    p->stream << ')';
-  })
-.set_dispatch<Div>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Div*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << "/";
-    p->Print(op->b);
-    p->stream << ')';
-  })
-.set_dispatch<Mod>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Mod*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " % ";
-    p->Print(op->b);
-    p->stream << ')';
-})
-.set_dispatch<Min>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Min*>(node.get());
-    p->stream << "min(";
-    p->Print(op->a);
-    p->stream << ", ";
-    p->Print(op->b);
-    p->stream << ")";
-})
-.set_dispatch<Max>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Max*>(node.get());
-    p->stream << "max(";
-    p->Print(op->a);
-    p->stream << ", ";
-    p->Print(op->b);
-    p->stream << ")";
-})
-.set_dispatch<EQ>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const EQ*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " == ";
-    p->Print(op->b);
-    p->stream << ')';
-})
-.set_dispatch<NE>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const NE*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " != ";
-    p->Print(op->b);
-    p->stream << ')';
-})
-.set_dispatch<LT>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const LT*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " < ";
-    p->Print(op->b);
-    p->stream << ')';
-})
-.set_dispatch<LE>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const LE*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " <= ";
-    p->Print(op->b);
-    p->stream << ')';
-})
-.set_dispatch<GT>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const GT*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " > ";
-    p->Print(op->b);
-    p->stream << ')';
-})
-.set_dispatch<GE>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const GE*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " >= ";
-    p->Print(op->b);
-    p->stream << ')';
-});
+    .set_dispatch<Cast>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Cast*>(node.get());
+      p->stream << op->type << '(';
+      p->Print(op->value);
+      p->stream << ')';
+    })
+    .set_dispatch<Variable>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Variable*>(node.get());
+      // omit the type
+      // stream << op->name << "." << op->type;
+      p->stream << op->name_hint;
+    })
+    .set_dispatch<Add>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Add*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << " + ";
+      p->Print(op->b);
+      p->stream << ')';
+    })
+    .set_dispatch<Sub>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Sub*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << " - ";
+      p->Print(op->b);
+      p->stream << ')';
+    })
+    .set_dispatch<Mul>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Mul*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << "*";
+      p->Print(op->b);
+      p->stream << ')';
+    })
+    .set_dispatch<Div>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Div*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << "/";
+      p->Print(op->b);
+      p->stream << ')';
+    })
+    .set_dispatch<Mod>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Mod*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << " % ";
+      p->Print(op->b);
+      p->stream << ')';
+    })
+    .set_dispatch<Min>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Min*>(node.get());
+      p->stream << "min(";
+      p->Print(op->a);
+      p->stream << ", ";
+      p->Print(op->b);
+      p->stream << ")";
+    })
+    .set_dispatch<Max>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Max*>(node.get());
+      p->stream << "max(";
+      p->Print(op->a);
+      p->stream << ", ";
+      p->Print(op->b);
+      p->stream << ")";
+    })
+    .set_dispatch<EQ>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const EQ*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << " == ";
+      p->Print(op->b);
+      p->stream << ')';
+    })
+    .set_dispatch<NE>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const NE*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << " != ";
+      p->Print(op->b);
+      p->stream << ')';
+    })
+    .set_dispatch<LT>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const LT*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << " < ";
+      p->Print(op->b);
+      p->stream << ')';
+    })
+    .set_dispatch<LE>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const LE*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << " <= ";
+      p->Print(op->b);
+      p->stream << ')';
+    })
+    .set_dispatch<GT>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const GT*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << " > ";
+      p->Print(op->b);
+      p->stream << ')';
+    })
+    .set_dispatch<GE>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const GE*>(node.get());
+      p->stream << '(';
+      p->Print(op->a);
+      p->stream << " >= ";
+      p->Print(op->b);
+      p->stream << ')';
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<FloorDiv>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const FloorDiv*>(node.get());
-  p->stream << "floordiv(" << op->a << ", " << op->b << ")";
-});
+    .set_dispatch<FloorDiv>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const FloorDiv*>(node.get());
+      p->stream << "floordiv(" << op->a << ", " << op->b << ")";
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<FloorMod>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const FloorMod*>(node.get());
-  p->stream << "floormod(" << op->a << ", " << op->b << ")";
-});
+    .set_dispatch<FloorMod>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const FloorMod*>(node.get());
+      p->stream << "floormod(" << op->a << ", " << op->b << ")";
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
 .set_dispatch<And>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const And*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " && ";
-    p->Print(op->b);
-    p->stream << ')';
+  auto* op = static_cast<const And*>(node.get());
+  p->stream << '(';
+  p->Print(op->a);
+  p->stream << " && ";
+  p->Print(op->b);
+  p->stream << ')';
 });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
 .set_dispatch<Or>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Or*>(node.get());
-    p->stream << '(';
-    p->Print(op->a);
-    p->stream << " || ";
-    p->Print(op->b);
-    p->stream << ')';
+  auto* op = static_cast<const Or*>(node.get());
+  p->stream << '(';
+  p->Print(op->a);
+  p->stream << " || ";
+  p->Print(op->b);
+  p->stream << ')';
 });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
 .set_dispatch<Not>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Not*>(node.get());
-    p->stream << '!';
-    p->Print(op->a);
+  auto* op = static_cast<const Not*>(node.get());
+  p->stream << '!';
+  p->Print(op->a);
 });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Select>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Select*>(node.get());
-    p->stream << "select(";
-    p->Print(op->condition);
-    p->stream << ", ";
-    p->Print(op->true_value);
-    p->stream << ", ";
-    p->Print(op->false_value);
-    p->stream << ")";
-});
+    .set_dispatch<Select>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Select*>(node.get());
+      p->stream << "select(";
+      p->Print(op->condition);
+      p->stream << ", ";
+      p->Print(op->true_value);
+      p->stream << ", ";
+      p->Print(op->false_value);
+      p->stream << ")";
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Load>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Load*>(node.get());
-    p->stream << op->buffer_var << "[";
-    p->Print(op->index);
-    p->stream << "]";
-    if (!is_one(op->predicate)) {
+    .set_dispatch<Load>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Load*>(node.get());
+      p->stream << op->buffer_var << "[";
+      p->Print(op->index);
+      p->stream << "]";
+      if (!is_one(op->predicate)) {
         p->stream << " if ";
         p->Print(op->predicate);
-    }
-});
-
-TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Ramp>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Ramp*>(node.get());
-    p->stream << "ramp(";
-    p->Print(op->base);
-    p->stream << ", ";
-    p->Print(op->stride);
-    p->stream << ", " << op->lanes << ")";
-});
-
-TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Broadcast>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Broadcast*>(node.get());
-    p->stream << "x" << op->lanes << "(";
-    p->Print(op->value);
-    p->stream << ")";
-});
-
-TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Call>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Call*>(node.get());
-    p->stream << op->name << "(";
-    for (size_t i = 0; i < op->args.size(); ++i) {
-      p->Print(op->args[i]);
-      if (i < op->args.size() - 1) {
-        p->stream << ", ";
       }
-    }
-    p->stream << ")";
-    if (op->call_type != Call::Halide) {
+    });
+
+TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
+    .set_dispatch<Ramp>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Ramp*>(node.get());
+      p->stream << "ramp(";
+      p->Print(op->base);
+      p->stream << ", ";
+      p->Print(op->stride);
+      p->stream << ", " << op->lanes << ")";
+    });
+
+TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
+    .set_dispatch<Broadcast>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Broadcast*>(node.get());
+      p->stream << "x" << op->lanes << "(";
+      p->Print(op->value);
+      p->stream << ")";
+    });
+
+TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
+    .set_dispatch<Call>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Call*>(node.get());
+      p->stream << op->name << "(";
+      for (size_t i = 0; i < op->args.size(); ++i) {
+        p->Print(op->args[i]);
+        if (i < op->args.size() - 1) {
+          p->stream << ", ";
+        }
+      }
+      p->stream << ")";
+      if (op->call_type != Call::Halide) {
         p->stream << ":" << op->type << ":";
         switch (op->call_type) {
-            case Call::ExternCPlusPlus:
+          case Call::ExternCPlusPlus:
                 p->stream << "ECPP"; break;
-            case Call::PureExtern:
+          case Call::PureExtern:
                 p->stream << "PE"; break;
-            case Call::Extern:
+          case Call::Extern:
                 p->stream << "EX"; break;
-            case Call::Intrinsic:
+          case Call::Intrinsic:
                 p->stream << "I"; break;
-            case Call::PureIntrinsic:
+          case Call::PureIntrinsic:
                 p->stream << "PI"; break;
-            case Call::Halide:
-            default:
-                break;
+          case Call::Halide:
+          default:
+            break;
         }
-    }
-});
+      }
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
 .set_dispatch<Let>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Let*>(node.get());
-    p->stream << "(let " << op->var << " = ";
-    p->Print(op->value);
-    p->stream << " in ";
-    p->Print(op->body);
-    p->stream << ")";
+  auto* op = static_cast<const Let*>(node.get());
+  p->stream << "(let " << op->var << " = ";
+  p->Print(op->value);
+  p->stream << " in ";
+  p->Print(op->body);
+  p->stream << ")";
 });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<LetStmt>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const LetStmt*>(node.get());
-    p->PrintIndent();
-    p->stream << "let " << op->var << " = ";
-    p->Print(op->value);
-    p->stream << '\n';
-    p->Print(op->body);
-  });
+    .set_dispatch<LetStmt>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const LetStmt*>(node.get());
+      p->PrintIndent();
+      p->stream << "let " << op->var << " = ";
+      p->Print(op->value);
+      p->stream << '\n';
+      p->Print(op->body);
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<AttrStmt>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const AttrStmt*>(node.get());
-    p->PrintIndent();
-    p->stream << "// attr [";
-    p->Print(op->node);
+    .set_dispatch<AttrStmt>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const AttrStmt*>(node.get());
+      p->PrintIndent();
+      p->stream << "// attr [";
+      p->Print(op->node);
     p->stream << "] "
               << op->attr_key << " = ";
-    p->Print(op->value);
-    p->stream << '\n';
-    p->Print(op->body);
-  });
+      p->Print(op->value);
+      p->stream << '\n';
+      p->Print(op->body);
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<AssertStmt>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const AssertStmt*>(node.get());
-    p->PrintIndent();
-    p->stream << "assert(";
-    p->Print(op->condition);
-    p->stream << ", ";
-    p->Print(op->message);
-    p->stream << ")\n";
-    p->Print(op->body);
-  });
+    .set_dispatch<AssertStmt>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const AssertStmt*>(node.get());
+      p->PrintIndent();
+      p->stream << "assert(";
+      p->Print(op->condition);
+      p->stream << ", ";
+      p->Print(op->message);
+      p->stream << ")\n";
+      p->Print(op->body);
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<ProducerConsumer>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const ProducerConsumer*>(node.get());
-    if (op->is_producer) {
-      p->PrintIndent();
-      p->stream << "produce " << op->func->func_name() << " {\n";
-      p->indent += 2;
-      p->Print(op->body);
-      p->indent -= 2;
-      p->PrintIndent();
-      p->stream << "}\n";
-    } else {
-      p->Print(op->body);
-    }
-  });
+    .set_dispatch<ProducerConsumer>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const ProducerConsumer*>(node.get());
+      if (op->is_producer) {
+        p->PrintIndent();
+        p->stream << "produce " << op->func->func_name() << " {\n";
+        p->indent += 2;
+        p->Print(op->body);
+        p->indent -= 2;
+        p->PrintIndent();
+        p->stream << "}\n";
+      } else {
+        p->Print(op->body);
+      }
+    });
 
 std::ostream &operator<<(std::ostream& out, ForType type) { // NOLINT(*)
   switch (type) {
@@ -958,177 +985,177 @@ std::ostream &operator<<(std::ostream& out, ForType type) { // NOLINT(*)
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
 .set_dispatch<For>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const For*>(node.get());
-    p->PrintIndent();
-    p->stream << op->for_type << " (" << op->loop_var << ", ";
-    p->Print(op->min);
-    p->stream << ", ";
-    p->Print(op->extent);
-    p->stream << ") {\n";
+  auto* op = static_cast<const For*>(node.get());
+  p->PrintIndent();
+  p->stream << op->for_type << " (" << op->loop_var << ", ";
+  p->Print(op->min);
+  p->stream << ", ";
+  p->Print(op->extent);
+  p->stream << ") {\n";
 
-    p->indent += 2;
-    p->Print(op->body);
-    p->indent -= 2;
+  p->indent += 2;
+  p->Print(op->body);
+  p->indent -= 2;
 
-    p->PrintIndent();
-    p->stream << "}\n";
+  p->PrintIndent();
+  p->stream << "}\n";
 });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Store>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Store*>(node.get());
-    p->PrintIndent();
-    p->stream << op->buffer_var << "[";
-    p->Print(op->index);
-    p->stream << "] = ";
-    p->Print(op->value);
-    if (!is_one(op->predicate)) {
-      p->stream << " if ";
-      p->Print(op->predicate);
-    }
-    p->stream << '\n';
-  });
+    .set_dispatch<Store>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Store*>(node.get());
+      p->PrintIndent();
+      p->stream << op->buffer_var << "[";
+      p->Print(op->index);
+      p->stream << "] = ";
+      p->Print(op->value);
+      if (!is_one(op->predicate)) {
+        p->stream << " if ";
+        p->Print(op->predicate);
+      }
+      p->stream << '\n';
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Provide>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Provide*>(node.get());
-    p->PrintIndent();
-    p->stream << op->func->func_name() << "(";
-    for (size_t i = 0; i < op->args.size(); ++i) {
-      p->Print(op->args[i]);
-      if (i < op->args.size() - 1) p->stream << ", ";
-    }
-    p->stream << ")";
-    if (op->func->num_outputs() != 1) {
-      p->stream << ".value[" << op->value_index << "]";
-    }
-    p->stream << " = ";
-    p->Print(op->value);
-    p->stream << '\n';
-  });
+    .set_dispatch<Provide>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Provide*>(node.get());
+      p->PrintIndent();
+      p->stream << op->func->func_name() << "(";
+      for (size_t i = 0; i < op->args.size(); ++i) {
+        p->Print(op->args[i]);
+        if (i < op->args.size() - 1) p->stream << ", ";
+      }
+      p->stream << ")";
+      if (op->func->num_outputs() != 1) {
+        p->stream << ".value[" << op->value_index << "]";
+      }
+      p->stream << " = ";
+      p->Print(op->value);
+      p->stream << '\n';
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Allocate>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Allocate*>(node.get());
-    p->PrintIndent();
-    p->stream << "allocate " << op->buffer_var << "[" << op->type;
-    for (size_t i = 0; i < op->extents.size(); ++i) {
-      p->stream << " * ";
-      p->Print(op->extents[i]);
-    }
-    p->stream << "]";
-    if (!is_one(op->condition)) {
-      p->stream << " if ";
-      p->Print(op->condition);
-    }
-    p->stream << "\n";
-    p->Print(op->body);
-  });
+    .set_dispatch<Allocate>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Allocate*>(node.get());
+      p->PrintIndent();
+      p->stream << "allocate " << op->buffer_var << "[" << op->type;
+      for (size_t i = 0; i < op->extents.size(); ++i) {
+        p->stream << " * ";
+        p->Print(op->extents[i]);
+      }
+      p->stream << "]";
+      if (!is_one(op->condition)) {
+        p->stream << " if ";
+        p->Print(op->condition);
+      }
+      p->stream << "\n";
+      p->Print(op->body);
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Free>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Free*>(node.get());
-    p->PrintIndent();
-    p->stream << "free " << op->buffer_var;
-    p->stream << '\n';
-  });
+    .set_dispatch<Free>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Free*>(node.get());
+      p->PrintIndent();
+      p->stream << "free " << op->buffer_var;
+      p->stream << '\n';
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Realize>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Realize*>(node.get());
-    p->PrintIndent();
+    .set_dispatch<Realize>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Realize*>(node.get());
+      p->PrintIndent();
     p->stream << "realize " << op->func->func_name()
               << "<" << op->type << ">(";
-    for (size_t i = 0; i < op->bounds.size(); ++i) {
-      p->stream << "[";
-      p->Print(op->bounds[i]->min);
-      p->stream << ", ";
-      p->Print(op->bounds[i]->extent);
-      p->stream << "]";
-      if (i < op->bounds.size() - 1) p->stream << ", ";
-    }
-    p->stream << ")";
-    if (op->func->num_outputs() != 1) {
-      p->stream << ".value[" << op->value_index << "]";
-    }
-    if (!is_one(op->condition)) {
-      p->stream << " if ";
-      p->Print(op->condition);
-    }
-    p->stream << " {\n";
+      for (size_t i = 0; i < op->bounds.size(); ++i) {
+        p->stream << "[";
+        p->Print(op->bounds[i]->min);
+        p->stream << ", ";
+        p->Print(op->bounds[i]->extent);
+        p->stream << "]";
+        if (i < op->bounds.size() - 1) p->stream << ", ";
+      }
+      p->stream << ")";
+      if (op->func->num_outputs() != 1) {
+        p->stream << ".value[" << op->value_index << "]";
+      }
+      if (!is_one(op->condition)) {
+        p->stream << " if ";
+        p->Print(op->condition);
+      }
+      p->stream << " {\n";
 
-    p->indent += 2;
-    p->Print(op->body);
-    p->indent -= 2;
-
-    p->PrintIndent();
-    p->stream << "}\n";
-  });
-
-TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Prefetch>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Prefetch*>(node.get());
-    p->PrintIndent();
-    p->stream << "prefetch " << op->func->func_name() << "(";
-    for (size_t i = 0; i < op->bounds.size(); ++i) {
-      p->stream << "[";
-      p->Print(op->bounds[i]->min);
-      p->stream << ", ";
-      p->Print(op->bounds[i]->extent);
-      p->stream << "]";
-      if (i < op->bounds.size() - 1) p->stream << ", ";
-    }
-    p->stream << ")";
-    if (op->func->num_outputs() != 1) {
-      p->stream << ".value[" << op->value_index << "]";
-    }
-  });
-
-TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Block>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Block*>(node.get());
-    p->Print(op->first);
-    if (op->rest.defined()) p->Print(op->rest);
-  });
-
-TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<IfThenElse>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const IfThenElse*>(node.get());
-    p->PrintIndent();
-    while (true) {
-      p->stream << "if (" << op->condition << ") {\n";
       p->indent += 2;
-      p->Print(op->then_case);
+      p->Print(op->body);
       p->indent -= 2;
 
-      if (!op->else_case.defined()) {
-        break;
-      }
-
-      if (const IfThenElse *nested_if = op->else_case.as<IfThenElse>()) {
-        p->PrintIndent();
-        p->stream << "} else ";
-        op = nested_if;
-      } else {
-        p->PrintIndent();
-        p->stream << "} else {\n";
-        p->indent += 2;
-        p->Print(op->else_case);
-        p->indent -= 2;
-        break;
-      }
-    }
-    p->PrintIndent();
-    p->stream << "}\n";
-});
+      p->PrintIndent();
+      p->stream << "}\n";
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Evaluate>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Evaluate*>(node.get());
-    p->PrintIndent();
-    p->Print(op->value);
-    p->stream << "\n";
-  });
+    .set_dispatch<Prefetch>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Prefetch*>(node.get());
+      p->PrintIndent();
+      p->stream << "prefetch " << op->func->func_name() << "(";
+      for (size_t i = 0; i < op->bounds.size(); ++i) {
+        p->stream << "[";
+        p->Print(op->bounds[i]->min);
+        p->stream << ", ";
+        p->Print(op->bounds[i]->extent);
+        p->stream << "]";
+        if (i < op->bounds.size() - 1) p->stream << ", ";
+      }
+      p->stream << ")";
+      if (op->func->num_outputs() != 1) {
+        p->stream << ".value[" << op->value_index << "]";
+      }
+    });
+
+TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
+    .set_dispatch<Block>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Block*>(node.get());
+      p->Print(op->first);
+      if (op->rest.defined()) p->Print(op->rest);
+    });
+
+TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
+    .set_dispatch<IfThenElse>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const IfThenElse*>(node.get());
+      p->PrintIndent();
+      while (true) {
+        p->stream << "if (" << op->condition << ") {\n";
+        p->indent += 2;
+        p->Print(op->then_case);
+        p->indent -= 2;
+
+        if (!op->else_case.defined()) {
+          break;
+        }
+
+      if (const IfThenElse *nested_if = op->else_case.as<IfThenElse>()) {
+          p->PrintIndent();
+          p->stream << "} else ";
+          op = nested_if;
+        } else {
+          p->PrintIndent();
+          p->stream << "} else {\n";
+          p->indent += 2;
+          p->Print(op->else_case);
+          p->indent -= 2;
+          break;
+        }
+      }
+      p->PrintIndent();
+      p->stream << "}\n";
+    });
+
+TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
+    .set_dispatch<Evaluate>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Evaluate*>(node.get());
+      p->PrintIndent();
+      p->Print(op->value);
+      p->stream << "\n";
+    });
 
 template<typename T>
 void PrintList(const Array<T> &exprs, IRPrinter* p) {
@@ -1141,133 +1168,133 @@ void PrintList(const Array<T> &exprs, IRPrinter* p) {
 }
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Shuffle>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Shuffle*>(node.get());
-    p->stream << "shuffle(";
-    PrintList(op->vectors, p);
-    p->stream << ", ";
-    PrintList(op->indices, p);
-    p->stream << ")";
-  });
+    .set_dispatch<Shuffle>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Shuffle*>(node.get());
+      p->stream << "shuffle(";
+      PrintList(op->vectors, p);
+      p->stream << ", ";
+      PrintList(op->indices, p);
+      p->stream << ")";
+    });
 
 // Container printer
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<ArrayNode>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const ArrayNode*>(node.get());
-    p->stream << '[';
+    .set_dispatch<ArrayNode>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const ArrayNode*>(node.get());
+      p->stream << '[';
     for (size_t i = 0 ; i < op->data.size(); ++i) {
-      if (i != 0) {
-        p->stream << ", ";
+        if (i != 0) {
+          p->stream << ", ";
+        }
+        p->Print(op->data[i]);
       }
-      p->Print(op->data[i]);
-    }
-    p->stream << ']';
-});
+      p->stream << ']';
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<MapNode>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const MapNode*>(node.get());
-    p->stream << '{';
-    for (auto it = op->data.begin(); it != op->data.end(); ++it) {
-      if (it != op->data.begin()) {
-        p->stream << ", ";
+    .set_dispatch<MapNode>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const MapNode*>(node.get());
+      p->stream << '{';
+      for (auto it = op->data.begin(); it != op->data.end(); ++it) {
+        if (it != op->data.begin()) {
+          p->stream << ", ";
+        }
+        p->Print(it->first);
+        p->stream << ": ";
+        p->Print(it->second);
       }
-      p->Print(it->first);
-      p->stream << ": ";
-      p->Print(it->second);
-    }
-    p->stream << '}';
-  });
+      p->stream << '}';
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<StrMapNode>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const StrMapNode*>(node.get());
-    p->stream << '{';
-    for (auto it = op->data.begin(); it != op->data.end(); ++it) {
-      if (it != op->data.begin()) {
-        p->stream << ", ";
+    .set_dispatch<StrMapNode>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const StrMapNode*>(node.get());
+      p->stream << '{';
+      for (auto it = op->data.begin(); it != op->data.end(); ++it) {
+        if (it != op->data.begin()) {
+          p->stream << ", ";
+        }
+        p->stream << '\"' << it->first << "\": ";
+        p->Print(it->second);
       }
-      p->stream << '\"' << it->first << "\": ";
-      p->Print(it->second);
-    }
-    p->stream << '}';
-  });
+      p->stream << '}';
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<Reduce>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const Reduce*>(node.get());
+    .set_dispatch<Reduce>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const Reduce*>(node.get());
     p->stream << "reduce(combiner="
               << op->combiner;
-    p->stream << ", source=" << op->source;
-    p->stream << ", axis=" << op->axis;
-    p->stream << ", where=" << op->condition;
-    p->stream << ", value_index=" << op->value_index;
-    p->stream << ")";
-  });
+      p->stream << ", source=" << op->source;
+      p->stream << ", axis=" << op->axis;
+      p->stream << ", where=" << op->condition;
+      p->stream << ", value_index=" << op->value_index;
+      p->stream << ")";
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
-.set_dispatch<CommReducerNode>([](const ObjectRef& node, IRPrinter* p) {
-    auto* op = static_cast<const CommReducerNode*>(node.get());
+    .set_dispatch<CommReducerNode>([](const ObjectRef& node, IRPrinter* p) {
+      auto* op = static_cast<const CommReducerNode*>(node.get());
     p->stream << "comm_reducer(result=" << op->result
               << ", lhs=" << op->lhs
               << ", rhs=" << op->rhs
               << ", identity_element=" << op->identity_element
               << ")";
-  });
+    });
 
 TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
 .set_dispatch<Any>([](const ObjectRef& node, IRPrinter* p) {
-    p->stream << "?";
+  p->stream << "?";
 });
 
-TVM_REGISTER_NODE_TYPE(CommReducerNode);
-TVM_REGISTER_NODE_TYPE(Reduce);
-TVM_REGISTER_NODE_TYPE(Any);
-TVM_REGISTER_NODE_TYPE(AttrStmt);
-TVM_REGISTER_NODE_TYPE(FloatImm);
-TVM_REGISTER_NODE_TYPE(IntImm);
-TVM_REGISTER_NODE_TYPE(UIntImm);
-TVM_REGISTER_NODE_TYPE(StringImm);
-TVM_REGISTER_NODE_TYPE(Cast);
-TVM_REGISTER_NODE_TYPE(Variable);
-TVM_REGISTER_NODE_TYPE(Add);
-TVM_REGISTER_NODE_TYPE(Sub);
-TVM_REGISTER_NODE_TYPE(Mul);
-TVM_REGISTER_NODE_TYPE(Div);
-TVM_REGISTER_NODE_TYPE(Mod);
-TVM_REGISTER_NODE_TYPE(FloorDiv);
-TVM_REGISTER_NODE_TYPE(FloorMod);
-TVM_REGISTER_NODE_TYPE(Min);
-TVM_REGISTER_NODE_TYPE(Max);
-TVM_REGISTER_NODE_TYPE(EQ);
-TVM_REGISTER_NODE_TYPE(NE);
-TVM_REGISTER_NODE_TYPE(LT);
-TVM_REGISTER_NODE_TYPE(LE);
-TVM_REGISTER_NODE_TYPE(GT);
-TVM_REGISTER_NODE_TYPE(GE);
-TVM_REGISTER_NODE_TYPE(And);
-TVM_REGISTER_NODE_TYPE(Or);
-TVM_REGISTER_NODE_TYPE(Not);
-TVM_REGISTER_NODE_TYPE(Select);
-TVM_REGISTER_NODE_TYPE(Load);
-TVM_REGISTER_NODE_TYPE(Ramp);
-TVM_REGISTER_NODE_TYPE(Broadcast);
-TVM_REGISTER_NODE_TYPE(Shuffle);
-TVM_REGISTER_NODE_TYPE(Prefetch);
-TVM_REGISTER_NODE_TYPE(Call);
-TVM_REGISTER_NODE_TYPE(Let);
-TVM_REGISTER_NODE_TYPE(LetStmt);
-TVM_REGISTER_NODE_TYPE(AssertStmt);
-TVM_REGISTER_NODE_TYPE(ProducerConsumer);
-TVM_REGISTER_NODE_TYPE(For);
-TVM_REGISTER_NODE_TYPE(Store);
-TVM_REGISTER_NODE_TYPE(Provide);
-TVM_REGISTER_NODE_TYPE(Allocate);
-TVM_REGISTER_NODE_TYPE(Free);
-TVM_REGISTER_NODE_TYPE(Realize);
-TVM_REGISTER_NODE_TYPE(Block);
-TVM_REGISTER_NODE_TYPE(IfThenElse);
-TVM_REGISTER_NODE_TYPE(Evaluate);
+TVM_REGISTER_NODE_TYPE(CommReducerNode).set_rename_type_key("tir.CommReducerNode");
+TVM_REGISTER_NODE_TYPE(Reduce).set_rename_type_key("tir.Reduce");
+TVM_REGISTER_NODE_TYPE(Any).set_rename_type_key("tir.Any");
+TVM_REGISTER_NODE_TYPE(AttrStmt).set_rename_type_key("tir.AttrStmt");
+TVM_REGISTER_NODE_TYPE(FloatImm).set_rename_type_key("FloatImm");
+TVM_REGISTER_NODE_TYPE(IntImm).set_rename_type_key("IntImm");
+TVM_REGISTER_NODE_TYPE(UIntImm).set_rename_type_key("IntImm");
+TVM_REGISTER_NODE_TYPE(StringImm).set_rename_type_key("tir.StringImm");
+TVM_REGISTER_NODE_TYPE(Cast).set_rename_type_key("tir.Cast");
+TVM_REGISTER_NODE_TYPE(Variable).set_rename_type_key("tir.Var");
+TVM_REGISTER_NODE_TYPE(Add).set_rename_type_key("tir.Add");
+TVM_REGISTER_NODE_TYPE(Sub).set_rename_type_key("tir.Sub");
+TVM_REGISTER_NODE_TYPE(Mul).set_rename_type_key("tir.Mul");
+TVM_REGISTER_NODE_TYPE(Div).set_rename_type_key("tir.Div");
+TVM_REGISTER_NODE_TYPE(Mod).set_rename_type_key("tir.Mod");
+TVM_REGISTER_NODE_TYPE(FloorDiv).set_rename_type_key("tir.FloorDiv");
+TVM_REGISTER_NODE_TYPE(FloorMod).set_rename_type_key("tir.FloorMod");
+TVM_REGISTER_NODE_TYPE(Min).set_rename_type_key("tir.Min");
+TVM_REGISTER_NODE_TYPE(Max).set_rename_type_key("tir.Max");
+TVM_REGISTER_NODE_TYPE(EQ).set_rename_type_key("tir.EQ");
+TVM_REGISTER_NODE_TYPE(NE).set_rename_type_key("tir.NE");
+TVM_REGISTER_NODE_TYPE(LT).set_rename_type_key("tir.LT");
+TVM_REGISTER_NODE_TYPE(LE).set_rename_type_key("tir.LE");
+TVM_REGISTER_NODE_TYPE(GT).set_rename_type_key("tir.GT");
+TVM_REGISTER_NODE_TYPE(GE).set_rename_type_key("tir.GE");
+TVM_REGISTER_NODE_TYPE(And).set_rename_type_key("tir.And");
+TVM_REGISTER_NODE_TYPE(Or).set_rename_type_key("tir.Or");
+TVM_REGISTER_NODE_TYPE(Not).set_rename_type_key("tir.Not");
+TVM_REGISTER_NODE_TYPE(Select).set_rename_type_key("tir.Select");
+TVM_REGISTER_NODE_TYPE(Load).set_rename_type_key("tir.Load");
+TVM_REGISTER_NODE_TYPE(Ramp).set_rename_type_key("tir.Ramp");
+TVM_REGISTER_NODE_TYPE(Broadcast).set_rename_type_key("tir.Broadcast");
+TVM_REGISTER_NODE_TYPE(Shuffle).set_rename_type_key("tir.Shuffle");
+TVM_REGISTER_NODE_TYPE(Prefetch).set_rename_type_key("tir.Prefetch");
+TVM_REGISTER_NODE_TYPE(Call).set_rename_type_key("tir.Call");
+TVM_REGISTER_NODE_TYPE(Let).set_rename_type_key("tir.Let");
+TVM_REGISTER_NODE_TYPE(LetStmt).set_rename_type_key("tir.LetStmt");
+TVM_REGISTER_NODE_TYPE(AssertStmt).set_rename_type_key("tir.AssertStmt");
+TVM_REGISTER_NODE_TYPE(ProducerConsumer).set_rename_type_key("tir.ProducerConsumer");
+TVM_REGISTER_NODE_TYPE(For).set_rename_type_key("tir.For");
+TVM_REGISTER_NODE_TYPE(Store).set_rename_type_key("tir.Store");
+TVM_REGISTER_NODE_TYPE(Provide).set_rename_type_key("tir.Provide");
+TVM_REGISTER_NODE_TYPE(Allocate).set_rename_type_key("tir.Allocate");
+TVM_REGISTER_NODE_TYPE(Free).set_rename_type_key("tir.Free");
+TVM_REGISTER_NODE_TYPE(Realize).set_rename_type_key("tir.Realize");
+TVM_REGISTER_NODE_TYPE(Block).set_rename_type_key("tir.SeqStmt");
+TVM_REGISTER_NODE_TYPE(IfThenElse).set_rename_type_key("tir.IfThenElse");
+TVM_REGISTER_NODE_TYPE(Evaluate).set_rename_type_key("tir.Evaluate");
 
 }  // namespace ir
 }  // namespace air

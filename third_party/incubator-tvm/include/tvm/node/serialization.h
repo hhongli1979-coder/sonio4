@@ -21,6 +21,11 @@
  * Utility functions for serialization.
  * \file tvm/node/serialization.h
  */
+
+/*
+ * 2023.03.25 - Add TVM 0.8 attributes to the node and conversion pass for exporting TVM 0.8 IR.
+ */
+
 #ifndef TVM_NODE_SERIALIZATION_H_
 #define TVM_NODE_SERIALIZATION_H_
 
@@ -37,6 +42,14 @@ namespace air {
  * \return the string representation of the node.
  */
 TVM_DLL std::string SaveJSON(const runtime::ObjectRef& node);
+
+/*!
+ * \brief save the node as well as all the node it depends on as TVM version 0.8 json.
+ *  This can be used to serialize any TVM object
+ *
+ * \return the string representation of the node.
+ */
+TVM_DLL std::string SaveToTVM08JSON(const runtime::ObjectRef& node);
 
 /*!
  * \brief Internal implementation of LoadJSON

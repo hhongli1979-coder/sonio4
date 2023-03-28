@@ -21,12 +21,18 @@
  * \file tvm/tensor_intrin.h
  * \brief Tensor intrinsic operations.
  */
+
+/*
+ * 2023.03.25 - Add TVM 0.8 attributes to the node and conversion pass for exporting TVM 0.8 IR.
+ */
+
 #ifndef TVM_TENSOR_INTRIN_H_
 #define TVM_TENSOR_INTRIN_H_
 
 #include <string>
-#include "tensor.h"
+
 #include "buffer.h"
+#include "tensor.h"
 
 namespace air {
 
@@ -142,7 +148,6 @@ class TensorIntrinCallNode : public Node {
   /*! \brief regions of input tensors */
   Array<Region> regions;
 
-
   /*!
    * \brief IterVar on each reduction axis, if the
    * intrin will use the reduce axis
@@ -152,12 +157,26 @@ class TensorIntrinCallNode : public Node {
   /*! \brief scalar expression inputs */
   Array<Expr> scalar_inputs;
 
+  /** \brief For TVM 0.8 IR*/
+  Array<Expr> sparse_axis = Array<Expr>();
+  Array<Expr> sort_axis = Array<Expr>();
+
   void VisitAttrs(AttrVisitor* v) {
     v->Visit("intrin", &intrin);
     v->Visit("tensors", &tensors);
     v->Visit("regions", &regions);
     v->Visit("reduce_axis", &reduce_axis);
     v->Visit("scalar_inputs", &scalar_inputs);
+  }
+
+  void VisitAttrsForNewAttrs(AttrVisitor* v) {
+    v->Visit("intrin", &intrin);
+    v->Visit("tensors", &tensors);
+    v->Visit("regions", &regions);
+    v->Visit("reduce_axis", &reduce_axis);
+    v->Visit("scalar_inputs", &scalar_inputs);
+    v->Visit("sparse_axis", &sparse_axis);
+    v->Visit("sort_axis", &sort_axis);
   }
   static TensorIntrinCall make(TensorIntrin intrin,
                                Array<Tensor> tensors,
@@ -166,6 +185,7 @@ class TensorIntrinCallNode : public Node {
                                Array<Expr> scalar_inputs);
 
   static constexpr const char* _type_key = "TensorIntrinCall";
+  static constexpr bool _type_has_method_visit_new_attrs = true;
   TVM_DECLARE_NODE_TYPE_INFO(TensorIntrinCallNode, Node);
 };
 
