@@ -217,14 +217,13 @@ bool Call::is_vectorizable() const {
   return false;
 }
 
-Expr Call::make(DataType type,
-                std::string name,
-                Array<Expr> args,
-                CallType call_type,
-                FunctionRef func,
-                int value_index) {
+Expr Call::make(DataType type, std::string name, Array<Expr> args, CallType call_type,
+                FunctionRef func, int value_index, Map<std::string, NodeRef> attrs) {
   for (size_t i = 0; i < args.size(); ++i) {
     CHECK(args[i].defined());
+  }
+  for (auto iv : attrs) {
+    CHECK(iv.second.defined());
   }
 
   if (call_type == Halide) {
@@ -240,6 +239,7 @@ Expr Call::make(DataType type,
   node->call_type = call_type;
   node->func = std::move(func);
   node->value_index = value_index;
+  node->attrs = std::move(attrs);
   return Expr(node);
 }
 
