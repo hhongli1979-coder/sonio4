@@ -548,6 +548,8 @@ class Call : public ExprNode {
   FunctionRef func;
   /*! \brief The output value index if func's value is a tuple. */
   int value_index{0};
+  /*! \brief The attributes. */
+  Map<std::string, NodeRef> attrs;
 
   void VisitAttrs(AttrVisitor* v) {
     v->Visit("dtype", &type);
@@ -563,7 +565,8 @@ class Call : public ExprNode {
                            Array<Expr> args,
                            CallType call_type,
                            FunctionRef func = FunctionRef(),
-                           int value_index = 0);
+                           int value_index = 0,
+                           Map<std::string, NodeRef> attrs = {});
 
   /*! \return Whether call node is pure. */
   bool is_pure() const {
