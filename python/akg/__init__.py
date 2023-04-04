@@ -90,5 +90,6 @@ from . import lang
 from .utils.dump_cuda_meta import dump_cuda_meta
 from .utils.dump_cpu_meta import dump_cpu_meta
 from .utils.dump_ascend_meta import tvm_callback_cce_postproc
+from .ge.gen_custom_op_files import gen_custom_op_files
 
 __all__ = ["differentiate"]
