@@ -31,6 +31,21 @@
 #include "../arithmetic/compute_expr.h"
 
 namespace air {
+
+void VisitOperationCommon(OperationNode* self, AttrVisitor* v) {
+  auto source_map = self->attrs;
+  auto dist_map = self->attrs_;
+  for (auto& item : source_map) {
+    auto key = item.first;
+    auto node = item.second;
+    if(dist_map.count(key) && dist_map[key].same_as(node)){
+      continue;
+    }
+    String str = key;
+    dist_map.Set(str, node);
+  }
+}
+
 namespace op {
 
 using namespace arith;
