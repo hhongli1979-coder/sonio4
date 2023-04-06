@@ -182,6 +182,7 @@ class TensorNode : public Node {
     v->Visit("op", &op);
     v->Visit("value_index", &value_index);
   }
+
   TVM_DLL static Tensor make(Array<Expr> shape,
                              Type dtype,
                              Operation op,
