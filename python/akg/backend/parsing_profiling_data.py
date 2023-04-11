@@ -22,11 +22,11 @@ import logging
 import itertools
 from akg import tvm
 
-OUTPUT_FORMAT_DATA = "./output_format_data_hwts.txt"
+output_format_data = "./output_format_data_hwts.txt"
 max_time_consume = 9999999999
 
 
-def get_log_slice_id(file_name):
+def _get_log_slice_id(file_name):
     pattern = re.compile(r'(?<=slice_)\d+')
     slice_ = pattern.findall(file_name)
     index = re.findall(r'\d+', slice_[0])
@@ -43,7 +43,7 @@ def get_file_join_name(input_path=None, file_name=None):
             if file_name in f and not f.endswith('.done') and not f.endswith('.join'):
                 name_list.append(f)
         # resort name_list
-        name_list.sort(key=get_log_slice_id)
+        name_list.sort(key=_get_log_slice_id)
 
     if len(name_list) == 1:
         file_join_name = input_path + os.sep + name_list[0]
@@ -51,7 +51,7 @@ def get_file_join_name(input_path=None, file_name=None):
         file_join_name = input_path + os.sep + '%s.join' % file_name
         if os.path.exists(file_join_name):
             os.remove(file_join_name)
-        with open(file_join_name, 'ab') as bin_data:
+        with os.fdopen(os.open(file_join_name, os.O_APPEND | os.O_CREAT, 0o500), 'ab') as bin_data:
             for i in name_list:
                 file = input_path + os.sep + i
                 with open(file, 'rb') as txt:
@@ -59,10 +59,10 @@ def get_file_join_name(input_path=None, file_name=None):
     return file_join_name
 
 
-def fwrite_format(output_data_path=OUTPUT_FORMAT_DATA, data_source=None, is_start=False):
-    if is_start and os.path.exists(OUTPUT_FORMAT_DATA):
-        os.remove(OUTPUT_FORMAT_DATA)
-    with open(output_data_path, 'a+') as f:
+def _fwrite_format(output_data_path=output_format_data, data_source=None, is_start=False):
+    if is_start and os.path.exists(output_format_data):
+        os.remove(output_format_data)
+    with os.fdopen(os.open(output_data_path,os.O_APPEND | os.O_CREAT, 0o500), 'a+') as f:
         if isinstance(data_source, (list, tuple)):
             for raw_data in data_source:
                 if isinstance(raw_data, (list, tuple)):
@@ -222,8 +222,8 @@ class HWTSLogParser:
                                                                               blk_id, task_id, syscnt, stream_id))
 
         if self._is_print:
-            fwrite_format(self._output_filename, data_source=self._dst_file_title, is_start=True)
-            fwrite_format(self._output_filename, data_source=self._dst_file_column_title)
-            fwrite_format(self._output_filename, data_source=result_data)
+            _fwrite_format(self._output_filename, data_source=self._dst_file_title, is_start=True)
+            _fwrite_format(self._output_filename, data_source=self._dst_file_column_title)
+            _fwrite_format(self._output_filename, data_source=result_data)
 
         return cycles if cycles != 0 else max_time_consume
