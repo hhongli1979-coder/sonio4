@@ -244,7 +244,8 @@ BufferDefInfo SharedCreateCluster::GetPromotedInfo(const isl::id &promoted_id, c
   MemType mem_type = MemType::SHARED_;
 
   isl::id dst_tensor_id = GetGpuIndexDstId(gpu_mem_type, promoted_id);
-  if (scop_info_.IsCopyinTensor(promoted_id.get_name()) && band_index_ != 0) {
+  if (scop_info_.IsCopyinTensor(promoted_id.get_name()) && band_index_ != 0 &&
+      !scop_info_.user_config_.GetEnableForwardsFusion()) {
     dst_tensor_id = GetGpuIndexDstId(gpu_mem_type, promoted_id, band_index_);
   }
   std::vector<size_t> buffer_sizes;
@@ -477,7 +478,8 @@ bool RegisterCreateCluster::CheckPromotion(const isl::schedule_node &current_nod
 
 BufferDefInfo RegisterCreateCluster::GetPromotedInfo(const isl::id &promoted_id, const std::string &mark_name) {
   isl::id dst_tensor_id = GetGpuIndexDstId(GpuMemType::LOCAL, promoted_id);
-  if (scop_info_.IsCopyinTensor(promoted_id.get_name()) && band_index_ != 0) {
+  if (scop_info_.IsCopyinTensor(promoted_id.get_name()) && band_index_ != 0 &&
+      !scop_info_.user_config_.GetEnableForwardsFusion()) {
     dst_tensor_id = GetGpuIndexDstId(GpuMemType::LOCAL, promoted_id, band_index_);
   }
 

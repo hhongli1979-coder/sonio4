@@ -946,6 +946,11 @@ void GpuStrategy::AddGpuConstraint() {
     band_index_ = sorted_idx;
     current_outer_bn_ = analyzer_->scop_info_.analysis_result_.GetOuterBandNode(band_index_);
     SetInitTiledConfig();
+    if (analyzer_->scop_info_.user_config_.GetEnableConvTensorCore() &&
+        analyzer_->scop_info_.user_config_.GetEnableForwardsFusion() &&
+        template_ == Template::PAD_OP) {
+          continue;
+    }
     ss << "------Band " << band_index_ << ": " << analyzer_->scop_info_.analysis_result_.ShowOpTemplate(template_);
     analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
 

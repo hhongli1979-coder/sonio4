@@ -48,6 +48,7 @@ void SharedMemoryManager::PrepareInfoForPromotion() {
 }
 
 isl::schedule_node SharedMemoryManager::HoistSharedMemoryOnMark(const isl::schedule_node &orig_node) {
+  // assume that orig_node is schedule_node_band
   current_outer_bn_ = scop_info_.analysis_result_.GetOuterBandNode(band_index_);
   SetPromotedMarkNames();
   auto node = orig_node;
@@ -99,6 +100,15 @@ isl::schedule SharedMemoryManager::HoistSharedMemory() {
       if (!IsContainBandNode(promotion_node)) {
         continue;
       }
+
+      if (scop_info_.user_config_.GetEnableConvTensorCore() &&
+           scop_info_.user_config_.GetEnableForwardsFusion() &&
+           !GetMarkerName(promotion_node, SKIP_MARKER).empty()) {
+        ++current_band_index;
+        continue;
+      }
+
+      promotion_node = GetOuterBand(promotion_node);
 
       remain_memory_ = akg::common::SHARED_MEMORY_SIZE;
       mark_names_.clear();
@@ -191,7 +201,12 @@ isl::schedule_node SharedMemoryManager::MapCopiesToThreads(const isl::schedule_n
     }
 
     bool is_all_sets_read_or_write = IsReadOrWriteTensor(node, READ_ID_NAME, WRITE_ID_NAME);
-    if (!is_all_sets_read_or_write) {
+    bool tensorcore_need_forwards_fusion = false;
+    if (scop_info_.user_config_.GetEnableConvTensorCore() && scop_info_.user_config_.GetEnableForwardsFusion() &&
+        node.has_children()) {
+      tensorcore_need_forwards_fusion = IsFusedReadTensor(node, FORWARDS_FUSED_READ_ID_NAME);
+    }
+    if (!is_all_sets_read_or_write && !tensorcore_need_forwards_fusion) {
       return node;
     }
 

@@ -20,6 +20,7 @@
 #include "schedule_pass_gpu/mapping_outer_band.h"
 #include "schedule_pass_gpu/shared_memory_manager.h"
 #include "schedule_pass_gpu/register_memory_manager.h"
+#include "schedule_pass/compute_transfer_copyin.h"
 #include "schedule_pass/realize_manager.h"
 
 namespace akg {
@@ -41,6 +42,9 @@ void GPUMgrStrategy::RegisterPasses() {
   RegisterPass(std::make_shared<AnalyzeSchedule>(scop_info_));
   if (scop_info_.user_config_.GetIsTuning()) {
     return;
+  }
+  if (scop_info_.user_config_.GetEnableConvTensorCore() && scop_info_.user_config_.GetEnableForwardsFusion()) {
+    RegisterPass(std::make_shared<ComputeTransferCopyin>(scop_info_, pass_info_));
   }
   RegisterTilingPasses();
   RegisterPass(std::make_shared<MappingOuterBand>(pass_info_, scop_info_));

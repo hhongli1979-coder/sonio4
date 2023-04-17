@@ -547,6 +547,19 @@ isl::schedule MappingOuterBand::DoMapping(const isl::schedule &sch,
   isl::schedule_node root = sch.get_root();
   isl::schedule_node node = GetOuterBand(root);
 
+  if (scop_info_.user_config_.GetEnableConvTensorCore() &&
+      scop_info_.user_config_.GetEnableForwardsFusion() &&
+      node.isa<isl::schedule_node_sequence>()) {
+    for (auto i = 0, current_band_index = 0; i < static_cast<int>(node.n_children()); ++i, ++current_band_index) {
+      if (!GetMarkerName(node.child(i).child(0), SKIP_MARKER).empty()) {
+        continue;
+      }
+      band_index_ = current_band_index;
+      node = GetOuterBand(node.child(i).child(0));
+      break;
+    }
+  }
+
   if (node.isa<isl::schedule_node_sequence>() || node.isa<isl::schedule_node_set>()) {
     // outer node is sequence or set
     if (node.isa<isl::schedule_node_sequence>() && is_block_mapping) {

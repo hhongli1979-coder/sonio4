@@ -36,6 +36,7 @@ isl::schedule RegisterMemoryManager::Run(isl::schedule sch) {
 }
 
 isl::schedule_node RegisterMemoryManager::HoistRegisterMemoryOnMark(const isl::schedule_node &orig_node) {
+  // assume that orig_node is schedule_node_band
   current_outer_bn_ = scop_info_.analysis_result_.GetOuterBandNode(band_index_);
   if (!current_outer_bn_->use_register_memory) {
     return orig_node;
@@ -78,6 +79,15 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemory() {
       if (!IsContainBandNode(promotion_node)) {
         continue;
       }
+
+      if (scop_info_.user_config_.GetEnableConvTensorCore() &&
+           scop_info_.user_config_.GetEnableForwardsFusion() &&
+           !GetMarkerName(promotion_node, SKIP_MARKER).empty()) {
+        ++current_band_index;
+        continue;
+      }
+
+      promotion_node = GetOuterBand(promotion_node);
 
       mark_names_.clear();
       band_index_ = current_band_index;
