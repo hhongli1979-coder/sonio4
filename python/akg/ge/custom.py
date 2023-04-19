@@ -287,6 +287,16 @@ class ReduceSum(OpInfer):
             self.output_desc[0]["shape"] = self._reduced_shape(cur_shape, new_axis, self.attr["keep_dims"]["value"])
 
 
+class Reshape(OpInfer):
+    def supported_format(self):
+        supported_formats = ["ND,ND"]
+        return supported_formats
+
+    def infer_shape(self):
+        # Reshape keeps ND format, so the output shape will not be changed
+        pass
+
+
 prims = {
     "Abs": Elemwise,
     "Neg": Elemwise,
@@ -304,6 +314,7 @@ prims = {
     "MatMul": MatMul,
     "BatchMatMul": MatMul,
     "ReduceSum": ReduceSum,
+    "Reshape": Reshape,
 }
 
 
