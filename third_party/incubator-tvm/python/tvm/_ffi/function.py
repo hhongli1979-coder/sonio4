@@ -298,6 +298,8 @@ def _init_api(namespace, target_module_name=None):
 
 
 def _init_api_prefix(module_name, prefix):
+    if module_name.startswith("akg"):
+        module_name = sys.modules["akg"].__name__ + module_name[3:]
     module = sys.modules[module_name]
 
     for name in list_global_func_names():
