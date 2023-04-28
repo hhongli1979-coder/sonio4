@@ -35,9 +35,11 @@ def compute_blockdim(shape):
 def four2five_execute(shape, dtype, format, dst_type, attrs=None):
     # Generate data
     op_attrs = [format, dst_type]
+    default_attrs = { "polytops_parameter_shifting" : False }
     if attrs is None:
         attrs = {}
     attrs["pragma_disable_whole_component"] = False
+    attrs.update(default_attrs)
     if 'tuning' in attrs.keys():
         t = attrs.get("tuning", False)
         kernel_name = attrs.get("kernel_name", False)
