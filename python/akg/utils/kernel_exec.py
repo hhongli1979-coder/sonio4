@@ -616,7 +616,7 @@ def mod_launch(mod, args, outputs=(-1,), tuning=False, device_id=-1, expect=None
     if device_id == -1:
         device_id = int(os.environ.get("DEVICE_ID", 0))
 
-    # akg-tbe process
+    # npu-inference process
     if isinstance(mod, str):
         kernel_name = mod
         run_func = ascend_run
@@ -1226,14 +1226,6 @@ def op_build(op_func, input_shapes, input_types, op_attrs=None, kernel_name="",
         polyhedral = False
 
     if attrs.get("simple_mode"):
-        kernel_name += "_tbe"
-        from akg.python.akg.utils.npu_inference_utils import save_tvm_node_to_json
-        save_tvm_node_to_json(inputs, "INPUTS")
-        save_tvm_node_to_json(output, "OUTPUTS")
-        with open(kernel_name+"_name.json", "wt") as f:
-            f.write(kernel_name)
-        with open("KERNEL_NAME.json", "wt") as f:
-            f.write(kernel_name)            
         attrs.pop("simple_mode")
         return s, inputs, output, attrs
 
@@ -1274,39 +1266,23 @@ def npu_op_build(s, op_var, shape_var, kernel_name="", binds=None, attrs=None,
     if attrs.get("is_npu_inference"):
         # use akg + tbe compile
         from akg.tvm import build_module
-        from akg.python.akg.utils.npu_inference_utils import get_akg_lowered_passes, build_npu_inference
-        cfg = akg.build_config(dump_pass_ir=True)
-        cfg.activated_passes = get_akg_lowered_passes(attrs.get("dynamic", False))
+        from akg.python.akg.utils.npu_inference_utils import build_npu_inference
         if attrs is None:
             attrs = {} 
-        kernel_name += "_tbe"
         attrs.update({"is_npu_inference":True})
-        akg.tvm._api_internal._EnterBuildConfigScope(cfg)
         binds, arg_list = build_module.get_binds(op_var)
-        with open(kernel_name + "_name.json", "wt") as f:
-            f.write(kernel_name)
         stmt = akg.lower(s, op_var, shape_params=shape_var, name=kernel_name, binds=binds, attrs=attrs,
             simple_mode=True, polyhedral=polyhedral, tuning=False, target="cce")
 
-        json_str = akg.tvm.save_json(stmt)
-        with open(kernel_name + "_ir.json", "wt") as f:
-            f.write(json_str)
+        json_str = akg.tvm.save_json(stmt, "0.8.0")
 
-        args_dict = {}
-        for i, buf in enumerate(arg_list):
-            args_dict[i] = akg.tvm.save_json(buf)
+        args_json = []
+        for buf in enumerate(arg_list):
+            args_json.append(akg.tvm.save_json(buf, "0.8.0"))
 
-        with open(kernel_name + "_arglist.json", "w") as f:
-            import json
-            s = json.dumps(args_dict)
-            f.write(s)
-            
-        from multiprocessing import Process
-        p = Process(target=build_npu_inference,
-                    args=(kernel_name, attrs.get("dynamic", False)))
-        p.start()
-        p.join()
-
+        is_success = build_npu_inference(kernel_name, json_str, args_json, attrs.get("dynamic", False))
+        if not is_success:
+            raise TypeError("npu_inference codegen failed.")
         return kernel_name
     else:
         # use the whole akg complie

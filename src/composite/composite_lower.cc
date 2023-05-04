@@ -119,7 +119,7 @@ Array<NodeRef> LowerComposite(const std::string &target, bool poly, const std::s
   build_str = "AkgTbe0[P0]";
   auto lower_root = ConstructLowerTree(GetRealTarget(target), poly, build_str, segment_infos);
   lower_root->Run(StageType::BeforeLowerFunc);
-  return Array<NodeRef>({lower_root->Node(), std::dynamic_pointer_cast<NpuInferenceNode>(lower_root)->GetArgs()});
+  return Array<NodeRef>({lower_root->Node(), lower_root->Data()->arg_list_0});
 }
 
 NodeRef TuneComposite(const std::string &target, bool poly, const std::string &segment_tree_str,

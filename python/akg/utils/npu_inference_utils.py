@@ -13,135 +13,33 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import os
+import logging
 
-akg_static_lowered_pass = [
-    "ScheduleOps"
-    "TensorAccessRewrite",
-    "RewriteMultiValueFunc",
-    "MathIntrinRewrite",
-    "UnifyLoopVars",
-    "RenameRealize",
-    "CheckShapeParams",
-    "AlignPartitionCCE",
-    "LoopPartitionCCE",
-    "ConvertExtentToCond",
-    "ToThreeAddress",
-    "InitMatrixcWithBias",
-    "StmtCSE",
-    "ValueNumbering",
-    "HalfReduceSumRewrite",
-    "StmtPatternRewrite",
-    "CopyPropagation",
-    "MathIntrinRewrite",
-    "RewriteTensorIndex",
-    "UnrollLoop",
-    "SinkIfStmt",
-    "AutoPoly",
-    "ExprPatternRewrite",
-    "HoistMatrixcInit",
-    "FixMadAttrsForNpuInference",
-    "AutoMadPragmaAttr",
-    "PostFusion",
-    "ReduceFusionOpt",
-    "PostProcessImg2col",
-    "PromoteIfStmt",
-    "BypassL1",
-    "LoadIm2colTrans",
-    "LoopNormlize",
-    "CopyPropagation",
-    "ConvertCondToExtent",
-    "StorageFlatten",
-    "SinkAllocate",
-    "MergeLoops",
-    "InjectMultiCore",
-    "AutoDoubleBuffer",
-    "AutoPragmaForNpuInference",
-    "UnifyLoopVars",
-    "NpuInferenceAdapter",
-    "ElementwiseFlatten",
-    "AnalyzeMinAlignStatic",
-    "RealizeCompress",  # enable it to reduce storage allocation
-    "CastFilter",  # enable it to reduce storage allocation (in ascend matmul)
-    "LoopSwitchHoist",  # enable it to reduce storage allocation (in ascend reduction)
-    "PackStore",  # disbale pack and recover store because it generates TBE-unsupported insns
-    "RecoverStore",  # (269673 -> 268841)  # disable it for now to support atomic reduction
+logging.getLogger().setLevel(logging.INFO)
 
-    # "GatherLoopInfo",  # disable it for ascend matmul, otherwise undefined-variable in attr
-    "InvariantHoist",  # enable it will cause matmul failure (for 1 will be eliminated)
-    "HoistInsn",
-    "Simplify",
-    "RemoveNoOp",
-    ]
 
-akg_dynamic_lowered_pass = [
-    "ElementwiseFlatten",
-    # "RewriteMultiValueFunc",
-    # "RenameRealize",
-    # "SubstituteDivVar",
-    "ScheduleOps"
-    "TensorAccessRewrite",
-    "RewriteMultiValueFunc",
-    "MathIntrinRewrite",
-    "UnifyLoopVars",
-    "CheckShapeParams",
-    "AlignPartitionCCE",
-    "LoopPartitionCCE",
-    "ConvertExtentToCond",
-    "ToThreeAddress",
-    "StmtCSE",
-    "ValueNumbering",
-    "HalfReduceSumRewrite",
-    "StmtPatternRewrite",
-    "CopyPropagation",
-    "MathIntrinRewrite",
-    "RewriteTensorIndex",
-    "UnrollLoop",
-    "SinkIfStmt",
-    "AutoPoly",
-    "ExprPatternRewrite",
-    "HoistMatrixcInit",
-    "FixMadAttrsForNpuInference",
-    "AutoMadPragmaAttr",
-    "PostFusion",
-    "ReduceFusionOpt",
-    "PostProcessImg2col",
-    "PromoteIfStmt",
-    "BypassL1",
-    "LoadIm2colTrans",
-    "LoopNormlize",
-    "CopyPropagation",
-    "ConvertCondToExtent",
-    "StorageFlatten",
-    # "SinkAllocate",
-    # "MergeLoops",
-    # "PackStore",
-    "InjectMultiCore",
-    "InjectMultiCoreVar",  # dynamic shape需要和多核pass一起开或关
-    # "AutoDoubleBuffer",
-    "AutoPragmaForNpuInference",
-    "UnifyLoopVars",
-    "NpuInferenceAdapter",
-    # "IsolateLoops",
-    # "PromoteLetStmt",
-    "CollectExternalCall",
-    "CastKernelParams",
-    # "RealizeCompress",
-    # "AnalyzeMinAlignStatic",
-    # "CastFilter",
-    # "RecoverStore",  # (269673 -> 268841)
-    ]
+def copy_to_akg_kernel_meta(kernel_name, postfixs):
+    akg_kernel_mate_str = "akg_kernel_meta"
+    source = os.path.realpath(os.getenv('MS_COMPILER_CACHE_PATH', './'))
+    import shutil
+    target = source + "/" + akg_kernel_mate_str + "/" +kernel_name
+    source = source + "/" + "kernel_meta/" + kernel_name
+    if not os.path.exists(akg_kernel_mate_str):
+        os.mkdir(akg_kernel_mate_str)
+    for postfix in postfixs:
+        if os.path.exists(source + postfix):
+            try:
+                shutil.move(source + postfix, target + postfix)
+            except IOError as e:
+                logging.error("Unable to move file. {}".format(e))
+            except Exception as e:
+                logging.error("Unexpected error:", e)
+        else:
+            logging.info("Move {} fail, exit.".format(source + postfix))
+            return False
+    return True
 
-def get_akg_lowered_passes(is_dynamic=False):
-    return akg_dynamic_lowered_pass if is_dynamic else akg_static_lowered_pass
-
-def save_tvm_node_to_json(node, name):
-    if isinstance(node, (list, tuple)):
-        save_list_to_json(node, name, save_type="tvm")
-    else:
-        import akg
-        with open(name + ".json", "w") as f:
-            s = akg.tvm.save_json(node)
-            f.write(s)
 
 def save_list_to_json(save_list, name, save_type):
     import akg
@@ -157,20 +55,6 @@ def save_list_to_json(save_list, name, save_type):
         s = json.dumps(args_dict)
         f.write(s)
 
-def load_gen_data_args_from_json():
-    args = []
-    import os
-    if os.path.exists("GEN_DATA.json"):
-        with open("GEN_DATA.json", "r") as f:
-            str_args = f.read()
-            import json
-            dict_args = json.loads(str_args)
-            for i in sorted([int(idx) for idx in dict_args.keys()]):
-                item = dict_args[str(i)]
-                if isinstance(item, list):
-                    item = tuple(item)
-                args.append(item)
-    return args
 
 def clean_env():
     import gc
@@ -195,8 +79,7 @@ def clean_env():
 
 
 def soc_init():
-    import tvm
-    func = tvm.get_global_func("cce.product_init")
+    func = tbe.tvm.get_global_func("cce.product_init")
     soc_version = "Ascend910"
     core_type = "AiCore"
     aicore_num = "32"
@@ -206,66 +89,32 @@ def soc_init():
 
 
 def auto_init_soc():
-    from te import platform as cceconf
+    from tbe.common.platform import set_current_compile_soc_info
     soc_ver_info = "Ascend910"
-    cceconf.te_set_version(soc_ver_info)
+    set_current_compile_soc_info(soc_ver_info)
 
 
-def build_npu_for_akg(inputs_num=0,
-                      evaluates=None,
-                      simple_mode=False,
-                      rule=-1,
-                      kernel_name_file="KERNEL_NAME.json",
-                      kernel_ir_file="AKG.json",
-                      kernel_arglist_file="ARGLIST.json",
-                      is_dynamic=False):
-    print("build_cce_for_akg")
-    from tbe.common.buildcfg.default_buildcfg import cce_default_static_build_config, dynamic_build_config_dict
-    cfg = cce_default_static_build_config
-    cfg.set_attr("dump_cce_code", True)
-    cfg.set_attr("save_temp_cce_file", True)
-    cfg.set_attr("dump_pass_ir", True)
-    cfg.set_attr("dump_pass_ir_to_file", True)
-
-    import te
-    import tvm
-    from tvm import ir_pass
-    from tvm.cce_build_module import add_workspace, _count_time
-
-    tvm._api_internal._EnterBuildConfigScope(cfg)
-
-    use_akg = False
-    import os
-    name = ""
-    if os.path.exists(kernel_name_file):
-        with open(kernel_name_file, "r") as f:
-            name = f.read()
-    print("Name = ", name)
+def build_npu_for_akg(kernel_name,
+                      stmt=None,
+                      arg_list=None,
+                      is_dynamic=False,
+                      cfg=None,
+                      simple_mode=False):
+    import tbe
+    from tbe.tvm.tir import transform
+    from tbe.tvm.driver.cce_build_module import _count_time, generate_cce_code
+    from tbe.common.buildcfg import set_current_build_config
+    from tbe.common.buildcfg.buildcfg_mapping import dynamic_shape, disable_vectorize, tik, enable_const_fold, \
+        dynamic_tik, instrument_bound_checkers, tbe_workspace_size_list_length
+    
+    set_current_build_config(tbe_workspace_size_list_length,
+                             tbe.tvm.runtime.cce_runtime.tbe_workspace_size_list_length())
 
     os.environ["MS_DUMP_TBE_IR"] = "1"
-    os.environ["MS_TBE_DUMP_IR_PATH"] = name + "_tbeir"
+    os.environ["MS_TBE_DUMP_IR_PATH"] = kernel_name + "_tbeir"
 
-    if os.path.exists(kernel_ir_file):
-        use_akg = True
-        with open(kernel_ir_file, "r") as f:
-            stmt = tvm.load_json(f.read())
-
-
-    if os.path.exists(kernel_arglist_file):
-        print("Start loading arglist")
-        with open(kernel_arglist_file, "r") as f:
-            import json
-            args_dict = json.loads(f.read())
-            arg_list = []
-            for i in args_dict.keys():
-                arg_list.append(tvm.load_json(args_dict[i]))
-            print("Load arg list finished: {}".format(arg_list))
-        if isinstance(arg_list[0], tvm.tensor.Tensor):
-            print("Conver Tensor in arglist to Var")
-            arg_list = [tvm.expr.Var(tensor_arg.op.name, tensor_arg.dtype) for tensor_arg in arg_list if "fake" not in tensor_arg.op.name]
-        print("ArgList = {}".format(arg_list))
-
-    if not use_akg:
+    print("ArgList = {}".format(arg_list))
+    if stmt is None or arg_list is None:
         raise ValueError("No json, exit.")
 
     try:
@@ -279,129 +128,111 @@ def build_npu_for_akg(inputs_num=0,
         except Exception as e:
             print("Manual Ascend910 Soc Init fail: {}".format(e))
 
+    func = tbe.tvm.tir.PrimFunc(arg_list, stmt)
+    mod = tbe.tvm.IRModule({kernel_name : func})
     # _static_lower_phase_0
-    stmt = ir_pass.InjectSocVersion(stmt)
-    stmt = ir_pass.DeduceOpPlatform(stmt)
+    mod = transform.InjectSocVersion()(mod)
+    mod = transform.DeduceOpPlatform()(mod)
+    mod = transform.EmitInsn()(mod)
 
-    def _emit_with_dynamic_func(idx, cfg, stmt):
-        if idx == 2:
-            from te.platform.cce_build import dynamic_build_config
-            with dynamic_build_config:
-                return ir_pass.EmitInsn(stmt)
-        elif idx == 1:
-            original_dict = {}
-            for key, value in dynamic_build_config_dict.items():
-                original_dict[key] = cfg.get_attr(key)
-                cfg.set_attr(key, value)
-            return ir_pass.EmitInsn(stmt)
-        elif idx == 0:
-            cfg.set_attr("dynamic_shape", True)
-            return ir_pass.EmitInsn(stmt)
-        else:
-            cfg.set_attr("dynamic_shape", False)
-            print("Static Emit!")
-            return ir_pass.EmitInsn(stmt)
-
-    use_dynamic_emit = True
-    if use_dynamic_emit:
-        for idx in range(3):
-            try:
-                stmt = _emit_with_dynamic_func(idx, cfg, stmt)
-                break
-            except Exception as e:
-                print("Idx {} fail : {}".format(idx, e))
-    else:
-        stmt = _emit_with_dynamic_func(4, cfg, stmt)
-
-    print("Emit insn:\n", stmt)
     # phase 1 _static_lower_phase_emit_insn
-    from tbe.tvm.runtime import cce_runtime
-    stmt = ir_pass.InjectMultiCoreSync(stmt, arg_list,
-                                       cce_runtime.tbe_workspace_size_list_length())
-    stmt = ir_pass.SplitCoproc(stmt)
-    stmt = ir_pass.SequenceSprInsn(stmt)
+    mod = transform.InjectMultiCoreSync()(mod)
+    mod = transform.SplitCoproc()(mod)
+    mod = transform.SequenceSprInsn()(mod)
 
     # phase 2
-    stmt = ir_pass.TikDoubleBufferSupport(stmt)
-    stmt = ir_pass.InjectPipeBuffer(stmt)
-    stmt = ir_pass.OptimizeDMA(stmt)
-    stmt, buffer_list = ir_pass.SubstituteInstr(stmt)
-    arg_list = add_workspace(buffer_list, arg_list)
-    stmt = ir_pass.InjectAccessPtrMSG(stmt)
-    stmt = ir_pass.InjectPipe(stmt)
-    not_tik_flag = True
-    if not_tik_flag:
-        stmt = ir_pass.DeSequenceSprInsn(stmt)
-        stmt = ir_pass.CanonicalSimplify(stmt)
-        stmt = ir_pass.SetSPROptimizer(stmt)
-    if cfg.enable_const_fold:
-        stmt = ir_pass.ConstantFolding(stmt)
+    mod = transform.TikDoubleBufferSupport()(mod)
+    mod = transform.InjectPipeBuffer()(mod)
+    mod = transform.OptimizeDMA()(mod)
+    mod = transform.SubstituteInstr()(mod)
+    mod = transform.InjectAccessPtrMSG()(mod)
+    mod = transform.InjectPipe()(mod)
+    mod = transform.DeSequenceSprInsn()(mod)
+    mod = transform.CanonicalSimplify()(mod)
+    mod = transform.SetSPROptimizer()(mod)
+    if cfg[enable_const_fold]:
+        mod = transform.ConstantFolding()(mod)
     if not simple_mode:
-        stmt = ir_pass.LoopPartition(stmt, cfg.partition_const_loop)
-    if cfg.disable_vectorize:
-        stmt = ir_pass.SkipVectorize(stmt)
+        mod = transform.LoopPartition()(mod)
+    if cfg[disable_vectorize]:
+        mod = transform.SkipVectorize()(mod)
     else:
-        stmt = ir_pass.VectorizeLoop(stmt)
-    stmt = ir_pass.InjectVirtualThread(stmt)
+        mod = transform.VectorizeLoop()(mod)
+    mod = transform.InjectVirtualThread()(mod)
 
     # phase 3 _static_lower_phase_3
-    vector_functions = []
-    stmt, need_rollback = ir_pass.StorageRewriteCCE(stmt, vector_functions)
-    stmt = ir_pass.ReorderProcess(stmt)
-    if cfg.tik and not tik_hybrid and cfg.dynamic_tik:
-        stmt = ir_pass.TikDynamicShapeAllocMem(stmt)
-    stmt = ir_pass.UnrollLoop(
-        stmt,
-        cfg.auto_unroll_max_step,
-        cfg.auto_unroll_max_depth,
-        cfg.auto_unroll_max_extent,
-        cfg.unroll_explicit)
+    mod = transform.StorageRewriteCCE()(mod)
+    mod = transform.ReorderProcess()(mod)
+    if cfg[tik] and cfg[dynamic_tik]:
+        mod = transform.TikDynamicShapeAllocMem()(mod)
+    mod = transform.UnrollLoop()(mod)
 
-    stmt = ir_pass.AutoFuseBuffer(stmt)
-    stmt = ir_pass.SetCacheMode(stmt, inputs_num, arg_list)
-    stmt = ir_pass.Simplify(stmt)
-    stmt = ir_pass.GMConflictElimination(stmt)
-    stmt, buffer_list = ir_pass.MarkScalarCoreType(stmt)
-    arg_list = add_workspace(buffer_list, arg_list)
+    mod = transform.AutoFuseBuffer()(mod)
+    mod = transform.SetCacheMode()(mod)
+    mod = transform.Simplify()(mod)
+    mod = transform.GMConflictElimination()(mod)
+    mod = transform.MarkScalarCoreType()(mod)
 
     # phase 4 _static_lower_phase_4
-    stmt = ir_pass.JumpInstructionElimination(stmt)
-    stmt = ir_pass.InjectSync(stmt)
-    stmt = ir_pass.PackIntrinArgConfig(stmt)
-    stmt = ir_pass.RemoveAccessPtrMSG(stmt)
-    stmt = ir_pass.Simplify(stmt)
-    stmt = ir_pass.GmAddrPrompt(stmt)
-    stmt = ir_pass.InsertCheckInvalidAccessOfDDR(stmt)
-    stmt = ir_pass.LowerStorageAccessInfo(stmt)
-    stmt = ir_pass.RemoveNoOp(stmt)
-    if not cfg.disable_select_rewriting:
-        stmt = ir_pass.RewriteUnsafeSelect(stmt)
-    stmt = ir_pass.DeviceMark(stmt)
-    if cfg.instrument_bound_checkers:
-        stmt = ir_pass.InstrumentBoundCheckers(stmt)
-    stmt = ir_pass.ConvertFloorDivToTruncDiv(stmt)
-    if evaluates is not None:
-        stmt = ir_pass.EvaluateExternVar(stmt, evaluates)
-    stmt = ir_pass.MultiCoreConstraintInjector(stmt)
-    stmt = ir_pass.BuildVirtualCore(stmt)
-    stmt = ir_pass._LowerIntrinStmt(stmt, "cce")
+    mod = transform.JumpInstructionElimination()(mod)
+    mod = transform.InjectSync()(mod)
+    mod = transform.PackIntrinArgConfig()(mod)
+    mod = transform.RemoveAccessPtrMSG()(mod)
+    mod = transform.Simplify()(mod)
+    mod = transform.GmAddrPrompt()(mod)
+    mod = transform.InsertCheckInvalidAccessOfDDR()(mod)
+    mod = transform.RemoveNoOp()(mod)
+    mod = transform.DeviceMark()(mod)
+    if cfg[instrument_bound_checkers]:
+        mod = transform.InstrumentBoundCheckers()(mod)
+    mod = transform.ConvertFloorDivToTruncDiv()(mod)
+    mod = transform.MultiCoreConstraintInjector()(mod)
+    mod = transform.BuildVirtualCore()(mod)
 
-    _count_time(stmt)
-    stmt = ir_pass.SplitCoreCode(stmt)
-    ir_pass.CCECodegen(stmt, name, arg_list, cfg.restricted_func, rule, vector_functions)
+    _count_time(mod)
+    mod = transform.SplitCoreCode()(mod)
+    generate_cce_code(mod, "cce", None)
 
-def build_npu_inference(kernel_name, is_dynamic=False, quiet_mode=True):
+
+def build_npu_inference(kernel_name, stmt_json, arg_json, is_dynamic=False):
     import sys
-    path_set = set(sys.path)
-    for p in path_set:
-        if "conda" in p:
-            continue
-        if "akg" in p:
-            sys.path.remove(p)
-    
+    import os
+    copy_modules = sys.modules.copy()
     clean_env()
 
-    build_npu_for_akg(kernel_name_file=kernel_name + "_name.json",
-                      kernel_ir_file=kernel_name + "_ir.json",
-                      kernel_arglist_file=kernel_name + "_arglist.json",
-                      is_dynamic=is_dynamic)
+    print("build_cce_for_akg")
+    import tbe
+    from tbe.common.buildcfg.default_buildcfg import cce_default_static_build_config
+    from tbe.common.buildcfg.ascend import AscendPassContext
+    from tbe.common.buildcfg.buildcfg_mapping import dump_cce_code, save_temp_cce_file, disable_vectorize, \
+        instrument_bound_checkers, partition_const_loop, auto_unroll_max_step, auto_unroll_max_depth, \
+        auto_unroll_max_extent, unroll_explicit, dynamic_shape, enable_multicore_sync_with_atomic, \
+        kernel_meta_parent_dir
+    cfg = cce_default_static_build_config.copy()
+    cfg[dump_cce_code] = True
+    cfg[save_temp_cce_file] = True
+    cfg[disable_vectorize] = False
+    cfg[instrument_bound_checkers] = False
+    cfg[partition_const_loop] = False
+    cfg[auto_unroll_max_step] = 0
+    cfg[auto_unroll_max_depth] = 8
+    cfg[auto_unroll_max_extent] = 0
+    cfg[unroll_explicit] = True
+    cfg[dynamic_shape] = False
+    cfg[enable_multicore_sync_with_atomic] = True
+    cfg[kernel_meta_parent_dir] = os.path.realpath(os.getenv('MS_COMPILER_CACHE_PATH', './'))
+
+    stmt = tbe.tvm.ir.load_json(stmt_json)
+    arg_list = []
+    for buff in arg_json:
+        arg_list.append(tbe.tvm.ir.load_json(buff))
+    with AscendPassContext(config=cfg):
+        build_npu_for_akg(kernel_name,
+                          stmt,
+                          arg_list,
+                          is_dynamic=is_dynamic,
+                          cfg=cfg)
+    postfixs = [".o", ".cce", ".json"]
+    is_success = copy_to_akg_kernel_meta(kernel_name, postfixs)
+    sys.modules = copy_modules
+    return is_success

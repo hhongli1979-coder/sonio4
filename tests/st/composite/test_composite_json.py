@@ -15,7 +15,6 @@ from copy import copy
 import os
 import sys
 import json
-import shutil
 import time
 import functools
 import glob
@@ -34,7 +33,7 @@ from tests.common.base import get_rtol_atol
 from tests.common.tensorio import compare_tensor, dump_tensor
 from akg.ms import compilewithjson
 from akg.utils.composite_op_helper import random_data_to_disk
-from akg.utils.npu_inference_utils import build_npu_inference
+from akg.utils.npu_inference_utils import copy_to_akg_kernel_meta
 
 logging.getLogger().setLevel(logging.INFO)
 
@@ -157,26 +156,6 @@ def _dump_info(desc, build_attrs, poly, inputs, output, expect):
     _dump_data(dump_path, inputs, output, expect)
 
 
-def copy_to_akg_kernel_meta(kernel_name, postfixs, source="kernel_meta"):
-    akg_kernel_mate_str = "akg_kernel_meta"
-    import shutil
-    source = source + "/" + kernel_name
-    target = akg_kernel_mate_str + "/" +kernel_name
-    if not os.path.exists(akg_kernel_mate_str):
-        os.mkdir(akg_kernel_mate_str)
-    for postfix in postfixs:
-        if os.path.exists(source + postfix):
-            try:
-                shutil.move(source + postfix, target + postfix)
-            except IOError as e:
-                logging.error("Unable to move file. {}".format(e))
-            except Exception as e:
-                logging.error("Unexpected error:", e)
-        else:
-            logging.info("Move {} fail, exit.".format(source + postfix))
-            return False
-    return True
-
 
 def save_profiling_csv(kernel_name, akg_cycle=-1, tbe_cycle=-1):
     import csv
@@ -229,7 +208,9 @@ def get_model(desc, poly, backend, attrs=None, is_only_npu=False):
     logging.info("[KERNEL NAME]: %s", kernel_name_str)
     ascend_type = _get_ascend_type(desc, backend)
     is_npu_training = backend == "aicore" and ascend_type is None
-    is_npu_infernece = backend == "aicore" and ascend_type == "Ascend310P"
+    is_npu_inference = backend == "aicore" and ascend_type == "Ascend310P"
+    is_npu_training = False
+    is_npu_inference = True
     if is_only_npu:
         postfixs = [".o", ".json"]
         is_success = copy_to_akg_kernel_meta(kernel_name, postfixs)
@@ -242,45 +223,13 @@ def get_model(desc, poly, backend, attrs=None, is_only_npu=False):
         mod = composite.build(desc, attrs, poly=poly)
         return mod
 
-    elif is_npu_infernece or attrs.get("is_npu_inference"):
+    elif is_npu_inference or attrs.get("is_npu_inference"):
         # use akg + tbe compile
         if attrs is None:
             attrs = {} 
         attrs.update({"is_npu_inference":True})
-
-        kernel_name += "_tbe"
-
-        write_cfg = False  # currently, we don't need to pass config to TBE
-        if write_cfg:
-            with open(kernel_name + "_cfg.json", "wt") as f:
-                f.write(akg.tvm.save_json(akg.tvm.build_module.current_build_config()))
-        lowered_stmt, arg_list = composite.build(desc, attrs, poly=poly)
-        var_arg_list = [akg.tvm.expr.Var(tensor_arg.op.name, tensor_arg.dtype) for tensor_arg in arg_list if "fake" not in tensor_arg.op.name]
-
-        json_str = akg.tvm.save_json(lowered_stmt)
-        with open(kernel_name + "_ir.json", "wt") as f:
-            f.write(json_str)
-
-        args_dict = {}
-        for i, buf in enumerate(var_arg_list):
-            args_dict[i] = akg.tvm.save_json(buf)
-        with open(kernel_name + "_arglist.json", "w") as f:
-            s = json.dumps(args_dict)
-            f.write(s)
-
-        with open(kernel_name + "_name.json", "wt") as f:
-            f.write(kernel_name)
-
-        p = Process(target=build_npu_inference,
-                    args=(kernel_name, attrs.get("dynamic", False), False))
-        p.start()
-        p.join()
-
-        postfixs = [".o", ".cce", ".json"]
-        is_success = copy_to_akg_kernel_meta(kernel_name, postfixs)
-        if not is_success:
-            return None
-        return kernel_name
+        mod = composite.build(desc, attrs, poly=poly)
+        return mod
     else:
         raise ValueError("The current {} backend does not support.".format(backend))
 
