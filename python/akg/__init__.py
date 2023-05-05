@@ -22,10 +22,21 @@ import sys
 import os
 import logging
 
-def AKGAddPath():
-    """akg add path."""
+
+def get_akg_path():
+    """get path."""
     pwd = os.path.dirname(os.path.realpath(__file__))
-    tvm_path = os.path.realpath(pwd)
+    return os.path.realpath(pwd)
+
+
+def get_akg_basename():
+    """get path basename."""
+    return os.path.basename(os.path.dirname(get_akg_path()))
+
+
+def add_akg_path():
+    """akg add path."""
+    tvm_path = get_akg_path()
     if tvm_path not in sys.path:
         sys.path.insert(0, tvm_path)
     else:
@@ -38,6 +49,9 @@ class AKGMetaPathFinder:
 
     def find_module(self, fullname, path=None):
         """method akg find module."""
+        if fullname == "akg":
+            rname = get_akg_basename() + "." + fullname
+            return AKGMetaPathLoader(rname)
         if fullname.startswith("akg.tvm"):
             rname = fullname[4:]
             return AKGMetaPathLoader(rname)
@@ -52,19 +66,21 @@ class AKGMetaPathFinder:
 
 class AKGMetaPathLoader:
     """class AKGMetaPathLoader loader."""
+
     def __init__(self, rname):
         self.__rname = rname
 
     def load_module(self, fullname):
-        if self.__rname in sys.modules:
+        if self.__rname in sys.modules and not self.__rname.startswith(get_akg_basename()):
             sys.modules.pop(self.__rname)
-        AKGAddPath()
+        add_akg_path()
         __import__(self.__rname, globals(), locals())
         self.__target_module = sys.modules[self.__rname]
         sys.modules[fullname] = self.__target_module
         return self.__target_module
 
-def schedule(sch, target = 'cuda'):
+
+def schedule(sch, target='cuda'):
     def decorator(func):
         def wrapper(*args, **kwargs):
             binds = None
@@ -75,9 +91,10 @@ def schedule(sch, target = 'cuda'):
                     if "binds" in attr.keys():
                         binds = attr['binds']
                 output = tuple([t for t in output if not isinstance(t, dict)])
-            return {'schedule' : sch, 'target' : target, 'output' : output, 'binds': binds, 'op_name' : func.__name__}
+            return {'schedule': sch, 'target': target, 'output': output, 'binds': binds, 'op_name': func.__name__}
         return wrapper
     return decorator
+
 
 sys.meta_path.insert(0, AKGMetaPathFinder())
 
