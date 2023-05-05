@@ -16,11 +16,8 @@
 
 """Automatic differentiation of tensor expressions."""
 import akg
-from akg.tvm._ffi.function import _init_api
 from akg.tvm._ffi.node import NodeBase, register_node
 from akg.utils.format_transform import get_shape
-
-_init_api("akg.autodiff")
 
 
 @akg.tvm.register_func("akg.autodiff.export_to_DOT")
