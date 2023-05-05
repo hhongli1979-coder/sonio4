@@ -240,6 +240,9 @@ class BuildConfigNode : public Node {
   /*! \brief Whether to dump MLIR */
   bool dump_mlir = false;
 
+  /*! \brief The name list of actual activate passes */
+  std::vector<std::string> activated_passes;
+
   void VisitAttrs(AttrVisitor* v) {
     v->Visit("data_alignment", &data_alignment);
     v->Visit("offset_factor", &offset_factor);

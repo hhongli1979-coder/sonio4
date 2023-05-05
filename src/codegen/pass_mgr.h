@@ -73,6 +73,11 @@ class PassMgr {
     return *this;
   }
 
+  PassMgr &check_activate_passes() {
+    check_activated_passes_ = true;
+    return *this;
+  }
+
   template <typename T>
   operator T() const {
     auto res = Run().operator T();
@@ -107,6 +112,7 @@ class PassMgr {
   std::vector<int> args_types_;
 
   bool enable_timer_ = false;
+  bool check_activated_passes_ = false;
 
   template <typename T>
   void TryDumpC(const T &node) const {
@@ -137,9 +143,9 @@ PassMgr make_pass(const std::string &func, Args &&... args) {
 }
 #define GET_VA_ARG_1(...) GET_VA_ARG_1_(__VA_ARGS__, )  // Make sure that also for 1 argument it works
 #define GET_VA_ARG_1_(a1, ...) a1
-#define NEXT_PASS(PASS, args...) make_pass("ir_pass." #PASS, args).enable_timer()
+#define NEXT_PASS(PASS, args...) make_pass("ir_pass." #PASS, args).check_activate_passes().enable_timer()
 #define NEXT_PASS_IF(condition, PASS, args...) \
-  (condition) ? make_pass("ir_pass." #PASS, args).enable_timer() : GET_VA_ARG_1(args)
+  (condition) ? make_pass("ir_pass." #PASS, args).check_activate_passes().enable_timer() : GET_VA_ARG_1(args)
 }  // namespace akg
 
 #endif  // CODEGEN_PASS_MGR_H_

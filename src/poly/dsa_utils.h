@@ -90,6 +90,7 @@ extern const DataFlowAttrs Mmu_Gemm_B;
 extern const DataFlowAttrs Mmu_Spec_Gemm_C;
 extern const DataFlowAttrs Mmu_Gemm_C;
 extern const DataFlowAttrs Inst_BUF;
+extern const DataFlowAttrs Mmu_BIAS;
 extern const DataFlowAttrs Im2Col_C1;
 
 int GetCoreValue(const std::string &name);
