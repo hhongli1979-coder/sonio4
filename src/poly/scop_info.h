@@ -38,6 +38,9 @@ constexpr auto kReadSuffix = "read";
 constexpr auto kWriteSuffix = "write";
 constexpr auto kIterNamePrefix = "cc";
 constexpr auto kGemmIterNamePrefix = "ee";
+constexpr auto TENSOR_CORE_MODE_ONE = "1";
+constexpr auto TENSOR_CORE_MODE_TWO = "2";
+constexpr auto TENSOR_CORE_MODE_THREE = "3";
 
 using VarNames = std::vector<std::string>;
 
@@ -451,6 +454,9 @@ class UserConfig {
   }
   void SetEnableTensorCore(bool enable_tensor_core) { enable_tensor_core_ = enable_matmul_ && enable_tensor_core; }
 
+  std::string GetTensorCoreVersion() { return tensor_core_version_; }
+  void SetTensorCoreVersion(std::string version) { tensor_core_version_ = version; }
+
   bool GetEnableEmitCore() { return pragma_enable_emit_core_; }
   void SetEnableEmitCore(bool pragma_enable_emit_core) { pragma_enable_emit_core_ = pragma_enable_emit_core; }
 
@@ -752,6 +758,7 @@ class UserConfig {
   bool enable_tensor_core_{false};
   bool pragma_enable_emit_core_{true};
   bool enable_tensor_core_use_poly_{false};
+  std::string tensor_core_version_{TENSOR_CORE_MODE_TWO};
   // conv config
   bool enable_conv_tensor_core_{false};
   bool enable_conv2d_direct_{false};
@@ -963,6 +970,11 @@ constexpr auto AT_CALL = "CALL";
 constexpr auto AT_COUNT = "COUNT";
 constexpr auto AT_PARTIAL_ELEM = "PARTIAL_ELEM";
 constexpr auto AT_HEAVY_ELTWISE = "HEAVY_ELTWISE";
+
+constexpr auto COMPUTE_70 = 70;
+constexpr auto COMPUTE_75 = 75;
+constexpr auto COMPUTE_80 = 80;
+constexpr auto COMPUTE_86 = 86;
 
 enum class TileType {
   C0 = 0,

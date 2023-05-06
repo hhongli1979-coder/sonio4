@@ -591,6 +591,12 @@ def tvm_callback_cuda_compile(code):
     ptx = nvcc.compile_cuda(code, target=target, arch=AutotvmGlobalScope.current.cuda_target_arch)
     return ptx
 
+@register_func
+def tvm_callback_compute_version():
+    if nd.gpu(0).exist:
+        return int("".join(nd.gpu(0).compute_version.split('.')))
+    return 70
+
 
 def set_cuda_target_arch(arch):
     """set target architecture of nvcc compiler

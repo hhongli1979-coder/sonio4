@@ -571,6 +571,11 @@ class OperatorInfoCollector {
     const unsigned int n_axis_pos = 2;
     const unsigned int k_axis_pos = 3;
     Mma mma;
+    const int version = (*air::runtime::Registry::Get("tvm_callback_compute_version"))();
+    if (version >= COMPUTE_80) {
+      scop_info_.user_config_.SetTensorCoreVersion(TENSOR_CORE_MODE_THREE);
+      g_attrs.Set(kEnableDoubleBuffer, air::make_const(Int(32), true));
+    }
     if (scop_info_.user_config_.GetTarget() == TARGET_CUDA) {
       std::string custom_dim = scop_info_.user_config_.GetBDim();
       if (!custom_dim.empty() && !scop_info_.user_config_.GetEnableConvTensorCore()) {
@@ -590,18 +595,31 @@ class OperatorInfoCollector {
         mma.n = static_cast<int>(WrappedStrtol(dim_str[real_n_axis_pos]));
         mma.k = static_cast<int>(WrappedStrtol(dim_str[real_k_axis_pos]));
       } else {
-        const int64_t row_major_m = 16;
-        const int64_t row_major_n = 16;
-        const int64_t row_major_k = 8;
-        const int64_t col_major_m = 32;
-        const int64_t col_major_n = 32;
-        const int64_t col_major_k = 4;
-        auto matrix_a_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_a_name];
-        auto matrix_b_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_b_name];
-        if (matrix_a_major == COL_MAJOR && matrix_b_major == ROW_MAJOR) {
-          mma = {col_major_m, col_major_n, col_major_k};
-        } else {
-          mma = {row_major_m, row_major_n, row_major_k};
+        switch (version) {
+          case COMPUTE_80:
+          case COMPUTE_86: {
+            const int64_t row_major_m = 16;
+            const int64_t row_major_n = 16;
+            const int64_t row_major_k = 32;
+            auto matrix_a_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_a_name];
+            auto matrix_b_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_b_name];
+            mma = {row_major_m, row_major_n, row_major_k};
+          } break;
+          default: {
+            const int64_t row_major_m = 16;
+            const int64_t row_major_n = 16;
+            const int64_t row_major_k = 8;
+            const int64_t col_major_m = 32;
+            const int64_t col_major_n = 32;
+            const int64_t col_major_k = 4;
+            auto matrix_a_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_a_name];
+            auto matrix_b_major = scop_info_.analysis_result_.GetMatrixMatmulMajor()[tensor_b_name];
+            if (matrix_a_major == COL_MAJOR && matrix_b_major == ROW_MAJOR) {
+              mma = {col_major_m, col_major_n, col_major_k};
+            } else {
+              mma = {row_major_m, row_major_n, row_major_k};
+            }
+          } break;
         }
       }
     } else {

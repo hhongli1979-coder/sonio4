@@ -143,6 +143,7 @@ runtime::Module BuildCUDA(Array<LoweredFunc> funcs) {
   cg.Init(output_ssa);
 
   Map<std::string, Expr> thread_info;
+  int shared_mem_size;
   NodeRef workspace;
   for (LoweredFunc f : funcs) {
     cg.AddFunction(f);
@@ -156,6 +157,7 @@ runtime::Module BuildCUDA(Array<LoweredFunc> funcs) {
         thread_info.Set(thread_tag, axis->dom->extent);
       }
     }
+    shared_mem_size = f->shared_mem_size;
   }
   std::string code = cg.Finish();
 
@@ -174,7 +176,7 @@ runtime::Module BuildCUDA(Array<LoweredFunc> funcs) {
   }
 
   if (const auto* f = Registry::Get("dump_cuda_meta")) {
-    (*f)(code, ptx, thread_info, workspace);
+    (*f)(code, ptx, thread_info, shared_mem_size, workspace);
   }
 
   return CUDAModuleCreate(ptx, fmt, ExtractFuncInfo(funcs), code);

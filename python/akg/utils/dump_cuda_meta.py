@@ -24,7 +24,7 @@ from akg.utils.util import parse_workspace, write_code
 
 
 @akg.tvm.register_func
-def dump_cuda_meta(code, ptx, thread_info, workspace=None):
+def dump_cuda_meta(code, ptx, thread_info, shared_mem_size, workspace=None):
     """
     Function for dumping cuda meta.
 
@@ -45,6 +45,7 @@ def dump_cuda_meta(code, ptx, thread_info, workspace=None):
     sha256.update(ptx.encode("utf-8"))
     hash_str = sha256.hexdigest()
     title_dict["sha256"] = hash_str
+    title_dict["shared_mem_size"] = shared_mem_size
 
     # thread info
     thread_info_dict = {

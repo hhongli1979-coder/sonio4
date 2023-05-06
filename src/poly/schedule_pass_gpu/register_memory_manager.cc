@@ -363,11 +363,11 @@ isl::multi_val RegisterMemoryManager::GetRealTileSizeVal(const isl::schedule_nod
   bool need_reverse = false;
   if (matrix_name == MATRIX_B) {
     need_reverse = (matrix_major == ROW_MAJOR) ? true : false;
-    tile_size_number.emplace_back(m);
+    tile_size_number.emplace_back(n);
     tile_size_number.emplace_back(k);
   } else if (matrix_name == MATRIX_A) {
     need_reverse = (matrix_major == COL_MAJOR) ? true : false;
-    tile_size_number.emplace_back(n);
+    tile_size_number.emplace_back(m);
     tile_size_number.emplace_back(k);
   } else {
     tile_size_number.emplace_back(m);
