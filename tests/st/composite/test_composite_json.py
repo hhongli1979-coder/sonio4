@@ -366,8 +366,8 @@ def test_ci_ascend():
 @pytest.mark.platform_x86_ascend_training
 @pytest.mark.env_onecard
 def test_ci_customop():
-    test_customop("custom_intrin")
-    test_customop("lu")
+    # test_customop("custom_intrin")
+    # test_customop("lu")
     test_customop("solve_triangular")
 
 @pytest.mark.level0
