@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # coding: utf-8
-# Copyright 2020-2022 Huawei Technologies Co., Ltd
+# Copyright 2020-2023 Huawei Technologies Co., Ltd
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -15,12 +15,14 @@
 # limitations under the License.
 
 """build module"""
+from cgi import test
 import os
 import json
 from collections.abc import Iterable
 import akg
 from akg import tvm
 from tvm.autotvm.env import AutotvmGlobalScope
+from akg.utils.npu_inference_utils import build_npu_inference
 from akg.utils.kernel_exec import ReturnType, is_symbolic_tiling
 from .split_stitch import split_stitch_attr
 from .construct_args import get_construct_args, get_tune_construct_args, \
@@ -407,6 +409,18 @@ def _update_attrs_ascend(all_ops, attr):
     attr["multicore_loop_switch_hoist"] = "UnsortedSegmentSum" not in all_ops
     return attr
 
+def _cpp_build(attrs, process, poly, segment_tree, segment_infos):
+    if attrs.get("is_npu_inference"):
+        func = tvm.get_global_func("lower_composite")
+    else:
+        func = tvm.get_global_func("lower_composite_to_module")
+
+    if "ret_mode" in attrs:
+        return _build_for_tuning(attrs, func, process, segment_tree, segment_infos)
+
+    res = func(process, poly, segment_tree, segment_infos)
+    return res
+
 
 def _build_to_module(desc_s, desc_d, attrs=None, poly=True):
     """
@@ -512,10 +526,7 @@ def _build_to_module(desc_s, desc_d, attrs=None, poly=True):
     segment_tree, segment_infos = get_construct_args(desc_s, attrs, post_funcs)
     process = desc_d["process"]
 
-    func = tvm.get_global_func("lower_composite_to_module")
-    if "ret_mode" in attrs and poly:
-        return _build_for_tuning(attrs, func, process, segment_tree, segment_infos)
-    return func(process, poly, segment_tree, segment_infos)
+    return _cpp_build(attrs, process, poly, segment_tree, segment_infos)
 
 
 def _build_to_module_ascend(desc_s_in, desc_d_in, attr, use_repo=True):
@@ -635,12 +646,20 @@ def _build_to_module_ascend(desc_s_in, desc_d_in, attr, use_repo=True):
     }
     segment_tree, segment_infos = get_construct_args(desc_s_in, attr, post_funcs)
     process = desc_d_in["process"]
+    poly = True
+    res = _cpp_build(attr, process, poly, segment_tree, segment_infos)
+    if attr.get("is_npu_inference"):
+        kernel_name = desc_d_in['op']
+        stmt_json = akg.tvm.save_json(res[0], "0.8.0")
+        args_json = []
+        for buf in res[1]:
+            args_json.append(akg.tvm.save_json(buf, "0.8.0"))
 
-    func = tvm.get_global_func("lower_composite_to_module")
-    if "ret_mode" in attr:
-        return _build_for_tuning(attr, func, process, segment_tree, segment_infos)
-    return func(process, True, segment_tree, segment_infos)
-
+        is_success = build_npu_inference(kernel_name, stmt_json, args_json, attr.get("dynamic", False))
+        if not is_success:
+            raise TypeError("npu_inference codegen failed.")
+        return kernel_name
+    return res
 
 def _set_backend(desc_d):
     desc_d_process = desc_d
