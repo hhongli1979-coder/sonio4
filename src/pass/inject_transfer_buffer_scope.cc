@@ -331,7 +331,6 @@ Stmt InjectTransferBufferScope(Stmt stmt) {
   resource_calc.Visit(new_stmt);
   if (tuning) {
     // tuning: manually control by attrs
-    enable_double_buffer = g_attrs.GetBool(kEnableDoubleBuffer, false);
     enable_transfer_buffer = g_attrs.GetBool(kEnableTransferBuffer, true);
     enable_thread_group = g_attrs.GetBool(kEnableThreadGroup, false);
   } else {
@@ -354,6 +353,7 @@ Stmt InjectTransferBufferScope(Stmt stmt) {
       }
     }
   }
+  enable_double_buffer = g_attrs.GetBool(kEnableDoubleBuffer, false);
   // avoid enabling two modes
   if (enable_double_buffer) {
     enable_transfer_buffer = false;

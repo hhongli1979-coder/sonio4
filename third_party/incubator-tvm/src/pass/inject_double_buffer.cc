@@ -45,6 +45,7 @@ namespace air {
 namespace ir {
 constexpr auto TRANSFER_WRITE_INDEX = "transfer_write_index";
 constexpr auto USE_THREAD_GROUP = "use_thread_group";
+static constexpr auto TENSOR_CORE_MODE_THREE = "3";
 
 inline Expr BroadcastTo(Expr e, int lanes) {
   if (e.type().lanes() == lanes) return e;
@@ -65,10 +66,8 @@ class DoubleBufferDetector : public IRVisitor {
   void Visit_(const AttrStmt* op) final {
     if (op->attr_key == attr::double_buffer_scope) {
       touched_.insert(op->node.as<Variable>());
-      IRVisitor::Visit_(op);
-    } else {
-      IRVisitor::Visit_(op);
     }
+    IRVisitor::Visit_(op);
   }
 
   void Visit_(const Variable* op) final {
@@ -80,22 +79,25 @@ class DoubleBufferDetector : public IRVisitor {
   std::unordered_set<const Variable*> touched_;
 };
 
+// Detect ampere.
+class AmpereDetector : public IRVisitor {
+ public:
+  void Visit_(const AttrStmt* op) final {
+    if (op->attr_key == air::ir::attr::pragma_tensor_core) {
+      if (op->value.as<StringImm>()->value.find(TENSOR_CORE_MODE_THREE) != std::string::npos) {
+        is_ampere_ = true;
+      }
+    }
+    IRVisitor::Visit_(op);
+  }
+
+  bool is_ampere_{false};
+};
+
 class StripSyncAndAllocs : public IRMutator {
  public:
   explicit StripSyncAndAllocs(bool use_double_shared)
   : use_double_buffer_(use_double_shared) {}
-
-  Stmt Mutate_(const Block* op, const Stmt& s) final {
-    Stmt first = Mutate(op->first);
-    Stmt rest = Mutate(op->rest);
-    if (const auto attr = first.as<AttrStmt>()) {
-      if (attr->attr_key == "delete_this_sync"
-        || (use_double_buffer_ && attr->attr_key == "delete_this_sync_for_db")) {
-        return rest;
-      }
-    }
-    return Block::make(first, rest);
-  }
 
   Stmt Mutate_(const AttrStmt* op, const Stmt& s) final {
     if (op->attr_key == attr::storage_scope) {
@@ -113,6 +115,9 @@ class StripSyncAndAllocs : public IRMutator {
         }
         return Mutate(alloc->body);
       }
+    } else if (op->attr_key == "delete_this_sync"
+        || (use_double_buffer_ && op->attr_key == "delete_this_sync_for_db")) {
+      return Evaluate::make(0);
     }
     return IRMutator::Mutate_(op, s);
   }
@@ -123,6 +128,34 @@ class StripSyncAndAllocs : public IRMutator {
   bool use_double_buffer_{false};
   std::vector<Stmt> fragment_allocs_;
   std::unordered_map<const Variable*, int> fragment_info_;
+};
+
+class AsyncAdjustTailPipeline : public IRMutator {
+ public:
+  explicit AsyncAdjustTailPipeline(bool use_double_shared)
+  : use_double_buffer_(use_double_shared) {}
+
+  Stmt Mutate_(const Block* op, const Stmt& s) final {
+    Stmt first = Mutate(op->first);
+    Stmt rest = Mutate(op->rest);
+    if (use_double_buffer_) {
+      if (const auto evaluate = first.as<Evaluate>()) {
+        if (const auto pipe_op = evaluate->value.as<Call>()) {
+          if (pipe_op->is_intrinsic(air::ir::intrinsic::tvm_producer_commit)) {
+            return rest;
+          } else if (pipe_op->is_intrinsic(air::ir::intrinsic::tvm_consumer_wait)) {
+            return Block::make(Evaluate::make(
+                    Call::make(Handle(), air::ir::intrinsic::tvm_consumer_wait,
+                          {IntImm::make(Int(32), 0)}, Call::Intrinsic)), rest);
+          }
+        }
+      }
+    }
+    return Block::make(first, rest);
+  }
+
+ private:
+  bool use_double_buffer_{false};
 };
 
 class StripDoubleBufferWrite : public IRMutator {
@@ -157,8 +190,20 @@ class TransferBufferInjector : public IRMutator {
         const Expr read_index = old_store->index;
         const Var write_buffer = Downcast<Var>(op->node);
         const Expr write_index = op->value;
-        Expr transfer_load = Load::make(old_store->value.as<Load>()->type, read_buffer, read_index,
+        Expr transfer_load;
+        if (old_store->value.as<Load>()) {
+          transfer_load = Load::make(old_store->value.as<Load>()->type, read_buffer, read_index,
                                         old_store->value.as<Load>()->predicate);
+        } else if (old_store->value.as<Call>()) {
+          auto call = old_store->value.as<Call>();
+          for (size_t i = 0; i < call->args.size(); ++i) {
+            if (call->args[i].as<Load>()) {
+              transfer_load = Load::make(call->args[i].as<Load>()->type, read_buffer, read_index,
+                                          call->args[i].as<Load>()->predicate);
+              break;
+            }
+          }
+        }
         Stmt transfer_store =
             Store::make(write_buffer, transfer_load, write_index, old_store->predicate);
         return transfer_store;
@@ -403,15 +448,30 @@ class DoubleBufferInjector : public IRMutator {
           transfer_extent *= transfer_loop_nest_[i]->extent - transfer_loop_nest_[i]->min;
         }
         e.transfer_buffer_extents.push_back(transfer_extent);
-        air::DataType transfer_type = store->value.as<Load>()->type;
+        air::DataType transfer_type;
+        if (store->value.as<Load>()) {
+          transfer_type = store->value.as<Load>()->type;
+          auto val = store->value.as<Load>()->index.as<Ramp>();
+          if (val) {
+            transfer_index = Ramp::make(transfer_index, val->stride, val->lanes);
+          }
+        } else if (store->value.as<Call>()) {
+          auto call = store->value.as<Call>();
+          for (size_t i = 0; i < call->args.size(); ++i) {
+            if (call->args[i].as<Load>()) {
+              transfer_type = call->args[i].as<Load>()->type;
+              auto val = call->args[i].as<Load>()->index.as<Ramp>();
+              if (val) {
+                transfer_index = Ramp::make(transfer_index, val->stride, val->lanes);
+              }
+              break;
+            }
+          }
+        }
         if (e.type != transfer_type) {
           e.type = transfer_type;
         }
         int lanes = std::max(store->value.type().lanes(), transfer_index.type().lanes());
-        auto val = store->value.as<Load>()->index.as<Ramp>();
-        if (val) {
-          transfer_index = Ramp::make(transfer_index, val->stride, val->lanes);
-        }
         Stmt transfer_store =
             Store::make(e.transfer_buffer, BroadcastTo(store->value, lanes),
                         BroadcastTo(transfer_index, lanes), BroadcastTo(store->predicate, lanes));
@@ -535,8 +595,271 @@ class DoubleBufferInjector : public IRMutator {
   std::vector<const For*> transfer_loop_nest_;
 };
 
+class AsyncDoubleBufferInjector : public IRMutator {
+ public:
+  explicit AsyncDoubleBufferInjector(int split_loop, bool use_double_shared)
+      : split_loop_(split_loop), use_double_buffer_(use_double_shared) {}
+
+  Stmt Inject(const Stmt& stmt) {
+    DoubleBufferDetector detector;
+    detector.Visit(stmt);
+    if (detector.touched_.empty()) return stmt;
+    for (const Variable* v : detector.touched_) {
+      dbuffer_info_[v] = StorageEntry();
+    }
+    return ConvertSSA(this->Mutate(stmt));
+  }
+
+  Stmt Mutate_(const AttrStmt* op, const Stmt& s) final {
+    if (op->attr_key == attr::storage_scope) {
+      const Variable* buf = op->node.as<Variable>();
+      auto it = dbuffer_info_.find(buf);
+      if (it != dbuffer_info_.end()) {
+        it->second.scope = op->value.as<StringImm>()->value;
+        return Mutate(op->body);
+      }
+    } else if (op->attr_key == attr::double_buffer_scope) {
+      return MakeProducer(op, s);
+    } else if (op->attr_key == attr::shared_mem_promoted_complete) {
+      return MakeConsumer(op, s);
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+  Stmt Mutate_(const Allocate* op, const Stmt& s) final {
+    auto it = dbuffer_info_.find(op->buffer_var.get());
+    if (it != dbuffer_info_.end()) {
+      it->second.stride = arith::ComputeReduce<Mul>(op->extents, Expr()) * op->type.lanes();
+      it->second.type = op->type;
+      it->second.condition = op->condition;
+      Stmt stmt = IRMutator::Mutate_(op, s);
+      if (const auto alloc = stmt.as<Allocate>()) {
+        CHECK(it->second.loop != nullptr);
+        auto& alloc_nest = loop_allocs_[it->second.loop];
+        alloc_nest.emplace_back(AttrStmt::make(alloc->buffer_var, attr::storage_scope,
+                                              StringImm::make(it->second.scope), Evaluate::make(0)));
+        if (use_double_buffer_) {
+          Array<Expr> new_extents{make_const(alloc->extents[0].type(), 2)};
+          for (Expr e : alloc->extents) {
+            new_extents.push_back(e);
+          }
+          alloc_nest.emplace_back(Allocate::make(alloc->buffer_var, alloc->type, new_extents, alloc->condition,
+                                                Evaluate::make(0)));
+        } else {
+          alloc_nest.emplace_back(Allocate::make(alloc->buffer_var, alloc->type, alloc->extents, alloc->condition,
+                                                Evaluate::make(0)));
+        }
+        return alloc->body;
+      }
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+  Stmt Mutate_(const For* op, const Stmt& s) final {
+    loop_nest_.push_back(op);
+    Stmt stmt = IRMutator::Mutate_(op, s);
+    std::vector<Stmt> fragment_allocs;
+    auto it = loop_pre_.find(op);
+    if (it != loop_pre_.end()) {
+      const For* old_loop = stmt.as<For>();
+      if (split_loop_ != 0) {
+        // Explicitly unroll the loop
+        CHECK(split_loop_ % 2 == 0 || split_loop_ == 1)
+            << "It is better to split with multiple of 2";
+        CHECK(is_zero(old_loop->min));
+        Expr zero = old_loop->min;
+        Expr new_ext = old_loop->extent - make_const(old_loop->loop_var.type(), 1);
+        Expr factor = make_const(new_ext.type(), split_loop_);
+        Expr outer_ext = new_ext / factor;
+        Expr tail_base = outer_ext * factor;
+        Var outer_var(old_loop->loop_var->name_hint + ".outer", old_loop->loop_var.type());
+        std::unordered_map<const Variable*, Expr> vmap;
+        std::vector<Stmt> loop_seq;
+        StripSyncAndAllocs body_remover(use_double_buffer_);
+        Stmt old_loop_body = body_remover.Mutate(old_loop->body);
+        fragment_allocs = body_remover.GetFragmentAllocs();
+        for (int32_t i = 0; i < split_loop_; ++i) {
+          vmap[old_loop->loop_var.get()] = outer_var * factor + make_const(factor.type(), i);
+          loop_seq.emplace_back(Substitute(old_loop_body, vmap));
+        }
+        // Add syncthreads at the end of main loop
+        Stmt loop = For::make(outer_var, zero, outer_ext, old_loop->for_type, old_loop->device_api,
+                    Block::make(loop_seq));
+        // tail
+        std::vector<Stmt> tail_seq;
+        StripSyncAndAllocs tail_remover(false);
+        old_loop_body = tail_remover.Mutate(old_loop->body);
+        old_loop_body = AsyncAdjustTailPipeline(use_double_buffer_).Mutate(old_loop_body);
+        Stmt tail_body = StripDoubleBufferWrite().Mutate(old_loop_body);
+        for (int32_t i = 0; i < split_loop_; ++i) {
+          Expr idx = tail_base + make_const(tail_base.type(), i);
+          vmap[old_loop->loop_var.get()] = idx;
+          tail_seq.emplace_back(
+              IfThenElse::make(idx < old_loop->extent, Substitute(tail_body, vmap)));
+        }
+        stmt = Block::make(loop, MergeSeq(tail_seq));
+      }
+      // Move fragment allocation statements to the top of the current loop
+      Stmt loop_pre_stmt = MergeNest(fragment_allocs, MergeSeq(it->second));
+      // Add syncthreads after the first prefetch
+      loop_pre_stmt  = Block::make(
+        loop_pre_stmt,
+        Evaluate::make(Call::make(Handle(), air::ir::intrinsic::tvm_producer_commit, {}, Call::Intrinsic))
+        );
+      stmt = Block::make(loop_pre_stmt, stmt);
+    }
+    it = loop_allocs_.find(op);
+    if (it != loop_allocs_.end()) {
+      stmt = MergeNest(it->second, stmt);
+    }
+    loop_nest_.pop_back();
+    return stmt;
+  }
+
+  Stmt Mutate_(const Store* op, const Stmt& s) final {
+    Stmt stmt = IRMutator::Mutate_(op, s);
+    if (const auto store = stmt.as<Store>()) {
+      auto it = dbuffer_info_.find(store->buffer_var.get());
+      if (it != dbuffer_info_.end()) {
+        StorageEntry& e = it->second;
+        CHECK(in_double_buffer_scope_);
+        air::Expr index = store->index;
+        if (use_double_buffer_) {
+          CHECK(e.stride.defined());
+          index = e.switch_write_var * e.stride + store->index;
+        }
+        Stmt transfer_store;
+        Expr dst = Call::make(store->value.type(), "&",
+                  {Load::make(store->value.type(), store->buffer_var,
+                  index, store->predicate)}, Call::Extern);
+        if (store->value.as<Load>()) {
+          Expr src = Call::make(store->value.type(), "&", {store->value}, Call::Extern);
+          transfer_store =
+              Evaluate::make(Call::make(Handle(), air::ir::intrinsic::tvm_memcpy_async, {dst, src}, Call::Intrinsic));
+        } else if (auto call = store->value.as<Call>()) {
+          Expr src = Call::make(store->value.type(), "&", {call->args[1]}, Call::Extern);
+          transfer_store =
+              Evaluate::make(Call::make(Handle(), air::ir::intrinsic::tvm_memcpy_async, {dst, src}, Call::Intrinsic));
+          Stmt zero_store = Store::make(op->buffer_var, call->args[2], index, op->predicate);
+          transfer_store = IfThenElse::make(call->args[0], transfer_store, zero_store);
+        }
+        return transfer_store;
+      }
+    }
+    return stmt;
+  }
+
+  Expr Mutate_(const Load* op, const Expr& e) final {
+    Expr expr = IRMutator::Mutate_(op, e);
+    if (const auto load = expr.as<Load>()) {
+      auto it = dbuffer_info_.find(load->buffer_var.get());
+      if ((use_double_buffer_ && it != dbuffer_info_.end())) {
+        const StorageEntry& e = it->second;
+        CHECK(e.stride.defined());
+        CHECK(e.switch_read_var.defined());
+        return Load::make(load->type, load->buffer_var, e.switch_read_var * e.stride + load->index, load->predicate);
+      }
+    }
+    return expr;
+  }
+
+  Expr Mutate_(const Variable* op, const Expr& e) final {
+    CHECK(!dbuffer_info_.count(op));
+    return e;
+  }
+
+ private:
+  Stmt MakeProducer(const AttrStmt* op, const Stmt& s) {
+    const VarExpr buffer = Downcast<VarExpr>(op->node);
+    CHECK_NE(loop_nest_.size(), 0U) << "Double buffer scope must be inside a loop";
+    auto it = dbuffer_info_.find(buffer.get());
+    if (it == dbuffer_info_.end()) {
+      LOG(WARNING) << "Skip double buffer scope " << op->node;
+      return Mutate(op->body);
+    }
+    StorageEntry& e = it->second;
+    e.loop = loop_nest_.back();
+    Expr zero = make_const(e.loop->loop_var.type(), 0);
+    Expr one = make_const(e.loop->loop_var.type(), 1);
+    Expr two = make_const(e.loop->loop_var.type(), 2);
+    Expr loop_shift = e.loop->loop_var + one;
+    e.switch_write_var = Var(e.loop->loop_var->name_hint + ".db", e.loop->loop_var.type());
+    e.switch_read_var = indexmod(e.loop->loop_var, two);
+    in_double_buffer_scope_ = true;
+    Stmt body = Mutate(op->body);
+    in_double_buffer_scope_ = false;
+    std::unordered_map<const Variable*, Expr> vmap;
+    vmap[e.loop->loop_var.get()] = zero;
+    if (use_double_buffer_) {
+      vmap[e.switch_write_var.get()] = zero;
+    }
+    loop_pre_[e.loop].emplace_back(Substitute(body, vmap));
+    vmap[e.loop->loop_var.get()] = loop_shift;
+    if (use_double_buffer_) {
+      vmap[e.switch_write_var.get()] = indexmod(loop_shift, two);
+    }
+    body = Substitute(body, vmap);
+    body = AttrStmt::make(buffer, air::ir::attr::double_buffer_write, 1, body);
+    body = IfThenElse::make(loop_shift < e.loop->extent, body);
+    return body;
+  }
+
+  Stmt MakeConsumer(const AttrStmt* op, const Stmt& s) {
+    Stmt body = Mutate(op->body);
+    body = AttrStmt::make(op->node, op->attr_key, op->value, body);
+    Stmt pipeline = Block::make(
+                      Evaluate::make(
+                        Call::make(Handle(), air::ir::intrinsic::tvm_producer_commit, {}, Call::Intrinsic)),
+                      Block::make(
+                        Evaluate::make(
+                          Call::make(Handle(), air::ir::intrinsic::tvm_consumer_wait, {IntImm::make(Int(32), 1)}, Call::Intrinsic)),
+                        Evaluate::make(
+                          Call::make(Int(32), "tvm_storage_sync", {StringImm::make("shared")}, Call::Intrinsic))
+                      ));
+    return Block::make(pipeline, body);
+  }
+  // Storage entry for those who need double buffering.
+  struct StorageEntry {
+    // The size of the buffer
+    Expr stride;
+    // The loop we need
+    const For* loop{nullptr};
+    // The switch variable.
+    VarExpr switch_write_var;
+    // The switch variable for reading.
+    Expr switch_read_var;
+    // The storage scope.
+    std::string scope;
+    // The storage data type
+    air::DataType type;
+    // The storage condition
+    Expr condition;
+  };
+  // Whether split loop
+  int32_t split_loop_;
+  // Whether use transfer buffer to replace the second shared buffer
+  bool use_double_buffer_{false};
+  // Whether we are inside double buffer scope.
+  bool in_double_buffer_scope_{false};
+  // The current loop nest
+  std::vector<const For*> loop_nest_;
+  // The allocs to be appended before the loop
+  std::unordered_map<const For*, std::vector<Stmt> > loop_allocs_;
+  // The stmt to be appended before the loop
+  std::unordered_map<const For*, std::vector<Stmt> > loop_pre_;
+  // The allocation size of the buffer
+  std::unordered_map<const Variable*, StorageEntry> dbuffer_info_;
+};
+
 Stmt InjectDoubleBuffer(Stmt stmt, int split_loop, bool use_double_shared) {
-  Stmt new_stmt = DoubleBufferInjector(split_loop, use_double_shared).Inject(stmt);
+  AmpereDetector detector;
+  detector.Visit(stmt);
+  Stmt new_stmt;
+  if (detector.is_ampere_) {
+    new_stmt = AsyncDoubleBufferInjector(split_loop, use_double_shared).Inject(stmt);
+  } else {
+    new_stmt = DoubleBufferInjector(split_loop, use_double_shared).Inject(stmt);
+  }
   new_stmt = ThreadGroupInjector().Inject(new_stmt);
   return new_stmt;
 }

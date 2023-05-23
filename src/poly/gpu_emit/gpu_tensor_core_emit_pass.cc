@@ -1489,7 +1489,7 @@ Stmt EmitForTensorCore(Stmt stmt, TensorCoreInfo &info, ScopInfo &scop_info) {
   // add tensor core plan two attr
   if (scop_info.user_config_.GetEnableTensorCore()) {
     if (scop_info.user_config_.GetEnableTensorCoreUsePoly()) {
-      stmt = AttrStmt::make(Expr(""), "pragma_tensor_core", StringImm::make(TENSOR_CORE_MODE_TWO), stmt);
+      stmt = AttrStmt::make(Expr(""), "pragma_tensor_core", StringImm::make(scop_info.user_config_.GetTensorCoreVersion()), stmt);
       stmt = AttrStmt::make(Expr("INFO"), "wmma_scope", StringImm::make(info.wmma_scope_), stmt);
     } else {
       stmt = AttrStmt::make(Expr(""), "pragma_tensor_core", StringImm::make(TENSOR_CORE_MODE_ONE), stmt);

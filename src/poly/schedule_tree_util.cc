@@ -298,6 +298,23 @@ std::string GetMarkerName(const isl::schedule_node &node, std::string find_name)
   return marker_name;
 }
 
+std::string GetFilterName(const isl::schedule_node &node, std::string find_name) {
+  std::string filter_name = "";
+  if (auto filter_node = node.as<isl::schedule_node_filter>()) {
+    isl::union_set uset = filter_node.get_filter();
+    std::vector<isl::set> vset;
+    uset.foreach_set([&vset](isl::set s) { vset.push_back(s); });
+    if (!vset.empty()) {
+      filter_name = vset[0].get_tuple_name();
+      if (filter_name.find(find_name) != std::string::npos) {
+        return filter_name;
+      }
+      filter_name = "";
+    }
+  }
+  return filter_name;
+}
+
 bool IsEqualNode(const isl::schedule_node node1, const isl::schedule_node node2) {
   auto node_ptr1 = node1.get();
   auto node_ptr2 = node2.get();
@@ -698,20 +715,23 @@ isl::union_set GetMappingFilterInfo(const isl::schedule_node node, MappingCfg *m
     }
 
     auto tmp_mapping_filter = GatherMappingsTo(node, cfg);
-    if (mapping_filter.is_empty()) {
-      mapping_filter = tmp_mapping_filter;
-    }
+    if (!tmp_mapping_filter.intersect(node.get_domain()).is_empty()) {
+      if (mapping_filter.is_empty()) {
+        mapping_filter = tmp_mapping_filter;
+      }
 
-    if (!tmp_mapping_filter.is_empty()) {
-      mapping_filter = mapping_filter.intersect(tmp_mapping_filter);
+      if (!tmp_mapping_filter.is_empty()) {
+        mapping_filter = mapping_filter.intersect(tmp_mapping_filter);
+      }
     }
   }
 
   return mapping_filter;
 }
 
-isl::union_set GatherMappingsTo(const isl::schedule_node &root, MappingCfg *mapping_cfg,
+isl::union_set GatherMappingsTo(const isl::schedule_node &node, MappingCfg *mapping_cfg,
                                 const std::unordered_set<std::string> &non_repeated_idx) {
+  auto root = node.root();
   auto domain_node = root.as<isl::schedule_node_domain>();
   auto domain = domain_node.domain();
   auto sch = root.get_schedule();
@@ -745,7 +765,7 @@ isl::union_set GatherMappingsTo(const isl::schedule_node &root, MappingCfg *mapp
       uset.foreach_set([&vset](isl::set s) { vset.push_back(s); });
       if (!vset.empty()) {
         auto filter_name = vset[0].get_tuple_name();
-        if (filter_name == READ_ID_NAME || filter_name == WRITE_ID_NAME) {
+        if (filter_name == READ_ID_NAME || filter_name == WRITE_ID_NAME || filter_name == PAD_FUSED_READ_ID_NAME) {
           continue;
         }
       }
@@ -789,7 +809,7 @@ std::vector<isl::schedule_node> CollectMarkNode(const isl::schedule_node &tree, 
 
 std::unordered_map<std::string, std::string> GetMatmulTensorsName(ScopInfo &scop_info) {
   std::unordered_map<std::string, std::string> tensors;
-  if (!scop_info.user_config_.GetEnableMatmul() && !scop_info.user_config_.GetEnableConv2dDirect()) {
+  if (!scop_info.user_config_.GetEnableMatmul() && !scop_info.user_config_.GetEnableConv2dDirect() && !scop_info.user_config_.GetEnableDepthwiseConv2d()) {
     return tensors;
   }
   std::unordered_map<std::string, std::string> matmul_map = scop_info.analysis_result_.GetMatrixMatmulMap();
@@ -823,6 +843,8 @@ std::string GetTensorMark(const std::string &item, ScopInfo &scop_info) {
     tensor_mark = TENSOR_B;
   } else if (item_tensor_name == tensors[MATRIX_C]) {
     tensor_mark = TENSOR_C;
+  } else if (scop_info.user_config_.GetEnableTensorCoreFusion()) {
+    tensor_mark = TENSOR_EPILOGUE;
   }
   return tensor_mark;
 }
@@ -1044,6 +1066,20 @@ isl::schedule_node GetMarkerNode(const isl::schedule_node &orig_node, const std:
     if (!GetMarkerName(each_node, marker_name).empty()) {
       node = each_node;
       return false;
+    }
+    return true;
+  });
+  return node;
+}
+
+isl::schedule_node GetFilterNode(const isl::schedule_node &orig_node, const std::string &filter_name) {
+  auto node = orig_node;
+  orig_node.foreach_descendant_top_down([&node, filter_name](const isl::schedule_node &each_node) -> bool {
+    if (auto filter_node = each_node.as<isl::schedule_node_filter>()) {
+      if (!GetFilterName(filter_node, filter_name).empty()) {
+        node = filter_node;
+        return false;
+      }
     }
     return true;
   });

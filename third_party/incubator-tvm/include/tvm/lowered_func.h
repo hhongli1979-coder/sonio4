@@ -96,6 +96,7 @@ class LoweredFuncNode : public ir::FunctionBaseNode {
    * to corresponding API specific kernel launchs or function calls.
    */
   Array<IterVar> thread_axis;
+  int shared_mem_size;
   /*! \brief workspace used by the function
    *   The workspace refers to the extra global memory needed,
    *   inputs and outputs memory not included.
@@ -142,6 +143,7 @@ class LoweredFuncNode : public ir::FunctionBaseNode {
     v->Visit("is_packed_func", &is_packed_func);
     v->Visit("is_restricted", &is_restricted);
     v->Visit("body", &body);
+    v->Visit("shared_mem_size", &shared_mem_size);
   }
 
   static constexpr const char* _type_key = "LoweredFunc";

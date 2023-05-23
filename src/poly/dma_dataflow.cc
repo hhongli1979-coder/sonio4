@@ -80,6 +80,18 @@ std::shared_ptr<TensorFootprintCluster> BufferDefInfo::GetFootPrintClusterGPU(co
   return nullptr;
 }
 
+std::shared_ptr<TensorFootprintCluster> BufferDefInfo::GetFootPrintClusterTensorCoreFusion(
+  const isl::schedule_node &filter_node) {
+  for (const auto &key : footprint_cluster_map) {
+    if (key.first.isa<isl::schedule_node_filter>() && filter_node.isa<isl::schedule_node_filter>()) {
+      isl::union_map umap1 = LocalSchedule(key.first);
+      isl::union_map umap2 = LocalSchedule(filter_node);
+      if (umap1.is_equal(umap2)) return key.second;
+    }
+  }
+  return nullptr;
+}
+
 std::vector<size_t> BufferDefInfo::TensorSize(const isl::schedule_node &mark_node) {
   std::vector<size_t> res;
   /********************************************

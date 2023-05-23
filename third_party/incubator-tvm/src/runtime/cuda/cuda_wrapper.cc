@@ -97,6 +97,7 @@ bool CudaWrapper::LoadCudart() {
   LOAD_FUNCTION_PTR(cudaEventRecord);
   LOAD_FUNCTION_PTR(cudaStreamWaitEvent);
   LOAD_FUNCTION_PTR(cudaLaunchKernel);
+  LOAD_FUNCTION_PTR(cudaFuncSetAttribute);
   LOAD_FUNCTION_PTR(cudaGetErrorString);
   return true;
 }
@@ -117,7 +118,9 @@ bool CudaWrapper::LoadCuda() {
   LOAD_FUNCTION_PTR(cuMemsetD32_v2);
   LOAD_FUNCTION_PTR(cuModuleGetGlobal_v2);
   LOAD_FUNCTION_PTR(cuLaunchKernel);
+  LOAD_FUNCTION_PTR(cuFuncSetAttribute);
   LOAD_FUNCTION_PTR(cuGetErrorName);
+  LOAD_FUNCTION_PTR(cuGetErrorString);
   return true;
 }
 
@@ -251,6 +254,12 @@ __host__ cudaError_t CUDARTAPI cudaLaunchKernel(const void *function, dim3 grid,
   return func(function, grid, block, args, shared_mem, stream);
 }
 
+__host__ cudaError_t CUDARTAPI cudaFuncSetAttribute(const void *function, enum cudaFuncAttribute kind, int shared_size) {
+  auto func = air::runtime::CudaWrapper::GetInstance()->cudaFuncSetAttribute;
+  CHECK_NOTNULL(func);
+  return func(function, kind, shared_size);
+}
+
 __host__ __cudart_builtin__ const char* CUDARTAPI cudaGetErrorString(cudaError_t error) {
   auto func = air::runtime::CudaWrapper::GetInstance()->cudaGetErrorString;
   CHECK_NOTNULL(func);
@@ -308,8 +317,20 @@ CUresult CUDAAPI cuLaunchKernel(CUfunction f, unsigned int grid_x, unsigned int 
   return func(f, grid_x, grid_y, grid_z, block_x, block_y, block_z, shared_size, stream, params, extra);
 }
 
+CUresult CUDAAPI cuFuncSetAttribute(CUfunction f, CUfunction_attribute kind, int shared_size) {
+  auto func = air::runtime::CudaWrapper::GetInstance()->cuFuncSetAttribute;
+  CHECK_NOTNULL(func);
+  return func(f, kind, shared_size);
+}
+
 CUresult CUDAAPI cuGetErrorName(CUresult error, const char **str) {
   auto func = air::runtime::CudaWrapper::GetInstance()->cuGetErrorName;
+  CHECK_NOTNULL(func);
+  return func(error, str);
+}
+
+CUresult CUDAAPI cuGetErrorString(CUresult error, const char **str) {
+  auto func = air::runtime::CudaWrapper::GetInstance()->cuGetErrorString;
   CHECK_NOTNULL(func);
   return func(error, str);
 }

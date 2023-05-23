@@ -36,6 +36,7 @@ namespace runtime {
 
 /*! \brief Maximum number of GPU supported in CUDAModule */
 static constexpr const int kMaxNumGPUs = 32;
+static constexpr const int DEFAULT_MAX_SHARED_MEMORY = 48*1024;
 
 /*!
  * \brief create a cuda module from data.

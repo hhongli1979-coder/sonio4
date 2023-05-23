@@ -75,9 +75,12 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemory() {
     int number = static_cast<int>(node.n_children());
     for (int i = 0, current_band_index = 0; i < number; ++i) {
       auto promotion_node = node.child(i).child(0);
-      if (!IsContainBandNode(promotion_node)) {
+      if (!IsContainBandNode(promotion_node) ||
+          !GetMarkerName(promotion_node, SKIP_MARKER).empty()) {
         continue;
       }
+
+      promotion_node = GetOuterBand(promotion_node);
 
       mark_names_.clear();
       band_index_ = current_band_index;
@@ -118,7 +121,17 @@ void RegisterMemoryManager::CreateClusterForOperator(const isl::schedule_node &n
 
     mark_names_.emplace(PROMOTE_SHARED_TO_REGISTER_AB);
     mark_names_.emplace(c_mark);
+    if (scop_info_.user_config_.GetEnableTensorCoreFusion()) {
+      mark_names_.emplace(PROMOTE_GLOBAL_TO_REGISTER);
+    }
 
+    create_cluster.CreateClusterListForGemm(node, mark_names_);
+  } else if (scop_info_.user_config_.GetEnableDepthwiseConv2d()) {
+    std::string local_tensor_c = GetMatmulTensorsName(scop_info_)[MATRIX_C];
+    SetPromotedWriteNameForGemm(local_tensor_c);
+
+    auto config_shared_tensors = scop_info_.user_config_.GetSharedTensors();
+    mark_names_.emplace(PROMOTE_GLOBAL_TO_REGISTER_C);
     create_cluster.CreateClusterListForGemm(node, mark_names_);
   } else {
     if (enable_vectorization) {
@@ -128,7 +141,7 @@ void RegisterMemoryManager::CreateClusterForOperator(const isl::schedule_node &n
     create_cluster.CreateClusterListForElementWise(node, mark_names_);
   }
 
-  if (create_cluster.need_start_ && enable_vectorization) {
+  if (create_cluster.need_start_ && enable_vectorization && !scop_info_.user_config_.GetEnableDepthwiseConv2d()) {
     scop_info_.user_config_.SetEnableVectorization(false);
     scop_info_.analysis_result_.SetRestartPassName(RestartPassName::ANALYZE_SCHEDULE);
   }
@@ -146,9 +159,24 @@ isl::schedule_node RegisterMemoryManager::InsertMarkerForEmit(const isl::schedul
       marker_name = PROMOTE_REGISTER_TO_SHARED;
     }
     PromoteMarkerInfo write_info;
+    if (scop_info_.user_config_.GetEnableTensorCoreFusion()) {
+      write_info.markers = {SKIP_MARKER};
+      filter_marker_map[WRITE_ID_NAME] = write_info;
+    }
     write_info.markers = {marker_name};
     filter_marker_map[write_name_] = write_info;
     node = InsertMarkerForPromotedNode(node, filter_marker_map);
+    if (scop_info_.user_config_.GetEnableTensorCoreFusion()) {
+      size_t start_depth = node.get_tree_depth();
+      node = GetFilterNode(node, GML_WRITE_ID_NAME).parent();
+      filter_marker_map.clear();
+      write_info.markers = {FOR_VECTORIZED};
+      filter_marker_map[GML_WRITE_ID_NAME] = write_info;
+      filter_marker_map[GML_READ_ID_NAME] = write_info;
+      filter_marker_map[SHARED_READ_ID_NAME] = write_info;
+      node = InsertMarkerForPromotedNode(node, filter_marker_map);
+      node = node.ancestor(node.get_tree_depth() - start_depth);
+    }
   } else if (current_outer_bn_->enable_vectorization) {
     PromoteMarkerInfo read_write_info;
     read_write_info.markers = {FOR_VECTORIZED};
@@ -173,6 +201,12 @@ isl::schedule_node RegisterMemoryManager::HoistClusters(const isl::schedule_node
     }
 
     auto fp_cluster = buffer_info.GetFootPrintClusterGPU(node);
+
+    if (scop_info_.user_config_.GetEnableTensorCoreFusion() &&
+        buffer_info.mark_tag == node.child(0).as<isl::schedule_node_mark>().get_id().get_name() &&
+        buffer_info.mark_tag == PROMOTE_SHARED_TO_REGISTER_C) {
+      fp_cluster = buffer_info.GetFootPrintClusterTensorCoreFusion(node);
+    }
 
     if (fp_cluster == nullptr || !fp_cluster->foot_print_.box.is_valid()) {
       continue;
@@ -199,6 +233,9 @@ isl::schedule_node RegisterMemoryManager::HoistClusters(const isl::schedule_node
           if (!GetMarkerName(res_node.child(0), PROMOTE_SHARED_TO_REGISTER_C).empty()) {
             res_node = res_node.child(0).del();
             res_node = res_node.parent();
+            if (scop_info_.user_config_.GetEnableTensorCoreFusion()) {
+              res_node = res_node.parent().parent().parent().parent().parent();
+            }
           }
           res_node = PlaceInnerDataCopyBelow(scop_info_, res_node, *fp_cluster, *src_fp_cluster, tensor_id,
                                              dst_tensor_id, tensor_id, sch_map);
@@ -363,11 +400,11 @@ isl::multi_val RegisterMemoryManager::GetRealTileSizeVal(const isl::schedule_nod
   bool need_reverse = false;
   if (matrix_name == MATRIX_B) {
     need_reverse = (matrix_major == ROW_MAJOR) ? true : false;
-    tile_size_number.emplace_back(m);
+    tile_size_number.emplace_back(n);
     tile_size_number.emplace_back(k);
   } else if (matrix_name == MATRIX_A) {
     need_reverse = (matrix_major == COL_MAJOR) ? true : false;
-    tile_size_number.emplace_back(n);
+    tile_size_number.emplace_back(m);
     tile_size_number.emplace_back(k);
   } else {
     tile_size_number.emplace_back(m);

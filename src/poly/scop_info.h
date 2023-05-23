@@ -38,6 +38,9 @@ constexpr auto kReadSuffix = "read";
 constexpr auto kWriteSuffix = "write";
 constexpr auto kIterNamePrefix = "cc";
 constexpr auto kGemmIterNamePrefix = "ee";
+constexpr auto TENSOR_CORE_MODE_ONE = "1";
+constexpr auto TENSOR_CORE_MODE_TWO = "2";
+constexpr auto TENSOR_CORE_MODE_THREE = "3";
 
 using VarNames = std::vector<std::string>;
 
@@ -451,6 +454,9 @@ class UserConfig {
   }
   void SetEnableTensorCore(bool enable_tensor_core) { enable_tensor_core_ = enable_matmul_ && enable_tensor_core; }
 
+  std::string GetTensorCoreVersion() { return tensor_core_version_; }
+  void SetTensorCoreVersion(std::string version) { tensor_core_version_ = version; }
+
   bool GetEnableEmitCore() { return pragma_enable_emit_core_; }
   void SetEnableEmitCore(bool pragma_enable_emit_core) { pragma_enable_emit_core_ = pragma_enable_emit_core; }
 
@@ -462,11 +468,20 @@ class UserConfig {
     enable_tensor_core_use_poly_ = enable_tensor_core_ && enable_tensor_core_use_poly;
   }
 
+  bool GetEnableTensorCoreFusion() { return enable_tensor_core_fusion_; }
+  void SetEnableTensorCoreFusion(bool enable_tensor_core_fusion) { enable_tensor_core_fusion_ = enable_tensor_core_fusion; }
+
   bool GetEnableConvTensorCore() { return enable_conv_tensor_core_; }
   void SetEnableConvTensorCore(bool enable_conv_tensor_core) { enable_conv_tensor_core_ = enable_conv_tensor_core; }
 
+  bool GetEnablePaddingFusion() { return enable_padding_fusion_; }
+  void SetEnablePaddingFusion(bool enable_padding_fusion) { enable_padding_fusion_ = enable_padding_fusion; }
+
   bool GetEnableConv2dDirect() { return enable_conv2d_direct_; }
   void SetEnableConv2dDirect(bool enable_conv2d_direct) { enable_conv2d_direct_ = enable_conv2d_direct; }
+
+  bool GetEnableDepthwiseConv2d() { return enable_depthwise_conv_; }
+  void SetEnableDepthwiseConv2d(bool enable_depthwise_conv) { enable_depthwise_conv_ = enable_depthwise_conv; }
 
   bool GetEnableOneDimThread() { return enable_one_dim_thread_; }
   void SetEnableOneDimThread(bool enable_one_dim_thread) { enable_one_dim_thread_ = enable_one_dim_thread; }
@@ -625,6 +640,9 @@ class UserConfig {
     ParseBoolAttr(attrs, "pragma_enable_tensor_core", &enable_tensor_core_);
     ParseBoolAttr(attrs, "pragma_enable_emit_core", &pragma_enable_emit_core_);
     ParseBoolAttr(attrs, "pragma_enable_conv_tensor_core", &enable_conv_tensor_core_);
+    ParseBoolAttr(attrs, "pragma_enable_depthwise_conv", &enable_depthwise_conv_);
+    ParseBoolAttr(attrs, "pragma_enable_padding_fusion", &enable_padding_fusion_);
+    ParseBoolAttr(attrs, "pragma_enable_tensor_core_fusion", &enable_tensor_core_fusion_);
     ParseBoolAttr(attrs, "enable_tensor_core_use_poly", &enable_tensor_core_use_poly_);
     ParseBoolAttr(attrs, "enable_akg_reduce_lib", &enable_akg_reduce_lib_);
     ParseBoolAttr(attrs, "has_tot_ops", &has_tot_ops_);
@@ -750,11 +768,15 @@ class UserConfig {
   // tensor_core config
   bool enable_matmul_{false};
   bool enable_tensor_core_{false};
+  bool enable_tensor_core_fusion_{false};
   bool pragma_enable_emit_core_{true};
   bool enable_tensor_core_use_poly_{false};
+  std::string tensor_core_version_{TENSOR_CORE_MODE_TWO};
   // conv config
   bool enable_conv_tensor_core_{false};
   bool enable_conv2d_direct_{false};
+  bool enable_depthwise_conv_{false};
+  bool enable_padding_fusion_{false};
   // lib config
   bool enable_akg_reduce_lib_{true};
   // tensor of tensor config
@@ -963,6 +985,11 @@ constexpr auto AT_CALL = "CALL";
 constexpr auto AT_COUNT = "COUNT";
 constexpr auto AT_PARTIAL_ELEM = "PARTIAL_ELEM";
 constexpr auto AT_HEAVY_ELTWISE = "HEAVY_ELTWISE";
+
+constexpr auto COMPUTE_70 = 70;
+constexpr auto COMPUTE_75 = 75;
+constexpr auto COMPUTE_80 = 80;
+constexpr auto COMPUTE_86 = 86;
 
 enum class TileType {
   C0 = 0,
@@ -1626,7 +1653,7 @@ class ScopInfo {
                                 const std::vector<std::pair<isl::id, isl::id>> &write_stmts) const;
   void CollectConditionalWritePromotions();
   void AddPartitionInfoToData(const std::vector<std::vector<int>> &partition_info);
-  std::string GetIslReadName(const isl::id &cluster_id);
+  std::string GetIslReadName(const isl::id &cluster_id, bool need_padding_fusion = false);
   std::string GetIslWriteName(const isl::id &cluster_id);
   std::set<std::string> GetInitPromotedTensor();
   std::set<std::string> GetTempPromotedTensor();

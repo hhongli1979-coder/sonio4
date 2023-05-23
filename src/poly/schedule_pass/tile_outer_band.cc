@@ -17,6 +17,7 @@
 #include <iostream>
 #include "tile_outer_band.h"
 #include "build_module.h"
+#include "separate_epilogue.h"
 #include "poly/scop.h"
 #include "poly/schedule_tree_util.h"
 #include "poly/schedule_pass/transfer_stmt.h"
@@ -179,6 +180,12 @@ isl::schedule_node TileOuterBand::ReverseTraverseChild(isl::schedule_node node,
       if (!IsContainBandNode(node.child(i).child(0)) && scop_info_.user_config_.GetTarget() != TARGET_CCE) {
         continue;
       }
+
+      if (scop_info_.user_config_.GetTarget() == TARGET_CUDA &&
+          !GetMarkerName(node.child(i).child(0), SKIP_MARKER).empty()) {
+        continue;
+      }
+
       tile_sizes_ = cur_band_index_ < tiles_.size() ? tiles_[cur_band_index_].dim_infos : tiles_[0].dim_infos;
       node = node.child(i).map_descendant_bottom_up(f);
       node = node.parent();
@@ -917,8 +924,10 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCuda(isl::schedule_node nod
     node = InsertEmptyPermutableBand(node);
   }
 
-  // tile matmul operator
-  if (scop_info_.user_config_.GetEnableMatmul()) {
+  if (scop_info_.user_config_.GetEnableDepthwiseConv2d()) {
+    return TileDepthwiseOperatorForCuda(node);
+  } else if (scop_info_.user_config_.GetEnableMatmul()) {
+    // tile matmul operator
     return TileMatmulOperatorForCuda(node);
   } else {
     return TileElementWiseForCuda(node);
@@ -1032,7 +1041,8 @@ isl::multi_val TileOuterBand::GetMappedTileSize(const isl::schedule_node &orig_n
 
 isl::schedule_node TileOuterBand::TileThreadAndBlockConfig(const isl::schedule_node &orig_node,
                                                            const bool is_block_mapping) {
-  if (is_sequence_node_ && is_block_mapping) {
+  if (is_sequence_node_ && is_block_mapping &&
+      !scop_info_.user_config_.GetEnablePaddingFusion()) {
     return orig_node;
   }
 
@@ -1090,6 +1100,10 @@ isl::schedule_node TileOuterBand::TileMatmulOperatorForCuda(const isl::schedule_
 
   // split the k axis
   tile_node = band_node.split(count_coincident);
+  if (scop_info_.user_config_.GetEnableTensorCoreFusion()) {
+    EpilogueSeparate epilogue_separate(scop_info_);
+    tile_node = epilogue_separate.Run(tile_node);
+  }
   tile_node = InsertPromoteMarker(tile_node);
 
   if (scop_info_.user_config_.GetEnableTensorCoreUsePoly()) {
@@ -1127,6 +1141,38 @@ isl::schedule_node TileOuterBand::TileMatmulOperatorForCuda(const isl::schedule_
       tile_node = tile_node.insert_mark(KH_KW_MARKER);
     }
   }
+
+  tile_node = tile_node.ancestor(tile_node.get_tree_depth() - start_depth);
+  return tile_node;
+}
+
+isl::schedule_node TileOuterBand::TileDepthwiseOperatorForCuda(const isl::schedule_node &node) {
+  auto tile_node = node;
+  size_t start_depth = tile_node.get_tree_depth();
+
+  tile_node = TileThreadAndBlockConfig(tile_node, true);
+  tile_node = TileBand(tile_node, GetTileSizeOfLevelForCuda(tile_node, TileType::C1));
+
+  isl::schedule_node_band band_node = tile_node.as<isl::schedule_node_band>();
+  size_t count_coincident = 0;
+  for (size_t i = 0; i < band_node.n_member(); ++i) {
+    if (!band_node.member_get_coincident(i)) {
+      break;
+    }
+    ++count_coincident;
+  }
+
+  // split the rh axis
+  tile_node = band_node.split(count_coincident);
+  tile_node = InsertPromoteMarker(tile_node);
+  tile_node = tile_node.child(0);
+  // split the rh axis
+  tile_node = tile_node.as<isl::schedule_node_band>().split(count_coincident);
+  // The last tiling of tensor_core is to calculate the size of fragment.
+  tile_node = TileBand(tile_node, GetTileSizeOfLevelForCuda(tile_node, TileType::C0));
+  tile_node = tile_node.child(0);
+
+  tile_node = TileThreadAndBlockConfig(tile_node);
 
   tile_node = tile_node.ancestor(tile_node.get_tree_depth() - start_depth);
   return tile_node;

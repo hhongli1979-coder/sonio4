@@ -183,7 +183,16 @@ std::string CodeGenCUDA::Finish() {
 
   if (need_mma_h_) {
     if (wmma_scope == "akg") {
-      decl_stream << "#include \"akg_mma_lib/wmma.hpp\"\n";
+      const int version = (*air::runtime::Registry::Get("tvm_callback_compute_version"))();
+      switch (version) {
+          case COMPUTE_80:
+          case COMPUTE_86:
+            decl_stream << "#include \"akg_mma_lib/wmma_ampere.hpp\"\n";
+            break;
+          default:
+            decl_stream << "#include \"akg_mma_lib/wmma.hpp\"\n";
+            break;
+      }
     } else{
       decl_stream << "#include <mma.h>\n";
     }
@@ -620,6 +629,18 @@ void CodeGenCUDA::VisitExpr_(const Call *op, std::ostream& os) {
       }
       os << ", " << op->args[4] << ")";
     }
+  } else if (op->is_intrinsic(intrinsic::tvm_producer_commit)) {
+    os << wmma_scope << "::wmma::producer_commit()";
+  } else if (op->is_intrinsic(intrinsic::tvm_consumer_wait)) {
+    os << wmma_scope << "::wmma::consumer_wait<";
+    this->PrintExpr(op->args[0], os);
+    os << ">()";
+  } else if (op->is_intrinsic(intrinsic::tvm_memcpy_async)) {
+    os << wmma_scope << "::wmma::memcpy_async(";
+    this->PrintExpr(op->args[0], os);
+    os << ", ";
+    this->PrintExpr(op->args[1], os);
+    os << ")";
   } else if ((op->call_type == Call::Extern) || (op->call_type == Call::PureExtern)) {
     if (op->name == "&") {
       CHECK_EQ(op->args.size(), 1);
@@ -833,7 +854,7 @@ void CodeGenCUDA::VisitStmt_(const AttrStmt* op) {
     need_reduce_lib_ = true;
   } else if (op->attr_key == "pragma_tensor_core") {
     CHECK(op->value.as<StringImm>());
-    if (op->value.as<StringImm>()->value == "2") {
+    if (op->value.as<StringImm>()->value == "2" || op->value.as<StringImm>()->value == "3") {
       is_scheme_two_ = true;
     }
   } else if (op->attr_key == "total_shared_memory") {
@@ -876,6 +897,7 @@ void CodeGenCUDA::VisitStmt_(const Allocate* op) {
     stream << "// ";
   }
   std::string vid = AllocVarID(op->buffer_var.get());
+  bool is_shared = false;
   if (op->new_expr.defined()) {
     // Prefer global static allocation for the program
     CHECK_EQ(op->free_function, "nop");
@@ -920,12 +942,37 @@ void CodeGenCUDA::VisitStmt_(const Allocate* op) {
       constant_size = GetWmmaFragmentSize(scope, buffer, constant_size);
       PrintWmmaScope(scope, op->type, buffer, stream);
     } else {
-      PrintStorageScope(scope, stream);
-      stream << ' ';
-      PrintType(op->type, stream);
+      // for case (16, 32)x(16, 32) matmul, we'll not enable double buffering, thus we cannot fuse two shared memory buffer
+      if (scope == "shared") {
+        is_shared = true;
+        int prev_size = 0;
+        if (dynamic_shared_mem_sizes_.size() == 0) {
+          stream << "extern __shared__ ";
+          PrintType(op->type, stream);
+          stream << " dynamic_shared[];\n";
+        } else {
+          prev_size = dynamic_shared_mem_sizes_[dynamic_shared_mem_sizes_.size() - 1];
+        }
+        dynamic_shared_mem_sizes_.push_back(prev_size + constant_size);
+      } else {
+        PrintStorageScope(scope, stream);
+        stream << ' ';
+        PrintType(op->type, stream);
+      }
     }
-    stream << ' '<< vid << '['
+    if (is_shared) {
+      if (dynamic_shared_mem_sizes_.size() == 1) {
+        this->PrintIndent();
+        PrintType(op->type, stream);
+        stream << "* " << vid << " = dynamic_shared;\n";
+      } else {
+        PrintType(op->type, stream);
+        stream << "* " << vid << " = &dynamic_shared[" << dynamic_shared_mem_sizes_[dynamic_shared_mem_sizes_.size() - 2] << "];\n";
+      }
+    } else {
+      stream << ' '<< vid << '['
            << constant_size << "];\n";
+    }
   }
   RegisterHandleType(op->buffer_var.get(), op->type);
   this->PrintStmt(op->body);
@@ -977,9 +1024,18 @@ void CodeGenCUDA::VisitExpr_(const Broadcast* op, std::ostream& os) {   // NOLIN
   os << "make_";
   PrintType(op->type, os);
   os << '(';
-  for (int i = 0; i < op->lanes; ++i) {
-    if (i != 0) os << ", ";
-    os << v;
+  // originally float16x8(0) will generate make_float4(__float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f))
+  if (op->type.is_float() && (op->type.bits() == 16) &&
+      op->value.as<FloatImm>() && op->value.as<FloatImm>()->value == 0.0 && (op->lanes == 8)) {
+    for (int i = 0; i < 4; ++i) {
+      if (i != 0) os << ", ";
+      os << std::scientific << op->value.as<FloatImm>()->value << 'f';
+    }
+  } else {
+    for (int i = 0; i < op->lanes; ++i) {
+      if (i != 0) os << ", ";
+      os << v;
+    }
   }
   os << ')';
 }

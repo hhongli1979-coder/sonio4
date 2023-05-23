@@ -92,6 +92,11 @@ constexpr auto ORIGIN_REDUCE_LIB = "origin";
 constexpr auto PARIS_REDUCE_LIB = "paris";
 constexpr auto STANDARD_NORMAL = "StandardNormal";
 
+constexpr auto COMPUTE_70 = 70;
+constexpr auto COMPUTE_75 = 75;
+constexpr auto COMPUTE_80 = 80;
+constexpr auto COMPUTE_86 = 86;
+
 class CodeGenCUDA final : public CodeGenC {
  public:
   CodeGenCUDA();

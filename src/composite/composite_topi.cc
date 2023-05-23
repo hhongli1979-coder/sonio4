@@ -261,6 +261,16 @@ TVM_REGISTER_GLOBAL("TensorAdd").set_body([](TVMArgs args, TVMRetValue *rv) {
   TOPI_TWO_INPUTS_CALL(args, rv, topi::add);
 });
 
+TVM_REGISTER_GLOBAL("Relu").set_body([](TVMArgs args, TVMRetValue *rv) {
+  auto call = [](const Tensor &tensor) {
+    std::string name = "T_relu_" + tensor->op->name;
+    // Do not use topi::tanh here, since it expands the tanh with `fast_tanh_float` for fp32 tensors.
+    return air::compute(
+      tensor->shape, [&](const Array<Var> &i) { return topi::maximum(tensor(i), make_const(tensor->dtype, 0)); }, name, "elemwise");
+  };
+  TOPI_ONE_INPUT_CALL(args, rv, call);
+});
+
 TVM_REGISTER_GLOBAL("Add").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_TWO_INPUTS_CALL(args, rv, topi::add); });
 
 TVM_REGISTER_GLOBAL("RealDiv").set_body([](TVMArgs args, TVMRetValue *rv) {

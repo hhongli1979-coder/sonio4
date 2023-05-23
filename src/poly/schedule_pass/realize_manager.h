@@ -36,7 +36,7 @@ class RealizeManager : public SchedulePass {
  private:
   PassInfo &pass_info_;
   ScopInfo &scop_info_;
-  std::set<std::string> names_set_{};
+  std::set<std::pair<std::string, std::string>> names_set_{};
 
   isl::id GetRealizeId(const isl::schedule_node &node, const std::string &tensor_name);
 

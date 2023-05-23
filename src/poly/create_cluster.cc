@@ -129,6 +129,13 @@ void CreateCluster::RecordPromotedTensorInfo(const isl::schedule_node &orig_node
         continue;
       }
 
+      if (scop_info_.user_config_.GetEnableTensorCoreFusion() &&
+          mark_name == PROMOTE_GLOBAL_TO_REGISTER &&
+          GetMatmulTensorsName(scop_info_)[MATRIX_C] == promoted_id.get_name()) {
+        CHECK(promoted_info.footprints_cluster->tensor_foot_prints.size() == 1)
+        << "epilogue elementwise ops should only read from conv/matmul's result once";
+        promoted_info.footprints_cluster->tensor_foot_prints[0]->need_dma = true;
+      }
       promoted_info.footprint_cluster_map.emplace_back(std::make_pair(tree, promoted_info.footprints_cluster));
       scop_info_.analysis_result_.buffer_def_infos_.push_back(promoted_info);
     }
@@ -223,14 +230,13 @@ bool SharedCreateCluster::CheckPromotion(const isl::schedule_node &current_node,
 }
 
 isl::union_map SharedCreateCluster::GetPartialSchedule(const isl::schedule_node &node) {
-  auto root_node = node.root();
   CHECK(!IsAncestorMapToThread(node)) << "shared memory promotion cannot below thread_marker.";
   auto block_cfg = scop_info_.user_config_.GetBlockConfig();
   CHECK(block_cfg != nullptr) << "block config is null";
   auto replace_cfg = scop_info_.user_config_.GetReplaceConfig();
   MappingStrategyAxisMap mapping_strategy = scop_info_.user_config_.GetOuterMappingStrategy(band_index_);
   std::unordered_set<std::string> non_repeated_idx = GetNonRepeatedIdx(mapping_strategy);
-  auto mapping_filter_info = GetMappingFilterInfo(root_node, block_cfg, replace_cfg, non_repeated_idx);
+  auto mapping_filter_info = GetMappingFilterInfo(node, block_cfg, replace_cfg, non_repeated_idx);
 
   auto partial_sched = LocalSchedule(node);
   if (!mapping_filter_info.is_empty()) {
@@ -302,6 +308,27 @@ void SharedCreateCluster::CreateClusterListForElementWise(const isl::schedule_no
   }
 }
 
+void SharedCreateCluster::CreateClusterListForDepthwiseConv(const isl::schedule_node &node,
+                                                   const std::unordered_set<std::string> &mark_names) {
+  auto configed_tensors = scop_info_.user_config_.GetSharedTensors();
+  // Initialize the promoted types of all tensors.
+  RecordInitPromotedTensorType(configed_tensors);
+  // Modify promoted type of tensor A/B/C for gemm operator.
+  RecordGemmTensors();
+
+  std::unordered_set<std::string> tensor_set;
+  for (const auto &mark_name : mark_names) {
+    if (mark_name == PROMOTE_GLOBAL_TO_SHARED_AB) {
+      tensor_set.emplace(TENSOR_B);
+    } else {
+      continue;
+    }
+    // Promote the specific tensor at the corresponding marker position.
+    PromotedTensor current_tensors = GetCurrentMarkerTensorsForGemm(tensor_set);
+    RecordPromotedTensorInfo(node, mark_name, current_tensors);
+  }
+}
+
 void SharedCreateCluster::CreateClusterListForPartialElementWise(const isl::schedule_node &node,
                                                                  const std::unordered_set<std::string> &mark_names) {
   auto configed_tensors = scop_info_.user_config_.GetSharedTensors();
@@ -369,20 +396,19 @@ void SharedCreateCluster::RecordReduceTensors() {
  * Register Create Cluster
  *********************************************/
 isl::union_map RegisterCreateCluster::GetPartialSchedule(const isl::schedule_node &node) {
-  auto root_node = node.root();
   auto block_cfg = scop_info_.user_config_.GetBlockConfig();
   CHECK(block_cfg != nullptr) << "block config is null";
   auto replace_cfg = scop_info_.user_config_.GetReplaceConfig();
   MappingStrategyAxisMap mapping_strategy = scop_info_.user_config_.GetOuterMappingStrategy(band_index_);
   std::unordered_set<std::string> non_repeated_idx = GetNonRepeatedIdx(mapping_strategy);
-  auto block_mapping = GetMappingFilterInfo(root_node, block_cfg, replace_cfg, non_repeated_idx);
+  auto block_mapping = GetMappingFilterInfo(node, block_cfg, replace_cfg, non_repeated_idx);
 
   auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
   CHECK(thread_cfg != nullptr) << "thread config is null";
   auto thread_mapping = isl::union_set::empty(block_mapping.ctx());
   mapping_strategy = scop_info_.user_config_.GetInnerMappingStrategy(band_index_);
   non_repeated_idx = GetNonRepeatedIdx(mapping_strategy);
-  thread_mapping = GetMappingFilterInfo(root_node, thread_cfg, replace_cfg, non_repeated_idx);
+  thread_mapping = GetMappingFilterInfo(node, thread_cfg, replace_cfg, non_repeated_idx);
 
   auto partial_sched = LocalSchedule(node);
   if (!thread_mapping.is_empty() && !block_mapping.is_empty()) {
@@ -481,6 +507,15 @@ BufferDefInfo RegisterCreateCluster::GetPromotedInfo(const isl::id &promoted_id,
     dst_tensor_id = GetGpuIndexDstId(GpuMemType::LOCAL, promoted_id, band_index_);
   }
 
+  // here we need to tell the difference between output tensor in backbone and input tensor in epilogue
+  // actually they share the same content. However, for example, conv_local in backbone may be of [16, 1, 1 64],
+  // while conv_local in epilogue is of [8], so we should regard them as two buffers in buffer_def_infos_, or some
+  // problems will occur in dma_inject when promoting
+  if (scop_info_.user_config_.GetEnableTensorCoreFusion() && mark_name == PROMOTE_GLOBAL_TO_REGISTER
+      && promoted_id.name() == scop_info_.analysis_result_.GetMatrixName(MATRIX_C)) {
+    dst_tensor_id = isl::id(dst_tensor_id.ctx(), EPILOGUE_PREFIX + dst_tensor_id.name());
+  }
+
   std::vector<size_t> buffer_sizes;
   std::vector<std::pair<isl::id, MemType>> data_stream;
   MemType memtype;
@@ -546,9 +581,13 @@ void RegisterCreateCluster::CreateClusterListForGemm(const isl::schedule_node &n
   std::unordered_set<std::string> tensor_set;
   for (const auto &mark_name : mark_names) {
     bool hoist_tensor_c = ((mark_name == PROMOTE_GLOBAL_TO_REGISTER_C) || (mark_name == PROMOTE_SHARED_TO_REGISTER_C));
+    bool hoist_tensor_epilogue = mark_name == PROMOTE_GLOBAL_TO_REGISTER;
     // Promote the specific tensor at the corresponding marker position.
     tensor_set.clear();
     if (hoist_tensor_c) {
+      tensor_set.emplace(TENSOR_C);
+    } else if (hoist_tensor_epilogue) {
+      tensor_set.emplace(TENSOR_EPILOGUE);
       tensor_set.emplace(TENSOR_C);
     } else {
       tensor_set.emplace(TENSOR_A);

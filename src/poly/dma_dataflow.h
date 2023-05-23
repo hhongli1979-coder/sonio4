@@ -68,6 +68,7 @@ struct BufferDefInfo {
 
   std::shared_ptr<TensorFootprintCluster> GetFootPrintCluster(const isl::schedule_node &mark_node);
   std::shared_ptr<TensorFootprintCluster> GetFootPrintClusterGPU(const isl::schedule_node &node);
+  std::shared_ptr<TensorFootprintCluster> GetFootPrintClusterTensorCoreFusion(const isl::schedule_node &filter_node);
   bool CompareScheduleMarkNode(const isl::schedule_node_mark &mark1, const isl::schedule_node_mark &mark2);
   void AddSize(const isl::schedule_node &node, const std::vector<size_t> &sizes);
   std::vector<std::pair<isl::id, MemType>> MakeDataStream(const isl::id new_dst_id);
@@ -101,10 +102,9 @@ inline std::ostream &operator<<(std::ostream &os, const BufferDefInfo &def_info)
      << "\n is_bind_tensor: " << (def_info.is_bind_tensor ? "true" : "false") << "\n datastream: ";
   for (auto i : def_info.data_stream) {
     os << "\n     (id,Memtype): "
-       << "( " << i.first << ", " << static_cast<int>(i.second);
+       << "( " << i.first << ", " << static_cast<int>(i.second) << " )";
   }
-  os << ")"
-     << "\n tensor: " << def_info.tensor << "\n datatype: " << def_info.data_type << "\n sizes: [ ";
+  os << "\n tensor: " << def_info.tensor << "\n datatype: " << def_info.data_type << "\n sizes: [ ";
   for (auto i : def_info.sizes) {
     os << i << " ";
   }
