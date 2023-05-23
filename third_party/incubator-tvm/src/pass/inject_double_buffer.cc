@@ -728,12 +728,21 @@ class AsyncDoubleBufferInjector : public IRMutator {
           CHECK(e.stride.defined());
           index = e.switch_write_var * e.stride + store->index;
         }
+        Stmt transfer_store;
         Expr dst = Call::make(store->value.type(), "&",
                   {Load::make(store->value.type(), store->buffer_var,
                   index, store->predicate)}, Call::Extern);
-        Expr src = Call::make(store->value.type(), "&", {store->value}, Call::Extern);
-        Stmt transfer_store =
-            Evaluate::make(Call::make(Handle(), air::ir::intrinsic::tvm_memcpy_async, {dst, src}, Call::Intrinsic));
+        if (store->value.as<Load>()) {
+          Expr src = Call::make(store->value.type(), "&", {store->value}, Call::Extern);
+          transfer_store =
+              Evaluate::make(Call::make(Handle(), air::ir::intrinsic::tvm_memcpy_async, {dst, src}, Call::Intrinsic));
+        } else if (auto call = store->value.as<Call>()) {
+          Expr src = Call::make(store->value.type(), "&", {call->args[1]}, Call::Extern);
+          transfer_store =
+              Evaluate::make(Call::make(Handle(), air::ir::intrinsic::tvm_memcpy_async, {dst, src}, Call::Intrinsic));
+          Stmt zero_store = Store::make(op->buffer_var, call->args[2], index, op->predicate);
+          transfer_store = IfThenElse::make(call->args[0], transfer_store, zero_store);
+        }
         return transfer_store;
       }
     }

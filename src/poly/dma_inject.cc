@@ -1588,7 +1588,11 @@ isl::schedule_node PlaceDataCopyBelowImpl(ScopInfo &scop_info, isl::schedule_nod
   read_set = read_set.product(buffered_footprint);
 
   isl::map extension_map = footprint.wrap().identity().domain_factor_domain().domain_factor_domain();
-  isl::id read_id = isl::id(tree.ctx(), scop_info.GetIslReadName(cluster_id));
+  bool need_padding_fusion = scop_info.user_config_.GetTarget() == TARGET_CUDA &&
+                                          scop_info.user_config_.GetEnablePaddingFusion() &&
+                                          cluster_id.get_name() == PAD_SHARED;
+
+  isl::id read_id = isl::id(tree.ctx(), scop_info.GetIslReadName(cluster_id, need_padding_fusion));
   isl::map read_extension = extension_map.intersect_range(read_set).set_tuple_id(isl_dim_out, read_id);
   if (special_dma) {
     isl::map read_set_map = read_extension.range().unwrap();

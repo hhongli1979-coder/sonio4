@@ -32,7 +32,9 @@ isl::id RealizeManager::GetRealizeId(const isl::schedule_node &node, const std::
 isl::schedule_node RealizeManager::BreadthFirstTopDown(const isl::schedule_node &root, bool &end) {
   std::queue<isl::schedule_node> bfs_queue;
   bfs_queue.push(root);
-  std::unordered_set<std::string> promotion_read_set = {READ_ID_NAME, SHARED_READ_ID_NAME, GML_READ_ID_NAME};
+  std::unordered_set<std::string> promotion_read_set = {
+    READ_ID_NAME, PAD_FUSED_READ_ID_NAME, SHARED_READ_ID_NAME, GML_READ_ID_NAME
+  };
   std::unordered_set<std::string> promotion_write_set = {WRITE_ID_NAME, SHARED_WRITE_ID_NAME, GML_WRITE_ID_NAME};
 
   isl::schedule_node top;
@@ -55,7 +57,8 @@ isl::schedule_node RealizeManager::BreadthFirstTopDown(const isl::schedule_node 
       continue;
     }
     std::string tensor_name = GetTensorName(filter_node);
-    if (names_set_.count(tensor_name)) {
+    auto names = std::make_pair(tensor_name, filter_name);
+    if (names_set_.count(names)) {
       continue;
     }
     // Insert realize node for read node
@@ -63,7 +66,7 @@ isl::schedule_node RealizeManager::BreadthFirstTopDown(const isl::schedule_node 
       auto child_node = top.child(0);
       auto realize_id = GetRealizeId(child_node, tensor_name);
       top = InsertExtensionNodeBeforeOrAfter(child_node, realize_id, true).parent();
-      names_set_.insert(tensor_name);
+      names_set_.insert(names);
       break;
     }
     // Insert realize node for write node
@@ -80,7 +83,7 @@ isl::schedule_node RealizeManager::BreadthFirstTopDown(const isl::schedule_node 
       auto child_node = top_parent.child(i).child(0);
       auto realize_id = GetRealizeId(child_node, tensor_name);
       top = InsertExtensionNodeBeforeOrAfter(child_node, realize_id, true).parent();
-      names_set_.insert(tensor_name);
+      names_set_.insert(names);
       break;
     }
   }
@@ -199,7 +202,8 @@ isl::schedule RealizeManager::InsertPromotionMajor(const isl::schedule &sch) {
 
 isl::schedule RealizeManager::Run(isl::schedule sch) {
   if (scop_info_.user_config_.GetTarget() == TARGET_CUDA) {
-    sch = scop_info_.sync_manager_.InsertPromotionSync(sch);
+    sch = scop_info_.sync_manager_.InsertPromotionSync(sch, scop_info_.user_config_.GetEnablePaddingFusion(),
+                                                       scop_info_.user_config_.GetEnableTensorCoreFusion());
   } else if (scop_info_.user_config_.GetTarget() == TARGET_CPU) {
     sch = InsertPromotionMajor(sch);
   }

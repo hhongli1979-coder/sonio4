@@ -72,6 +72,7 @@ class SharedCreateCluster : public CreateCluster {
 
   // Promoted tensors needed to create different types of operators.
   void CreateClusterListForGemm(const isl::schedule_node &orig_node, const std::unordered_set<std::string> &mark_names);
+  void CreateClusterListForDepthwiseConv(const isl::schedule_node &orig_node, const std::unordered_set<std::string> &mark_names);
   void CreateClusterListForReduce(const isl::schedule_node &orig_node,
                                   const std::unordered_set<std::string> &mark_names);
   void CreateClusterListForElementWise(const isl::schedule_node &orig_node,

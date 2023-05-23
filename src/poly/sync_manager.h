@@ -160,7 +160,8 @@ class SyncManager {
   explicit SyncManager(isl::ctx ctx) : ctx_(ctx) {}
   ~SyncManager() {}
 
-  isl::schedule InsertPromotionSync(const isl::schedule &sch);
+  isl::schedule InsertPromotionSync(const isl::schedule &sch, bool need_padding_fusion = false,
+                                    bool enable_tensor_core_fusion = false);
   isl::id MakeUniqueId(SyncLevel level);
 
  private:

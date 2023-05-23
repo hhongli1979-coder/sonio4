@@ -430,6 +430,18 @@ def layout_transform(inputs, attrs):
     # In mindspore, we use the field "format" as "layout" in akg.
     return akg_topi.layout_transform(inputs[0], attrs["src_format"].value, attrs["dst_format"].value)
 
+@tvm.register_func("Clip")
+def clip(inputs, attrs):
+    data_type = inputs[0].dtype
+    shape = inputs[0].shape
+    min_value = attrs["min_value"].value
+    max_value = attrs["max_value"].value
+    const_min = tvm.const(min_value, data_type)
+    const_max = tvm.const(max_value, data_type)
+    output = tvm.compute(shape, lambda *i: tvm.min(inputs[0](*i), const_max), name="upper_bound")
+    output = tvm.compute(shape, lambda *i: tvm.max(output(*i), const_min), name="lower_bound")
+    return output
+
 @tvm.register_func("Conv2D")
 def conv2d(inputs, attrs):
 
@@ -442,7 +454,7 @@ def conv2d(inputs, attrs):
             raise ValueError("stride not be found in the attrs")
         data = inputs[0]
         weight = inputs[1]
-        output_name = "T_conv2d_nhwc_" + data.op.name + "_" + weight.op.name
+        output_name = "Conv"
         stride = attrs["stride"]
         data_dtype = data.dtype
         weight_dtype = weight.dtype
@@ -456,20 +468,35 @@ def conv2d(inputs, attrs):
         # Compute output
         n, in_h, in_w, in_c = data.shape
         out_c, k_h, k_w, in_c = weight.shape
+        
+        pad_top, pad_bottom, pad_left, pad_right = attrs["pad"]
         _, _, s_h, s_w = stride
-        o_h = (in_h - k_h) // s_h + 1
-        o_w = (in_w - k_w) // s_w + 1
+        o_h = (in_h + pad_top + pad_bottom - k_h) // s_h + 1
+        o_w = (in_w + pad_left + pad_right - k_w) // s_w + 1
         rc = tvm.reduce_axis((0, in_c), name="rc")
         rh = tvm.reduce_axis((0, k_h), name="rh")
         rw = tvm.reduce_axis((0, k_w), name="rw")
-        output = tvm.compute(
-            (n, o_h, o_w, out_c),
-            lambda n, h, w, o: tvm.sum(
-                data[n, (h * s_h + rh), (w * s_w + rw), rc]
-                * weight[o, rh, rw, rc],
-                axis=[rc, rh, rw]),
-            name=output_name
-        )
+        
+        if pad_top == 0 and pad_bottom == 0 and pad_left == 0 and pad_right == 0:
+            output = tvm.compute(
+                (n, o_h, o_w, out_c),
+                lambda n, h, w, o: tvm.sum(
+                    data[n, (h * s_h + rh), (w * s_w + rw), rc]
+                    * weight[o, rh, rw, rc],
+                    axis=[rc, rh, rw]),
+                name=output_name
+            )
+        else:
+            data_pad = akg_topi.nn.pad(data, [0, pad_top, pad_left, 0], [
+                                0, pad_bottom, pad_right, 0], 0.0, name="Pad")
+            output = tvm.compute(
+                (n, o_h, o_w, out_c),
+                lambda n, h, w, o: tvm.sum(
+                    data_pad[n, (h * s_h + rh), (w * s_w + rw), rc]
+                    * weight[o, rh, rw, rc],
+                    axis=[rc, rh, rw]),
+                name=output_name
+            )
         return output
 
     def conv2d_nchwc_cpu(inputs, attrs):
@@ -606,6 +633,70 @@ def conv2d(inputs, attrs):
                         name=output_name)
 
         return out
+    
+    def depthwise_conv2d_nhwc_gpu(inputs, attrs):
+        attrs = {k: v for k, v in attrs.items()}
+        # Check inputs and attrs
+        if len(inputs) != 2:
+            raise ValueError("length of inputs shoule be 2, but got %d." % len(inputs))
+        if "stride" not in attrs:
+            raise ValueError("stride not be found in attrs")
+        data = inputs[0]
+        weight = inputs[1]
+        output_name = "T_depthwise_conv2d_nhwc_" + data.op.name + "_" + weight.op.name
+        stride = attrs["stride"]
+        dilation = attrs["dilation"][2:]
+        data_dtype = data.dtype
+        weight_dtype = weight.dtype
+        # Check data type
+        vc_util.ops_dtype_check(data_dtype, vc_util.DtypeForDavinci.FLOAT16)
+        vc_util.ops_dtype_check(weight_dtype, vc_util.DtypeForDavinci.FLOAT16)
+        # Check shape
+        if len(data.shape) != 4 or len(weight.shape) != 4:
+            raise ValueError("shape of data and weight should be 4-dim, but got %d and %d." % (len(data.shape),
+                                                                                            len(weight.shape)))        
+
+        batch, i_h, i_w, in_channel = data.shape
+        k_h, k_w, filter_channel, channel_multiplier = weight.shape
+
+        pad_top, pad_bottom, pad_left, pad_right = attrs["pad"]
+        _, _, s_h, s_w = stride
+        d_h, d_w = dilation
+        k_h_d = (k_h - 1) * d_h + 1
+        k_w_d = (k_w - 1) * d_w + 1
+        o_h = (i_h + pad_top + pad_bottom - k_h_d) // s_h + 1
+        o_w = (i_w + pad_left + pad_right - k_w_d) // s_w + 1
+        out_channel = in_channel * channel_multiplier
+        out_shape = (batch, o_h, o_w, out_channel)
+
+        if pad_top == 0 and pad_bottom == 0 and pad_left == 0 and pad_right == 0:
+            data_pad = data
+        else:
+            data_pad = akg_topi.nn.pad(data, [0, pad_top, pad_left, 0], [
+                                0, pad_bottom, pad_right, 0], 0.0,)
+
+        kh = tvm.reduce_axis((0, k_h), name="kh")
+        kw = tvm.reduce_axis((0, k_w), name="kw")
+
+        idxdiv = tvm.indexdiv
+        idxmod = tvm.indexmod
+
+        out = tvm.compute(out_shape,
+                        lambda n, h, w, c: tvm.sum(
+                            data[n,
+                                    h * s_h + kh * d_h,
+                                    w * s_w + kw * d_w,
+                                    idxdiv(c, channel_multiplier)
+                                    ] *
+                            weight[kh,
+                                    kw,
+                                    idxdiv(c, channel_multiplier),
+                                    idxmod(c, channel_multiplier)
+                                    ],
+                            axis=[kh, kw]),
+                        name=output_name)
+
+        return out
 
     use_cpu_direct_algorithm = any(
         [True if x[0] == "data_format" and x[1] == "NC1HWC0" else False for x in attrs.items()])
@@ -618,6 +709,10 @@ def conv2d(inputs, attrs):
         return conv2d_nchwc_cpu(inputs, attrs)
     else:
         # gpu: tensorcore impl
+        is_depth_wise = any(
+            [True if x[0] == "is_depth_wise" and int(x[1]) == 1 else False for x in attrs.items()])
+        if is_depth_wise:
+            return depthwise_conv2d_nhwc_gpu(inputs, attrs)
         return conv2d_nhwc_gpu(inputs, attrs)
 
 @tvm.register_func("CumSum")

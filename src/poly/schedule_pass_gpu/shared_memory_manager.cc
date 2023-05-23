@@ -96,9 +96,12 @@ isl::schedule SharedMemoryManager::HoistSharedMemory() {
     int number = static_cast<int>(node.n_children());
     for (int i = 0, current_band_index = 0; i < number; ++i) {
       auto promotion_node = node.child(i).child(0);
-      if (!IsContainBandNode(promotion_node)) {
+      if (!IsContainBandNode(promotion_node) ||
+          !GetMarkerName(promotion_node, SKIP_MARKER).empty()) {
         continue;
       }
+
+      promotion_node = GetOuterBand(promotion_node);
 
       remain_memory_ = akg::common::SHARED_MEMORY_SIZE;
       mark_names_.clear();
@@ -116,6 +119,8 @@ void SharedMemoryManager::SetPromotedMarkNames() {
   if (scop_info_.analysis_result_.GetUseGpuReduceLib()) {
     // reduce operator
     mark_names_.emplace(PROMOTE_GLOBAL_TO_SHARED);
+  } else if (scop_info_.user_config_.GetEnableDepthwiseConv2d()) {
+    mark_names_.emplace(PROMOTE_GLOBAL_TO_SHARED_AB);
   } else if (scop_info_.user_config_.GetEnableMatmul()) {
     // matmul operator
     auto tensor_c_name = GetMatmulTensorsName(scop_info_)[MATRIX_C];
@@ -133,6 +138,8 @@ void SharedMemoryManager::CreateClusterForOperator(const isl::schedule_node &nod
   if (scop_info_.analysis_result_.GetUseGpuReduceLib()) {
     // reduce operator
     create_cluster.CreateClusterListForReduce(node, mark_names_);
+  } else if (scop_info_.user_config_.GetEnableDepthwiseConv2d()) {
+    create_cluster.CreateClusterListForDepthwiseConv(node, mark_names_);
   } else if (scop_info_.user_config_.GetEnableMatmul()) {
     // matmul operator
     remain_memory_ = akg::common::ADVANCED_SHARED_MEMORY_SIZE;
@@ -148,8 +155,14 @@ isl::schedule_node SharedMemoryManager::InsertMarkerForRegisterPromotion(const i
   isl::schedule_node hoist_register_node = orig_node;
 
   if (scop_info_.user_config_.GetEnableMatmul()) {
-    if (mark_names_.find(PROMOTE_GLOBAL_TO_SHARED_C) != mark_names_.end()) {
+    if (mark_names_.find(PROMOTE_GLOBAL_TO_SHARED_C) != mark_names_.end() &&
+        !scop_info_.user_config_.GetEnableTensorCoreFusion()) {
       hoist_register_node = orig_node.child(0).insert_mark(PROMOTE_SHARED_TO_REGISTER_C);
+    }
+    if (scop_info_.user_config_.GetEnableTensorCoreFusion()) {
+      size_t start_depth = hoist_register_node.get_tree_depth();
+      hoist_register_node = GetFilterNode(hoist_register_node, WRITE_ID_NAME);
+      hoist_register_node = hoist_register_node.ancestor(hoist_register_node.get_tree_depth() - start_depth);
     }
     std::unordered_map<std::string, PromoteMarkerInfo> filter_marker_map;
     PromoteMarkerInfo write_info;
@@ -191,7 +204,11 @@ isl::schedule_node SharedMemoryManager::MapCopiesToThreads(const isl::schedule_n
     }
 
     bool is_all_sets_read_or_write = IsReadOrWriteTensor(node, READ_ID_NAME, WRITE_ID_NAME);
-    if (!is_all_sets_read_or_write) {
+    bool need_padding_fusion = false;
+    if (scop_info_.user_config_.GetEnablePaddingFusion() && node.has_children()) {
+      need_padding_fusion = IsReadOrWriteTensor(node, PAD_FUSED_READ_ID_NAME, PAD_FUSED_READ_ID_NAME);
+    }
+    if (!is_all_sets_read_or_write && !need_padding_fusion) {
       return node;
     }
 
@@ -400,12 +417,18 @@ isl::schedule_node SharedMemoryManager::HoistClusters(const isl::schedule_node &
   for (size_t index = 0; index < scop_info_.analysis_result_.buffer_def_infos_.size(); index++) {
     BufferDefInfo &buffer_info = scop_info_.analysis_result_.buffer_def_infos_[index];
     auto fp_cluster = buffer_info.GetFootPrintClusterGPU(node);
-    if ((fp_cluster == nullptr || !fp_cluster->foot_print_.box.is_valid())) {
-      continue;
-    }
 
     if (!node.has_children() || !node.child(0).isa<isl::schedule_node_mark>() ||
         buffer_info.mark_tag != node.child(0).as<isl::schedule_node_mark>().get_id().get_name()) {
+      continue;
+    }
+
+    if (scop_info_.user_config_.GetEnableTensorCoreFusion() &&
+        buffer_info.mark_tag == PROMOTE_GLOBAL_TO_SHARED_C) {
+      fp_cluster = buffer_info.GetFootPrintClusterTensorCoreFusion(node);
+    }
+
+    if ((fp_cluster == nullptr || !fp_cluster->foot_print_.box.is_valid())) {
       continue;
     }
 
@@ -427,6 +450,12 @@ isl::schedule_node SharedMemoryManager::HoistClusters(const isl::schedule_node &
     }
     GatherBufferFootprintDefInfo(res_node, buffer_info);
     auto dst_id = buffer_info.dst_tensor_id;
+    if (scop_info_.user_config_.GetEnableTensorCoreFusion() &&
+        !GetMarkerName(res_node.child(0), PROMOTE_GLOBAL_TO_SHARED_C).empty()) {
+      res_node = res_node.child(0).del();
+      res_node = res_node.insert_mark(PROMOTE_SHARED_TO_REGISTER_C);
+      res_node = res_node.parent();
+    }
     res_node = HoistToBlockThreadMemory(res_node, GpuMemType::SHARED, id, dst_id, *(fp_cluster), true);
     remain_memory_ -= memory_requirement;
 

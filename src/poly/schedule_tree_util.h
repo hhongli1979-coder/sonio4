@@ -122,6 +122,7 @@ isl::schedule_node InsertExtensionNodeBeforeOrAfter(const isl::schedule_node &no
 isl::schedule_node InsertMarkerForPromotedNode(
   const isl::schedule_node &orig_node, const std::unordered_map<std::string, PromoteMarkerInfo> &filter_marker_map);
 std::string GetMarkerName(const isl::schedule_node &node, std::string find_name);
+std::string GetFilterName(const isl::schedule_node &node, std::string find_name);
 
 isl::union_set GetMappingFilterInfo(const isl::schedule_node node, MappingCfg *mapping_cfg,
                                     const std::unordered_map<std::string, MappingCfg *> &replace_cfg,
@@ -148,6 +149,7 @@ isl::multi_val CheckAndGetMapSize(const isl::schedule_node &mapping_root, const 
                                   const std::vector<int> &additional_tile_size = {});
 isl::multi_union_pw_aff GetCurrentPartialSchedule(const isl::schedule_node_band &node, const bool is_promotion = false);
 isl::schedule_node GetMarkerNode(const isl::schedule_node &orig_node, const std::string &marker_name);
+isl::schedule_node GetFilterNode(const isl::schedule_node &orig_node, const std::string &filter_name);
 isl::schedule_node DeleUselessMarker(const isl::schedule_node &orig_node,
                                      const std::unordered_set<std::string> &mark_names);
 

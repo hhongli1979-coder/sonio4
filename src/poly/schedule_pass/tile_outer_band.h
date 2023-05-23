@@ -84,6 +84,7 @@ class TileOuterBand : public SchedulePass {
   isl::schedule_node MarkOuterPermutableCuda(isl::schedule_node node);
 
   isl::schedule_node TileMatmulOperatorForCuda(const isl::schedule_node &node);
+  isl::schedule_node TileDepthwiseOperatorForCuda(const isl::schedule_node &node);
   isl::schedule_node TileElementWiseForCuda(const isl::schedule_node &node);
 
   isl::schedule_node InsertPromoteMarker(const isl::schedule_node node);

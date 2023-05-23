@@ -532,6 +532,45 @@ isl::schedule_node MappingOuterBand::DoBlockMapping(const isl::schedule_node &or
   return node;
 }
 
+MappingCfg *MappingOuterBand::GetCurrentConfig(isl::schedule_node &node) {
+  auto vector_length = scop_info_.analysis_result_.GetVectorizedLength();
+  isl::id tensor_id = isl::id(scop_info_.ctx_, scop_info_.analysis_result_.GetMatrixName(MATRIX_C));
+  int vectorization_loop = vector_length / scop_info_.GetDtypeOf(tensor_id).bits();
+  isl::multi_val tile_size;
+  auto ctx = node.ctx();
+  auto space = node.as<isl::schedule_node_band>().get_space();
+  tile_size = isl::multi_val::zero(space);
+
+  auto n_member = node.as<isl::schedule_node_band>().n_member();
+  for (size_t i = 0; i < n_member - 1; ++i) {
+    tile_size = tile_size.set_val(i, isl::val(ctx, 1));
+  }
+  tile_size = tile_size.set_val(n_member - 1, isl::val(ctx, vectorization_loop));
+
+  node = TileBand(node, tile_size);
+
+  auto replace_cfg_map = scop_info_.user_config_.GetReplaceConfig();
+  std::string id_name = EPILOGUE;
+  if (replace_cfg_map.count(id_name) == 0) {
+    auto thread_cfg = scop_info_.user_config_.GetThreadConfig();
+    CHECK(thread_cfg != nullptr) << "thread config is null";
+    int total_cfg = 1;
+    for (size_t i = 0; i < thread_cfg->bound; ++i) {
+      total_cfg *= thread_cfg->GetAt(i).second;
+    }
+    OperatorMappingStrategy others_op(scop_info_, thread_cfg, band_index_, true, true);
+    std::string new_cfg = others_op.SetOneConfigForMulAxis(node, total_cfg);
+
+    if (new_cfg.empty()) {
+      return nullptr;
+    }
+    scop_info_.user_config_.RecordReplaceConfig(id_name, new_cfg, MappingType::REPLACE_THREADS, false);
+  }
+  auto mapping_cfg = scop_info_.user_config_.GetReplaceConfig()[id_name];
+
+  return mapping_cfg;
+}
+
 isl::schedule MappingOuterBand::DoMapping(const isl::schedule &sch,
                                           const std::function<isl::schedule_node(isl::schedule_node)> &f,
                                           const bool is_block_mapping) {
@@ -546,6 +585,17 @@ isl::schedule MappingOuterBand::DoMapping(const isl::schedule &sch,
 
   isl::schedule_node root = sch.get_root();
   isl::schedule_node node = GetOuterBand(root);
+
+  if (scop_info_.user_config_.GetEnablePaddingFusion() &&
+      node.isa<isl::schedule_node_sequence>()) {
+    for (auto i = 0; i < static_cast<int>(node.n_children()); ++i) {
+      if (!GetMarkerName(node.child(i).child(0), SKIP_MARKER).empty()) {
+        continue;
+      }
+      node = GetOuterBand(node.child(i).child(0));
+      break;
+    }
+  }
 
   if (node.isa<isl::schedule_node_sequence>() || node.isa<isl::schedule_node_set>()) {
     // outer node is sequence or set
@@ -570,6 +620,24 @@ isl::schedule MappingOuterBand::DoMapping(const isl::schedule &sch,
     }
   } else {
     // outer node is band
+    if (!is_block_mapping &&
+        scop_info_.user_config_.GetEnableMatmul() && scop_info_.user_config_.GetEnableTensorCoreFusion()) {
+      size_t start_depth = node.get_tree_depth();
+      // backbone filter node
+      node = node.child(0).child(0).child(0).child(0);
+      node = MappingCoreFunc(node);
+      node = node.ancestor(node.get_tree_depth() - start_depth);
+      // elementwise epilogue filter node
+      node = node.child(0).child(1).child(0);
+      auto mapping_cfg = GetCurrentConfig(node);
+      OperatorMappingStrategy elem_op(scop_info_, mapping_cfg, band_index_, true, true);
+      elem_op.SetRequiredMappingCfg(node);
+      node = elem_op.MapDimToThreadsBlocks(node);
+      std::string marker_name = THREAD_MARKER;
+      node = GetMarkerNode(node, marker_name + SHARE_SUFFIX);
+      node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER);
+      return node.get_schedule();
+    }
     return MappingCoreFunc(node).get_schedule();
   }
 

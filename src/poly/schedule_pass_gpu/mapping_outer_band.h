@@ -73,6 +73,7 @@ class MappingOuterBand : public SchedulePass {
   SyncCandidate *InitSyncLinkedList(const isl::schedule_node &seq_node, const isl::multi_union_pw_aff &domain_to_thread,
                                     const isl::multi_union_pw_aff &domain_to_warp);
   SyncCandidate *CountSyncNumberAmongLoop(SyncCandidate *head);
+  MappingCfg *GetCurrentConfig(isl::schedule_node &node);
   int GetBestSyncStartPoint(bool is_outer);
 
   PassInfo &pass_info_;

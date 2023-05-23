@@ -403,6 +403,7 @@ constexpr auto T1 = "t1";
 constexpr auto T2 = "t2";
 constexpr auto REPLACE = "replace_";
 constexpr auto COMPUTE = "compute";
+constexpr auto EPILOGUE = "epilogue";
 constexpr auto REPEATED_MAPPING = "repeated_";
 constexpr auto PROMOTE = "promote_";
 constexpr auto WARP_COMPUTE = "warp_compute";
@@ -474,6 +475,7 @@ constexpr auto PROMOTE_TRANSPOSE = "promoted_transpose";
 constexpr auto TENSOR_A = "tensor_a";
 constexpr auto TENSOR_B = "tensor_b";
 constexpr auto TENSOR_C = "tensor_c";
+constexpr auto TENSOR_EPILOGUE = "tensor_epilogue";
 
 // promote marker for ForType
 constexpr auto FOR_SERIAL = "for_serial";
@@ -483,9 +485,12 @@ constexpr auto FOR_UNROLLED = "for_unrolled";
 constexpr auto FOR_SWIZZLED = "for_swizzled";
 
 constexpr auto SHARED_MEM_PROMOTED_COMPLETE = "shared_mem_promoted_complete";
+constexpr auto PAD_SHARED = "Pad_shared";
 constexpr auto THREAD_MARKER = "thread_marker";
 constexpr auto BLOCK_MARKER = "block_marker";
 constexpr auto WARP_MARKER = "warp_marker";
+constexpr auto SKIP_MARKER = "skip_marker";
+constexpr auto SHARED_EPILOGUE_MARKER = "shared_epilogue_marker";
 constexpr auto KH_KW_MARKER = "kh_kw_marker";
 constexpr auto REDUCE_MARKER = "reduce_marker_";
 constexpr auto ATOMIC_MARKER = "atomic";
@@ -495,10 +500,12 @@ constexpr auto INSERT_SYNC = "insert_sync";
 
 constexpr auto READ_ID_NAME = "GMread";
 constexpr auto WRITE_ID_NAME = "GMwrite";
+constexpr auto PAD_FUSED_READ_ID_NAME = "PadFusedGMread";
 constexpr auto SHARED_READ_ID_NAME = "SHAREDread";
 constexpr auto SHARED_WRITE_ID_NAME = "SHAREDwrite";
 constexpr auto GML_READ_ID_NAME = "GMLread";
 constexpr auto GML_WRITE_ID_NAME = "GMLwrite";
+constexpr auto EPILOGUE_PREFIX = "epilogue_";
 
 constexpr auto MATRIX_A = "matrix_a";
 constexpr auto MATRIX_B = "matrix_b";
