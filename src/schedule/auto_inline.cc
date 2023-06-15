@@ -24,6 +24,9 @@
 #include <stack>
 
 #include "build_module.h"
+#include "picojson.h"
+#include <dirent.h>
+#include <fstream>
 
 namespace air {
 namespace schedule {
@@ -64,6 +67,22 @@ class InlineFilter : public IRVisitor {
 
   bool is_filtered_{false};
 };
+
+struct Constraint {
+  std::string statement;
+  picojson::array meta;
+  picojson::array coefficients;
+  bool is_pad;
+  bool processed;
+};
+
+bool IsStartsWith(const std::string &str, const std::string &prefix) {
+  if (str.size() < prefix.size()) {
+    return false;
+  }
+  std::string compare = str.substr(0, prefix.size());
+  return (compare == prefix);
+}
 
 // op can not be inlined
 bool CantInline(const Operation &op, const Target &target) {
@@ -298,6 +317,60 @@ class GetCubeMatmulInput : public IRVisitor {
   Array<Expr> input_exprs_;
 };
 
+picojson::array ParseAndUpdateConstraintsForPad(const picojson::array &constraints, std::vector<int> &front_pad) {
+  picojson::array new_constraints;
+  size_t cur_pad_num = 0;
+  int non_pad_idx = front_pad.size();
+
+  std::vector<Constraint> constraint_info;
+  for (const auto &constraint : constraints) {
+    Constraint info;
+    CHECK(constraint.is<picojson::object>());
+    const picojson::object &constraint_obj = constraint.get<picojson::object>();
+    for (const auto &item : constraint_obj) {
+      if (item.first == "statement") {
+        CHECK(item.second.is<std::string>());
+        info.statement = item.second.get<std::string>();
+      } else if (item.first == "meta") {
+        CHECK(item.second.is<picojson::array>());
+        info.meta = item.second.get<picojson::array>();
+      } else if (item.first == "coefficients") {
+        CHECK(item.second.is<picojson::array>());
+        info.coefficients = item.second.get<picojson::array>();
+        info.is_pad = !(info.coefficients.begin()->get<std::string>().find("1") != std::string::npos);
+      }
+    }
+    info.processed = false;
+    constraint_info.push_back(info);
+  }
+
+  picojson::object new_constraint;
+  while (cur_pad_num < front_pad.size()) {
+    for (auto &info : constraint_info) {
+      if (info.is_pad && !info.processed && (front_pad[cur_pad_num] == info.coefficients.size() - 1)) {
+        new_constraint["statement"] = picojson::value("S_" + std::to_string(cur_pad_num));
+        new_constraint["meta"] = picojson::value(info.meta);
+        new_constraint["coefficients"] = picojson::value(info.coefficients);
+        new_constraints.push_back(picojson::value(new_constraint));
+        cur_pad_num += 1;
+        info.processed = true;
+      }
+    }
+  }
+
+  for (auto &info : constraint_info) {
+    if (!info.processed) {
+      new_constraint["statement"] = picojson::value("S_" + std::to_string(non_pad_idx));
+      new_constraint["meta"] = picojson::value(info.meta);
+      new_constraint["coefficients"] = picojson::value(info.coefficients);
+      new_constraints.push_back(picojson::value(new_constraint));
+      non_pad_idx += 1;
+    }
+  }
+
+  return new_constraints;
+}
+
 void AutoInline(Schedule sch, const Target &target, bool enable_cse) {
   std::unordered_set<Operation, NodeHash, NodeEqual> uninlinable;
   std::unordered_set<Operation, NodeHash, NodeEqual> no_inject_inline;
@@ -341,10 +414,15 @@ void AutoInline(Schedule sch, const Target &target, bool enable_cse) {
 
   bool has_conv = false;
   std::unordered_set<std::string> conv_inputs;
+  bool has_matmul = false;
+  std::unordered_set<std::string> matmul_inputs;
   for (const Stage &s : sch->stages) {
     if (s->op->name == "Conv") {
       has_conv = true;
       GetConvInputName(s->op, conv_inputs);
+    } else if (s->op->tag == "matmul") {
+      has_matmul = true;
+      GetConvInputName(s->op, matmul_inputs);
     }
   }
 
@@ -360,18 +438,88 @@ void AutoInline(Schedule sch, const Target &target, bool enable_cse) {
     uninlinable.insert(filter_op.begin(), filter_op.end());
   }
 
+  std::vector<int> front_pad;
+  bool before_backbone = true;
+
   for (size_t i = 0; i < sch->stages.size(); ++i) {
     auto s = sch->stages[i];
     if (no_inject_inline.count(s->op)) {
       s->no_inline_inject = true;
       continue;
     }
+
+    // for cases like batchmatmul,add,reshape,transpose
+    // we should split it into (batchmatmul),(add),(reshape,transpose)
+    // for cases like batchmatmul,add,transpose
+    // we should split it into (batchmatmul),(add),(transpose)
+    // for cases like batchmatmul,add,split
+    // we should split it into (batchmatmul),(add),(split)
+    auto NeedSplit = [&]() -> bool {
+      return (i < sch->stages.size() - 1 && sch->stages[i + 1]->op->name.find("T_reshape") == 0 &&
+          i < sch->stages.size() - 2 && sch->stages[i + 2]->op->name.find("T_transpose") == 0) ||
+          (i < sch->stages.size() - 1 && sch->stages[i]->op->name.find("T_reshape") != 0 &&
+          sch->stages[i + 1]->op->name.find("T_transpose") == 0) ||
+          (i < sch->stages.size() - 1 && sch->stages[i + 1]->op->name.find("T_split") == 0);
+    };
+
+    if (s->op->tag == "injective,pad" && before_backbone) {
+      front_pad.push_back(s->op->root_iter_vars().size());
+    }
+    if (s->op->name == "Conv" || s->op->tag == "matmul") {
+      before_backbone = false;
+    }
+
     if (!s.is_scheduled() &&
-        ((IsInjective(s->op) || air::schedule::IsElemWise(s->op)) || (IsReduceInline(sch->stages, i) && has_csr)) &&
-        !CantInline(s->op, target) &&
-        !s->is_output && uninlinable.count(s->op) == 0 && !(has_conv && !IsConvInline(s->op, conv_inputs)) &&
+        ((IsInjective(s->op) || air::schedule::IsElemWise(s->op)) ||
+          (IsReduceInline(sch->stages, i) && has_csr)) && !CantInline(s->op, target) &&
+        !s->is_output && uninlinable.count(s->op) == 0 && 
+        !(has_conv && (!IsConvInline(s->op, conv_inputs) || s->op->tag == "injective,pad")) &&
+        !(has_matmul && (!(IsConvInline(s->op, matmul_inputs) && !NeedSplit()) || s->op->tag == "injective,pad")) &&
         (s->op->attrs.count("no_inline") == 0 && common_subexpr.count(s->op) == 0)) {
       static_cast<void>(s.compute_inline());
+    }
+  }
+
+  auto mindtrick_dir = std::getenv("MS_AKG_MIND_TRICKS_DIR");
+  if (mindtrick_dir && (front_pad.size() > 0) && g_attrs.count(kOrigKernelName) > 0 &&
+      !g_attrs[kOrigKernelName].as<StringImm>()->value.empty()) {
+    DIR *const dir = opendir(mindtrick_dir);
+    if (dir) {
+      std::vector<std::string> files;
+      for (auto entry = readdir(dir); entry; entry = readdir(dir)) {
+        const std::string &filename = std::string(entry->d_name);
+        if (filename.length() > 5 && filename.compare(filename.length() - 5, 5, ".json") == 0 &&
+            IsStartsWith(filename, g_attrs[kOrigKernelName].as<StringImm>()->value)) {
+          const std::string mindtrick_path = std::string(mindtrick_dir) + "/" + filename;
+          std::ifstream mindtrick_stream(mindtrick_path);
+          picojson::value mindtrick_json;
+          std::string err = picojson::parse(mindtrick_json, mindtrick_stream);
+          CHECK(err.empty()) << "json parse error, error message: " << err;
+          mindtrick_stream.close();
+
+          picojson::object new_mindtrick_obj;
+          const picojson::object &mindtrick_obj = mindtrick_json.get<picojson::object>();
+
+          for (const auto &item : mindtrick_obj) {
+            if (item.first == "operator") {
+              CHECK(item.second.is<std::string>());
+              new_mindtrick_obj["operator"] = picojson::value(item.second.get<std::string>());
+            } else if (item.first == "name") {
+              CHECK(item.second.is<std::string>());
+              new_mindtrick_obj["name"] = picojson::value(item.second.get<std::string>());
+            } else if (item.first == "soft constraints") {
+              CHECK(item.second.is<picojson::array>());
+              new_mindtrick_obj["soft constraints"] = picojson::value(
+                ParseAndUpdateConstraintsForPad(item.second.get<picojson::array>(), front_pad));
+            }
+          }
+
+          std::ofstream of(mindtrick_path);
+          of << picojson::value(new_mindtrick_obj).serialize() << std::endl;
+          of.close();
+          break;
+        }
+      }
     }
   }
 }

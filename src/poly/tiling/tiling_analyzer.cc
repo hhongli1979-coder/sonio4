@@ -1409,6 +1409,7 @@ void TilingAnalyzer::AddPostTilingConstraints() {
     ShiftAxisStrategy shift_strategy(this);
     GemmStrategy gemm_strategy(this);
     ConvStrategy conv_strategy(this);
+    PoolStrategy pool_strategy(this);
     GpuDmaAnalysisStrategy dma_analysis_strategy(this);
     CustomTilingStrategy custom_strategy(this);
     CsrStrategy csr_strategy(this);
@@ -1429,6 +1430,7 @@ void TilingAnalyzer::AddPostTilingConstraints() {
       actived_strategies.push_back(&shift_strategy);
       actived_strategies.push_back(&gemm_strategy);
       actived_strategies.push_back(&conv_strategy);
+      actived_strategies.push_back(&pool_strategy);
       actived_strategies.push_back(&vectorized_strategy);
       actived_strategies.push_back(&tot_strategy);
       if (scop_info_.analysis_result_.GetCsr()) {

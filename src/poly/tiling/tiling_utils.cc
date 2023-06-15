@@ -261,6 +261,51 @@ std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatricesConv(
   return cube_var_map;
 }
 
+std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatricesPool(std::vector<VarNames> var_names_list) {
+  CHECK_GE(var_names_list.size(), 2)
+    << "Pool should have more than two matrices in C(output), A(lhs) (any maybe tvm_if_then) order.";
+  VarNames mx_c = var_names_list[0];
+  VarNames mx_a = var_names_list[1];
+
+  VarNames pool_m, pool_n, pool_k;
+  std::unordered_set<std::string> stack;
+  int cnt = 0;
+
+  for (const auto &var : mx_c) {
+    if (cnt < 3) {
+      pool_m.emplace_back(var);
+      cnt += 1;
+    } else {
+      pool_n.emplace_back(var);
+    }
+    stack.insert(var);
+  }
+
+  // K = A_vars - C_vars;
+  for (const auto &var : mx_a) {
+    auto it = stack.find(var);
+    if (it == stack.end()) {
+      pool_k.emplace_back(var);
+    }
+  }
+
+  CHECK_LE(pool_m.size(), PoolFormatM.size());
+  CHECK_LE(pool_n.size(), PoolFormatN.size());
+  CHECK_LE(pool_k.size(), PoolFormatK.size());
+
+  std::unordered_map<std::string, std::string> cube_var_map;
+  for (auto i = static_cast<int>(pool_m.size()) - 1; i >= 0; --i) {
+    cube_var_map[pool_m[i]] = PoolFormatM[static_cast<int>(pool_m.size()) - 1 - i];
+  }
+  for (auto i = static_cast<int>(pool_n.size()) - 1; i >= 0; --i) {
+    cube_var_map[pool_n[i]] = PoolFormatN[static_cast<int>(pool_n.size()) - 1 - i];
+  }
+  for (auto i = static_cast<int>(pool_k.size()) - 1; i >= 0; --i) {
+    cube_var_map[pool_k[i]] = PoolFormatK[static_cast<int>(pool_k.size()) - 1 - i];
+  }
+  return cube_var_map;
+}
+
 int64_t AlignToDivisibleSize(int64_t original, int64_t divisor) {
   CHECK_GE(original, divisor) << "Original size must be greater equal to divisor: " << original << " vs " << divisor;
   if (divisor > 0) {

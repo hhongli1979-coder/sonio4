@@ -78,6 +78,7 @@ constexpr auto kDisableHalfToFloatSumOpt = "disable_half_to_float_sum_opt";
 constexpr auto kAkgTargetHostName = "stackvm";
 constexpr auto kEnableAutoInline = "enable_auto_inline";
 constexpr auto kEnableAutoFuse = "enable_auto_fuse";
+constexpr auto kEnableMultiDimReduce = "enable_multi_dim_reduce";
 constexpr auto kAutoFuseSplit = "auto_fuse_split";
 constexpr auto kEnableCSE = "enable_common_subexpr_elim";
 constexpr auto kTensorAttrs = "tensor_attrs";
@@ -110,6 +111,9 @@ constexpr auto kEnableElementwiseFlatten = "enable_elementwise_flatten";
 constexpr auto kRemoveStoreDependency = "remove_store_dependency";
 constexpr auto kIsPolyConfigReset = "is_poly_config_reset";
 constexpr auto kEnablePaddingFusion = "pragma_enable_padding_fusion";
+constexpr auto kEnableUnPadFusion = "pragma_enable_unpad_fusion";
+constexpr auto kEnableConvTensorCore = "pragma_enable_conv_tensor_core";
+constexpr auto kOrigKernelName = "orig_kernel_name";
 
 static std::unordered_map<std::string, int> help_tiling_level = {
   {"None", 0},

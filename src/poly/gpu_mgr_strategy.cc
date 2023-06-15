@@ -16,7 +16,7 @@
 #include "poly/gpu_mgr_strategy.h"
 
 #include "schedule_pass/analyze_schedule.h"
-#include "schedule_pass/insert_skip_marker.h"
+#include "schedule_pass/insert_marker.h"
 #include "schedule_pass/tile_outer_band.h"
 #include "schedule_pass_gpu/mapping_outer_band.h"
 #include "schedule_pass_gpu/shared_memory_manager.h"
@@ -40,7 +40,7 @@ void GPUMgrStrategy::RegisterPasses() {
   RegisterNormalizationPasses();
   RegisterConstrainedScheduling();
   RegisterSchedulingPasses();
-  RegisterPass(std::make_shared<InsertSkipMarker>(scop_info_));
+  RegisterPass(std::make_shared<InsertMarker>(scop_info_));
   RegisterPass(std::make_shared<AnalyzeSchedule>(scop_info_));
   if (scop_info_.user_config_.GetIsTuning()) {
     return;

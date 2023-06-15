@@ -126,6 +126,68 @@ def unpad(inputs, attrs):
     return tvm.extern(output_shape, [in_tensor], lambda ins, outs: kernel_ir(outs[0], ins[0]),
                       name=output_name, dtype=[in_tensor.dtype])
 
+@tvm.register_func("UnPadAkgv2")
+def unpad_v2(inputs, attrs):
+    in_tensor = inputs[0]
+    attrs = {k: v for k, v in attrs.items()}
+    n = len(in_tensor.shape)
+    unpad_after = attrs["tail"]
+    if n < 2:
+        raise ValueError("dimensions of input should greater than 1, but got %d." % n)
+    if len(unpad_after) != n:
+        raise ValueError("Input dimensions and unpad dimensions dismatch: %d vs %d" % (n, len(unpad_after)))
+    
+    if n == 2:
+        id0, id1 = in_tensor.shape
+        od0, od1 = [in_tensor.shape[i] - unpad_after[i] for i in range(0, n)]
+        
+        @script
+        def unpad(inputs, id0, id1, od0, od1):
+            T_unpad = allocate((od0, od1), inputs.dtype, "local")
+            for i in range(id0):
+                for j in range(id1):
+                    if i < od0 and j < od1:
+                        T_unpad[i, j] = inputs[i, j]
+            return T_unpad
+        
+        T_unpad = unpad(in_tensor, id0, id1, od0, od1)
+        
+    elif n == 3:
+        id0, id1, id2 = in_tensor.shape
+        od0, od1, od2 = [in_tensor.shape[i] - unpad_after[i] for i in range(0, n)]
+        
+        @script
+        def unpad(inputs, id0, id1, id2, od0, od1, od2):
+            T_unpad = allocate((od0, od1, od2), inputs.dtype, "local")
+            for i in range(id0):
+                for j in range(id1):
+                    for k in range(id2):
+                        if i < od0 and j < od1 and k < od2:
+                            T_unpad[i, j, k] = inputs[i, j, k]
+            return T_unpad
+        
+        T_unpad = unpad(in_tensor, id0, id1, id2, od0, od1, od2)
+        
+    elif n == 4:
+        id0, id1, id2, id3 = in_tensor.shape
+        od0, od1, od2, od3 = [in_tensor.shape[i] - unpad_after[i] for i in range(0, n)]
+        
+        @script
+        def unpad(inputs, id0, id1, id2, id3, od0, od1, od2, od3):
+            T_unpad = allocate((od0, od1, od2, od3), inputs.dtype, "local")
+            for i in range(id0):
+                for j in range(id1):
+                    for k in range(id2):
+                        for l in range(id3):
+                            if i < od0 and j < od1 and k < od2 and l < od3:
+                                T_unpad[i, j, k, l] = inputs[i, j, k, l]
+            return T_unpad
+        
+        T_unpad = unpad(in_tensor, id0, id1, id2, id3, od0, od1, od2, od3)
+    
+    if T_unpad.dtype != in_tensor.dtype:
+        T_unpad = akg.topi.cast(T_unpad, in_tensor.dtype)
+    return T_unpad
 
 @tvm.register_func("CReal")
 def creal(inputs, attrs):
@@ -469,7 +531,7 @@ def conv2d(inputs, attrs):
         n, in_h, in_w, in_c = data.shape
         out_c, k_h, k_w, in_c = weight.shape
         
-        pad_top, pad_bottom, pad_left, pad_right = attrs["pad"]
+        pad_top, pad_left, pad_bottom, pad_right = attrs["pad"]
         _, _, s_h, s_w = stride
         o_h = (in_h + pad_top + pad_bottom - k_h) // s_h + 1
         o_w = (in_w + pad_left + pad_right - k_w) // s_w + 1
@@ -477,7 +539,7 @@ def conv2d(inputs, attrs):
         rh = tvm.reduce_axis((0, k_h), name="rh")
         rw = tvm.reduce_axis((0, k_w), name="rw")
         
-        if pad_top == 0 and pad_bottom == 0 and pad_left == 0 and pad_right == 0:
+        if pad_top.value == 0 and pad_bottom.value == 0 and pad_left.value == 0 and pad_right.value == 0:
             output = tvm.compute(
                 (n, o_h, o_w, out_c),
                 lambda n, h, w, o: tvm.sum(
@@ -488,7 +550,7 @@ def conv2d(inputs, attrs):
             )
         else:
             data_pad = akg_topi.nn.pad(data, [0, pad_top, pad_left, 0], [
-                                0, pad_bottom, pad_right, 0], 0.0, name="Pad")
+                                0, pad_bottom, pad_right, 0], 0.0, name="T_pad_" + data.op.name)
             output = tvm.compute(
                 (n, o_h, o_w, out_c),
                 lambda n, h, w, o: tvm.sum(
@@ -659,7 +721,7 @@ def conv2d(inputs, attrs):
         batch, i_h, i_w, in_channel = data.shape
         k_h, k_w, filter_channel, channel_multiplier = weight.shape
 
-        pad_top, pad_bottom, pad_left, pad_right = attrs["pad"]
+        pad_top, pad_left, pad_bottom, pad_right = attrs["pad"]
         _, _, s_h, s_w = stride
         d_h, d_w = dilation
         k_h_d = (k_h - 1) * d_h + 1

@@ -203,6 +203,10 @@ class ScopMakeScheduleTree final : protected IRVisitor {
       new_writes_with_conds = new_writes_with_conds.curry().intersect_domain(params).uncurry();
     }
     scop_info_.analysis_result_.RecordReads(scop_info_.analysis_result_.GetReads().unite(new_reads_with_conds));
+    for (const auto &access : new_reads_with_conds.get_map_list()) {
+      auto poly_ref = access.get_space().domain().unwrap().get_tuple_id(isl_dim_out);
+      scop_info_.analysis_result_.RecordPolyRef(poly_ref, access.domain_factor_domain());
+    }
     scop_info_.analysis_result_.RecordWrites(scop_info_.analysis_result_.GetWrites().unite(new_writes_with_conds));
     found = true;
   }
@@ -247,6 +251,10 @@ class ScopMakeScheduleTree final : protected IRVisitor {
     scop_info_.analysis_result_.RecordStmtOpInfo(id, stmt_op_Info);
     ParseStmtOps(id, cond, scop_info_.analysis_result_, FunctionRef(GetObjPtr(cond.get())));
     scop_info_.analysis_result_.RecordReads(scop_info_.analysis_result_.GetReads().unite(new_reads));
+    for (const auto &access : new_reads.get_map_list()) {
+      auto poly_ref = access.get_space().domain().unwrap().get_tuple_id(isl_dim_out);
+      scop_info_.analysis_result_.RecordPolyRef(poly_ref, access.domain_factor_domain());
+    }
     scop_info_.analysis_result_.RecordWrites(scop_info_.analysis_result_.GetWrites().unite(new_writes));
 
     // Update the flag for recording a macro statement
@@ -319,6 +327,10 @@ class ScopMakeScheduleTree final : protected IRVisitor {
         new_to_inner = new_to_inner.curry().intersect_domain(params).uncurry();
       }
       scop_info_.analysis_result_.RecordReads(scop_info_.analysis_result_.GetReads().unite(new_reads));
+      for (const auto &access : new_reads.get_map_list()) {
+        auto poly_ref = access.get_space().domain().unwrap().get_tuple_id(isl_dim_out);
+        scop_info_.analysis_result_.RecordPolyRef(poly_ref, access.domain_factor_domain());
+      }
       scop_info_.analysis_result_.RecordWrites(scop_info_.analysis_result_.GetWrites().unite(new_writes));
       found = true;
     }

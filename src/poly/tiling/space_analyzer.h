@@ -88,8 +88,10 @@ class SpaceAnalyzer {
   void MarkInnerMostAxis(std::vector<TensorEntry> tensors, const std::string &attr_key);
 
   void MarkGemmAxes(const ProvideEntry &pe);
+  void MarkPoolAxes(const ProvideEntry &pe);
   void EmplaceVarsInMatrices(const ProvideEntry &pe, int *index_a, int *index_b, VarNames &mx_c, VarNames &mx_a,
                              VarNames &mx_b);
+  void EmplaceVarsInPoolMatrices(const ProvideEntry &pe, int *index_a, VarNames &mx_c, VarNames &mx_a);
   void FindAxisAndMark(std::unordered_map<std::string, std::string> loop_indices_map, const std::string &attr_key,
                        Band loops);
 

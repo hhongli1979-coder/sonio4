@@ -94,6 +94,7 @@ isl::schedule SharedMemoryManager::HoistSharedMemory() {
     node = HoistSharedMemoryOnMark(node);
   } else {
     int number = static_cast<int>(node.n_children());
+    size_t start_depth = node.get_tree_depth();
     for (int i = 0, current_band_index = 0; i < number; ++i) {
       auto promotion_node = node.child(i).child(0);
       if (!IsContainBandNode(promotion_node) ||
@@ -107,7 +108,7 @@ isl::schedule SharedMemoryManager::HoistSharedMemory() {
       mark_names_.clear();
       band_index_ = current_band_index;
       node = HoistSharedMemoryOnMark(promotion_node);
-      node = node.parent().parent();
+      node = node.ancestor(node.get_tree_depth() - start_depth);
       ++current_band_index;
     }
   }
@@ -144,7 +145,8 @@ void SharedMemoryManager::CreateClusterForOperator(const isl::schedule_node &nod
     // matmul operator
     remain_memory_ = akg::common::ADVANCED_SHARED_MEMORY_SIZE;
     create_cluster.CreateClusterListForGemm(node, mark_names_);
-  } else if (current_outer_bn_->template_type == Template::PARTIAL_ELEM) {
+  } else if (current_outer_bn_->template_type == Template::PARTIAL_ELEM ||
+             current_outer_bn_->template_type == Template::POOL_OP) {
     create_cluster.CreateClusterListForPartialElementWise(node, mark_names_);
   } else {
     create_cluster.CreateClusterListForElementWise(node, mark_names_);
@@ -418,8 +420,9 @@ isl::schedule_node SharedMemoryManager::HoistClusters(const isl::schedule_node &
     BufferDefInfo &buffer_info = scop_info_.analysis_result_.buffer_def_infos_[index];
     auto fp_cluster = buffer_info.GetFootPrintClusterGPU(node);
 
+    // skip the loop when already promote the buffer
     if (!node.has_children() || !node.child(0).isa<isl::schedule_node_mark>() ||
-        buffer_info.mark_tag != node.child(0).as<isl::schedule_node_mark>().get_id().get_name()) {
+        buffer_info.mark_tag != node.child(0).as<isl::schedule_node_mark>().get_id().get_name() || buffer_info.find_buffer) {
       continue;
     }
 
@@ -445,7 +448,7 @@ isl::schedule_node SharedMemoryManager::HoistClusters(const isl::schedule_node &
     size_t byte = Bytes(id);
     size_t memory_requirement = approximation_size * byte;
 
-    if (memory_requirement >= remain_memory_) {
+    if (memory_requirement >= remain_memory_ && scop_info_.user_config_.GetBDim().empty()) {
       continue;
     }
     GatherBufferFootprintDefInfo(res_node, buffer_info);

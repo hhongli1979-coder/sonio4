@@ -1489,6 +1489,9 @@ Stmt EmitForTensorCore(Stmt stmt, TensorCoreInfo &info, ScopInfo &scop_info) {
   // add tensor core plan two attr
   if (scop_info.user_config_.GetEnableTensorCore()) {
     if (scop_info.user_config_.GetEnableTensorCoreUsePoly()) {
+      if (scop_info.user_config_.GetEnablePaddingFusion()) {
+        stmt = AttrStmt::make(Expr(""), "pragma_padding_fusion", scop_info.user_config_.GetEnablePaddingFusion(), stmt);
+      }
       stmt = AttrStmt::make(Expr(""), "pragma_tensor_core", StringImm::make(scop_info.user_config_.GetTensorCoreVersion()), stmt);
       stmt = AttrStmt::make(Expr("INFO"), "wmma_scope", StringImm::make(info.wmma_scope_), stmt);
     } else {

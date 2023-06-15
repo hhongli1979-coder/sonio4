@@ -103,6 +103,8 @@ class OperatorInfoCollector {
     auto op_type = scop_info_.analysis_result_.GetOpTemplate();
     if (op_type == Template::REDUCTION) {
       RecordReduceInfo(true);
+    } else if (op_type == Template::POOL_OP) {
+      RecordReduceInfo(true, true);
     } else if (op_type == Template::MATMUL || op_type == Template::CONV) {
       if (scop_info_.user_config_.GetTarget() == TARGET_CPU) {
         RecordReduceInfo(false);
@@ -177,7 +179,7 @@ class OperatorInfoCollector {
     scop_info_.analysis_result_.RecordReduceDirection(red_id, reduce_direction);
   }
 
-  void RecordReduceInfo(const bool is_reduce_operator) {
+  void RecordReduceInfo(const bool is_reduce_operator, const bool is_pool_operator=false) {
     for (auto &rm : scop_info_.analysis_result_.GetReduceMap()) {
       auto op = rm.first;
       auto reduce_iter_var = rm.second;
@@ -240,6 +242,11 @@ class OperatorInfoCollector {
           LOG(WARNING) << red_id << " does not detect the reduce operator type!";
           scop_info_.analysis_result_.SetUseGpuReduceLib(false);
         }
+        return;
+      }
+
+      if (is_pool_operator) {
+        scop_info_.analysis_result_.SetUseGpuReduceLib(false);
         return;
       }
 
@@ -951,6 +958,10 @@ void AnalyzeBandNode::DetermineTemplateOfBand(std::unique_ptr<OuterBandNode> &bn
       return;
     }
   }
+  if (schedule_tree_op == Template::POOL_OP) {
+    bn->template_type = schedule_tree_op;
+    return;
+  }
   for (auto &st : bn->stmts) {
     if (stmt_info_.find(st) == stmt_info_.end()) {
       continue;
@@ -1010,8 +1021,11 @@ void AnalyzeBandNode::AnalyzeOuterBandTemplate(std::unique_ptr<OuterBandNode> &b
 }
 
 void AnalyzeBandNode::AnalyzeConvAndMatmulOp(const ProvideEntry &pe) {
-  bool is_conv_or_gemm = (pe.basic_op_type.find(AT_TRANSPOSE) != std::string::npos) &&
-                         (pe.basic_op_type.find(AT_ELEMWISE) != std::string::npos);
+  bool is_conv_or_gemm = ((pe.basic_op_type.find(AT_TRANSPOSE) != std::string::npos) &&
+                         (pe.basic_op_type.find(AT_ELEMWISE) != std::string::npos)) ||
+                         ((pe.basic_op_type.find(AT_BROADCAST) != std::string::npos) &&
+                         (pe.basic_op_type.find(AT_ELEMWISE) != std::string::npos) &&
+                         (pe.basic_op_type.find(AT_UNKNOWN) != std::string::npos));
   if (!is_conv_or_gemm && !scop_info_.user_config_.GetEnableConv2dDirect()) {
     return;
   }
@@ -1022,7 +1036,7 @@ void AnalyzeBandNode::AnalyzeConvAndMatmulOp(const ProvideEntry &pe) {
   auto EmplaceVarsInTensor = [](TensorEntry tensor, VarNames &var_list) -> void {
     for (const auto &vars_i : tensor.var_names) {
       for (const auto &name : vars_i) {
-        if (IsNum(name)) {
+        if (IsNum(name) || name == air::ir::intrinsic::tvm_if_then_else) {
           continue;
         }
         var_list.emplace_back(name);
@@ -1061,7 +1075,7 @@ void AnalyzeBandNode::AnalyzeConvAndMatmulOp(const ProvideEntry &pe) {
       return;
     }
   }
-  if (!found_c || mx_a.empty()) {
+  if (!found_c || mx_a.empty() || mx_b.empty()) {
     return;
   }
 
@@ -1091,6 +1105,10 @@ void AnalyzeBandNode::AnalyzeScheduleTreeTemplate() {
 
   if (concated_op_type.find(AT_REDUCE) != std::string::npos) {
     scop_info_.analysis_result_.SetOpTemplate(Template::REDUCTION);
+    scop_info_.user_config_.SetEnablePooling(false);
+  } else if (scop_info_.user_config_.GetEnablePooling()) {
+    scop_info_.analysis_result_.SetOpTemplate(Template::POOL_OP);
+    return;
   } else if (concated_op_type.find(AT_TRANSPOSE) != std::string::npos) {
     scop_info_.analysis_result_.SetOpTemplate(Template::TRANSPOSE_OP);
   } else if (concated_op_type.find(AT_PAD) != std::string::npos) {

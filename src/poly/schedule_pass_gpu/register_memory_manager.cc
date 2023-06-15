@@ -73,6 +73,7 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemory() {
     node = HoistRegisterMemoryOnMark(node);
   } else {
     int number = static_cast<int>(node.n_children());
+    size_t start_depth = node.get_tree_depth();
     for (int i = 0, current_band_index = 0; i < number; ++i) {
       auto promotion_node = node.child(i).child(0);
       if (!IsContainBandNode(promotion_node) ||
@@ -85,7 +86,7 @@ isl::schedule RegisterMemoryManager::HoistRegisterMemory() {
       mark_names_.clear();
       band_index_ = current_band_index;
       node = HoistRegisterMemoryOnMark(promotion_node);
-      node = node.parent().parent();
+      node = node.ancestor(node.get_tree_depth() - start_depth);
       ++current_band_index;
     }
   }
@@ -173,9 +174,16 @@ isl::schedule_node RegisterMemoryManager::InsertMarkerForEmit(const isl::schedul
       write_info.markers = {FOR_VECTORIZED};
       filter_marker_map[GML_WRITE_ID_NAME] = write_info;
       filter_marker_map[GML_READ_ID_NAME] = write_info;
+      filter_marker_map[PAD_FUSED_GML_READ_ID_NAME] = write_info;
       filter_marker_map[SHARED_READ_ID_NAME] = write_info;
       node = InsertMarkerForPromotedNode(node, filter_marker_map);
       node = node.ancestor(node.get_tree_depth() - start_depth);
+      if (scop_info_.user_config_.GetEnableSplitFusion()) {
+        auto node_list = GetFilterNodeList(node, GML_WRITE_ID_NAME);
+        assert(node_list.size() == 2);
+        node = InsertMarkerForPromotedNode(node_list[0].parent(), filter_marker_map);
+        node = node.ancestor(node.get_tree_depth() - start_depth);
+      }
     }
   } else if (current_outer_bn_->enable_vectorization) {
     PromoteMarkerInfo read_write_info;
@@ -196,15 +204,14 @@ isl::schedule_node RegisterMemoryManager::HoistClusters(const isl::schedule_node
   for (size_t index = 0; index < scop_info_.analysis_result_.buffer_def_infos_.size(); index++) {
     BufferDefInfo &buffer_info = scop_info_.analysis_result_.buffer_def_infos_[index];
 
-    if (buffer_info.dst_tensor_id.to_str().find(SHARE_SUFFIX) != std::string::npos) {
+    if (buffer_info.dst_tensor_id.to_str().find(SHARE_SUFFIX) != std::string::npos || buffer_info.find_buffer) {
       continue;
     }
 
     auto fp_cluster = buffer_info.GetFootPrintClusterGPU(node);
 
-    if (scop_info_.user_config_.GetEnableTensorCoreFusion() &&
-        buffer_info.mark_tag == node.child(0).as<isl::schedule_node_mark>().get_id().get_name() &&
-        buffer_info.mark_tag == PROMOTE_SHARED_TO_REGISTER_C) {
+    if (fp_cluster == nullptr && scop_info_.user_config_.GetEnableTensorCoreFusion() &&
+        buffer_info.mark_tag == node.child(0).as<isl::schedule_node_mark>().get_id().get_name()) {
       fp_cluster = buffer_info.GetFootPrintClusterTensorCoreFusion(node);
     }
 

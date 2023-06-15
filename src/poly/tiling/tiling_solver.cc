@@ -264,8 +264,10 @@ void GpuSolver::SolveMapping() {
         continue;
       }
       auto current_outer_bn = analyzer_.scop_info_.analysis_result_.GetOuterBandNode(axis->index);
-      bool is_hw = current_outer_bn->template_type == Template::CONV &&
-                   (axis->HasAttr(AttrInfo{AT_CONV, kDsahi}) || axis->HasAttr(AttrInfo{AT_CONV, kDsawi}));
+      bool is_hw = (current_outer_bn->template_type == Template::CONV &&
+                   (axis->HasAttr(AttrInfo{AT_CONV, kDsahi}) || axis->HasAttr(AttrInfo{AT_CONV, kDsawi}))) ||
+                   (current_outer_bn->template_type == Template::POOL_OP &&
+                   (axis->HasAttr(AttrInfo{AT_POOL, kDsahi}) || axis->HasAttr(AttrInfo{AT_POOL, kDsawi})));
       bool is_reuse_same_band = center_type == BLOCK_TAG && is_hw;
       auto alloc_idx = center.Alloc(i, center_type, is_reuse_same_band);
 
@@ -359,6 +361,14 @@ AllocPos GpuSolver::GetThreadAllocPos(TileAxis *axis) {
     } else {
       return AllocPos::X_POS;
     }
+  } else if (template_type == Template::POOL_OP) {
+    if (axis->HasAttr(AttrInfo{AT_POOL, kDsami})) {
+      return AllocPos::X_POS;
+    } else if (axis->HasAttr(AttrInfo{AT_POOL, kDsaoc})) {
+      return AllocPos::Y_POS;
+    } else {
+      return AllocPos::NULL_POS;
+    }
   } else if (template_type == Template::CONV) {
     if (axis->HasAttr(AttrInfo{AT_CONV, kDsami})) {
       return AllocPos::X_POS;
@@ -398,6 +408,16 @@ AllocPos GpuSolver::GetBlockAllocPos(TileAxis *axis) {
       return AllocPos::X_POS;
     } else {
       return AllocPos::Y_POS;
+    }
+  } else if (template_type == Template::POOL_OP) {
+    if (axis->HasAttr(AttrInfo{AT_POOL, kDsahi}) || axis->HasAttr(AttrInfo{AT_POOL, kDsawi})) {
+      return AllocPos::Y_POS;
+    } else if (axis->HasAttr(AttrInfo{AT_POOL, kDsami})) {
+      return AllocPos::Z_POS;
+    } else if (axis->HasAttr(AttrInfo{AT_POOL, kDsaoc})) {
+      return AllocPos::X_POS;
+    } else {
+      return AllocPos::NULL_POS;
     }
   } else if (template_type == Template::CONV) {
     if (axis->HasAttr(AttrInfo{AT_CONV, kDsahi}) || axis->HasAttr(AttrInfo{AT_CONV, kDsawi})) {

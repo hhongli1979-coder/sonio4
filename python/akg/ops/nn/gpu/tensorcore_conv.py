@@ -39,7 +39,7 @@ def TensorcoreConv(data, weight, stride=[1, 1], pad=[0, 0, 0, 0], dilation=[1, 1
                 data[n, h - pad_top, w - pad_left, i],
                 tvm.const(0.0, "float16"),
             ),
-            name="Pad",
+            name="T_pad",
         )
     else:
         data_pad = data

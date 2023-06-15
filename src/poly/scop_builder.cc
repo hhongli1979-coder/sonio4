@@ -486,6 +486,10 @@ void ParseStmtOps(const isl::id &id, const Provide *stmt, AnalysisResult &result
     stmt_op_Info.readtensors.push_back(tensor_id);
   }
   if ((stmt->value.as<Call>() && stmt->value.as<Call>()->call_type == Call::Halide)) {
+    if (stmt->func->func_name().find("T_split") == 0) {
+      result.RecordSplitStmt(id);
+    }
+
     stmt_op_Info.ops.push_back(PolyOpType::assignment);
   }
   if (result.GetStmtOpInfoMap().count(id)) {

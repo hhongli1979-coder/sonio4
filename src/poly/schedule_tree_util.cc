@@ -1072,6 +1072,18 @@ isl::schedule_node GetMarkerNode(const isl::schedule_node &orig_node, const std:
   return node;
 }
 
+std::vector<isl::schedule_node> GetMarkerNodeList(const isl::schedule_node &orig_node, const std::string &marker_name) {
+  std::vector<isl::schedule_node> node_list;
+  orig_node.foreach_descendant_top_down([&node_list, marker_name](const isl::schedule_node &each_node) -> bool {
+    if (!GetMarkerName(each_node, marker_name).empty()) {
+      node_list.push_back(each_node);
+      return false;
+    }
+    return true;
+  });
+  return node_list;
+}
+
 isl::schedule_node GetFilterNode(const isl::schedule_node &orig_node, const std::string &filter_name) {
   auto node = orig_node;
   orig_node.foreach_descendant_top_down([&node, filter_name](const isl::schedule_node &each_node) -> bool {
@@ -1084,6 +1096,19 @@ isl::schedule_node GetFilterNode(const isl::schedule_node &orig_node, const std:
     return true;
   });
   return node;
+}
+
+std::vector<isl::schedule_node> GetFilterNodeList(const isl::schedule_node &orig_node, const std::string &filter_name) {
+  std::vector<isl::schedule_node> node_list;
+  orig_node.foreach_descendant_top_down([&node_list, filter_name](const isl::schedule_node &each_node) -> bool {
+    if (!GetFilterName(each_node, filter_name).empty() && std::find_if(node_list.begin(), node_list.end(),
+        [&each_node](isl::schedule_node node) { return node.parent().is_equal(each_node.parent()); }) == node_list.end()) {
+      node_list.push_back(each_node);
+      return false;
+    }
+    return true;
+  });
+  return node_list;
 }
 
 isl::schedule_node DeleUselessMarker(const isl::schedule_node &orig_node,

@@ -176,6 +176,7 @@ using VarNames = std::vector<std::string>;
 
 std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatrices(std::vector<VarNames> var_names_list);
 std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatricesConv(std::vector<VarNames> var_names_list);
+std::unordered_map<std::string, std::string> ExtractLoopIndicesFromMatricesPool(std::vector<VarNames> var_names_list);
 
 /* Data format definition */
 constexpr auto kDsaN = "N";
@@ -227,6 +228,10 @@ const VarNames FormatB = {kDsabi, kDsabo};
 const VarNames ConvFormatM = {kDsawi, kDsahi, kDsami};
 const VarNames ConvFormatN = {kDsaoc};
 const VarNames ConvFormatK = {kDsaic, kDsakw, kDsakh};
+
+const VarNames PoolFormatM = {kDsawi, kDsahi, kDsami};
+const VarNames PoolFormatN = {kDsaoc};
+const VarNames PoolFormatK = {kDsakw, kDsakh};
 
 constexpr auto NO_PRUNE = 0;
 constexpr auto PRUNE_MEM_EXCEED = 1;

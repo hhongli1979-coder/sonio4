@@ -135,23 +135,40 @@ isl::schedule_node EpilogueSeparate::SeparateBandNode(const isl::schedule_node &
 
 isl::schedule_node EpilogueSeparate::Run(const isl::schedule_node &orig_node) {
   isl::schedule_node res_node = orig_node;
-  size_t start_depth = orig_node.get_tree_depth();
-  isl::schedule_node root_node = orig_node.ancestor(start_depth);
+  isl::schedule_node root_node = orig_node.root();
 
-  auto node = GetMarkerNode(orig_node, SHARED_EPILOGUE_MARKER).parent();
-  isl::union_set epilogue_set;
+  auto node = GetMarkerNode(orig_node, EPILOGUE_MARKER).parent();
   isl::schedule_node_filter epilogue_node = node.as<isl::schedule_node_filter>();
-  node.get_schedule().domain().foreach_set([&](const isl::set &set) -> void {
-    if (set.get_tuple_id() == isl::set::from_union_set(epilogue_node.get_filter()).get_tuple_id()) {
-      epilogue_set = isl::union_set(set);
-    }
+  std::unordered_set<isl::id, isl::IslIdIslHash> epilogue_ids;
+  epilogue_node.get_filter().foreach_set([&epilogue_ids](const isl::set &set) -> void {
+    epilogue_ids.emplace(set.get_tuple_id());
   });
+  
+  auto node_list = GetMarkerNodeList(orig_node, SPLIT_MARKER);
+  std::unordered_set<isl::id, isl::IslIdIslHash> split_ids;
+  for (const auto &node : node_list) {
+    if (auto filter_node = node.parent().as<isl::schedule_node_filter>()) {
+      filter_node.get_filter().foreach_set([&split_ids](const isl::set &set) -> void {
+        split_ids.emplace(set.get_tuple_id());
+      });
+    }
+  }
 
   isl::union_set old_domain = root_node.child(0).get_domain();
   isl::schedule_node domain_node = isl::schedule_node::from_domain(old_domain);
   res_node = ReConstructChildScheduleTree(domain_node, root_node, orig_node.child(0));
   if (scop_info_.user_config_.GetEnablePaddingFusion()) {
-    res_node = res_node.child(0).child(1);
+    res_node = res_node.child(0);
+    for (unsigned int i = 0; i < res_node.as<isl::schedule_node_sequence>().n_children(); ++i) {
+      if (auto filter_node = res_node.child(i).as<isl::schedule_node_filter>()) {
+        if (auto mark_node = filter_node.child(0).as<isl::schedule_node_mark>()) {
+          if (mark_node.get_id().get_name() != SKIP_MARKER) {
+            res_node = res_node.child(i);
+            break;
+          }
+        }
+      }
+    }
   }
   while (res_node.has_children()) {
     res_node = res_node.child(0);
@@ -162,10 +179,14 @@ isl::schedule_node EpilogueSeparate::Run(const isl::schedule_node &orig_node) {
   isl::schedule_node_sequence sequence_node = epilogue_node.parent().as<isl::schedule_node_sequence>();
   isl::union_set backbone_filter_set = isl::union_set::empty(root_node.child(0).ctx());
   isl::union_set epilogue_filter_set = isl::union_set::empty(root_node.child(0).ctx());
+  isl::union_set split_filter_set = isl::union_set::empty(root_node.child(0).ctx());
   for (unsigned int i = 0; i < sequence_node.n_children(); ++i) {
     isl::schedule_node_filter child = sequence_node.child(i).as<isl::schedule_node_filter>();
     child.get_filter().foreach_set([&](const isl::set &set) -> void {
-      if (set.get_tuple_id() == isl::set::from_union_set(epilogue_set).get_tuple_id()) {
+      if (epilogue_ids.find(set.get_tuple_id()) != epilogue_ids.end()) {
+        epilogue_filter_set = epilogue_filter_set.unite(set);
+      } else if (split_ids.find(set.get_tuple_id()) != split_ids.end()) {
+        split_filter_set = split_filter_set.unite(set);
         epilogue_filter_set = epilogue_filter_set.unite(set);
       } else {
         backbone_filter_set = backbone_filter_set.unite(set);
@@ -175,13 +196,28 @@ isl::schedule_node EpilogueSeparate::Run(const isl::schedule_node &orig_node) {
   filters = filters.add(backbone_filter_set);
   filters = filters.add(epilogue_filter_set);
   res_node = res_node.insert_sequence(filters);
+  size_t start_depth = res_node.get_tree_depth();
   res_node = res_node.child(0).child(0).insert_sequence(isl::union_set_list(backbone_filter_set));
+  res_node = SeparateChildScheduleTree(res_node.child(0), orig_node, backbone_filter_set);
 
-  res_node = SeparateChildScheduleTree(res_node.child(0), orig_node, backbone_filter_set).parent().parent().parent();
   is_epilogue_ = true;
-  res_node = SeparateChildScheduleTree(res_node.child(1), orig_node, epilogue_filter_set).child(0).child(0);
-  res_node = DeleUselessMarker(res_node.child(1), {SHARED_EPILOGUE_MARKER});
-  return res_node.parent().child(0).child(0).child(0);
+  res_node = res_node.ancestor(res_node.get_tree_depth() - start_depth);
+  epilogue_filter_set = epilogue_filter_set.subtract(split_filter_set);
+  // caution: here we assume there is a elementwise op before split op, like batchmatmul+add+split
+  if (scop_info_.user_config_.GetEnableSplitFusion()) {
+    res_node = res_node.child(1).child(0);
+    filters = isl::union_set_list(root_node.child(0).ctx(), 2);
+    filters = filters.add(epilogue_filter_set);
+    filters = filters.add(split_filter_set);
+    res_node = res_node.insert_sequence(filters);
+    res_node = SeparateChildScheduleTree(res_node.child(0), orig_node, epilogue_filter_set);
+    res_node = SeparateChildScheduleTree(res_node.child(1), orig_node, split_filter_set);
+  } else {
+    res_node = SeparateChildScheduleTree(res_node.child(1), orig_node, epilogue_filter_set).child(0).child(0);
+  }
+  res_node = res_node.ancestor(res_node.get_tree_depth() - start_depth);
+  res_node = DeleUselessMarker(res_node, {EPILOGUE_MARKER, SPLIT_MARKER});
+  return res_node.child(0).child(0).child(0);
 }
 
 }  // namespace poly

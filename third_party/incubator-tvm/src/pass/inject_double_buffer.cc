@@ -79,19 +79,22 @@ class DoubleBufferDetector : public IRVisitor {
   std::unordered_set<const Variable*> touched_;
 };
 
-// Detect ampere.
-class AmpereDetector : public IRVisitor {
+// Detect fusion-related attribute.
+class FusionDetector : public IRVisitor {
  public:
   void Visit_(const AttrStmt* op) final {
     if (op->attr_key == air::ir::attr::pragma_tensor_core) {
       if (op->value.as<StringImm>()->value.find(TENSOR_CORE_MODE_THREE) != std::string::npos) {
         is_ampere_ = true;
       }
+    } else if (op->attr_key == air::ir::attr::pragma_padding_fusion) {
+      need_pad_fusion_ = true;
     }
     IRVisitor::Visit_(op);
   }
 
   bool is_ampere_{false};
+  bool need_pad_fusion_{false};
 };
 
 class StripSyncAndAllocs : public IRMutator {
@@ -736,12 +739,6 @@ class AsyncDoubleBufferInjector : public IRMutator {
           Expr src = Call::make(store->value.type(), "&", {store->value}, Call::Extern);
           transfer_store =
               Evaluate::make(Call::make(Handle(), air::ir::intrinsic::tvm_memcpy_async, {dst, src}, Call::Intrinsic));
-        } else if (auto call = store->value.as<Call>()) {
-          Expr src = Call::make(store->value.type(), "&", {call->args[1]}, Call::Extern);
-          transfer_store =
-              Evaluate::make(Call::make(Handle(), air::ir::intrinsic::tvm_memcpy_async, {dst, src}, Call::Intrinsic));
-          Stmt zero_store = Store::make(op->buffer_var, call->args[2], index, op->predicate);
-          transfer_store = IfThenElse::make(call->args[0], transfer_store, zero_store);
         }
         return transfer_store;
       }
@@ -852,10 +849,11 @@ class AsyncDoubleBufferInjector : public IRMutator {
 };
 
 Stmt InjectDoubleBuffer(Stmt stmt, int split_loop, bool use_double_shared) {
-  AmpereDetector detector;
-  detector.Visit(stmt);
   Stmt new_stmt;
-  if (detector.is_ampere_) {
+  FusionDetector detector;
+  detector.Visit(stmt);
+  // asynchronous copy do not support forwards padding fusion
+  if (detector.is_ampere_ && !detector.need_pad_fusion_) {
     new_stmt = AsyncDoubleBufferInjector(split_loop, use_double_shared).Inject(stmt);
   } else {
     new_stmt = DoubleBufferInjector(split_loop, use_double_shared).Inject(stmt);

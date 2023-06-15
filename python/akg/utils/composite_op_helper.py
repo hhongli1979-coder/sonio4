@@ -482,7 +482,7 @@ def _emit_reshape(fractal_tensor, default_tensor):
 
 def _gen_op_compute(desc, commands):
     """Generate op compute."""
-    elemwise_op_list = ["TensorAdd", "Add", "RealDiv", "Mul", "Minimum", "Maximum", "Sub"]
+    elemwise_op_list = ["TensorAdd", "Add", "RealDiv", "Mul", "Minimum", "Maximum", "Sub", "Split"]
     for op in desc["op_desc"]:
         dsl_fun = op_dsl.get(op["name"], None)
         if dsl_fun is None:
@@ -569,8 +569,9 @@ def gen_json_data(op_desc, with_compute=True, input_for_mod=None):
     commands = []
     # Parse input_desc
     _gen_input_data(desc, infos, input_for_mod, commands)
-    # Parse op_desc
-    _gen_op_compute(desc, commands)
+    if with_compute:
+        # Parse op_desc
+        _gen_op_compute(desc, commands)
     # Parse output_desc
     _gen_output_data(desc, infos, input_for_mod, output_indexes, commands)
 

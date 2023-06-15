@@ -152,6 +152,7 @@ constexpr auto AT_TRANSPOSE_AXIS = "TRANSPOSE_AXIS";
 constexpr auto AT_BROADCAST_AXIS = "BROADCAST_AXIS";
 constexpr auto AT_COUNT_AXIS = "COUNT_AXIS";
 constexpr auto AT_POST_FUSION_REDUCE_TENSOR = "POST_FUSION_REDUCE_TENSOR";
+constexpr auto AT_POOL = "POOL";
 constexpr auto AT_CONV = "CONV";
 constexpr auto AT_GEMM = "GEMM";
 constexpr auto AT_MATMUL = "MATMUL";

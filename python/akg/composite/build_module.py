@@ -374,6 +374,8 @@ def _update_attrs_gpu(all_ops, attrs, poly):
         if "pragma_enable_conv_tensor_core" not in attrs.keys() and "Conv2D" in all_ops:
             attrs["pragma_enable_conv_tensor_core"] = True
             attrs["enable_auto_fuse"] = False
+        if "pragma_enable_pooling" not in attrs.keys() and "Pool2D" in all_ops:
+            attrs["pragma_enable_pooling"] = True
         # Close general tot by default
         enable_general_tot = False
         if "has_tot_ops" not in attrs.keys() and any(i in all_ops for i in ["Gather", "TensorScatterAdd"]):

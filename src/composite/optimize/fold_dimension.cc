@@ -513,7 +513,7 @@ class DimensionFolder : public IRMutator {
     CHECK(prim_op);
     Array<Expr> args;
     std::string update_input_index;
-    if (IsReduce(prim_op->name)) {
+    if (IsReduce(prim_op->name) || prim_op->name == "Concat") {
       update_input_index = "axis";
     } else if (prim_op->name == "Transpose") {
       update_input_index = "perm";

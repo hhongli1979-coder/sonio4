@@ -48,7 +48,8 @@ bool SchedulingMindTrick::Matches(const isl::schedule &sch) const {
   if (PatternMatches(sch, pattern_, name_, verbosity_)) {
     Info(log::Verbosity::low, text_green "schedule pattern matches!");
     return true;
-  } else if (operator_ == scop_info_.user_config_.GetKernelName()) {
+  } else if (operator_ == scop_info_.user_config_.GetKernelName() ||
+             ((!scop_info_.user_config_.GetBDim().empty()) && (operator_ == scop_info_.user_config_.GetOrigKernelName()))) {
     Info(log::Verbosity::low, text_green "operator name matches!");
     return true;
   } else if (pattern_ == "" && operator_ == "") {

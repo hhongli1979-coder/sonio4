@@ -38,6 +38,14 @@ std::set<std::string> CreateCluster::GetAllPromotedTensor() {
   auto write_map = scop_info_.StmtWriteMap();
   RecordPromotedTensor(read_map);
   RecordPromotedTensor(write_map);
+  // filter redundant tensors for epilogue fused operators which needs padding
+  if (scop_info_.user_config_.GetEnableTensorCoreFusion() && scop_info_.user_config_.GetEnablePaddingFusion()) {
+    for (const auto &item : all_tensors) {
+      if (item.find("T_pad_") == 0) {
+        all_tensors.erase(item.substr(6));
+      }
+    }
+  }
   return all_tensors;
 }
 

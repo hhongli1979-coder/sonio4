@@ -149,7 +149,9 @@ isl::multi_val CheckAndGetMapSize(const isl::schedule_node &mapping_root, const 
                                   const std::vector<int> &additional_tile_size = {});
 isl::multi_union_pw_aff GetCurrentPartialSchedule(const isl::schedule_node_band &node, const bool is_promotion = false);
 isl::schedule_node GetMarkerNode(const isl::schedule_node &orig_node, const std::string &marker_name);
+std::vector<isl::schedule_node> GetMarkerNodeList(const isl::schedule_node &orig_node, const std::string &marker_name);
 isl::schedule_node GetFilterNode(const isl::schedule_node &orig_node, const std::string &filter_name);
+std::vector<isl::schedule_node> GetFilterNodeList(const isl::schedule_node &orig_node, const std::string &filter_name);
 isl::schedule_node DeleUselessMarker(const isl::schedule_node &orig_node,
                                      const std::unordered_set<std::string> &mark_names);
 

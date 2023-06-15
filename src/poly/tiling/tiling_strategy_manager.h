@@ -377,6 +377,24 @@ class DynamicBoundStrategy : public TilingStrategy {
   void AddGpuConstraint() override;
 };
 
+class PoolStrategy : public TilingStrategy {
+ public:
+  explicit PoolStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = AT_POOL; }
+  void AddGpuConstraint() override;
+
+  std::unique_ptr<MmaPool> InitGemmShape();
+  void CalculateMacroMma(const MmaPool &shape);
+  void SetFinalConfig(const MmaPool &macro_mma);
+
+  TileAxis *m_axis_{nullptr};
+  TileAxis *h_axis_{nullptr};
+  TileAxis *w_axis_{nullptr};
+  TileAxis *n_axis_{nullptr};
+  int64_t min_blocks_{400};
+  int64_t real_blocks_{0};
+  MmaPool macro_mma_{128, 1, 1, 128};
+};
+
 class ConvStrategy : public TilingStrategy {
  public:
   explicit ConvStrategy(const TilingAnalyzer *a) : TilingStrategy(a) { interested_attr_key = AT_CONV; }

@@ -1615,6 +1615,9 @@ std::string ScopInfo::GetIslReadName(const isl::id &cluster_id, bool need_paddin
   if (user_config_.GetTarget() == TARGET_CUDA) {
     MemType dst_memType = tensor_info.DstMemType();
     if (src_memType == MemType::DDR && dst_memType == MemType::LOCAL_) {
+      if (need_padding_fusion) {
+        return PAD_FUSED_GML_READ_ID_NAME;
+      }
       return MemTypeToString(MemType::DDR_LOCAL_) + "read";
     }
   }

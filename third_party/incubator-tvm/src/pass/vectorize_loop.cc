@@ -99,10 +99,28 @@ class VecAllocAccess : public IRMutator {
   int var_lanes_;
 };
 
+class StripVectorizedCond : public IRMutator {
+ public:
+  Expr Mutate_(const LT* op, const Expr& e) final {
+    if (e.type().is_vector()) {
+      if (auto a = op->a.as<Ramp>()) {
+        if (auto b = op->b.as<Broadcast>()) {
+          return LT::make(a->base, b->value);
+        }
+      }
+    }
+    return e;
+  }
+
+  Expr Mutate_(const Broadcast* op, const Expr& e) final {
+    return op->value;
+  }
+};
+
 class Vectorizer : public IRMutator {
  public:
-  Vectorizer(Var var, int var_lanes)
-      : var_(var), var_lanes_(var_lanes) {
+  Vectorizer(Var var, int var_lanes, int need_pad_fusion=false)
+      : var_(var), var_lanes_(var_lanes), need_pad_fusion_(need_pad_fusion) {
     ramp_ = Ramp::make(0, 1, var_lanes);
   }
   // user mutate from parent.
@@ -260,9 +278,19 @@ class Vectorizer : public IRMutator {
   // IfThenElse expr
   Expr MutateIfThenElseExpr_(const Call *op, const Expr& e) {
     Expr cond = this->Mutate(op->args[0]);
-    if (cond.type().is_vector())  {
-      need_scalarize_ = true;
-      return e;
+    bool need_vectorize = false;
+    if (cond.type().is_vector()) {
+      if (need_pad_fusion_) {
+        Expr new_cond = StripVectorizedCond().Mutate(cond);
+        if (!Equal(new_cond, cond)) {
+          need_vectorize = true;
+          cond = std::move(new_cond);
+        }
+      }
+      if (!need_vectorize) {
+        need_scalarize_ = true;
+        return e;
+      }
     }
     Expr t = this->Mutate(op->args[1]);
     Expr f = this->Mutate(op->args[2]);
@@ -469,8 +497,10 @@ class Vectorizer : public IRMutator {
   int var_lanes_;
   // ramp representing the var.
   Expr ramp_;
-  // flag to mark requirment of scalarization.
+  // flag to mark requirement of scalarization.
   bool need_scalarize_{false};
+  // flag to mark requirement of padding.
+  bool need_pad_fusion_{false};
   // The lets
   std::unordered_map<const Variable*, Expr> lets_;
   // mutate array, with given lane requirement
@@ -566,6 +596,13 @@ class MakeOneTailStmt : public IRMutator {
 
 class LoopVectorizer : public IRMutator {
  public:
+  Stmt Mutate_(const AttrStmt* op, const Stmt& s) final {
+    if (op->attr_key == air::ir::attr::pragma_padding_fusion) {
+      need_pad_fusion_ = true;
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
   Stmt Mutate_(const For* op, const Stmt& s) final {
     if (op->for_type == ForType::Vectorized) {
       CHECK(is_zero(op->min));
@@ -580,12 +617,14 @@ class LoopVectorizer : public IRMutator {
         statments_.push_back(MakeOneTailStmt(op->loop_var, lanes - 1).Mutate(op->body));
         return Block::make(statments_);
       } else {
-        return Vectorizer(op->loop_var, lanes).Mutate(op->body);
+        return Vectorizer(op->loop_var, lanes, need_pad_fusion_).Mutate(op->body);
       }
     } else {
       return IRMutator::Mutate_(op, s);
     }
   }
+
+  bool need_pad_fusion_{false};
 };
 
 Stmt VectorizeLoop(Stmt stmt) {

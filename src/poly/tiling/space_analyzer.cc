@@ -147,6 +147,9 @@ void SpaceAnalyzer::IdentifyInsnType() {
       if ((target == TARGET_CUDA && is_gemm) || (target == TARGET_CPU && temp == Template::MATMUL)) {
         MarkGemmAxes(pe);
       }
+      if (target == TARGET_CUDA && temp == Template::POOL_OP) {
+        MarkPoolAxes(pe);
+      }
       MarkCaredType(pe);
       for (auto src : pe.src) {
         if (HEAVY_ELTWISE_OP_MAP.find(src.name) != HEAVY_ELTWISE_OP_MAP.end()) {
@@ -197,6 +200,42 @@ void SpaceAnalyzer::EmplaceVarsInMatrices(const ProvideEntry &pe, int *index_a, 
   }
 }
 
+void SpaceAnalyzer::EmplaceVarsInPoolMatrices(const ProvideEntry &pe, int *index_a, VarNames &mx_c, VarNames &mx_a) {
+  auto EmplaceVarsInTensor = [](TensorEntry tensor, VarNames &var_list) -> void {
+    for (const auto &vars_i : tensor.var_names) {
+      for (const auto &name : vars_i) {
+        if (IsNum(name)) {
+          continue;
+        }
+        var_list.emplace_back(name);
+      }
+    }
+  };
+  EmplaceVarsInTensor(pe.dst, mx_c);
+  for (size_t i = 0; i < pe.src.size(); ++i) {
+    auto src = pe.src[i];
+    if (src.name == pe.dst.name) {
+      VarNames src_c;
+      EmplaceVarsInTensor(src, src_c);
+      if (src_c.size() != mx_c.size()) {
+        mx_c.clear();
+        return;
+      }
+      for (size_t i = 0; i < src_c.size(); ++i) {
+        if (src_c[i] != mx_c[i]) {
+          mx_c.clear();
+          return;
+        }
+      }
+    } else if (*index_a == -1) {
+      EmplaceVarsInTensor(src, mx_a);
+      *index_a = i;
+    } else {
+      return;
+    }
+  }
+}
+
 void SpaceAnalyzer::FindAxisAndMark(std::unordered_map<std::string, std::string> loop_indices_map,
                                     const std::string &attr_key, Band loops) {
   for (const auto &loop : loops) {
@@ -236,6 +275,42 @@ void SpaceAnalyzer::MarkGemmAxes(const ProvideEntry &pe) {
   } else {
     loop_indices_map = ExtractLoopIndicesFromMatrices({mx_c, mx_a, mx_b});
   }
+
+  // mark b/m/n through tensor C
+  for (size_t i = 0; i < pe.dst.var_names.size(); ++i) {
+    auto it = pe.dst.loops.find(i);
+    if (it != pe.dst.loops.end()) {
+      FindAxisAndMark(loop_indices_map, attr_key, it->second);
+    }
+  }
+  // mark k through tensor A
+  for (size_t i = 0; i < pe.src[index_a].var_names.size(); ++i) {
+    auto it = pe.src[index_a].loops.find(i);
+    if (it != pe.src[index_a].loops.end()) {
+      FindAxisAndMark(loop_indices_map, attr_key, it->second);
+    }
+  }
+}
+
+void SpaceAnalyzer::MarkPoolAxes(const ProvideEntry &pe) {
+  // Visit source tensors to fill mx_a. Also, we need to check whether this provide stmt
+  // is in `C = max(C, A)` or `C = C + A` form and directly return if the form is broken.
+  if (pe.src.size() < 2U) {
+    return;
+  }
+  VarNames mx_c, mx_a;
+  int index_a = -1;
+  EmplaceVarsInPoolMatrices(pe, &index_a, mx_c, mx_a);
+
+  if (mx_c.empty() || mx_a.empty()) {
+    return;
+  }
+
+  // construct relationship between loop indices and loop type(b/m/n/k) and mark axis with corresponding attribute
+  std::string attr_key = AT_POOL;
+
+  std::unordered_map<std::string, std::string> loop_indices_map;
+  loop_indices_map = ExtractLoopIndicesFromMatricesPool({mx_c, mx_a});
 
   // mark b/m/n through tensor C
   for (size_t i = 0; i < pe.dst.var_names.size(); ++i) {

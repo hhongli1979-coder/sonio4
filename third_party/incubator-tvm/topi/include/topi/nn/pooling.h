@@ -127,13 +127,19 @@ inline Tensor pool_impl(const Tensor& x,
 
   if (pool_type == kMaxPool) {
     auto temp = do_pad ? pad(x, pad_before, pad_after, x->dtype.min(), "pad_temp") : x;
-    return air::compute(out_shape, [&](const Array<Var>& output) {
+    auto pool_max = air::compute(out_shape, [&](const Array<Var>& output) {
       Array<Expr> indices;
       for (const Var& var : output) indices.push_back(var);
       indices.Set(height_axis, output[height_axis] * stride_height + dheight);
       indices.Set(width_axis, output[width_axis] * stride_width + dwidth);
       return air::max(temp(indices), { dheight, dwidth });
     }, "tensor", "pool_max");
+
+    return air::compute(out_shape, [&](const Array<Var>& output) {
+      Array<Expr> indices;
+      for (const Var& var : output) indices.push_back(var);
+      return pool_max(indices);
+    });
   } else if (pool_type == kAvgPool) {
     // Pad the inputs
     auto temp = do_pad ? pad(x, pad_before, pad_after, 0, "pad_temp") : x;

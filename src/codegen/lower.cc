@@ -173,7 +173,7 @@ Stmt LowerInitWithSchedule(LowerData &data) {
       akg::schedule::AutoInline(data->sch, target_platform, g_attrs.GetBool(kEnableCSE, false));
     }
     if ((target_platform->device_type == kDLGPU || target_platform->device_type == kDLCPU) &&
-      g_attrs.GetBool(kEnableAutoFuse, true)) {
+      (g_attrs.GetBool(kEnableAutoFuse, true) && !g_attrs.GetBool(kEnableMultiDimReduce, false))) {
       std::vector<size_t> split_index;
       akg::schedule::AutoFuse(data->sch, g_attrs.GetStr(kAutoFuseSplit, ""), split_index,
                               g_attrs.GetBool("enable_stitch_fusion", 0));

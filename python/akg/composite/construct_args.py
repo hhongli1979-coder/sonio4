@@ -473,7 +473,7 @@ class PassThroughNodeAnalyze(BaseNodeAnalyze):
     
     def check_type(self, desc_d):
         """Check whether the json object is PassThrough type."""
-        if  self.op_name in desc_d['op']:
+        if self.op_name in desc_d['op']:
             return self.get_name()
         return ConstructType.UNKNOWN
     
@@ -504,6 +504,23 @@ class PassThroughNodeAnalyze(BaseNodeAnalyze):
 class ConcatNodeAnalyze(PassThroughNodeAnalyze):
     def __init__(self):
         super().__init__("Concat", ["Concat"])
+    
+    def check_type(self, desc_d):
+        if self.op_name in desc_d['op']:
+            # check whether concat is the first op
+            # (which means all concat's inputs are fused op's inputs, not from other ops' outputs)
+            not_first = False
+            input_tensor = [input[0]["tensor_name"] for input in desc_d["input_desc"]]
+            for op in desc_d['op_desc']:
+                if op['name'] == self.op_name:
+                    for input in op["input_desc"][0]:
+                        if input["tensor_name"] not in input_tensor:
+                            not_first = True
+                            break
+                    break
+            if not_first:
+                return self.get_name()
+        return ConstructType.UNKNOWN
     
     def extract_infos(self, desc_d, attrs):
         super().extract_infos(desc_d, attrs)
@@ -607,6 +624,8 @@ def get_construct_args(json_str, attrs, post_funcs):
     analyze_json(segment_infos, ct, json_str, attrs, True,
                 lambda d, a, p: _extract_type_infos(d, a, p, post_funcs))
     segment_tree = ct.get_construct_type()
+    if "P0" not in segment_tree:
+        raise RuntimeError("Wrong segment_tree[have non json node]: {}".format(segment_tree))
     return segment_tree, segment_infos
 
 

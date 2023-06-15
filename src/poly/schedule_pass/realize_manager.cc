@@ -33,7 +33,7 @@ isl::schedule_node RealizeManager::BreadthFirstTopDown(const isl::schedule_node 
   std::queue<isl::schedule_node> bfs_queue;
   bfs_queue.push(root);
   std::unordered_set<std::string> promotion_read_set = {
-    READ_ID_NAME, PAD_FUSED_READ_ID_NAME, SHARED_READ_ID_NAME, GML_READ_ID_NAME
+    READ_ID_NAME, PAD_FUSED_READ_ID_NAME, SHARED_READ_ID_NAME, GML_READ_ID_NAME, PAD_FUSED_GML_READ_ID_NAME
   };
   std::unordered_set<std::string> promotion_write_set = {WRITE_ID_NAME, SHARED_WRITE_ID_NAME, GML_WRITE_ID_NAME};
 
@@ -209,6 +209,16 @@ isl::schedule RealizeManager::Run(isl::schedule sch) {
   }
   auto root = sch.get_root();
   auto res_root = InsertRealize(root);
+  if (scop_info_.user_config_.GetEnableSplitFusion()) {
+    std::string split_filter_name = std::string(REALIZE_PREFIX) + "T_split";
+    auto split_filter_node = GetFilterNode(res_root, split_filter_name).parent();
+    // filter(->band)->extention->filter(REALIZE_T_split), get the first filter node
+    while (!split_filter_node.parent().isa<isl::schedule_node_filter>()) {
+      split_filter_node = split_filter_node.parent();
+    }
+    split_filter_node = split_filter_node.insert_mark(SPLIT_FILTER_GROUP).parent();
+    res_root = split_filter_node;
+  }
   names_set_.clear();
   return res_root.get_schedule();
 }

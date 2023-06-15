@@ -18,6 +18,7 @@
 #include "tile_outer_band.h"
 #include "build_module.h"
 #include "separate_epilogue.h"
+#include "fuse_epilogue.h"
 #include "poly/scop.h"
 #include "poly/schedule_tree_util.h"
 #include "poly/schedule_pass/transfer_stmt.h"
@@ -926,6 +927,8 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCuda(isl::schedule_node nod
 
   if (scop_info_.user_config_.GetEnableDepthwiseConv2d()) {
     return TileDepthwiseOperatorForCuda(node);
+  } else if (scop_info_.user_config_.GetEnablePooling()) {
+    return TilePoolingOperatorForCuda(node);
   } else if (scop_info_.user_config_.GetEnableMatmul()) {
     // tile matmul operator
     return TileMatmulOperatorForCuda(node);
@@ -933,6 +936,34 @@ isl::schedule_node TileOuterBand::MarkOuterPermutableCuda(isl::schedule_node nod
     return TileElementWiseForCuda(node);
   }
 
+  return node;
+}
+
+isl::schedule_node TileOuterBand::TilePoolingOperatorForCuda(const isl::schedule_node &orig_node) {
+  size_t start_depth = orig_node.get_tree_depth();
+  // tile block config
+  auto node = TileThreadAndBlockConfig(orig_node, true);
+
+  // get tile size
+  auto level_tile_size = GetTileSizeOfLevelForCuda(node, TileType::C1);
+  bool enable_vectorization = scop_info_.user_config_.GetEnableVectorization() &&
+                              scop_info_.analysis_result_.GetOuterBandNode(cur_band_index_)->enable_vectorization;
+  if (enable_vectorization) {
+    node = isolate_tile_->IsolateTilesForCudaAndCpu(node, level_tile_size, start_pos_);
+  } else {
+    node = TileBand(node, level_tile_size).child(0);
+  }
+
+  node = node.insert_mark(PROMOTE_GLOBAL_TO_SHARED).child(0);
+  node = node.insert_mark(THREAD_MARKER).child(0);
+
+  // vectorize for pooling operator
+  if (enable_vectorization) {
+    level_tile_size = GetTileSizeOfLevelForCuda(node, TileType::C0);
+    node = isolate_tile_->IsolateTilesForCudaAndCpu(node, level_tile_size, start_pos_);
+    node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_VECTORIZED);
+  }
+  node = node.ancestor(node.get_tree_depth() - start_depth);
   return node;
 }
 
@@ -953,6 +984,10 @@ isl::schedule_node TileOuterBand::TileElementWiseForCuda(const isl::schedule_nod
 
   node = node.insert_mark(PROMOTE_GLOBAL_TO_SHARED).child(0);
 
+  if (scop_info_.user_config_.GetEnableReduceEpilogueFusion()) {
+    EpilogueFuse epilogue_fuse;
+    node = epilogue_fuse.Run(node);
+  }
   // tile thread config
   node = TileThreadAndBlockConfig(node);
 
@@ -1042,7 +1077,9 @@ isl::multi_val TileOuterBand::GetMappedTileSize(const isl::schedule_node &orig_n
 isl::schedule_node TileOuterBand::TileThreadAndBlockConfig(const isl::schedule_node &orig_node,
                                                            const bool is_block_mapping) {
   if (is_sequence_node_ && is_block_mapping &&
-      !scop_info_.user_config_.GetEnablePaddingFusion()) {
+      !scop_info_.user_config_.GetEnablePaddingFusion() &&
+      !scop_info_.user_config_.GetEnableTransposeFusion() &&
+      !scop_info_.user_config_.GetEnableSplitFusion()) {
     return orig_node;
   }
 
@@ -1137,7 +1174,8 @@ isl::schedule_node TileOuterBand::TileMatmulOperatorForCuda(const isl::schedule_
       --child_depth;
       tile_node = tile_node.child(0);
     }
-    if (tile_node.child(0).isa<isl::schedule_node_band>()) {
+    if ((scop_info_.user_config_.GetKhKwNum() == 1 && tile_node.isa<isl::schedule_node_band>()) ||
+        tile_node.child(0).isa<isl::schedule_node_band>()) {
       tile_node = tile_node.insert_mark(KH_KW_MARKER);
     }
   }

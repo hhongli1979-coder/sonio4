@@ -387,6 +387,7 @@ class UserConfig {
   int GetByPathC1() const { return bypassL1_; }
   int GetIsolatedIdx() const { return isolated_idx_; }
   std::string GetKernelName() { return kernel_name_; }
+  std::string GetOrigKernelName() { return orig_kernel_name_; }
   int GetPragmaIsConv() const { return pragma_is_conv_; }
   int GetConvBackPropFilter() const { return conv_back_prop_filter_; }
   bool GetConvSpecialDma() const { return conv_special_dma_; }
@@ -468,8 +469,17 @@ class UserConfig {
     enable_tensor_core_use_poly_ = enable_tensor_core_ && enable_tensor_core_use_poly;
   }
 
+  bool GetEnableTransposeFusion() { return enable_transpose_fusion_; }
+  void SetEnableTransposeFusion(bool enable_transpose_fusion) { enable_transpose_fusion_ = enable_transpose_fusion; }
+
+  bool GetEnableSplitFusion() { return enable_split_fusion_; }
+  void SetEnableSplitFusion(bool enable_split_fusion) { enable_split_fusion_ = enable_split_fusion; }
+  
   bool GetEnableTensorCoreFusion() { return enable_tensor_core_fusion_; }
   void SetEnableTensorCoreFusion(bool enable_tensor_core_fusion) { enable_tensor_core_fusion_ = enable_tensor_core_fusion; }
+
+  bool GetKhKwNum() { return kh_kw_num_; }
+  void SetKhKwNum(int kh_kw_num) { kh_kw_num_ = kh_kw_num; }
 
   bool GetEnableConvTensorCore() { return enable_conv_tensor_core_; }
   void SetEnableConvTensorCore(bool enable_conv_tensor_core) { enable_conv_tensor_core_ = enable_conv_tensor_core; }
@@ -477,6 +487,18 @@ class UserConfig {
   bool GetEnablePaddingFusion() { return enable_padding_fusion_; }
   void SetEnablePaddingFusion(bool enable_padding_fusion) { enable_padding_fusion_ = enable_padding_fusion; }
 
+  bool GetEnableMultiDimReduce() { return enable_multi_dim_reduce_; }
+  bool GetEnableReduceEpilogueFusion() { return enable_reduce_epilogue_fusion_; }
+
+  bool GetEnableUnPadFusion() { return enable_unpad_fusion_; }
+  void SetEnableUnPadFusion(bool enable_unpad_fusion) { enable_unpad_fusion_ = enable_unpad_fusion; }
+
+  bool IsTensorPadded(std::string tensor_name) { return padded_tensors.find(tensor_name) != padded_tensors.end(); }
+  void RecordPaddedTensor(std::string tensor_name) { padded_tensors.emplace(tensor_name); }
+  
+  bool GetEnablePooling() { return enable_pooling_; }
+  void SetEnablePooling(bool enable_pooling) { enable_pooling_ = enable_pooling; }
+  
   bool GetEnableConv2dDirect() { return enable_conv2d_direct_; }
   void SetEnableConv2dDirect(bool enable_conv2d_direct) { enable_conv2d_direct_ = enable_conv2d_direct; }
 
@@ -614,6 +636,7 @@ class UserConfig {
     ParseIntAttr(attrs, "conv_backprop_filter", &conv_back_prop_filter_);
     ParseBoolAttr(attrs, "pragma_conv_special_dma", &conv_special_dma_);
     ParseStringAttr(attrs, "kernel_name", &kernel_name_);
+    ParseStringAttr(attrs, "orig_kernel_name", &orig_kernel_name_);
     ParseIntAttr(attrs, "pragma_is_conv", &pragma_is_conv_);
     ParseBoolAttr(attrs, "dynamic_shape_conv_full_parametric", &dynamic_shape_conv_full_parametric_);
 
@@ -642,6 +665,10 @@ class UserConfig {
     ParseBoolAttr(attrs, "pragma_enable_conv_tensor_core", &enable_conv_tensor_core_);
     ParseBoolAttr(attrs, "pragma_enable_depthwise_conv", &enable_depthwise_conv_);
     ParseBoolAttr(attrs, "pragma_enable_padding_fusion", &enable_padding_fusion_);
+    ParseBoolAttr(attrs, "enable_multi_dim_reduce", &enable_multi_dim_reduce_);
+    ParseBoolAttr(attrs, "enable_reduce_epilogue_fusion", &enable_reduce_epilogue_fusion_);
+    ParseBoolAttr(attrs, "pragma_enable_pooling", &enable_pooling_);
+    ParseBoolAttr(attrs, "pragma_enable_unpad_fusion", &enable_unpad_fusion_);
     ParseBoolAttr(attrs, "pragma_enable_tensor_core_fusion", &enable_tensor_core_fusion_);
     ParseBoolAttr(attrs, "enable_tensor_core_use_poly", &enable_tensor_core_use_poly_);
     ParseBoolAttr(attrs, "enable_akg_reduce_lib", &enable_akg_reduce_lib_);
@@ -772,11 +799,19 @@ class UserConfig {
   bool pragma_enable_emit_core_{true};
   bool enable_tensor_core_use_poly_{false};
   std::string tensor_core_version_{TENSOR_CORE_MODE_TWO};
+  bool enable_pooling_{false};
   // conv config
+  int kh_kw_num_{2};
   bool enable_conv_tensor_core_{false};
   bool enable_conv2d_direct_{false};
   bool enable_depthwise_conv_{false};
+  bool enable_transpose_fusion_{false};
+  bool enable_split_fusion_{false};
+  bool enable_unpad_fusion_{false};
   bool enable_padding_fusion_{false};
+  bool enable_multi_dim_reduce_{false};
+  bool enable_reduce_epilogue_fusion_{false};
+  std::unordered_set<std::string> padded_tensors;
   // lib config
   bool enable_akg_reduce_lib_{true};
   // tensor of tensor config
@@ -884,6 +919,7 @@ class UserConfig {
   int bypassL1_{0};
   int isolated_idx_{0};
   std::string kernel_name_;
+  std::string orig_kernel_name_;
   int pragma_is_conv_{0};
   int conv_back_prop_filter_{0};
   bool conv_special_dma_{false};
@@ -926,6 +962,7 @@ using OperatorDomainMap = std::unordered_map<isl::id, OperatorDomainSpace, isl::
 using ReduceMap = std::unordered_map<const Provide *, Array<IterVar>>;
 using CondVarsMap = std::unordered_map<isl::id, std::unordered_set<std::string>, isl::IslIdIslHash>;
 using BufferBindVec = std::vector<std::pair<const NodeRef, const Expr>>;
+using PolyRefMap = std::unordered_map<isl::id, isl::map, isl::IslIdIslHash>;
 
 using MappingScheduleInfoMap = std::unordered_map<isl::id, MappingScheduleInfo, isl::IslIdIslHash>;
 using UpaNodeMapping = std::vector<std::pair<isl::schedule_node, MappingScheduleInfoMap>>;
@@ -967,6 +1004,13 @@ struct MmaConv {
   int64_t k;
 };
 
+struct MmaPool {
+  int64_t m;
+  int64_t h;
+  int64_t w;
+  int64_t n;
+};
+
 struct PackBlockSize {
   PackBlockSize(int64_t pack_a_size_ = 1, int64_t pack_b_size_ = 1)
       : pack_a_size(pack_a_size_), pack_b_size(pack_b_size_){};
@@ -985,6 +1029,7 @@ constexpr auto AT_CALL = "CALL";
 constexpr auto AT_COUNT = "COUNT";
 constexpr auto AT_PARTIAL_ELEM = "PARTIAL_ELEM";
 constexpr auto AT_HEAVY_ELTWISE = "HEAVY_ELTWISE";
+constexpr auto AT_UNKNOWN = "UNKNOWN";
 
 constexpr auto COMPUTE_70 = 70;
 constexpr auto COMPUTE_75 = 75;
@@ -1012,6 +1057,7 @@ enum Template {
   MATMUL,
   REDUCTION,
   BITWISE_REDUCTION,
+  POOL_OP,
   BROADCAST_OP,
   TRANSPOSE_OP,
   PAD_OP,
@@ -1101,6 +1147,7 @@ class AnalysisResult {
   }
 
   void RecordAccess(const Node *node, const isl::id &tensor_id) { accesses_.emplace(node, tensor_id); }
+  void RecordPolyRef(const isl::id &polyref, const isl::map access) { polyrefs_.emplace(polyref, access); }
 
   void RecordStatement(const isl::id &stmt_id, const Node *node) {
     statements_.emplace(stmt_id, node);
@@ -1169,6 +1216,8 @@ class AnalysisResult {
   isl::union_map GetInnerBandDependency() const { return inter_band_dependency_; }
 
   AccessMap &GetAccessMap() { return accesses_; }
+  PolyRefMap &GetPolyRefMap() { return polyrefs_; }
+  PolyRefMap GetPolyRefMap() const { return polyrefs_; }
   StatementMap &GetStatementMap() { return statements_; }
   StatementMap GetStatementMap() const { return statements_; }
   ForTypeMap &GetForTypeMap() { return directives_; }
@@ -1254,6 +1303,11 @@ class AnalysisResult {
 
   std::unordered_set<std::string> GetInnerTensor() const { return inner_tensor_; }
   void RecordInnerTensor(const std::string &tensor_name) { inner_tensor_.insert(tensor_name); }
+
+  bool IsSplitStmt(const isl::id &split_stmt_id) const {
+    return std::find(split_stmts_.begin(), split_stmts_.end(), split_stmt_id) != split_stmts_.end();
+  }
+  void RecordSplitStmt(const isl::id &split_stmt_id) { split_stmts_.push_back(split_stmt_id); }
 
   // dump all data
   void DumpScopDataBasics(std::ofstream &of);
@@ -1393,9 +1447,9 @@ class AnalysisResult {
   BufferDefInfo default_buffer_def_info_;
   std::unordered_map<const For *, std::vector<ProvideEntry>> provides_ana_;
   std::unordered_map<int, std::string> template_map_ = {
-    {0, "DEFAULT"},      {1, "CONV"},         {2, "MATMUL"},       {3, "REDUCTION"}, {4, "BITWISE_REDUCTION"},
-    {5, "BROADCAST_OP"}, {6, "TRANSPOSE_OP"}, {7, "PAD_OP"},       {8, "PURE_ELEM"}, {9, "CUSTOM_CONFIG"},
-    {10, "EXTERN_CALL"}, {11, "COUNT_OP"},    {12, "PARTIAL_ELEM"}};
+    {0, "DEFAULT"},        {1, "CONV"},         {2, "MATMUL"},       {3, "REDUCTION"}, {4, "BITWISE_REDUCTION"},
+    {5, "POOL_OP"},        {6, "BROADCAST_OP"}, {7, "TRANSPOSE_OP"}, {8, "PAD_OP"},    {9, "PURE_ELEM"},
+    {10, "CUSTOM_CONFIG"}, {11, "EXTERN_CALL"}, {12, "COUNT_OP"},    {13, "PARTIAL_ELEM"}};
   std::unordered_map<int, std::string> direction_map_ = {
     {0, "UNKNOWN"}, {1, "X_DIRECTION"}, {2, "Y_DIRECTION"}, {3, "ALL_DIRECTION"}};
 
@@ -1427,6 +1481,7 @@ class AnalysisResult {
   isl::union_set transfer_stmt_;
   isl::union_map inter_band_dependency_;
   AccessMap accesses_;
+  PolyRefMap polyrefs_;
   StatementMap statements_;
   ForTypeMap directives_;
   StatementMap provide_stmts_;
@@ -1471,6 +1526,7 @@ class AnalysisResult {
   std::map<std::string, std::string> tensor_of_tensor_stmt_;
   std::unordered_set<std::string> tensors_not_promote_;
   std::unordered_set<std::string> inner_tensor_;
+  std::vector<isl::id> split_stmts_;
   bool is_tensor_of_tensor_{false};
 
   // csr

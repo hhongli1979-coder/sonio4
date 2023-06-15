@@ -58,6 +58,15 @@ Stmt GpuIslEmitter::EmitStmt(const isl::ast_node_user &node) {
       auto original = iterator_map.range_factor_domain().range_factor_range();
       auto srcid = original.get_tuple_id(isl_dim_out);
       bool no_need_to_emit = GpuIslEmitter::NoNeedToEmitForTempTensor(srcid);
+      if (info_.user_config_.GetEnableTensorCore() && (info_.user_config_.GetEnableTransposeFusion() ||
+          info_.user_config_.GetEnableSplitFusion())) {
+        // when we deal with MatMul+Reshape+Transpose fusion case, we should go through the EmitWrite where
+        // we'll use read-write access to get the actual output tensor (T_transpose)
+        // for MatMul+Add+Reshape+Transpose case, we write back batch_matmul tensor through GMLwrite
+        if (info_.IsGMWrite(stmt_id) || (info_.IsGMLWrite(stmt_id) && info_.user_config_.GetEnableTensorCoreFusion())) {
+          no_need_to_emit = false;
+        }
+      }
       if (no_need_to_emit) return Stmt();
     }
     return EmitWrite(node);
@@ -174,7 +183,15 @@ Stmt GpuIslEmitter::EmitFor(const isl::ast_node_for &node) {
 
   cond_expr = Simplify(cond_expr - init_expr);
 
+  need_skip_ = false;
+
   Stmt body_stmt = EmitAst(node.get_body());
+
+  if (is_split_filter_group_ && need_skip_) {
+    PopIter(iter_expr.get());
+    need_skip_ = false;
+    return Stmt();
+  }
 
   if (!body_stmt.defined()) {
     PopIter(iter_expr.get());
@@ -185,6 +202,18 @@ Stmt GpuIslEmitter::EmitFor(const isl::ast_node_for &node) {
     stride_modify_iter_map_.erase(iter_expr.get());
   }
   PopIter(iter_expr.get());
+
+  if (split_need_remove_for_) {
+    split_need_remove_for_ = false;
+    return body_stmt;
+  }
+
+  if (for_type == ForType::Vectorized) {
+    const int64_t* extent = as_const_int(cond_expr);
+    if (!extent || !isZero(init_expr)) {
+      for_type = ForType::Serial;
+    }
+  }
   Stmt stmt = For::make(iter_expr, init_expr, cond_expr, for_type, DeviceAPI::None, body_stmt);
   return stmt;
 }
@@ -314,6 +343,83 @@ void GpuIslEmitter::EmitterPreProcess() {
   UpdateGpuIndexDtype();
 }
 
+// move the if condition part to the right place for unpad op
+class UnPadSolver : public IRMutator {
+ public:
+  explicit UnPadSolver(ScopInfo &scop_info) : scop_info_(scop_info) {}
+
+  Stmt Mutate_(const IfThenElse *op, const Stmt &s) {
+    is_unpad_local_ = false;
+    auto stmt = IRMutator::Mutate_(op, s);
+    if (is_unpad_local_) {
+      unpad_cond_ = op->condition;
+      is_unpad_local_ = false;
+      return op->then_case;
+    }
+    return stmt;
+  }
+
+  Stmt Mutate_(const For *op, const Stmt &s) {
+    is_unpad_ = false;
+    for_iters_.push_back(op->loop_var.get());
+    auto stmt = IRMutator::Mutate_(op, s);
+    for_iters_.pop_back();
+    if (is_unpad_) {
+      auto vector_length = scop_info_.analysis_result_.GetVectorizedLength();
+      isl::id tensor_id = isl::id(scop_info_.ctx_, scop_info_.analysis_result_.GetMatrixName(MATRIX_C));
+      int vectorization_loop = vector_length / scop_info_.GetDtypeOf("unpad").bits();
+      is_unpad_ = false;
+      if (auto extent = op->extent.as<IntImm>()) {
+        // for cases like batchmatmul+elem+unpad, there's no need to wrap the movement with unpad_condition
+        // since isl has automatically generate one for us
+        if (extent->value == vectorization_loop) {
+          return stmt;
+        }
+      }
+      auto for_loop = For::make(op->loop_var, op->min, vectorization_loop, ForType::Vectorized, op->device_api, op->body);
+      return IfThenElse::make(this->Mutate(unpad_cond_), for_loop);
+    }
+    return stmt;
+  }
+
+  Stmt Mutate_(const Provide *op, const Stmt &s) {
+    if (op->func->func_name() == "unpad") {
+      is_unpad_ = true;
+    } else if (op->func->func_name() == "unpad_local") {
+      is_unpad_local_ = true;
+    }
+    return s;
+  }
+
+  Expr Mutate_(const Variable *op, const Expr &e) {
+    bool unused_var = true;
+
+    if (IsStartsWith(op->name_hint, "blockIdx") || IsStartsWith(op->name_hint, "threadIdx")) {
+      return e;
+    }
+
+    for (auto &i : for_iters_) {
+      if (i == op) {
+        unused_var = false;
+        break;
+      }
+    }
+
+    if (unused_var) {
+      return make_const(Int(INT_32), 0);
+    }
+
+    return e;
+  }
+
+ private:
+  bool is_unpad_local_;
+  bool is_unpad_;
+  Expr unpad_cond_;
+  ScopInfo &scop_info_;
+  std::vector<const Variable *> for_iters_;
+};
+
 Stmt GpuIslEmitter::EmitterPostProcess(Stmt &stmt) {
   // emit realize for temporary tensor
   stmt = EmitRealizeForGlobalTensor(stmt);
@@ -355,6 +461,11 @@ Stmt GpuIslEmitter::EmitterPostProcess(Stmt &stmt) {
   if (info_.user_config_.GetMindTrickWasUsed() && info_.user_config_.GetMindTrickGpuHasSwizzle()) {
     stmt = AttrStmt::make(make_zero(Int(32)), MIND_TRICKS_SWIZZLE_PRAGMA, Expr(1), stmt);
   }
+
+  if (info_.user_config_.GetEnableUnPadFusion() && !info_.user_config_.GetEnableTransposeFusion()) {
+    stmt = UnPadSolver(info_).Mutate(stmt);
+  }
+
   stmt = IslEmitter::EmitterPostProcess(stmt);
   return stmt;
 }
@@ -399,8 +510,12 @@ Stmt GpuIslEmitter::EmitMark(const isl::ast_node_mark &node) {
 
   Stmt stmt;
 
-  if (mark == SKIP_MARKER || mark == SHARED_EPILOGUE_MARKER) {
+  if (mark == SKIP_MARKER || mark == EPILOGUE_MARKER || mark == SPLIT_MARKER) {
     return Stmt();
+  }
+
+  if (mark == SPLIT_FILTER_GROUP) {
+    is_split_filter_group_ = true;
   }
 
   if ((mark == FOR_VECTORIZED) || (mark == PROMOTE_REGISTER_TO_GLOBAL) || (mark == PROMOTE_REGISTER_TO_SHARED) ||
@@ -420,6 +535,12 @@ Stmt GpuIslEmitter::EmitMark(const isl::ast_node_mark &node) {
     }
   } else {
     stmt = EmitAst(node.get_node());
+    if (mark == SPLIT_FILTER_GROUP) {
+      // record split gmlwrites
+      split_stmts_ = stmt;
+      is_split_filter_group_ = false;
+      return Stmt();
+    }
   }
 
   return stmt;

@@ -18,6 +18,7 @@ import logging
 import inspect
 from copy import deepcopy
 import numpy as np
+import scipy as sp
 
 
 def get_attr(attr_desc, attr_type):
@@ -93,7 +94,7 @@ def tensor_scatter_add_np(data, indices, updates):
 
 def gather_np(data, indices, axis):
     """numpy implementation of gather"""
-    expect = np.take(data, indices, axis)
+    expect = np.take(data, indices, axis).squeeze()
     return expect
 
 
@@ -249,7 +250,17 @@ def concat_str(inputs, output, attr):
         inputs_list.append(get_input(inputs[0][i]))
     s = '{} = np.concatenate(({}), axis={})'.format(output[0]['tensor_name'], ', '.join(inputs_list), axis)
     return s
-    
+
+def split_str(inputs, output, attr):
+    axis = get_attr(attr, 'axis')
+    out_num = get_attr(attr, 'output_num')
+    output_names = ""
+    for i, out in enumerate(output):
+        output_names += out["tensor_name"]
+        if i != len(output) - 1:
+            output_names += ", "
+    s = '{} = np.split({}, indices_or_sections={}, axis={})'.format(output_names, get_input(inputs[0][0]), out_num, axis)
+    return s   
 
 def trans_data_two2fractal(input_, src_format, dst_format):
     """two2fractal"""
@@ -650,7 +661,7 @@ def conv_2d_str(inputs, output, attr):
     res += "out_c, kh, kw, c = {}\n".format(shape_filter)
     res += "s_h, s_w = {}\n".format(stride)
     res += "d_h, d_w = {}\n".format(dilation)
-    res += "p_l, p_r, p_t, p_b = {}\n".format(padding)
+    res += "p_t, p_l, p_b, p_r = {}\n".format(padding)
     res += "out_h = (h + p_t + p_b - kh) // s_h + 1\n"
     res += "out_w = (w + p_l + p_r - kw) // s_w + 1\n"
 
@@ -697,7 +708,7 @@ def depthwise_conv_2d_nhwc_str(inputs, output, attr):
     res += "kh, kw, _, channel_multiplier = {}\n".format(shape_filter)
     res += "s_h, s_w = {}\n".format(stride)
     res += "d_h, d_w = {}\n".format(dilation)
-    res += "p_l, p_r, p_t, p_b = {}\n".format(padding)
+    res += "p_t, p_l, p_b, p_r = {}\n".format(padding)
     res += "out_h = (h + p_t + p_b - kh) // s_h + 1\n"
     res += "out_w = (w + p_l + p_r - kw) // s_w + 1\n"
     res += "out_c = c * channel_multiplier\n"
@@ -733,6 +744,26 @@ def pad_str(inputs, output, attr):
     pad_width = list(zip(head_value, tail_value))
     res = "%s = np.pad(%s, %s, mode='constant', constant_values=(%s, %s))" % (
         output[0]['tensor_name'], get_input(inputs[0][0]), pad_width, value, value)
+    return res
+
+
+def unpadv2_str(inputs, output, attr):
+    """gen unpad string"""
+    input_shape = inputs[0][0]['shape']
+    unpad_after = get_attr(attr, "tail")
+    res = ""
+    if len(input_shape) == 4:
+        res += "i0, i1, i2, i3 = {} - {}, {} - {}, {} - {}, {} - {}\n".format(input_shape[0], unpad_after[0], \
+        input_shape[1], unpad_after[1], input_shape[2], unpad_after[2], input_shape[3], unpad_after[3])
+        res += "%s = %s[:i0, :i1, :i2, :i3]\n" % (output[0]['tensor_name'], get_input(inputs[0][0]))
+    elif len(input_shape) == 3:
+        res += "i0, i1, i2 = {} - {}, {} - {}, {} - {}\n".format(input_shape[0], unpad_after[0], \
+        input_shape[1], unpad_after[1], input_shape[2], unpad_after[2])
+        res += "%s = %s[:i0, :i1, :i2]\n" % (output[0]['tensor_name'], get_input(inputs[0][0]))
+    elif len(input_shape) == 2:
+        res += "i0, i1 = {} - {}, {} - {}\n".format(input_shape[0], unpad_after[0], \
+        input_shape[1], unpad_after[1])
+        res += "%s = %s[:i0, :i1]\n" % (output[0]['tensor_name'], get_input(inputs[0][0]))
     return res
 
 
@@ -832,6 +863,7 @@ def pool2d_str(inputs, output, attr):
     res += "b_np = np.zeros(shape=(n, oc_out, oh, ow, oc_in)).astype(dtype)\n"
 
     if pool_type == "avg":
+        res += "count_include_pad = {}\n".format(count_include_pad)
         res += "for i in range(oh):\n"
         res += "    for j in range(ow):\n"
         res += "        if count_include_pad:\n"
@@ -1009,6 +1041,9 @@ op_dsl = {
     "Sub": lambda inputs, output, attr: "%s = np.subtract(%s, %s)" %
                                         (output[0]['tensor_name'], get_input(
                                             inputs[0][0]), get_input(inputs[1][0])),
+    "Clip": lambda inputs, output, attr: "%s = np.minimum(np.maximum(%s, 0), 6)" %
+                                        (output[0]['tensor_name'], get_input(
+                                            inputs[0][0])),
     "Relu": lambda inputs, output, attr: "%s = np.maximum(%s, 0)" %
                                         (output[0]['tensor_name'], get_input(
                                             inputs[0][0])),
@@ -1122,6 +1157,7 @@ op_dsl = {
     "Conv2D": lambda inputs, output, attr: conv_2d_str(inputs, output, attr),
     "PadAkg": lambda inputs, output, attr: pad_str(inputs, output, attr),
     "UnPadAkg": lambda inputs, output, attr: unpad_str(inputs, output, attr),
+    "UnPadAkgv2": lambda inputs, output, attr: unpadv2_str(inputs, output, attr),
     "Asinh": lambda inputs, output, attr: "%s = np.arcsinh(%s)" %
                                           (output[0]['tensor_name'], get_input(inputs[0][0])),
     "Acosh": lambda inputs, output, attr: "%s = np.arccosh(%s)" %
@@ -1193,5 +1229,6 @@ op_dsl = {
     "Pool2D": lambda inputs, output, attr: pool2d_str(inputs, output, attr),  
     "LayoutTransform": lambda inputs, output, attr: layout_transform_str(inputs, output, attr, "layout_transform"),
     "Concat": lambda inputs, output, attr: concat_str(inputs, output, attr),
-    "FastGeLU": lambda inputs, output, attr: fast_gelu_str(inputs, output, attr)
+    "FastGeLU": lambda inputs, output, attr: fast_gelu_str(inputs, output, attr),
+    "Split": lambda inputs, output, attr: split_str(inputs, output, attr)
 }

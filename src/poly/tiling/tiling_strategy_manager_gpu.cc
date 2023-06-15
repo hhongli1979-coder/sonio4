@@ -2090,6 +2090,100 @@ void CustomTilingStrategy::AddGpuConstraint() {
   }
 }
 
+void PoolStrategy::AddGpuConstraint() {
+  if (!analyzer_->scop_info_.user_config_.GetEnablePooling()) {
+    return;
+  }
+
+  // Step 1. Collect M, H, W, N axis info.
+  std::unique_ptr<MmaPool> shape = InitGemmShape();
+  if (shape == nullptr) {
+    return;
+  }
+
+  if (!analyzer_->scop_info_.user_config_.EnableStitchFusion()) {
+    analyzer_->scop_info_.user_config_.SetEnableOneDimThread(true);
+  }
+
+  // Step 2. Calculate macro M, H, W, N, K tile size.
+  CalculateMacroMma(*shape);
+
+  // Step 3. Set mapping and tiling config.
+  SetFinalConfig(macro_mma_);
+}
+
+std::unique_ptr<MmaPool> PoolStrategy::InitGemmShape() {
+  auto m_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_POOL, kDsami});
+  auto h_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_POOL, kDsahi});
+  auto w_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_POOL, kDsawi});
+  auto n_axes = analyzer_->GetAxesOfAttr(AttrInfo{AT_POOL, kDsaoc});
+  if (m_axes.size() != 1U || h_axes.size() != 1U || w_axes.size() != 1U || n_axes.size() != 1U) {
+    return nullptr;
+  }
+
+  m_axis_ = m_axes[0];
+  h_axis_ = h_axes[0];
+  w_axis_ = w_axes[0];
+  n_axis_ = n_axes[0];
+  if (m_axis_->range_extent.as<IntImm>() == nullptr || h_axis_->range_extent.as<IntImm>() == nullptr ||
+      w_axis_->range_extent.as<IntImm>() == nullptr || n_axis_->range_extent.as<IntImm>() == nullptr) {
+    return nullptr;
+  }
+  auto shape_m = m_axis_->range_extent.as<IntImm>()->value;
+  auto shape_h = h_axis_->range_extent.as<IntImm>()->value;
+  auto shape_w = w_axis_->range_extent.as<IntImm>()->value;
+  auto shape_n = n_axis_->range_extent.as<IntImm>()->value;
+
+  return std::make_unique<MmaPool>(MmaPool{shape_m, shape_h, shape_w, shape_n});
+}
+
+void PoolStrategy::CalculateMacroMma(const MmaPool &shape) {
+  std::stringstream ss;
+  MmaPool macro_mma = {std::min<int>(macro_mma_.m, shape.m), std::min<int>(macro_mma_.h, shape.h),
+                       std::min<int>(macro_mma_.w, shape.w), std::min<int>(macro_mma_.n, shape.n)};
+  ss << "[Init macro mma]: [" << macro_mma.m << ", " << macro_mma.h << ", " << macro_mma.w << ", " << macro_mma.n << "]";
+  analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+  
+  macro_mma_.m = 1;
+  macro_mma_.h = 1;
+  macro_mma_.w = 1;
+  macro_mma_.n = shape.n;
+
+  real_blocks_ = (shape.m / SafeDivisor(macro_mma_.m)) * (shape.h / SafeDivisor(macro_mma_.h)) *
+                 (shape.w / SafeDivisor(macro_mma_.w)) * (shape.n / SafeDivisor(macro_mma_.n));
+  ss << "[Final macro mma]: [" << macro_mma.m << ", " << macro_mma.h << ", " << macro_mma.w << ", " << macro_mma.n << "]";
+  analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+}
+
+void PoolStrategy::SetFinalConfig(const MmaPool &macro_mma) {
+  std::stringstream ss;
+  m_axis_->TileRestrainToSingleValue(CastIntToExpr(static_cast<int>(macro_mma.m)), CACHE1);
+  m_axis_->thread_constraints.map_min_ = 1;
+  m_axis_->thread_constraints.map_extent_ = 1;
+  m_axis_->TileRestrainToSingleValue(CastIntToExpr(1), CACHE0);
+
+  h_axis_->TileRestrainToSingleValue(CastIntToExpr(static_cast<int>(macro_mma.h)), CACHE1);
+  h_axis_->thread_constraints.map_min_ = MIN_TILE;
+  h_axis_->thread_constraints.map_extent_ = MIN_TILE;
+  h_axis_->TileRestrainToSingleValue(CastIntToExpr(1), CACHE0);
+
+  w_axis_->TileRestrainToSingleValue(CastIntToExpr(static_cast<int>(macro_mma.w)), CACHE1);
+  w_axis_->thread_constraints.map_min_ = MIN_TILE;
+  w_axis_->thread_constraints.map_extent_ = MIN_TILE;
+  w_axis_->TileRestrainToSingleValue(CastIntToExpr(1), CACHE0);
+
+  n_axis_->TileRestrainToSingleValue(CastIntToExpr(static_cast<int>(macro_mma.n)), CACHE1);
+  int64_t extent = macro_mma.n > 1024 ? air::ir::gcd(macro_mma.n, 1024) : macro_mma.n;
+  n_axis_->thread_constraints.map_min_ = extent;
+  n_axis_->thread_constraints.map_extent_ = extent;
+  n_axis_->TileRestrainToSingleValue(CastIntToExpr(static_cast<int>(extent)), CACHE0);
+
+  ss << "[Final config] : L1(M, H, W, N) = " << macro_mma.m << ", " << macro_mma.h << ", " << macro_mma.w << ", "
+     << macro_mma.n;
+  ss << "; L0(M, H, W, N) = 1, 1, 1 " << extent;
+  analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
+}
+
 void ConvStrategy::AddGpuConstraint() {
   if (!analyzer_->scop_info_.user_config_.GetEnableTensorCore() ||
       analyzer_->scop_info_.analysis_result_.GetIsGpuDmaAnalysed() ||

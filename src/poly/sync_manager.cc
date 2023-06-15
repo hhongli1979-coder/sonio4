@@ -104,6 +104,11 @@ isl::schedule SyncManager::InsertPromotionSync(const isl::schedule &sch, bool ne
     }
 
     std::unordered_set<std::string> shared_promotion_set = {READ_ID_NAME, WRITE_ID_NAME};
+
+    if (need_padding_fusion) {
+      shared_promotion_set.emplace(PAD_FUSED_READ_ID_NAME);
+    }
+
     bool find_read_or_write = false;
     for (int i = node.n_children() - 1; i >= 0; --i) {
       auto filter_node = node.child(i).as<isl::schedule_node_filter>();
@@ -117,10 +122,6 @@ isl::schedule SyncManager::InsertPromotionSync(const isl::schedule &sch, bool ne
 
     if (!find_read_or_write) {
       return node;
-    }
-
-    if (need_padding_fusion) {
-      shared_promotion_set.emplace(PAD_FUSED_READ_ID_NAME);
     }
 
     std::string cur_filter_name = "";

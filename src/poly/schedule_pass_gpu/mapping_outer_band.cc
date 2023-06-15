@@ -583,10 +583,28 @@ isl::schedule MappingOuterBand::DoMapping(const isl::schedule &sch,
     return f(node);
   };
 
+  auto MappingEpilogueFunc = [this](isl::schedule_node &orig_node) -> isl::schedule_node {
+    auto node = orig_node;
+    auto mapping_cfg = GetCurrentConfig(node);
+    OperatorMappingStrategy elem_op(scop_info_, mapping_cfg, band_index_, true, true);
+    elem_op.SetRequiredMappingCfg(node);
+    node = elem_op.MapDimToThreadsBlocks(node);
+    std::string marker_name = THREAD_MARKER;
+    node = GetMarkerNode(node, marker_name + SHARE_SUFFIX);
+    node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER);
+    // to work with elementwise cases which have no band node above mark node
+    if (auto filter_node = node.parent().as<isl::schedule_node_filter>()) {
+      node = node.insert_filter(filter_node.get_filter());
+    }
+    return node;
+  };
+
   isl::schedule_node root = sch.get_root();
   isl::schedule_node node = GetOuterBand(root);
 
-  if (scop_info_.user_config_.GetEnablePaddingFusion() &&
+  if ((scop_info_.user_config_.GetEnablePaddingFusion() ||
+      scop_info_.user_config_.GetEnableTransposeFusion() ||
+      scop_info_.user_config_.GetEnableSplitFusion()) &&
       node.isa<isl::schedule_node_sequence>()) {
     for (auto i = 0; i < static_cast<int>(node.n_children()); ++i) {
       if (!GetMarkerName(node.child(i).child(0), SKIP_MARKER).empty()) {
@@ -621,21 +639,28 @@ isl::schedule MappingOuterBand::DoMapping(const isl::schedule &sch,
   } else {
     // outer node is band
     if (!is_block_mapping &&
-        scop_info_.user_config_.GetEnableMatmul() && scop_info_.user_config_.GetEnableTensorCoreFusion()) {
+        scop_info_.user_config_.GetEnableMatmul()) {
       size_t start_depth = node.get_tree_depth();
       // backbone filter node
-      node = node.child(0).child(0).child(0).child(0);
+      node = GetMarkerNode(node, PROMOTE_GLOBAL_TO_SHARED_C).parent();
       node = MappingCoreFunc(node);
       node = node.ancestor(node.get_tree_depth() - start_depth);
-      // elementwise epilogue filter node
-      node = node.child(0).child(1).child(0);
-      auto mapping_cfg = GetCurrentConfig(node);
-      OperatorMappingStrategy elem_op(scop_info_, mapping_cfg, band_index_, true, true);
-      elem_op.SetRequiredMappingCfg(node);
-      node = elem_op.MapDimToThreadsBlocks(node);
-      std::string marker_name = THREAD_MARKER;
-      node = GetMarkerNode(node, marker_name + SHARE_SUFFIX);
-      node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER);
+      if (scop_info_.user_config_.GetEnableTensorCoreFusion()) {
+        // elementwise epilogue filter node
+        node = node.child(0).child(1).child(0);
+        if (scop_info_.user_config_.GetEnableSplitFusion()) {
+          // epilogue filter node has two filter group: elementwise, split
+          size_t start_depth1 = node.get_tree_depth();
+          node = node.child(0).child(0);
+          node = MappingEpilogueFunc(node);
+          node = node.ancestor(node.get_tree_depth() - start_depth1);
+          node = node.child(1).child(0);
+          node = MappingEpilogueFunc(node);
+        } else {
+          node = MappingEpilogueFunc(node);
+        }
+        node = node.ancestor(node.get_tree_depth() - start_depth);
+      }
       return node.get_schedule();
     }
     return MappingCoreFunc(node).get_schedule();

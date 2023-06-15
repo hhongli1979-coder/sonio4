@@ -550,7 +550,7 @@ size_t ReduceMappingStrategy::GetFinalMappingThreadNumber(isl::schedule_node &no
   isl::schedule_node_band band_node = node.as<isl::schedule_node_band>();
   // Split band node according to mapping config and coincidence of band node.
   auto mapping_cfg_bound = mapping_cfg_->bound;
-  if (final_n_thread_map > mapping_cfg_bound) {
+  if (final_n_thread_map > mapping_cfg_bound && !scop_info_.user_config_.GetEnableMultiDimReduce()) {
     node = band_node.split(final_n_thread_map - mapping_cfg_bound);
     UpadateSplitMappingStatregy(final_n_thread_map - mapping_cfg_bound);
     node = node.child(0);
@@ -640,15 +640,19 @@ isl::schedule ConvMappingStrategy::MoveKernelHWBand(const isl::schedule &sch) {
       node = node.child(0);
       kh_mupa = node.as<isl::schedule_node_band>().get_partial_schedule();
       node = node.del();
-      kw_mupa = node.as<isl::schedule_node_band>().get_partial_schedule();
-      node = node.del();
+      if (auto band_node = node.as<isl::schedule_node_band>()) {
+        kw_mupa = band_node.get_partial_schedule();
+        node = node.del();
+      }
       node = node.parent().del();
       return node;
     }
     if (!GetMarkerName(node, PROMOTE_GLOBAL_TO_SHARED_AB).empty()) {
       node = node.insert_mark(CONV_KHKW_OUTER).child(0);
-      node = node.insert_partial_schedule(kw_mupa);
-      node = node.as<isl::schedule_node_band>().set_permutable(1);
+      if (kw_mupa.size() != 0) {
+        node = node.insert_partial_schedule(kw_mupa);
+        node = node.as<isl::schedule_node_band>().set_permutable(1);
+      }
       node = node.insert_partial_schedule(kh_mupa);
       node = node.as<isl::schedule_node_band>().set_permutable(1);
       return node;

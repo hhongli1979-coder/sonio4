@@ -33,6 +33,16 @@ class AxisAttrNormalizer : public IRMutator {
         rank_ = 0;
         is_allreduce_ = false;
         Stmt body = IRMutator::Mutate(op->body);
+        if (auto block = op->body.as<Block>()) {
+          if (auto provide = block->first.as<Provide>()) {
+            if (auto prim = provide->value.as<Call>()) {
+              if (prim->name == "Split") {
+                auto input = prim->args[0].as<Call>();
+                rank_ = input->args.size();
+              }
+            }
+          }
+        }
         if (is_allreduce_) {
           attrs.Set("axis", Array<Expr>());
           return AttrStmt::make(attrs, op->attr_key, op->value, body);

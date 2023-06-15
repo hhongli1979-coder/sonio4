@@ -215,6 +215,17 @@ isl::schedule ComputeSchedule::AdjustInplaceAssignOrder(const isl::schedule &sch
   return new_node.get_schedule();
 }
 
+isl::schedule ComputeSchedule::AdjustPoolingSchTree(const isl::schedule &sch) {
+  isl::schedule_node node = GetOuterBand(sch.get_root());
+
+  if (auto band_node = node.as<isl::schedule_node_band>()) {
+    if (band_node.n_member() == 5) {
+      node = band_node.split(4);
+    }
+  }
+  return node.get_schedule();
+}
+
 isl::schedule ComputeSchedule::Run(isl::schedule sch) {
   if (scop_info_.user_config_.GetModScheduleShift()) {
     pass_info_.dependences_ = ModDependences(pass_info_.dependences_);
@@ -284,6 +295,9 @@ isl::schedule ComputeSchedule::Run(isl::schedule sch) {
 #endif
 
   result = AdjustInplaceAssignOrder(result);
+  if (scop_info_.user_config_.GetEnablePooling() && scop_info_.user_config_.GetTarget() == TARGET_CUDA) {
+    result = AdjustPoolingSchTree(result);
+  }
   return result;
 }
 

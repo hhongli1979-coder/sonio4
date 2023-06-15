@@ -578,6 +578,45 @@ TVM_REGISTER_GLOBAL("LessEqual").set_body([](TVMArgs args, TVMRetValue *rv) {
   TOPI_TWO_INPUTS_CALL(args, rv, topi::less_equal);
 });
 
+TVM_REGISTER_GLOBAL("Concat").set_body([](TVMArgs args, TVMRetValue *rv) {
+  CHECK_GE(args.size(), TWO);
+  auto attrs = args[1].operator OpAttr();
+  CHECK(attrs.count("axis"));
+  auto axis = ir::GetInt32Const(Downcast<Array<Expr>>(attrs["axis"])[0]);
+  air::Array<Tensor> tensor_inputs;
+  auto inputs = args[0].operator Array<NodeRef>();
+  for (auto in : inputs) {
+    if (in->IsInstance<TensorNode>()) {
+      tensor_inputs.push_back(Downcast<Tensor>(in));
+    }
+  }
+  *rv = topi::concatenate(tensor_inputs, axis);
+});
+
+TVM_REGISTER_GLOBAL("Split").set_body([](TVMArgs args, TVMRetValue *rv) {
+  CHECK_GE(args.size(), TWO);
+  auto attrs = args[1].operator OpAttr();
+  CHECK(attrs.count("axis"));
+  auto axis = ir::GetInt32Const(Downcast<Array<Expr>>(attrs["axis"])[0]);
+
+  auto inputs = args[0].operator Array<NodeRef>();
+  CHECK_EQ(inputs.size(), ONE);
+  auto input = Downcast<Tensor>(inputs[0]);
+  air::Array<air::Integer> split_indices;
+  if (attrs.count("split_indices")) {
+    split_indices = ArrayOrInt(attrs["split_indices"]);
+  } else if (attrs.count("output_num")) {
+    auto out_num = ir::GetInt32Const(Downcast<Expr>(attrs["output_num"]));
+    auto split_shape = ir::GetInt32Const(input->shape[axis]);
+    auto step = split_shape / out_num;
+    for (int i = 1; i < out_num + 1; ++i) {
+      auto idx = air::make_const(Int(32), step * i);
+      split_indices.push_back(Downcast<Integer>(idx));
+    }
+  }
+  *rv = topi::split(input, split_indices, axis);
+});
+
 TVM_REGISTER_GLOBAL("SelectGE").set_body([](TVMArgs args, TVMRetValue *rv) {
   CHECK_GE(args.size(), ONE);
   auto inputs = args[0].operator Array<NodeRef>();

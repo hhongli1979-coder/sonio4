@@ -1588,10 +1588,27 @@ isl::schedule_node PlaceDataCopyBelowImpl(ScopInfo &scop_info, isl::schedule_nod
   read_set = read_set.product(buffered_footprint);
 
   isl::map extension_map = footprint.wrap().identity().domain_factor_domain().domain_factor_domain();
+  
+  bool have_padding_prefix = false;
+  std::string origin_tensor = cluster_id.get_name();
+  if (origin_tensor.find("T_pad_") == 0) {
+    have_padding_prefix = true;
+    size_t pos = 0;
+    if ((pos = origin_tensor.find(LOCAL_SUFFIX)) != std::string::npos ||
+        (pos = origin_tensor.find(SHARE_SUFFIX)) != std::string::npos) {
+      origin_tensor = origin_tensor.erase(pos, origin_tensor.size() - pos);
+    }
+  }
+
+  // tensor should be padded only once
   bool need_padding_fusion = scop_info.user_config_.GetTarget() == TARGET_CUDA &&
                                           scop_info.user_config_.GetEnablePaddingFusion() &&
-                                          cluster_id.get_name() == PAD_SHARED;
+                                          have_padding_prefix && !scop_info.user_config_.IsTensorPadded(origin_tensor);
 
+  if (need_padding_fusion) {
+    scop_info.user_config_.RecordPaddedTensor(origin_tensor);
+  }
+  
   isl::id read_id = isl::id(tree.ctx(), scop_info.GetIslReadName(cluster_id, need_padding_fusion));
   isl::map read_extension = extension_map.intersect_range(read_set).set_tuple_id(isl_dim_out, read_id);
   if (special_dma) {
@@ -1794,8 +1811,26 @@ void CreateTensorFootprintClusters(TensorClusterInfo &tensor_info, const isl::id
                                    const isl::union_map &fake_copyin, const isl::union_set &domain,
                                    const isl::union_map &schedule, ReferenceType type) {
   std::unordered_set<isl::id, isl::IslIdIslHash> unapproximatable;
-
+  std::vector<isl::map> access_set;
+  std::vector<isl::map>::iterator iter;
   for (const auto &access : accesses.get_map_list()) {
+    bool visited = false;
+    // for cases like (batchmatmul + input_2) * (batchmatmul / input_3)
+    // we should only hoist batchmatmul tensor only once
+    // but there will be two poly_ref link to the same batchmatmul tensor
+    // and some problems will happen if we do not keep a map
+    isl::map cur_map = access.domain_factor_domain();
+    for (iter = access_set.begin(); iter != access_set.end(); ++iter) {
+      if (iter->is_equal(cur_map)) {
+        visited = true;
+        break;
+      }
+    }
+    if (visited) {
+      continue;
+    }
+
+    access_set.push_back(cur_map);
     auto tensor_id = access.get_tuple_id(isl_dim_out);
 
     if (target_tensor_id.get_name() != tensor_id.get_name() || unapproximatable.count(tensor_id) != 0 ||

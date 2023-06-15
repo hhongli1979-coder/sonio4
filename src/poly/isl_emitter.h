@@ -146,6 +146,12 @@ class IslEmitter {
   // emit in if
   std::vector<const Node *> cur_if_list_;
   std::unordered_map<isl::id, std::vector<const Node *>, isl::IslIdIslHash> if_map_;
+
+  // emit in gemm+split statement
+  bool is_split_filter_group_{false};
+  bool need_skip_{false};
+  bool split_need_remove_for_{false};
+  Stmt split_stmts_;
 };
 
 class ExtractIterfromExpr : public air::ir::IRVisitor {
@@ -181,6 +187,49 @@ class ReplaceLoopVar : public air::ir::IRMutator {
 
  private:
   VarMap var_map;
+};
+
+class ReplaceIndexForSplit : public air::ir::IRMutator {
+ public:
+  explicit ReplaceIndexForSplit(Expr value, std::vector<const Variable *> iters) : value_(std::move(value)), iters_(iters) {}
+  ~ReplaceIndexForSplit() override = default;
+  Stmt Mutate_(const Provide *op, const Stmt &s) {
+    value_ = IRMutator::Mutate(value_);
+    Array<Expr> new_args;
+    for (auto item : op->args) {
+      new_args.push_back(IRMutator::Mutate(item));
+    }
+    return Provide::make(op->func, op->value_index, value_, new_args);
+  }
+
+  Stmt Mutate_(const For *op, const Stmt &s) {
+    // we need exchange the loop variable
+    if (op->for_type == ForType::Serial) {
+      for (const auto &iter : iters_) {
+        if (iter->name_hint == op->loop_var->name_hint) {
+          iter_map_[iter->name_hint] = VarExpr(GetObjPtr(iter));
+          break;
+        }
+      }
+      return IRMutator::Mutate(op->body);
+    } else if (op->for_type == ForType::Vectorized) {
+      iter_map_[op->loop_var->name_hint] = op->loop_var;
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+  Expr Mutate_(const Variable *op, const Expr &e) {
+    auto it = iter_map_.find(op->name_hint);
+    if (it != iter_map_.end()) {
+      return it->second;
+    }
+    return e;
+  }
+
+ private:
+  Expr value_;
+  std::vector<const Variable *> iters_;
+  std::unordered_map<std::string, Expr> iter_map_;
 };
 
 }  // namespace poly

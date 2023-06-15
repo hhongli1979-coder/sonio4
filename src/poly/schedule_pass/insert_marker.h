@@ -13,8 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#ifndef POLY_INSERT_SKIP_MARKER_H_
-#define POLY_INSERT_SKIP_MARKER_H_
+#ifndef POLY_INSERT_MARKER_H_
+#define POLY_INSERT_MARKER_H_
 
 #include "poly/schedule_pass.h"
 
@@ -22,19 +22,19 @@ namespace akg {
 namespace ir {
 namespace poly {
 
-class InsertSkipMarker : public SchedulePass {
+class InsertMarker : public SchedulePass {
  public:
-  InsertSkipMarker(ScopInfo &scop_info) : scop_info_(scop_info) {
+  InsertMarker(ScopInfo &scop_info) : scop_info_(scop_info) {
     pass_name_ = __FUNCTION__;
     target_ = scop_info.user_config_.GetTarget();
     stmt_ = scop_info.user_config_.GetBody();
   }
-  ~InsertSkipMarker() {}
+  ~InsertMarker() {}
 
   virtual isl::schedule Run(isl::schedule sch);
 
  private:
-  isl::schedule_node InsertSkipMarkerImpl(isl::schedule_node node);
+  isl::schedule_node InsertMarkerImpl(isl::schedule_node node);
 
   // Provides stmt after analysis.
   std::unordered_map<const For *, std::vector<ProvideEntry>> provides_ana_;
@@ -48,4 +48,4 @@ class InsertSkipMarker : public SchedulePass {
 }  // namespace ir
 }  // namespace akg
 
-#endif  // POLY_INSERT_SKIP_MARKER_H_
+#endif  // POLY_INSERT_MARKER_H_

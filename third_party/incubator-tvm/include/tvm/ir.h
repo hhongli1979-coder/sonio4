@@ -1291,6 +1291,8 @@ constexpr const char* pragma_scope_prefix = "pragma_";
 constexpr const char* pragma_import_llvm = "pragma_import_llvm";
 /*! \brief Try to modify the AST to support Tensor Core */
 constexpr const char* pragma_tensor_core = "pragma_tensor_core";
+/*! \brief Indicate that need forwards padding fusion */
+constexpr const char* pragma_padding_fusion = "pragma_padding_fusion";
 /*! \brief Try to modify the AST to support vectorization */
 constexpr const char* promote_vectorization = "promote_vectorization";
 /*! \brief Adapt to one_dim mapping */
