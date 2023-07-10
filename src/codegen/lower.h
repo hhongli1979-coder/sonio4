@@ -28,6 +28,16 @@ namespace akg {
 extern AttrMap g_attrs;
 extern CsrMap g_csr;
 
+constexpr auto MicroMatMul = "MatMul";
+constexpr auto MicroBatchMatMul = "BatchMatMul";
+constexpr auto MicroConv2D = "Conv2D";
+constexpr auto MicroKernelType = "micro_kernel_type";
+
+void ReplaceWithMicroKernelTensor(std::string micro_kernel_type, Map<Tensor, Buffer> old_buffer_map,
+                                  Array<NodeRef> buffer_list, const Map<std::string, NodeRef> &attrs,
+                                  Array<NodeRef> &micro_kernel_tensors, Array<Expr> &micro_kernel_vars,
+                                  Map<std::string, Array<Array<Expr>>> &micro_kernel_var_pairs);
+
 // Use to store the necessary for Lower.
 class LowerData;
 class LowerDataNode : public Node {
@@ -37,6 +47,10 @@ class LowerDataNode : public Node {
   Map<std::string, NodeRef> attrs;
   Map<Tensor, Buffer> binds;
   Map<Tensor, Buffer> binds_0;
+  // the inner array maintains a pair of <constant shape, symbolic shape>
+  Map<std::string, Array<Array<Expr>>> micro_kernel_var_pairs;
+  Array<Expr> micro_kernel_reduce_axis;
+  Array<Expr> micro_kernel_w_axis;
   BuildConfig config;
   std::string name;
   bool polyhedral{true};
@@ -157,10 +171,40 @@ inline StageResult LowerDone(Stmt &stmt, LowerData &data) {
 }
 
 inline StageResult LowerFlattern(Stmt &stmt, LowerData &data) {
+  Array<NodeRef> micro_kernel_tensors;
+  Array<Expr> micro_kernel_vars;
+
+  if (g_attrs.GetBool(kEnableMicroKernelCode, false)) {
+    std::string micro_kernel_type = data->attrs[MicroKernelType].as<StringImm>()->value;
+    ReplaceWithMicroKernelTensor(micro_kernel_type, data->binds_0, data->arg_list_0, data->attrs,
+                                 micro_kernel_tensors, micro_kernel_vars, data->micro_kernel_var_pairs);
+    
+    for (auto it : data->binds_0) {
+      Tensor t = it.first;
+      if (it.second->name == "input_0") {
+        data->micro_kernel_reduce_axis = { t->shape[t->shape.size() - 1], micro_kernel_vars[micro_kernel_vars.size() - 1] };
+      } else if (g_attrs.GetBool(kEnableConvTensorCore, false) && (it.second->name.find("Conv") != std::string::npos ||
+                 it.second->name == "unpad")) {
+        data->micro_kernel_w_axis = { t->shape[2], micro_kernel_vars[2] };
+      }
+    }
+
+    data->arg_list_0 = Array<NodeRef>();
+    data->binds_0 = Map<Tensor, Buffer>();
+    GetBinds(micro_kernel_tensors, data->binds, data->config, &data->arg_list_0, &data->binds_0);
+  }
+
   stmt = NEXT_PASS(StorageFlatten, stmt, data->binds_0, 64, data->config->instrument_bound_checkers);
   stmt = NEXT_PASS(StitchGpuAllocResize, stmt, data->gpu_stitch_buf_alloc_size);
+  stmt = NEXT_PASS_IF(g_attrs.GetBool(kEnableMicroKernelCode, false), MicroKernelRewrite, stmt,
+                      data->micro_kernel_var_pairs, data->micro_kernel_w_axis);
   stmt = NEXT_PASS(ElimDuplicateInputsPass, stmt, data->arg_list_0);
   stmt = NEXT_PASS(CanonicalSimplify, stmt);
+  if (g_attrs.GetBool(kEnableMicroKernelCode, false)) {
+    for (auto &var : micro_kernel_vars) {
+      data->arg_list_0.push_back(var);
+    }
+  }
   return {stmt, false};
 }
 

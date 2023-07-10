@@ -573,7 +573,10 @@ def mod_launch_default(mod, args, outputs=(-1,), target=CUDA, tuning=False, devi
     ctx = akg.tvm.context(target, device_id)
     mod_args = []
     for a in args:
-        if a.dtype == "complex64" or a.dtype == "complex128":
+        if isinstance(a, (list, tuple)):
+            for shape in a:
+                mod_args.append(shape)
+        elif a.dtype == "complex64" or a.dtype == "complex128":
             final_shape = []
             for i in a.shape:
                 final_shape.append(i)

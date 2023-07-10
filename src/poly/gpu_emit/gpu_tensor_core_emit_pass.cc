@@ -1492,6 +1492,14 @@ Stmt EmitForTensorCore(Stmt stmt, TensorCoreInfo &info, ScopInfo &scop_info) {
       if (scop_info.user_config_.GetEnablePaddingFusion()) {
         stmt = AttrStmt::make(Expr(""), "pragma_padding_fusion", scop_info.user_config_.GetEnablePaddingFusion(), stmt);
       }
+      if (scop_info.user_config_.GetEnableMicroKernelCode()) {
+        if (scop_info.user_config_.GetEnableConvTensorCore()) {
+          stmt = AttrStmt::make(Expr(""), "pragma_micro_kernel_w_axis_tile",
+                                scop_info.user_config_.GetMicroKernelSizes().micro_w_size, stmt);
+        }
+        stmt = AttrStmt::make(Expr(""), "pragma_micro_kernel_reduce_axis_tile",
+                              scop_info.user_config_.GetMicroKernelSizes().micro_reduce_size, stmt);
+      }
       stmt = AttrStmt::make(Expr(""), "pragma_tensor_core", StringImm::make(scop_info.user_config_.GetTensorCoreVersion()), stmt);
       stmt = AttrStmt::make(Expr("INFO"), "wmma_scope", StringImm::make(info.wmma_scope_), stmt);
     } else {

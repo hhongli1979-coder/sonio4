@@ -19,6 +19,10 @@
 #include "schedule_pass.h"
 
 namespace akg {
+
+constexpr auto BIT32 = 32;
+constexpr auto NUM_32 = 32;
+
 void ConfigDumpIr(const std::string &name, const BuildConfig &config, bool lower_list) {
   CHECK(!name.empty()) << "name is empty.";
   CHECK(find_if(name.begin(), name.end(), [](char c) { return !std::isalnum(c) && c != '_'; }) == name.end())
@@ -190,6 +194,330 @@ Stmt LowerInitWithSchedule(LowerData &data) {
   }
   stmt = NEXT_PASS(TensorAccessRewrite, stmt);
   return stmt;
+}
+
+bool IsStartsWith(const std::string &str, const std::string &prefix) {
+  if (str.size() < prefix.size()) {
+    return false;
+  }
+  std::string compare = str.substr(0, prefix.size());
+  return (compare == prefix);
+}
+
+void ReplaceWithMicroKernelTensor(std::string micro_kernel_type, Map<Tensor, Buffer> old_buffer_map,
+                                  Array<NodeRef> buffer_list, const Map<std::string, NodeRef> &attrs,
+                                  Array<NodeRef> &micro_kernel_tensors, Array<Expr> &micro_kernel_vars,
+                                  Map<std::string, Array<Array<Expr>>> &micro_kernel_var_pairs) {
+  Map<Expr, Expr> symbolic_map;
+  Expr const_one = 1;
+
+  if (micro_kernel_type == MicroConv2D) {
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I0"));
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I1"));
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I2"));
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I3"));
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I4"));
+  } else if (micro_kernel_type == MicroBatchMatMul) {
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I0"));
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I1"));
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I2"));
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I3"));
+  } else if (micro_kernel_type == MicroMatMul) {
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I0"));
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I1"));
+    micro_kernel_vars.push_back(Variable::make(Int(BIT32), "I2"));
+  }
+
+  for (const auto &buffer : buffer_list) {
+    Array<Expr> symbolic_shape;
+    Array<Array<Expr>> vars;
+    std::string name = Downcast<Buffer>(buffer)->name;
+    Tensor old_tensor;
+    for (auto it : old_buffer_map) {
+      if (it.second->name == name) {
+        old_tensor = it.first;
+        break;
+      }
+    }
+    std::string tensor_name = old_tensor->op->func_name();
+
+    if (micro_kernel_type == MicroConv2D) {
+      // n h w o c, here kernel size is constant
+
+      if (tensor_name == "input_0") {
+        // image tensor: n h w c
+        // here we need consider stride and pad for input h and w
+        symbolic_shape.push_back(micro_kernel_vars[0]);
+        // (h_out - 1) * stride - pad_top - pad_bottom + kh + h_round_err
+        // (w_out - 1) * stride - pad_left - pad_right + kw + w_round_err
+        Array<Expr> pad = Downcast<Array<Expr>>(attrs["pad"]);
+        Array<Expr> kernel_size = Downcast<Array<Expr>>(attrs["kernel_size"]);
+        Expr stride = Downcast<Expr>(attrs["stride"]);
+        Expr h_in = Simplify((micro_kernel_vars[1] - 1) * stride - pad[0] - pad[2] + kernel_size[0]);
+        Expr w_in = Simplify((micro_kernel_vars[2] - 1) * stride - pad[1] - pad[3] + kernel_size[1]);
+        // for some cases like h_in = 14, stride = 2, kh = 1 ==> h_out = 7
+        // there exists round error: 14 - ((7 - 1) * 2 + 1) = 1, because (14 - 1) / 2 + 1 = 7 + error
+        Tensor output_tensor;
+        for (auto it : old_buffer_map) {
+          if (it.second->name.find("Conv") != std::string::npos || it.second->name == "unpad") {
+            output_tensor = it.first;
+            break;
+          }
+        }
+
+        Expr h_round_err = Simplify(old_tensor->shape[1] -
+                                  ((output_tensor->shape[1] - 1) * stride - pad[0] - pad[2] + kernel_size[0]));
+        Expr w_round_err = Simplify(old_tensor->shape[2] -
+                                  ((output_tensor->shape[2] - 1) * stride - pad[1] - pad[3] + kernel_size[1]));
+        symbolic_shape.push_back(h_in + h_round_err);
+        symbolic_shape.push_back(w_in + w_round_err);
+        symbolic_shape.push_back(micro_kernel_vars[4]);
+
+        int n_axis = old_tensor->shape[0].as<IntImm>()->value;
+        int c_in_axis = old_tensor->shape[3].as<IntImm>()->value;
+        
+        if (n_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[0]});
+        }
+        if (pad[2].as<IntImm>()->value != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[1] + pad[0], h_in + pad[0]});
+        }
+        if (pad[3].as<IntImm>()->value != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[2] + pad[1], w_in + pad[1]});
+        }
+        if (c_in_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[3], micro_kernel_vars[4]});
+        }
+      
+      } else if (tensor_name == "input_1") {
+        // kernel tensor: o kh kw c
+        symbolic_shape.push_back(micro_kernel_vars[3]);
+        symbolic_shape.push_back(old_tensor->shape[1]);
+        symbolic_shape.push_back(old_tensor->shape[2]);
+        symbolic_shape.push_back(micro_kernel_vars[4]);
+
+        int c_out_axis = old_tensor->shape[0].as<IntImm>()->value;
+        int c_in_axis = old_tensor->shape[3].as<IntImm>()->value;
+        if (c_out_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[3]});
+        }
+        if (c_in_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[3], micro_kernel_vars[4]});
+        }
+
+      } else if (IsStartsWith(tensor_name, "input")) {
+        // elementwise tensor: (1, o, n h w o)
+        if (old_tensor->shape.size() == 1) {
+          if (Equal(old_tensor->shape[0], const_one)) {
+            symbolic_shape.push_back(const_one);
+          } else {
+            symbolic_shape.push_back(micro_kernel_vars[3]);
+
+            int c_out_axis = old_tensor->shape[0].as<IntImm>()->value;
+            if (c_out_axis % NUM_32 != 0) {
+              vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[3]});
+            }
+          }
+
+        } else {
+          for (size_t i = 0; i < old_tensor->shape.size(); i++) {
+            symbolic_shape.push_back(micro_kernel_vars[i]);
+          }
+
+          int n_axis = old_tensor->shape[0].as<IntImm>()->value;
+          int c_out_axis = old_tensor->shape[3].as<IntImm>()->value;
+          if (n_axis % NUM_32 != 0) {
+            vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[0]});
+          }
+          if (c_out_axis % NUM_32 != 0) {
+            vars.push_back(Array<Expr>{old_tensor->shape[3], micro_kernel_vars[3]});
+          }
+        }
+
+      } else {
+        // output tensor: n h w o
+        for (size_t i = 0; i < old_tensor->shape.size(); i++) {
+          symbolic_shape.push_back(micro_kernel_vars[i]);
+        }
+
+        int n_axis = old_tensor->shape[0].as<IntImm>()->value;
+        int c_out_axis = old_tensor->shape[3].as<IntImm>()->value;
+        if (n_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[0]});
+        }
+        if (c_out_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[3], micro_kernel_vars[3]});
+        }
+      }
+    
+    } else if (micro_kernel_type == MicroBatchMatMul) {
+      // B M N K
+      if (tensor_name == "input_0") {
+        // A tensor: B M K
+        symbolic_shape.push_back(micro_kernel_vars[0]);
+        symbolic_shape.push_back(micro_kernel_vars[1]);
+        symbolic_shape.push_back(micro_kernel_vars[3]);
+
+        int m_axis = old_tensor->shape[1].as<IntImm>()->value;
+        int k_axis = old_tensor->shape[2].as<IntImm>()->value;
+        if (m_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[1], micro_kernel_vars[1]});
+        }
+        if (k_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[2], micro_kernel_vars[3]});
+        }
+      
+      } else if (tensor_name == "input_1") {
+        // B tensor: B K N
+        symbolic_shape.push_back(micro_kernel_vars[0]);
+        symbolic_shape.push_back(micro_kernel_vars[3]);
+        symbolic_shape.push_back(micro_kernel_vars[2]);
+
+        int k_axis = old_tensor->shape[1].as<IntImm>()->value;
+        int n_axis = old_tensor->shape[2].as<IntImm>()->value;
+        if (k_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[1], micro_kernel_vars[3]});
+        }
+        if (n_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[2], micro_kernel_vars[2]});
+        }
+
+      } else if (IsStartsWith(tensor_name, "input")) {
+        // elementwise tensor: (N, B M N)
+        if (old_tensor->shape.size() == 1) {
+          if (Equal(old_tensor->shape[0], const_one)) {
+            symbolic_shape.push_back(const_one);
+          } else {
+            symbolic_shape.push_back(micro_kernel_vars[2]);
+
+            int n_axis = old_tensor->shape[0].as<IntImm>()->value;
+            if (n_axis % NUM_32 != 0) {
+              vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[2]});
+            }
+          }
+
+        } else {
+          for (size_t i = 0; i < old_tensor->shape.size(); i++) {
+            symbolic_shape.push_back(micro_kernel_vars[i]);
+          }
+
+          int m_axis = old_tensor->shape[1].as<IntImm>()->value;
+          int n_axis = old_tensor->shape[2].as<IntImm>()->value;
+          if (m_axis % NUM_32 != 0) {
+            vars.push_back(Array<Expr>{old_tensor->shape[1], micro_kernel_vars[1]});
+          }
+          if (n_axis % NUM_32 != 0) {
+            vars.push_back(Array<Expr>{old_tensor->shape[2], micro_kernel_vars[2]});
+          }
+        }
+
+      } else {
+        // output tensor: B M N
+        for (size_t i = 0; i < old_tensor->shape.size(); i++) {
+          symbolic_shape.push_back(micro_kernel_vars[i]);
+        }
+
+        int m_axis = old_tensor->shape[1].as<IntImm>()->value;
+        int n_axis = old_tensor->shape[2].as<IntImm>()->value;
+        if (m_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[1], micro_kernel_vars[1]});
+        }
+        if (n_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[2], micro_kernel_vars[2]});
+        }
+      }
+    
+    } else if (micro_kernel_type == MicroMatMul) {
+      // M N K
+      if (tensor_name == "input_0") {
+        // A tensor: M K
+        symbolic_shape.push_back(micro_kernel_vars[0]);
+        symbolic_shape.push_back(micro_kernel_vars[2]);
+
+        int m_axis = old_tensor->shape[0].as<IntImm>()->value;
+        int k_axis = old_tensor->shape[1].as<IntImm>()->value;
+        if (m_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[0]});
+        }
+        if (k_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[1], micro_kernel_vars[2]});
+        }
+      
+      } else if (tensor_name == "input_1") {
+        // B tensor: N K
+        symbolic_shape.push_back(micro_kernel_vars[1]);
+        symbolic_shape.push_back(micro_kernel_vars[2]);
+
+        int n_axis = old_tensor->shape[0].as<IntImm>()->value;
+        int k_axis = old_tensor->shape[1].as<IntImm>()->value;
+        if (n_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[1]});
+        }
+        if (k_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[1], micro_kernel_vars[2]});
+        }
+
+      } else if (IsStartsWith(tensor_name, "input")) {
+        // elementwise tensor: (N, M N)
+        if (old_tensor->shape.size() == 1) {
+          if (Equal(old_tensor->shape[0], const_one)) {
+            symbolic_shape.push_back(const_one);
+          } else {
+            symbolic_shape.push_back(micro_kernel_vars[1]);
+
+            int n_axis = old_tensor->shape[0].as<IntImm>()->value;
+            if (n_axis % NUM_32 != 0) {
+              vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[1]});
+            }
+          }
+
+        } else {
+          for (size_t i = 0; i < old_tensor->shape.size(); i++) {
+            symbolic_shape.push_back(micro_kernel_vars[i]);
+          }
+
+          int m_axis = old_tensor->shape[0].as<IntImm>()->value;
+          int n_axis = old_tensor->shape[1].as<IntImm>()->value;
+          if (m_axis % NUM_32 != 0) {
+            vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[0]});
+          }
+          if (n_axis % NUM_32 != 0) {
+            vars.push_back(Array<Expr>{old_tensor->shape[1], micro_kernel_vars[1]});
+          }
+        }
+
+      } else {
+        // output tensor: M N
+        for (size_t i = 0; i < old_tensor->shape.size(); i++) {
+          symbolic_shape.push_back(micro_kernel_vars[i]);
+        }
+
+        int m_axis = old_tensor->shape[0].as<IntImm>()->value;
+        int n_axis = old_tensor->shape[1].as<IntImm>()->value;
+        if (m_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[0], micro_kernel_vars[0]});
+        }
+        if (n_axis % NUM_32 != 0) {
+          vars.push_back(Array<Expr>{old_tensor->shape[1], micro_kernel_vars[1]});
+        }
+      }
+    }
+
+    micro_kernel_var_pairs.Set(tensor_name, vars);
+
+    for (size_t i = 0; i < symbolic_shape.size(); i++) {
+      auto shape_var = symbolic_shape[i];
+      auto shape_val = old_tensor->shape[i];
+      if (symbolic_map.count(shape_var) == 0) {
+        symbolic_map.Set(shape_var, shape_val);
+      } else {
+        CHECK(Equal(symbolic_map[shape_var], shape_val)) << "Microkernel: " << micro_kernel_type << "'s " <<
+        symbolic_shape[i] << " not equal";
+      }
+    }
+
+    micro_kernel_tensors.push_back(placeholder(symbolic_shape, old_tensor->dtype, tensor_name));
+  }
 }
 
 }  // namespace akg

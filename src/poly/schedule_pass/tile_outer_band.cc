@@ -32,6 +32,7 @@ namespace ir {
 namespace poly {
 
 constexpr int64_t DEFAULT_TILE_SIZE = 65535;
+const int kBit32 = 32;
 
 class DimInfoMatcher : public IRVisitor {
  public:
@@ -1025,6 +1026,19 @@ isl::multi_val TileOuterBand::GetTileSizeOfLevelForCuda(const isl::schedule_node
     tile_size = GetTileSizeOfLevel(n_member, dim_num, tile_level, count_coincident, warp_list);
   } else {
     tile_size = GetTileSizeOfLevel(n_member, dim_num, tile_level, count_coincident);
+  }
+
+  if (tile_level == TileType::C1) {
+    if (scop_info_.user_config_.GetEnableConvTensorCore()) {
+      // micro_kernel_w and micro_kernel_input_channel
+      scop_info_.user_config_.SetMicroKernelSizes(tile_size[2], tile_size[4]);
+    } else {
+      // 0 and micro_kernel_k
+      scop_info_.user_config_.SetMicroKernelSizes(0, tile_size[tile_size.size() - 1]);
+    }
+    if (scop_info_.user_config_.GetReduceAxis() / tile_size[tile_size.size() - 1] < 2) {
+      g_attrs.Set(kOnlyOneIterOnReduceAxis, air::make_const(Int(kBit32), true));
+    }
   }
 
   return ComputeBandTilesSizes(node, &tile_size[0]);

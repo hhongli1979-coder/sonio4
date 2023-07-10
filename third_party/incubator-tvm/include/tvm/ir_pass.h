@@ -203,6 +203,47 @@ Stmt Inline(Stmt stmt,
             bool is_csr = false);
 
 /*!
+ * \brief Try to instantiate the micro-kernel code.
+ *   Mainly replace the symbolic shape variable with constant and apply simplification
+ * 
+ * \param stmt The stmt to be trasnformed.
+ * \param symbolic_constant_pairs Map specifies <symbolic shape, constant shape> pair.
+ * \param need_unroll Indicates whether unroll the reduce-axis.
+ * \param kernel_name specifies the kernel name
+ * \param buffer_list contains a list of constant-shape buffer
+ * \return Transformed stmt.
+ */
+air::runtime::Module MicroKernelBind(Stmt stmt, Map<Expr, Expr> symbolic_constant_pairs, bool need_unroll,
+                                     std::string kernel_name, Array<NodeRef> buffer_list);
+
+/*!
+ * \brief Try to modify the AST to micro-kernel format.
+ *   Mainly adjust the boundary check to support symbolic shape for padding case
+ *   and also offer special processing for conv since both h and w-axis are mapped to the same blockIdx.y
+ * 
+ * \param stmt The stmt to be trasnformed.
+ * \param micro_kernel_var_pairs Map specifies each external
+ *    buffer's <constant shape, symbolic shape> pair.
+ * \param w_axis_pair The w-axis <constant shape, symbolic shape> pair for conv micro-kernel.
+ * \return Transformed stmt.
+ */
+Stmt MicroKernelRewrite(Stmt stmt, Map<std::string, Array<Array<Expr>>> micro_kernel_var_pairs,
+                        Array<Expr> w_axis_pair);
+
+/*!
+ * \brief Try to modify the AST to micro-kernel format.
+ *  Mainly replace the reduce-axis constant shape with symbolic shape
+ *
+ * \param stmt The stmt to be trasnformed.
+ * \param reduce_axis_pair The reduce-axis <constant shape, symbolic shape> pair.
+ * \param is_conv_micro Indicates that it's conv micro-kernel.
+ * \param attrs Stores the kh, kw attribute.
+ * \return Transformed stmt.
+ */
+Stmt MicroKernelReduceAxisReplace(Stmt stmt, Array<Expr> reduce_axis_pair,
+                                  bool is_conv_micro, const Map<std::string, NodeRef> &attrs);
+
+/*!
  * \brief Flatten the multi-dimensional read/write
  *  to single dimensional Load/Store
  *

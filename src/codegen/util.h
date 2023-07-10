@@ -113,7 +113,11 @@ constexpr auto kIsPolyConfigReset = "is_poly_config_reset";
 constexpr auto kEnablePaddingFusion = "pragma_enable_padding_fusion";
 constexpr auto kEnableUnPadFusion = "pragma_enable_unpad_fusion";
 constexpr auto kEnableConvTensorCore = "pragma_enable_conv_tensor_core";
+constexpr auto kEnableMicroKernelCode = "pragma_enable_micro_kernel_code";
 constexpr auto kOrigKernelName = "orig_kernel_name";
+constexpr auto kOnlyOneIterOnReduceAxis = "pragma_only_one_iter_on_reduce_axis";
+constexpr auto kNeedDumpMicroKernel = "pragma_need_dump_micro_kernel";
+constexpr auto kMicroKernelName = "micro_kernel_name";
 
 static std::unordered_map<std::string, int> help_tiling_level = {
   {"None", 0},

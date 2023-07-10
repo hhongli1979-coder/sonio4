@@ -49,9 +49,12 @@ class StmtSimplifier : public IRMutatorWithAnalyzer {
   using Parent::Mutate_;
 
   Expr Mutate(Expr expr) final {
-    if (expr.as<Ramp>()) {
-      return expr;
-    }
+    // here we comment it to enable the simplification on store statement when instantiating the micro-kernel
+    // this if-statement is introduced in this pr https://gitee.com/mindspore/akg/pulls/568/files
+    // which is about to enable vectorization when the loop extent is odd
+    // if (expr.as<Ramp>()) {
+    //   return expr;
+    // }
     return analyzer_->Simplify(expr);
   }
 

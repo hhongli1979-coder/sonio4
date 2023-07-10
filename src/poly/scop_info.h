@@ -206,6 +206,11 @@ struct MappingStrategy {
   int offset{0};
 };
 
+struct MicroKernelSize {
+  int micro_w_size{0};
+  int micro_reduce_size{0};
+};
+
 using MappingStrategyAxisMap = std::map<int, MappingStrategy>;
 using MappingStrategyFilterMap = std::map<int, MappingStrategyAxisMap>;
 using Binds = Map<Tensor, Buffer>;
@@ -481,6 +486,16 @@ class UserConfig {
   bool GetKhKwNum() { return kh_kw_num_; }
   void SetKhKwNum(int kh_kw_num) { kh_kw_num_ = kh_kw_num; }
 
+  bool GetEnableMicroKernelCode() { return enable_micro_kernel_code_; }
+  MicroKernelSize &GetMicroKernelSizes() { return micro_kernel_sizes_; }
+  void SetMicroKernelSizes(int micro_w_size, int micro_reduce_size) {
+    micro_kernel_sizes_.micro_w_size = micro_w_size;
+    micro_kernel_sizes_.micro_reduce_size = micro_reduce_size;
+  }
+
+  void RecordReduceAxis(int reduce_axis) { reduce_axis_ = reduce_axis; }
+  int GetReduceAxis() { return reduce_axis_; }
+
   bool GetEnableConvTensorCore() { return enable_conv_tensor_core_; }
   void SetEnableConvTensorCore(bool enable_conv_tensor_core) { enable_conv_tensor_core_ = enable_conv_tensor_core; }
 
@@ -662,6 +677,7 @@ class UserConfig {
     ParseIntAttr(attrs, "max_elem_per_thread", &max_elem_per_thread_);
     ParseBoolAttr(attrs, "pragma_enable_tensor_core", &enable_tensor_core_);
     ParseBoolAttr(attrs, "pragma_enable_emit_core", &pragma_enable_emit_core_);
+    ParseBoolAttr(attrs, "pragma_enable_micro_kernel_code", &enable_micro_kernel_code_);
     ParseBoolAttr(attrs, "pragma_enable_conv_tensor_core", &enable_conv_tensor_core_);
     ParseBoolAttr(attrs, "pragma_enable_depthwise_conv", &enable_depthwise_conv_);
     ParseBoolAttr(attrs, "pragma_enable_padding_fusion", &enable_padding_fusion_);
@@ -800,6 +816,9 @@ class UserConfig {
   bool enable_tensor_core_use_poly_{false};
   std::string tensor_core_version_{TENSOR_CORE_MODE_TWO};
   bool enable_pooling_{false};
+  bool enable_micro_kernel_code_{false};
+  MicroKernelSize micro_kernel_sizes_;
+  int reduce_axis_;
   // conv config
   int kh_kw_num_{2};
   bool enable_conv_tensor_core_{false};

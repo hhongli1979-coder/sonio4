@@ -84,6 +84,21 @@ TVM_REGISTER_API("ir_pass.Equal")
     }
   });
 
+TVM_REGISTER_API("ir_pass.MicroKernelBind")
+.set_body([](TVMArgs args, TVMRetValue *ret) {
+  *ret = MicroKernelBind(args[0], args[1], args[2], args[3], args[4]);
+});
+
+TVM_REGISTER_API("ir_pass.MicroKernelRewrite")
+.set_body([](TVMArgs args, TVMRetValue *ret) {
+  *ret = MicroKernelRewrite(args[0], args[1], args[2]);
+});
+
+TVM_REGISTER_API("ir_pass.MicroKernelReduceAxisReplace")
+.set_body([](TVMArgs args, TVMRetValue *ret) {
+  *ret = MicroKernelReduceAxisReplace(args[0], args[1], args[2], args[3]);
+});
+
 TVM_REGISTER_API("ir_pass.StorageFlatten")
 .set_body([](TVMArgs args, TVMRetValue *ret) {
     if (args.size() <= 3) {

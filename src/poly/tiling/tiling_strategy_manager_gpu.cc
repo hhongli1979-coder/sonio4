@@ -135,6 +135,9 @@ std::unique_ptr<Mma> GemmStrategy::InitGemmShape(const Mma &mma) {
   auto shape_m = m_axis_->range_extent.as<IntImm>()->value;
   auto shape_n = n_axis_->range_extent.as<IntImm>()->value;
   auto shape_k = k_axis_->range_extent.as<IntImm>()->value;
+
+  analyzer_->scop_info_.user_config_.RecordReduceAxis(shape_k);
+
   CHECK_EQ(shape_m % mma.m, 0) << "Shape m " << shape_m << " should be multiples of mma.m " << mma.m
                                << " to enable tensor core.";
   CHECK_EQ(shape_n % mma.n, 0) << "Shape n " << shape_n << " should be multiples of mma.n " << mma.n
@@ -2278,6 +2281,9 @@ std::unique_ptr<MmaConv> ConvStrategy::InitGemmShape(const Mma &mma) {
   auto shape_w = w_axis_->range_extent.as<IntImm>()->value;
   auto shape_n = n_axis_->range_extent.as<IntImm>()->value;
   auto shape_k = k_axis_->range_extent.as<IntImm>()->value;
+
+  analyzer_->scop_info_.user_config_.RecordReduceAxis(shape_k);
+
   CHECK_EQ(shape_m % mma.m, 0) << "Shape m " << shape_m << " should be multiples of mma.m " << mma.m
                                << " to enable tensor core.";
   CHECK_EQ(shape_n % mma.n, 0) << "Shape n " << shape_n << " should be multiples of mma.n " << mma.n

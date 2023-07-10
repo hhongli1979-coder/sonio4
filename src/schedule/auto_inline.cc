@@ -317,7 +317,7 @@ class GetCubeMatmulInput : public IRVisitor {
   Array<Expr> input_exprs_;
 };
 
-picojson::array ParseAndUpdateConstraintsForPad(const picojson::array &constraints, std::vector<int> &front_pad) {
+picojson::array ParseAndUpdateConstraintsForPad(const picojson::array &constraints, std::vector<size_t> &front_pad) {
   picojson::array new_constraints;
   size_t cur_pad_num = 0;
   int non_pad_idx = front_pad.size();
@@ -438,7 +438,7 @@ void AutoInline(Schedule sch, const Target &target, bool enable_cse) {
     uninlinable.insert(filter_op.begin(), filter_op.end());
   }
 
-  std::vector<int> front_pad;
+  std::vector<size_t> front_pad;
   bool before_backbone = true;
 
   for (size_t i = 0; i < sch->stages.size(); ++i) {

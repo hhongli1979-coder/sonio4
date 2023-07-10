@@ -135,6 +135,14 @@ class StorageFlattener : public IRMutator {
     op = stmt.as<Provide>();
     TensorKey key{op->func, op->value_index};
     auto it = buf_map_.find(key);
+    if (it == buf_map_.end()) {
+      for (auto iter = buf_map_.begin(); iter != buf_map_.end(); iter++) {
+        if (iter->first.f->func_name() == op->func->func_name()) {
+          it = iter;
+          break;
+        }
+      }
+    }
     CHECK(it != buf_map_.end())
         << "Cannot find allocated buffer for " << key.f;
     const BufferEntry& e = it->second;
@@ -307,6 +315,14 @@ class StorageFlattener : public IRMutator {
     if (op != nullptr && op->call_type == Call::Halide) {
       TensorKey key{op->func, op->value_index};
       auto it = buf_map_.find(key);
+      if (it == buf_map_.end()) {
+        for (auto iter = buf_map_.begin(); iter != buf_map_.end(); iter++) {
+          if (iter->first.f->func_name() == op->func->func_name()) {
+            it = iter;
+            break;
+          }
+        }
+      }
       CHECK(it != buf_map_.end())
           << "Cannot find allocated buffer for " << key.f;
       const BufferEntry& e = it->second;

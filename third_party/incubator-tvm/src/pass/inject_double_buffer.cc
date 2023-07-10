@@ -853,11 +853,12 @@ Stmt InjectDoubleBuffer(Stmt stmt, int split_loop, bool use_double_shared) {
   FusionDetector detector;
   detector.Visit(stmt);
   // asynchronous copy do not support forwards padding fusion
-  if (detector.is_ampere_ && !detector.need_pad_fusion_) {
-    new_stmt = AsyncDoubleBufferInjector(split_loop, use_double_shared).Inject(stmt);
-  } else {
-    new_stmt = DoubleBufferInjector(split_loop, use_double_shared).Inject(stmt);
-  }
+  // if (detector.is_ampere_ && !detector.need_pad_fusion_) {
+  //   new_stmt = AsyncDoubleBufferInjector(split_loop, use_double_shared).Inject(stmt);
+  // } else {
+  //   new_stmt = DoubleBufferInjector(split_loop, use_double_shared).Inject(stmt);
+  // }
+  new_stmt = DoubleBufferInjector(split_loop, use_double_shared).Inject(stmt);
   new_stmt = ThreadGroupInjector().Inject(new_stmt);
   return new_stmt;
 }

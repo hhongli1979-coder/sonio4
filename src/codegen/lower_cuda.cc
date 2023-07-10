@@ -120,6 +120,12 @@ StageResult CudaLowerBeforeRewrite(Stmt &stmt, LowerData &data) {
   stmt = NEXT_PASS_IF(data->polyhedral, InjectTransferBufferScope, stmt);
   stmt = NEXT_PASS(InjectDoubleBuffer, stmt, data->config->double_buffer_split_loop,
                    g_attrs.GetBool(kEnableDoubleBuffer, false));
+  // for conv tensor core whose kernel size is not 1x1, double buffer do not change the reduce tile-out axis
+  // we thus just replace the outermost axis to symbolic shape
+  // otherwise(1x1 conv tensor core, matmul, batchmatmul) the reduce tile-out axis involves the double buffer
+  stmt = NEXT_PASS_IF(g_attrs.GetBool(kEnableMicroKernelCode, false) && !g_attrs.GetBool(kOnlyOneIterOnReduceAxis, false),
+                      MicroKernelReduceAxisReplace, stmt, data->micro_kernel_reduce_axis,
+                      g_attrs.GetBool(kEnableConvTensorCore, false), data->attrs);
   return {stmt, false};
 }
 
@@ -146,6 +152,13 @@ StageResult CudaLowerBeforeLowerFunc(Stmt &stmt, LowerData &data) {
   stmt = NEXT_PASS(ThreadSyncStmt, stmt, "warp");
   stmt = NEXT_PASS(InferFragmentStmt, stmt);
   stmt = NEXT_PASS(LowerThreadAllreduceStmt, stmt, target_platform->thread_warp_size);
+  if (g_attrs.GetBool(kNeedDumpMicroKernel, false)) {
+    const PackedFunc* save_func = air::runtime::Registry::Get("_save_json");
+    std::string dump_json = (*save_func)(stmt);
+    std::ofstream of(g_attrs[kMicroKernelName].as<StringImm>()->value + ".template.json");
+    of << dump_json;
+    of.close();
+  }
   return {stmt, false};
 }
 

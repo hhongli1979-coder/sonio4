@@ -1271,6 +1271,10 @@ constexpr const char* compute_scope = "compute_scope";
 constexpr const char* storage_scope = "storage_scope";
 /*! \brief Mark storage alignement requirement of buffers */
 constexpr const char* storage_alignment = "storage_alignment";
+/*! \brief Record the reduce axis tile size for micro-kernel */
+constexpr const char* pragma_micro_kernel_reduce_axis_tile = "pragma_micro_kernel_reduce_axis_tile";
+/*! \brief Record the w axis tile size for conv micro-kernel */
+constexpr const char* pragma_micro_kernel_w_axis_tile = "pragma_micro_kernel_w_axis_tile";
 /*! \brief Mark storage scope of realization */
 constexpr const char* realize_scope = "realize_scope";
 /*! \brief The allocation context for global malloc in host. */

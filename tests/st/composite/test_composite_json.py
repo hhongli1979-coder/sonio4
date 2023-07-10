@@ -184,7 +184,10 @@ def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precis
     backend = _get_backend(desc)
     json_obj = json.loads(desc)
     
+    attrs["pragma_enable_micro_kernel_code"] = True
+    attrs["pragma_need_dump_micro_kernel"] = True
     attrs["orig_kernel_name"] = json_obj["op"] + "_0"
+    attrs["micro_kernel_name"] = json_obj["op"] + "_0"
     
     if "multi_dim_reducemax" in json_obj:
         reduce_max_op = next(filter(lambda op : op["name"] == "ReduceMax", json_obj["op_desc"]))
@@ -201,10 +204,69 @@ def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precis
         attrs["bind_thread"] = "32 8"
         attrs["enable_reduce_epilogue_fusion"] = True
         
+    if "pragma_enable_micro_kernel_code" in attrs and attrs["pragma_enable_micro_kernel_code"] == True:
+        backbone_op = list(filter(lambda op : op["name"] in ["Conv2D", "MatMul", "BatchMatMul"], json_obj["op_desc"]))
+        if len(backbone_op) > 0:
+            backbone_op = backbone_op[0]
+            attrs["micro_kernel_type"] = backbone_op["name"]
+            if backbone_op["name"] == "Conv2D":
+                conv_op = backbone_op
+                for attr in conv_op["attr"]:
+                    if attr["name"] == "kernel_size":
+                        attrs["kernel_size"] = attr["value"]
+                    elif attr["name"] == "pad":
+                        attrs["pad"] = attr["value"]
+                        if any(attrs["pad"]) != True and conv_op["input_desc"][0][0]["tensor_name"] == "pad_input_0":
+                            pad_op = next(filter(lambda op : op["name"] == "PadAkg" and op["output_desc"][0]["tensor_name"] == "pad_input_0", json_obj["op_desc"]))
+                            for pad_attr in pad_op["attr"]:
+                                if pad_attr["name"] == "head":
+                                    attrs["pad"][0], attrs["pad"][1] = pad_attr["value"][1:3]
+                                elif pad_attr["name"] == "tail":
+                                    attrs["pad"][2], attrs["pad"][3] = pad_attr["value"][1:3]
+                    elif attr["name"] == "stride":
+                        attrs["stride"] = attr["value"][0]
+        else:
+            attrs["pragma_enable_micro_kernel_code"] = False
+            attrs["pragma_need_dump_micro_kernel"] = False
+        
     mod = composite.build(desc, attrs, poly=poly)
     if not need_compare:
         return True
     input_for_mod, expect, output_indexes = gen_json_data(desc, with_compute=precision_check)
+    
+    runtime_shape = None
+    if "pragma_enable_micro_kernel_code" in attrs and attrs["pragma_enable_micro_kernel_code"] == True:
+        output_tensor = json_obj["output_desc"]
+        input_tensor = list(filter(lambda tensor : tensor[0]["tensor_name"] == "input_0", json_obj["input_desc"]))
+        runtime_shape = output_tensor[0]["shape"] + [input_tensor[0][0]["shape"][-1]]
+        input_for_mod = input_for_mod + [runtime_shape]
+        tmp_indexes = []
+        for idx in output_indexes:
+            tmp_indexes.append(idx - 1)
+        output_indexes = tmp_indexes
+    
+        if "pragma_need_dump_micro_kernel" in attrs and attrs["pragma_need_dump_micro_kernel"] == True:
+            with open(attrs["orig_kernel_name"] + ".template.json") as template_file:
+                template_halide_code = tvm.load_json(template_file.read())
+                rmap = {}
+                need_unroll = True
+                backbone_op = next(filter(lambda op : op["name"] in ["Conv2D", "MatMul", "BatchMatMul"], json_obj["op_desc"]))
+                buffer_list = []
+                
+                for tensor in json_obj["input_desc"]:
+                    buffer_list.append(tvm.decl_buffer(tensor[0]["shape"], tensor[0]["data_type"], tensor[0]["tensor_name"]))
+                
+                buffer_list.append(tvm.decl_buffer(output_tensor[0]["shape"], output_tensor[0]["data_type"], output_tensor[0]["tensor_name"]))
+                
+                for i, shape in enumerate(runtime_shape):
+                    rmap[tvm.var(f"I{i}")] = shape
+                
+                if backbone_op["name"] == "Conv2D":
+                    if attrs["kernel_size"][0] != 1 or attrs["kernel_size"][1] != 1:
+                        need_unroll = False
+                # instantiated module
+                mod = tvm.ir_pass.MicroKernelBind(template_halide_code, rmap, need_unroll, json_obj["op"], buffer_list)
+                
     output = utils.mod_launch(mod, input_for_mod, output_indexes)
     if not precision_check:
         logging.info("No precision error check!")
@@ -234,6 +296,10 @@ def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precis
 
     compare_tolerance = get_compare_tolerance(desc, output_indexes)
     compare_res = list(map(_compare_func, output, expect, [0.01]))
+    
+    if "pragma_enable_micro_kernel_code" in attrs and attrs["pragma_enable_micro_kernel_code"] == True:
+        input_for_mod = input_for_mod[:-1]
+    
     if not all(compare_res):
         source = (mod.imported_modules[0] if backend == "cuda" else mod).get_source()
         logging.debug(source)
@@ -381,6 +447,8 @@ def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precis
         s_htensor = '    half ' + ', '.join(['*' + n + 'h' for n in input_tensors_name]) + ';\n'
         s_dtensor = '    half ' + ', '.join(['*' + n + 'd' for n in all_tensors_name]) + ';\n'
         s_parameters = ', '.join(['(half*)' + n + 'd' for n in all_tensors_name])
+        if source.find("int I0, int I1, int I2") != -1 and "pragma_enable_micro_kernel_code" in attrs and attrs["pragma_enable_micro_kernel_code"] == True:
+            s_parameters = s_parameters + ', ' + ', '.join(map(str, runtime_shape))
 
         for i in range(len(input_tensors_name)):
             name = input_tensors_name[i]
@@ -529,11 +597,16 @@ def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precis
                 file_name,
                 device_id,
                 idx)
-            os.system("/usr/local/cuda/bin/nvcc {}.cu -lcuda -gencode=arch=compute_86,code=compute_86 -o {} && " \
+            
+            compute_version = 70
+            if tvm.nd.gpu(0).exist:
+                compute_version = int("".join(tvm.nd.gpu(0).compute_version.split('.')))
+            
+            os.system("/usr/local/cuda/bin/nvcc {}.cu -lcuda -gencode=arch=compute_{},code=compute_{} -o {} && " \
                 "export CUDA_VISIBLE_DEVICES={} && "\
                 "/usr/local/cuda/bin/nsys nvprof ./{} > {} 2>&1 && " \
                 "rm {} && " \
-                "rm {}.cu".format(file_name, file_name, device_id, file_name, log_name, file_name, file_name))
+                "rm {}.cu".format(file_name, compute_version, compute_version, file_name, device_id, file_name, log_name, file_name, file_name))
             exec_time = get_time_from_nvprof_file(log_name)
             os.system("rm {}".format(log_name))
             print("{}: exec={} ms/op".format(ctx, exec_time / 1e6))
