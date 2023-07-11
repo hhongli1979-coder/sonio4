@@ -215,6 +215,25 @@ isl::schedule ComputeSchedule::AdjustInplaceAssignOrder(const isl::schedule &sch
   return new_node.get_schedule();
 }
 
+isl::schedule ComputeSchedule::InsertSkipMarker(const isl::schedule &sch) {
+  isl::schedule_node node = GetOuterBand(sch.get_root());
+  bool found_forwards_fusion_group_ = false;
+
+  auto InsertMarker = [this, &found_forwards_fusion_group_](isl::schedule_node node) -> isl::schedule_node {
+    auto candidate_node = node;
+    if (!candidate_node.as<isl::schedule_node_band>()) return node;
+
+    if (!found_forwards_fusion_group_) {
+      candidate_node = node.insert_mark(SKIP_MARKER);
+      found_forwards_fusion_group_ = true;
+      return candidate_node;
+    }
+    return node;
+  };
+
+  return node.map_descendant_bottom_up(InsertMarker).get_schedule();
+}
+
 isl::schedule ComputeSchedule::Run(isl::schedule sch) {
   if (scop_info_.user_config_.GetModScheduleShift()) {
     pass_info_.dependences_ = ModDependences(pass_info_.dependences_);
@@ -284,6 +303,11 @@ isl::schedule ComputeSchedule::Run(isl::schedule sch) {
 #endif
 
   result = AdjustInplaceAssignOrder(result);
+  if (scop_info_.user_config_.GetTarget() == TARGET_CUDA &&
+      scop_info_.user_config_.GetEnableConvTensorCore() &&
+      scop_info_.user_config_.GetEnableForwardsFusion()) {
+    result = InsertSkipMarker(result);
+  }
   return result;
 }
 

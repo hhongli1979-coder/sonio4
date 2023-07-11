@@ -977,9 +977,18 @@ void CodeGenCUDA::VisitExpr_(const Broadcast* op, std::ostream& os) {   // NOLIN
   os << "make_";
   PrintType(op->type, os);
   os << '(';
-  for (int i = 0; i < op->lanes; ++i) {
-    if (i != 0) os << ", ";
-    os << v;
+  // originally float16x8(0) will generate make_float4(__float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f), __float2half_rn(0.000000e+00f))
+  if (op->type.is_float() && (op->type.bits() == 16) &&
+      op->value.as<FloatImm>() && op->value.as<FloatImm>()->value == 0.0 && (op->lanes == 8)) {
+    for (int i = 0; i < 4; ++i) {
+      if (i != 0) os << ", ";
+      os << std::scientific << op->value.as<FloatImm>()->value << 'f';
+    }
+  } else {
+    for (int i = 0; i < op->lanes; ++i) {
+      if (i != 0) os << ", ";
+      os << v;
+    }
   }
   os << ')';
 }
