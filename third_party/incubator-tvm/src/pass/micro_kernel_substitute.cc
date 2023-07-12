@@ -22,9 +22,27 @@ using namespace akg;
 
 class MicroKernelSubstituter : public IRMutator {
  public:
-  explicit MicroKernelSubstituter(Map<Expr, Expr> symbolic_constant_pairs, bool need_unroll) {
+  explicit MicroKernelSubstituter(Map<Expr, Expr> symbolic_constant_pairs, Array<Expr> bind_block, bool need_unroll) {
     symbolic_constant_pairs_ = symbolic_constant_pairs;
+    bind_block_ = bind_block;
     need_unroll_ = need_unroll;
+  }
+
+  Stmt Mutate_(const AttrStmt* op, const Stmt& s) final {
+    Stmt body = IRMutator::Mutate_(op, s);
+    Expr value = op->value;
+    if (op->attr_key == attr::thread_extent && bind_block_.size() == 3) {
+      const auto &var = op->node.as<IterVarNode>()->var;
+      const std::string &name = var.get()->name_hint;
+      if (name == "blockIdx.x") {
+        value = bind_block_[0];
+      } else if (name == "blockIdx.y") {
+        value = bind_block_[1];
+      } else if (name == "blockIdx.z") {
+        value = bind_block_[2];
+      }
+    }
+    return AttrStmt::make(op->node, op->attr_key, value, body);
   }
 
   Expr Mutate_(const Variable* op, const Expr& e) final {
@@ -71,12 +89,13 @@ class MicroKernelSubstituter : public IRMutator {
   
  private:
   Map<Expr, Expr> symbolic_constant_pairs_;
+  Array<Expr> bind_block_;
   bool need_unroll_{false};
 };
 
 air::runtime::Module MicroKernelBind(Stmt stmt, Map<Expr, Expr> symbolic_constant_pairs, bool need_unroll,
-                                     std::string kernel_name, Array<NodeRef> buffer_list) {
-  MicroKernelSubstituter substituter(symbolic_constant_pairs, need_unroll);
+                                     std::string kernel_name, Array<NodeRef> buffer_list, Array<Expr> bind_block) {
+  MicroKernelSubstituter substituter(symbolic_constant_pairs, bind_block, need_unroll);
   stmt = substituter.Mutate(stmt);
   stmt = Simplify(stmt);
 

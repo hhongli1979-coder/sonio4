@@ -61,6 +61,32 @@ isl::union_map ReduceManager::GetCurrentDependence() {
 isl::schedule_node ReduceManager::DetectAndMarkReduce(const isl::schedule_node &orig_node) {
   int start_depth = orig_node.get_tree_depth();
   auto node = orig_node;
+
+  if (scop_info_.user_config_.GetEnableSoftmaxFusion()) {
+    while (node.has_children()) {
+      node = node.child(0);
+      if (node.isa<isl::schedule_node_sequence>()) {
+        break;
+      }
+    }
+    for (unsigned int i = 0; i < node.n_children(); i++) {
+      int sequence_depth = node.get_tree_depth(); 
+      auto child_node = node.child(i);
+      while (GetMarkerName(child_node, THREAD_MARKER).empty()) {
+        child_node = child_node.child(0);
+      }
+      child_node = child_node.parent();
+      auto split_node = GetReduceBandAndSplit(child_node);
+      if (!split_node.is_equal(child_node)) {
+        split_node = split_node.parent();
+        split_node = InsertReduceMarker(split_node);
+        split_node = RescheduleForReduce(split_node);
+      }
+      node = split_node.ancestor(split_node.get_tree_depth() - sequence_depth);
+    }
+    return node.ancestor(node.get_tree_depth() - start_depth);
+  }
+
   // If there is no tiling, locate the thread_marker position, otherwise locate the tiled outer band position.
   orig_node.foreach_descendant_top_down([&node, this](const isl::schedule_node &each_node) -> bool {
     if (GetMarkerName(each_node, THREAD_MARKER).empty()) {
@@ -386,9 +412,10 @@ bool ReduceManager::SplitReduceStatements(isl::schedule_node &node, isl::union_s
 
   // Check the rest statements are sequential after splitting reduction dependent and independent statements from
   // reduction statements
-  if (!AreSequentialStatements(reduction_indenpendent_stmt, domain.subtract(reduction_indenpendent_stmt),
+  if (!scop_info_.user_config_.GetEnableSoftmaxFusion() && 
+      (!AreSequentialStatements(reduction_indenpendent_stmt, domain.subtract(reduction_indenpendent_stmt),
                                dependences) ||
-      !AreSequentialStatements(domain.subtract(reduction_dependent_stmt), reduction_dependent_stmt, dependences)) {
+      !AreSequentialStatements(domain.subtract(reduction_dependent_stmt), reduction_dependent_stmt, dependences))) {
     return false;
   }
 

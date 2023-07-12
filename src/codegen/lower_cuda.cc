@@ -123,9 +123,9 @@ StageResult CudaLowerBeforeRewrite(Stmt &stmt, LowerData &data) {
   // for conv tensor core whose kernel size is not 1x1, double buffer do not change the reduce tile-out axis
   // we thus just replace the outermost axis to symbolic shape
   // otherwise(1x1 conv tensor core, matmul, batchmatmul) the reduce tile-out axis involves the double buffer
-  stmt = NEXT_PASS_IF(g_attrs.GetBool(kEnableMicroKernelCode, false) && !g_attrs.GetBool(kOnlyOneIterOnReduceAxis, false),
-                      MicroKernelReduceAxisReplace, stmt, data->micro_kernel_reduce_axis,
-                      g_attrs.GetBool(kEnableConvTensorCore, false), data->attrs);
+  stmt = NEXT_PASS(MicroKernelReduceAxisReplace, stmt, data->micro_kernel_reduce_axis,
+                   g_attrs.GetBool(kEnableMicroKernelCode, false) && !g_attrs.GetBool(kOnlyOneIterOnReduceAxis, false),
+                   g_attrs.GetBool(kEnableConvTensorCore, false), data->attrs);
   return {stmt, false};
 }
 

@@ -86,6 +86,8 @@ class TensorCoreMatcher : public IRVisitor {
       }
     } else if (op->attr_key == "batch_axis_num") {
       batch_axis_num_ = op->value.as<IntImm>()->value;
+    } else if (op->attr_key == "broadcast_batchmatmul") {
+      broadcast_batchmatmul_ = true;
     }
     IRVisitor::Visit_(op);
   }
@@ -93,8 +95,12 @@ class TensorCoreMatcher : public IRVisitor {
   void Visit_(const Realize *op) final {
     if (tensor_core_on_ && op->func->func_name().find("shared") != std::string::npos) {
       std::vector<Expr> tmp;
-      tmp.reserve(op->bounds.size() - batch_axis_num_);
-      for (size_t i = batch_axis_num_; i < op->bounds.size(); i++) {
+      unsigned int batch_axis_num = batch_axis_num_;
+      if (broadcast_batchmatmul_ && op->bounds.size() >= 3) {
+        batch_axis_num += 1;
+      }
+      tmp.reserve(op->bounds.size() - batch_axis_num);
+      for (size_t i = batch_axis_num; i < op->bounds.size(); i++) {
         tmp.push_back(op->bounds[i]->extent);
       }
       shared_bound_[akg::common::GetGlobalName(op->func->func_name())] = tmp;
@@ -152,6 +158,7 @@ class TensorCoreMatcher : public IRVisitor {
 
  private:
   bool tensor_core_on_{false};
+  bool broadcast_batchmatmul_{false};
   bool is_ampere_{false};
   unsigned int batch_axis_num_{0};
   std::unordered_map<std::string, std::string> wmma_matrix_;
@@ -164,6 +171,7 @@ class SharedReconstruction : public IRMutator {
  public:
   explicit SharedReconstruction(const TensorCoreMatcher &tensorcore_matcher)
       : batch_axis_num_(tensorcore_matcher.batch_axis_num_),
+        broadcast_batchmatmul_(tensorcore_matcher.broadcast_batchmatmul_),
         is_ampere_(tensorcore_matcher.is_ampere_),
         wmma_matrix_(tensorcore_matcher.wmma_matrix_),
         wmma_layout_(tensorcore_matcher.wmma_layout_),
@@ -182,9 +190,13 @@ class SharedReconstruction : public IRMutator {
       Array<Expr> fuse_args;
       if (it_tile != tile_size_.end() && it_bound != shared_bound_.end()) {
         Array<Expr> split_args;
-        split_args.push_back(Div::make(op->args[batch_axis_num_], it_tile->second[0]));
+        unsigned int batch_axis_num = batch_axis_num_;
+        if (broadcast_batchmatmul_ && op->args.size() >= 3) {
+          batch_axis_num += 1;
+        }
+        split_args.push_back(Div::make(op->args[batch_axis_num], it_tile->second[0]));
         split_args.push_back(Div::make(op->args[op->args.size() - 1], it_tile->second[1]));
-        split_args.push_back(Mod::make(op->args[batch_axis_num_], it_tile->second[0]));
+        split_args.push_back(Mod::make(op->args[batch_axis_num], it_tile->second[0]));
         split_args.push_back(Mod::make(op->args[op->args.size() - 1], it_tile->second[1]));
         if (is_ampere_) {
           // below each number represent a 8x8 block on ampere tensor core
@@ -204,13 +216,13 @@ class SharedReconstruction : public IRMutator {
           // for Conv2D
           // (last axis / 8) mod 2 + ((batch axis / 8) mod 2) * 2 + (last axis / 16) * 4
           // + op->args[i] * ((shared bound / 32) * 8)
-          split_args.push_back(Div::make(op->args[batch_axis_num_], NUM_8));
+          split_args.push_back(Div::make(op->args[batch_axis_num], NUM_8));
           split_args.push_back(Div::make(op->args[op->args.size() - 1], NUM_8));
-          split_args.push_back(Mod::make(op->args[batch_axis_num_], NUM_8));
+          split_args.push_back(Mod::make(op->args[batch_axis_num], NUM_8));
           split_args.push_back(Mod::make(op->args[op->args.size() - 1], NUM_8));
           for (size_t i = 0; i < op->args.size(); i++) {
             Expr new_arg = op->args[i];
-            if (i == batch_axis_num_) {
+            if (i == batch_axis_num) {
               new_arg = split_args[0];
             }
             if (i == op->args.size() - NUM_2) {
@@ -224,7 +236,7 @@ class SharedReconstruction : public IRMutator {
                 swizzle_term = Add::make(
                                 swizzle_term, 
                                 Add::make(
-                                  Mul::make(Mod::make(Div::make(op->args[batch_axis_num_], NUM_16), NUM_2), NUM_4),
+                                  Mul::make(Mod::make(Div::make(op->args[batch_axis_num], NUM_16), NUM_2), NUM_4),
                                   Mul::make(split_args[1], NUM_8)));
               } else {
                 LOG(FATAL) << "Not supported layout " << it_layout->second << " for " << it_layout->first;
@@ -242,7 +254,7 @@ class SharedReconstruction : public IRMutator {
         } else {
           for (size_t i = 0; i < op->args.size(); i++) {
             Expr new_arg = op->args[i];
-            if (i == batch_axis_num_) {
+            if (i == batch_axis_num) {
               new_arg = split_args[0];
             }
             if (i == op->args.size() - NUM_2) {
@@ -337,18 +349,22 @@ class SharedReconstruction : public IRMutator {
         auto it_tile = tile_size_.find(pair_name);
         if (it_tile != tile_size_.end() && it_bound != shared_bound_.end()) {
           Array<Expr> split_args;
-          split_args.push_back(Div::make(call_op->args[batch_axis_num_], it_tile->second[0]));
+          unsigned int batch_axis_num = batch_axis_num_;
+          if (broadcast_batchmatmul_ && call_op->args.size() >= 3) {
+            batch_axis_num += 1;
+          }
+          split_args.push_back(Div::make(call_op->args[batch_axis_num], it_tile->second[0]));
           split_args.push_back(Div::make(call_op->args[call_op->args.size() - 1], it_tile->second[1]));
-          split_args.push_back(Mod::make(call_op->args[batch_axis_num_], it_tile->second[0]));
+          split_args.push_back(Mod::make(call_op->args[batch_axis_num], it_tile->second[0]));
           split_args.push_back(Mod::make(call_op->args[call_op->args.size() - 1], it_tile->second[1]));
           if (is_ampere_) {
-            split_args.push_back(Div::make(call_op->args[batch_axis_num_], NUM_8));
+            split_args.push_back(Div::make(call_op->args[batch_axis_num], NUM_8));
             split_args.push_back(Div::make(call_op->args[call_op->args.size() - 1], NUM_8));
-            split_args.push_back(Mod::make(call_op->args[batch_axis_num_], NUM_8));
+            split_args.push_back(Mod::make(call_op->args[batch_axis_num], NUM_8));
             split_args.push_back(Mod::make(call_op->args[call_op->args.size() - 1], NUM_8));
             for (size_t i = 0; i < call_op->args.size(); i++) {
               Expr new_arg = call_op->args[i];
-              if (i == batch_axis_num_) {
+              if (i == batch_axis_num) {
                 new_arg = split_args[0];
               }
               if (i == call_op->args.size() - NUM_2) {
@@ -362,7 +378,7 @@ class SharedReconstruction : public IRMutator {
                   swizzle_term = Add::make(
                                   swizzle_term, 
                                   Add::make(
-                                    Mul::make(Mod::make(Div::make(call_op->args[batch_axis_num_], NUM_16), NUM_2), NUM_4),
+                                    Mul::make(Mod::make(Div::make(call_op->args[batch_axis_num], NUM_16), NUM_2), NUM_4),
                                     Mul::make(split_args[1], NUM_8)));
                 } else {
                   LOG(FATAL) << "Not supported layout " << it_layout->second << " for " << it_layout->first;
@@ -379,7 +395,7 @@ class SharedReconstruction : public IRMutator {
           } else {
             for (size_t i = 0; i < call_op->args.size(); i++) {
               Expr new_arg = call_op->args[i];
-              if (i == batch_axis_num_) {
+              if (i == batch_axis_num) {
                 new_arg = split_args[0];
               }
               if (i == call_op->args.size() - NUM_2) {
@@ -426,10 +442,14 @@ class SharedReconstruction : public IRMutator {
       auto it_tile = tile_size_.find(pair_name);
       if (it_tile != tile_size_.end()) {
         Region new_bounds;
+        unsigned int batch_axis_num = batch_axis_num_;
+        if (broadcast_batchmatmul_ && op->bounds.size() >= 3) {
+          batch_axis_num += 1;
+        }
         if (is_ampere_) {
           for (size_t i = 0; i < op->bounds.size(); i++) {
             Expr new_extent = op->bounds[i]->extent;
-            if (i == batch_axis_num_) {
+            if (i == batch_axis_num) {
               new_extent = new_extent / it_tile->second[0];
             }
             if (i == op->bounds.size() - NUM_2) {
@@ -443,7 +463,7 @@ class SharedReconstruction : public IRMutator {
         } else {
           for (size_t i = 0; i < op->bounds.size(); i++) {
             Expr new_extent = op->bounds[i]->extent;
-            if (i == batch_axis_num_) {
+            if (i == batch_axis_num) {
               new_extent = new_extent / it_tile->second[0];
             }
             if (i == op->bounds.size() - NUM_2) {
@@ -478,6 +498,7 @@ class SharedReconstruction : public IRMutator {
 
  private:
   unsigned int batch_axis_num_{0};
+  bool broadcast_batchmatmul_{false};
   bool is_ampere_{false};
   std::unordered_map<std::string, std::string> wmma_matrix_;
   std::unordered_map<std::string, std::string> wmma_layout_;

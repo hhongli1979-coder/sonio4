@@ -31,6 +31,8 @@ from tests.common.base import get_rtol_atol
 from tests.common.tensorio import compare_tensor, dump_tensor
 from akg.ms import compilewithjson
 
+import shutil, subprocess
+
 logging.getLogger().setLevel(logging.INFO)
 
 
@@ -168,41 +170,73 @@ def TensorDim(args, output_num):
         tensor_dim[1].append([int(d) for d in t.shape])
     return tensor_dim
 
-def get_time_from_nvprof_file(out):
+def get_time_from_nvprof_file(out, cuda_version):
     with open(out, "r") as inf:
         lines = inf.readlines()
         for i, line in enumerate(lines):
-            if "cuda_gpu_kern_sum" in line.strip():
-                breaks = lines[i + 4].split()
-                assert(len(breaks) == 9)
-                if len(breaks) != 0:
-                    return float(breaks[4].replace(',', ''))
+            if cuda_version == 70:
+                if "CUDA Kernel Statistics (nanoseconds)" in line.strip():
+                    breaks = lines[i + 4].split()
+                    assert(len(breaks) == 7)
+                    if len(breaks) != 0:
+                        return float(breaks[3])
+            elif cuda_version == 80:
+                if "CUDA Kernel Statistics:" in line.strip():
+                    breaks = lines[i + 4].split()
+                    assert(len(breaks) == 9)
+                    if len(breaks) != 0:
+                        return float(breaks[4].replace(',', ''))
+            elif cuda_version == 86:
+                if "gpukernsum" in line.strip():
+                    breaks = lines[i + 4].split()
+                    assert(len(breaks) == 15)
+                    if len(breaks) != 0:
+                        return float(breaks[4].replace(',', ''))
     # kernel does not execute
     return 1e100
 
-def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precision_check=True):
+def get_result(input_file, desc, poly, attrs=None, profiling=True, need_compare=True, precision_check=True):
     backend = _get_backend(desc)
     json_obj = json.loads(desc)
     
-    attrs["pragma_enable_micro_kernel_code"] = True
-    attrs["pragma_need_dump_micro_kernel"] = True
+    # attrs["pragma_enable_micro_kernel_code"] = True
+    # attrs["pragma_need_dump_micro_kernel"] = True
+    attrs["pragma_enable_update_mind_tricks"] = True
     attrs["orig_kernel_name"] = json_obj["op"] + "_0"
     attrs["micro_kernel_name"] = json_obj["op"] + "_0"
     
-    if "multi_dim_reducemax" in json_obj:
-        reduce_max_op = next(filter(lambda op : op["name"] == "ReduceMax", json_obj["op_desc"]))
-        input_shape = reduce_max_op["input_desc"][0][0]["shape"]
-        attrs["dim"] = f"0 0 1 1 b1 - 0 1 8 8 b0 t1 0 2 {input_shape[3]} 32 - t0"
-        attrs["bind_block"] = f"{input_shape[1] * input_shape[2] // 8} {input_shape[0]}"
-        attrs["bind_thread"] = "32 8"
-        attrs["enable_multi_dim_reduce"] = True
-    elif "enable_reduce_epilogue_fusion" in json_obj:
+    if "enable_pad_split_transpose" in json_obj:
+        attrs["enable_pad_split_transpose"] = True
+    
+    if "enable_reduce_epilogue_fusion" in json_obj:
         reduce_sum_op = next(filter(lambda op : op["name"] == "ReduceSum", json_obj["op_desc"]))
         input_shape = reduce_sum_op["input_desc"][0][0]["shape"]
         attrs["dim"] = f"0 0 8 8 b0 t1 0 1 {input_shape[-1]} 32 - t0"
         attrs["bind_block"] = f"{functools.reduce(lambda x, y: x*y, input_shape[:-1]) // 8}"
         attrs["bind_thread"] = "32 8"
         attrs["enable_reduce_epilogue_fusion"] = True
+        
+    if "enable_softmax_fusion" in json_obj:
+        reduce_sum_op = next(filter(lambda op : op["name"] == "ReduceSum", json_obj["op_desc"]))
+        input_shape = reduce_sum_op["input_desc"][0][0]["shape"]
+        thread_tile = 32
+        if input_shape[-1] <= 64:
+            thread_tile = 8
+        elif input_shape[-1] <= 128:
+            thread_tile = 16
+        elif input_shape[-1] >= 1024:
+            thread_tile = 64
+        attrs["bind_thread"] = f"{thread_tile} 8"
+        attrs["enable_softmax_fusion"] = True
+        attrs["enable_multi_dim_reduce"] = True
+        attrs["disable_inline_reduce"] = True
+        
+        if "ReduceMax" in json_obj["op"]:
+            attrs["dim"] = f"0 0 1 1 b1 - 0 1 8 8 b0 t1 0 2 {input_shape[-1]} {thread_tile} - t0"
+            attrs["bind_block"] = f"{functools.reduce(lambda x, y: x*y, input_shape[1:-1]) // 8} {input_shape[0]}"
+        else:
+            attrs["dim"] = f"0 0 8 8 b0 t1 0 1 {input_shape[-1]} {thread_tile} - t0"
+            attrs["bind_block"] = f"{functools.reduce(lambda x, y: x*y, input_shape[:-1]) // 8}"
         
     if "pragma_enable_micro_kernel_code" in attrs and attrs["pragma_enable_micro_kernel_code"] == True:
         backbone_op = list(filter(lambda op : op["name"] in ["Conv2D", "MatMul", "BatchMatMul"], json_obj["op_desc"]))
@@ -310,175 +344,136 @@ def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precis
     def roller_main_template(source, kernel_name, args, output_num, grids, blocks, shared_mem_size, times):
         input_tensors_name = ['input' + str(i) for i in range(len(args) - output_num)]
         output_tensors_name = ['output' + str(i) for i in range(output_num)]
-        all_tensors_name = input_tensors_name + output_tensors_name
         tensor_type_size = TensorTypeSize(args, output_num)
-        tensor_dim = TensorDim(args, output_num)
-        s_size, s_hmalloc, s_dmalloc, s_feed, s_memcpyh2d = '', '', '', '', ''
-        s_htensor = '    float ' + ', '.join(['*' + n + 'h' for n in input_tensors_name]) + ';\n'
-        s_dtensor = '    float ' + ', '.join(['*' + n + 'd' for n in all_tensors_name]) + ';\n'
         s_parameters = []
+        kernel_parameters = []
 
         for i in range(len(input_tensors_name)):
             name = input_tensors_name[i]
-            dim = tensor_dim[0][i]
-            type_size = tensor_type_size[0][i][0]
             if tensor_type_size[0][i][1] == "int32":
                 s_parameters.append('(int*)' + name + 'd')
+                kernel_parameters.append('int* ' + name + 'd')
             elif tensor_type_size[0][i][1] == "float16":
                 s_parameters.append('(half*)' + name + 'd')
+                kernel_parameters.append('half* ' + name + 'd')
             else:
                 s_parameters.append('(float*)' + name + 'd')
-            size = 1
-            for d in dim:
-                size *= d
-            byte = size * type_size
-            s_size += '    int input_size' + str(i) + ' = ' + str(size) + ';\n'
-            s_hmalloc += '    ' + name + 'h = (float*)malloc(' + str(byte) +');\n'
-            s_dmalloc += '    cudaMalloc((void **)&' + name + 'd, ' + str(byte) + ');\n'
-            if tensor_type_size[0][i][1] == "int32":
-                s_feed += '    for (int i = 0; i < input_size' +str(i) + '; ++ i)\n' + '        ((int*)' + name + 'h)[i] = 1;\n'
-            elif tensor_type_size[0][i][1] == "float16":
-                s_feed += '    for (int i = 0; i < input_size' +str(i) + '; ++ i)\n' + '        ((half*)' + name + 'h)[i] = __float2half(1);\n'
-            else:
-                s_feed += '    for (int i = 0; i < input_size' +str(i) + '; ++ i)\n' + '        ' + name + 'h[i] = 1;\n'
-            s_memcpyh2d += '    cudaMemcpy('+ name + 'd, ' + name + 'h, ' + str(byte) + ', cudaMemcpyHostToDevice);\n'
+                kernel_parameters.append('float* ' + name + 'd')
 
         for i in range(len(output_tensors_name)):
             name = output_tensors_name[i]
-            dim = tensor_dim[1][i]
-            type_size = tensor_type_size[1][i][0]
-            if type_size == 2:
+            if tensor_type_size[1][i][1] == "float16":
                 s_parameters.append('(half*)' + name + 'd')
+                kernel_parameters.append('half* ' + name + 'd')
             else:
                 s_parameters.append('(float*)' + name + 'd')
-            size = 1
-            for d in dim:
-                size *= d
-            byte = size * type_size
-            # s_size += '    int output_size' + str(i) + ' = ' + str(size) + ';\n'
-            # s_hmalloc += '    ' + name + 'h = (float*)malloc(' + str(byte) +');\n'
-            s_dmalloc += '    cudaMalloc((void **)&' + name + 'd, ' + str(byte) + ');\n'
-        
+                kernel_parameters.append('float* ' + name + 'd')
+        kernel_parameters = ", ".join(kernel_parameters)
         s_parameters = ', '.join(s_parameters)
-
+        
         return '#include <cuda_runtime.h>\n' \
-        '#include <stdio.h>\n' \
-        '#include <stdlib.h>\n' \
-        '#include "cu_helper.h"\n' \
-        '#include <cuda_fp16.h>\n' \
-        '#include "akg_reduce/reduce.cuh"\n' \
-        '#include <string>\n' \
-        'struct __device_builtin__ __align__(8) half4 {{ half x, y, z, w; }};\n' \
-        'static inline __device__ __host__ half htanh(half x)\n' \
-        '{{\n' \
-        '  float tmp_x = __half2float(x);\n' \
-        '  float result = tanhf(tmp_x);\n' \
-        '  return __float2half(result);\n' \
-        '}}\n' \
-        'static inline __device__ __host__ half herf(half x)\n' \
-        '{{\n' \
-        '  half result = erff(x);\n' \
-        '  return result;\n' \
-        '}}\n' \
-        '__device__ half max(half a, half b)\n' \
-        '{{\n' \
-        '  return __hgt(__half(a), __half(b)) ? a : b;\n' \
-        '}}\n' \
-        '__device__ half min(half a, half b)\n' \
-        '{{\n' \
-        '  return __hlt(__half(a), __half(b)) ? a : b;\n' \
-        '}}\n' \
-        '\n' \
-        '{}' \
-        '\n' \
-        'int main(int argc, char *argv[])\n' \
-        '{{\n' \
-        '    std::string path;\n' \
-        '{}' \
-        '\n' \
-        '    checkCudaErrors(cuInit(0));\n' \
-        '    CUdevice device;\n' \
-        '    checkCudaErrors(cuDeviceGet(&device, 0));\n' \
-        '    CUcontext context;\n' \
-        '    checkCudaErrors(cuCtxCreate(&context, CU_CTX_SCHED_AUTO/*CU_CTX_SCHED_YIELD*/ | CU_CTX_MAP_HOST, device));\n' \
-        '\n' \
-        '{}' \
-        '{}' \
-        '{}' \
-        '\n' \
-        '{}' \
-        '\n' \
-        '    srand(1);\n' \
-        '{}' \
-        '\n' \
-        '{}' \
-        '\n' \
-        '    dim3 grid{};\n' \
-        '    dim3 block{};\n' \
-        '\n' \
-        '    for (int i = 0; i < {}; ++i)\n' \
-        '    {{\n' \
-        '        {}<<<grid, block, {}>>>({});\n' \
-        '        cudaDeviceSynchronize();\n' \
-        '    }}\n' \
-        '}}\n'.format(
-            source, 
-            s_size, 
-            s_htensor, 
-            s_dtensor, 
-            s_hmalloc, 
-            s_dmalloc, 
-            s_feed, 
-            s_memcpyh2d, 
-            grids, 
-            blocks, 
-            times, 
-            kernel_name,
-            shared_mem_size,
-            s_parameters,
-            )
+            '#include <stdio.h>\n' \
+            '#include <stdlib.h>\n' \
+            '#include "cu_helper.h"\n' \
+            '#include <cuda_fp16.h>\n' \
+            '#include "akg_reduce/reduce.cuh"\n' \
+            '#include <string>\n' \
+            'struct __device_builtin__ __align__(8) half4 {{ half x, y, z, w; }};\n' \
+            '\n' \
+            'static inline __device__ __host__ half htanh(half x)\n' \
+            '{{\n' \
+            '  float tmp_x = __half2float(x);\n' \
+            '  float result = tanhf(tmp_x);\n' \
+            '  return __float2half(result);\n' \
+            '}}\n' \
+            'static inline __device__ __host__ half herf(half x)\n' \
+            '{{\n' \
+            '  half result = erff(x);\n' \
+            '  return result;\n' \
+            '}}\n' \
+            '__device__ half max(half a, half b)\n' \
+            '{{\n' \
+            '  return __hgt(__half(a), __half(b)) ? a : b;\n' \
+            '}}\n' \
+            '__device__ half min(half a, half b)\n' \
+            '{{\n' \
+            '  return __hlt(__half(a), __half(b)) ? a : b;\n' \
+            '}}\n' \
+            '\n' \
+            '{}' \
+            '\n' \
+            'extern "C" void cuda_init()\n' \
+            '{{\n' \
+            '  checkCudaErrors(cuInit(0));\n' \
+            '  CUdevice device;\n' \
+            '  checkCudaErrors(cuDeviceGet(&device, {}));\n' \
+            '  CUcontext context;\n' \
+            '  checkCudaErrors(cuCtxCreate(&context, CU_CTX_SCHED_AUTO/*CU_CTX_SCHED_YIELD*/ | CU_CTX_MAP_HOST, device));\n' \
+            '}}\n' \
+            '\n' \
+            'extern "C" int kernel_entry({})\n' \
+            '{{\n' \
+            '  dim3 grid{};\n' \
+            '  dim3 block{};\n' \
+            '\n' \
+            '  {}<<<grid, block, {}>>>({});\n' \
+            '  return 0;\n' \
+            '}}\n'.format(
+                source,
+                0,
+                kernel_parameters,
+                grids, 
+                blocks,
+                kernel_name,
+                shared_mem_size,
+                s_parameters,
+                )
     
     def roller_tc_main_template(source, kernel_name, args, output_num, grids, blocks, shared_mem_size, times):
         input_tensors_name = ['input' + str(i) for i in range(len(args) - output_num)]
         output_tensors_name = ['output' + str(i) for i in range(output_num)]
-        all_tensors_name = input_tensors_name + output_tensors_name
-        tensor_dim = TensorDim(args, output_num)
-        s_size, s_hmalloc, s_dmalloc, s_feed, s_memcpyh2d = '', '', '', '', ''
-        s_htensor = '    half ' + ', '.join(['*' + n + 'h' for n in input_tensors_name]) + ';\n'
-        s_dtensor = '    half ' + ', '.join(['*' + n + 'd' for n in all_tensors_name]) + ';\n'
-        s_parameters = ', '.join(['(half*)' + n + 'd' for n in all_tensors_name])
-        if source.find("int I0, int I1, int I2") != -1 and "pragma_enable_micro_kernel_code" in attrs and attrs["pragma_enable_micro_kernel_code"] == True:
-            s_parameters = s_parameters + ', ' + ', '.join(map(str, runtime_shape))
+        tensor_type_size = TensorTypeSize(args, output_num)
+        s_parameters = []
+        kernel_parameters = []
 
         for i in range(len(input_tensors_name)):
             name = input_tensors_name[i]
-            dim = tensor_dim[0][i]
-            size = 1
-            for d in dim:
-                size *= d
-            s_size += '    int input_size' + str(i) + ' = ' + str(size) + ';\n'
-            s_hmalloc += '    ' + name + 'h = (half*)malloc(' + str(size) + ' * sizeof(half));\n'
-            s_dmalloc += '    cudaMalloc((void **)&' + name + 'd, ' + str(size) + ' * sizeof(half));\n'
-            s_feed += '    for (int i = 0; i < input_size' +str(i) + '; ++ i)\n' + '        ' + name + 'h[i] = __float2half(1);\n'
-            s_memcpyh2d += '    cudaMemcpy('+ name + 'd, ' + name + 'h, ' + str(size) + ' * sizeof(half), cudaMemcpyHostToDevice);\n'
+            if tensor_type_size[0][i][1] == "int8":
+                s_parameters.append('(signed char*)' + name + 'd')
+                kernel_parameters.append('signed char* ' + name + 'd')
+            elif tensor_type_size[0][i][1] == "float16":
+                s_parameters.append('(half*)' + name + 'd')
+                kernel_parameters.append('half* ' + name + 'd')
+            else:
+                s_parameters.append('(float*)' + name + 'd')
+                kernel_parameters.append('float* ' + name + 'd')
 
         for i in range(len(output_tensors_name)):
             name = output_tensors_name[i]
-            dim = tensor_dim[1][i]
-            size = 1
-            for d in dim:
-                size *= d
-            # s_size += '    int output_size' + str(i) + ' = ' + str(size) + ';\n'
-            # s_hmalloc += '    ' + name + 'h = (float*)malloc(' + str(byte) +');\n'
-            s_dmalloc += '    cudaMalloc((void **)&' + name + 'd, ' + str(size) + ' * sizeof(half));\n'
-            
+            if tensor_type_size[1][i][1] == "float16":
+                s_parameters.append('(half*)' + name + 'd')
+                kernel_parameters.append('half* ' + name + 'd')
+            else:
+                s_parameters.append('(float*)' + name + 'd')
+                kernel_parameters.append('float* ' + name + 'd')
+        
+        kernel_parameters = ", ".join(kernel_parameters)
+        s_parameters = ', '.join(s_parameters)
+        
+        if source.find("int I0, int I1, int I2") != -1 and "pragma_enable_micro_kernel_code" in attrs and attrs["pragma_enable_micro_kernel_code"] == True:
+            s_parameters = s_parameters + ', ' + ', '.join(map(str, runtime_shape))
+        
+        if tvm.nd.gpu(0).exist:
+            cuda_version = int("".join(tvm.nd.gpu(0).compute_version.split('.')))
+        
         return '#include <cuda_runtime.h>\n' \
         '#include <stdio.h>\n' \
         '#include <stdlib.h>\n' \
         '#include "cu_helper.h"\n' \
         '#include <cuda_fp16.h>\n' \
-        '#include "akg_mma_lib/wmma_ampere.hpp"\n' \
+        '#include "akg_mma_lib/wmma{}.hpp"\n' \
         '#include <string>\n' \
+        'struct __device_builtin__ __align__(8) half4 {{ half x, y, z, w; }};\n' \
         'static inline __device__ __host__ half htanh(half x)\n' \
         '{{\n' \
         '  float tmp_x = __half2float(x);\n' \
@@ -502,60 +497,34 @@ def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precis
         '// attr: {}\n' \
         '{}' \
         '\n' \
-        'int main(int argc, char *argv[])\n' \
+        'extern "C" void cuda_init()\n' \
         '{{\n' \
-        '    std::string path;\n' \
-        '{}' \
+        '  checkCudaErrors(cuInit(0));\n' \
+        '  CUdevice device;\n' \
+        '  checkCudaErrors(cuDeviceGet(&device, {}));\n' \
+        '  CUcontext context;\n' \
+        '  checkCudaErrors(cuCtxCreate(&context, CU_CTX_SCHED_AUTO/*CU_CTX_SCHED_YIELD*/ | CU_CTX_MAP_HOST, device));\n' \
+        '}}\n' \
+        'extern "C" int kernel_entry({})\n' \
+        '{{\n' \
+        '  dim3 grid{};\n' \
+        '  dim3 block{};\n' \
         '\n' \
-        '    checkCudaErrors(cuInit(0));\n' \
-        '    CUdevice device;\n' \
-        '    checkCudaErrors(cuDeviceGet(&device, 0));\n' \
-        '    CUcontext context;\n' \
-        '    checkCudaErrors(cuCtxCreate(&context, CU_CTX_SCHED_AUTO/*CU_CTX_SCHED_YIELD*/ | CU_CTX_MAP_HOST, device));\n' \
-        '\n' \
-        '{}' \
-        '{}' \
-        '{}' \
-        '\n' \
-        '{}' \
-        '\n' \
-        '    srand(1);\n' \
-        '{}' \
-        '\n' \
-        '{}' \
-        '\n' \
-        '    dim3 grid{};\n' \
-        '    dim3 block{};\n' \
-        '\n' \
-        '    int numBlocks;\n' \
-        '    if ({} > 49152)' \
-        '       cudaFuncSetAttribute({}, cudaFuncAttributeMaxDynamicSharedMemorySize, {});\n' \
-        '    cudaOccupancyMaxActiveBlocksPerMultiprocessor(&numBlocks, {}, {}, 0);\n' \
-        '    fprintf(stderr, \"Active blocks per SM = %d\\n\", numBlocks);\n ' \
-        '\n' \
-        '    for (int i = 0; i < {}; ++i)\n' \
-        '    {{\n' \
-        '        {}<<<grid, block, {}>>>({});\n' \
-        '        cudaDeviceSynchronize();\n' \
-        '    }}\n' \
+        '  if ({} > 49152)' \
+        '    cudaFuncSetAttribute({}, cudaFuncAttributeMaxDynamicSharedMemorySize, {});\n' \
+        '  {}<<<grid, block, {}>>>({});\n' \
+        '  return 0;\n' \
         '}}\n'.format(
+            "_ampere" if cuda_version >= 80 else "",
             attrs,
-            source, 
-            s_size, 
-            s_htensor, 
-            s_dtensor, 
-            s_hmalloc, 
-            s_dmalloc, 
-            s_feed, 
-            s_memcpyh2d, 
+            source,
+            0,
+            kernel_parameters,
             grids,
             blocks,
             shared_mem_size,
             kernel_name,
             shared_mem_size,
-            kernel_name,
-            math.prod(grids),
-            times,
             kernel_name,
             shared_mem_size,
             s_parameters,
@@ -589,27 +558,23 @@ def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precis
                 main_source = roller_main_template(source, kernel_name, inputs, len(output_indexes), grids, blocks, shared_mem_size, times)
             
             idx = 0
-            device_id = 0
-            file_name = kernel_name + str(idx)
-            with open('{}.cu'.format(file_name), 'w') as ouf:
+            dir_name = kernel_name + str(idx)
+            
+            os.mkdir(dir_name)
+            with open(os.path.join(dir_name, "akg_rt.cu"), "w") as ouf:
                 ouf.write(main_source)
-            log_name = "tmp_{}_{}_{}".format(
-                file_name,
-                device_id,
-                idx)
-            
-            compute_version = 70
+            cur_dir = os.path.abspath(".")
+            subprocess.call(f'cp -r cu_helper.h CMakeLists.txt akg_mma_lib akg_reduce run_welder.py {dir_name}', shell=True)
+            os.chdir(dir_name)
+            subprocess.call("cmake . -B build && make -C build", shell=True)
+            subprocess.call(f"export CUDA_VISIBLE_DEVICES={idx} && nsys nvprof python3 run_welder.py {os.path.join(cur_dir, input_file)} {idx} > log 2>&1", shell=True)
             if tvm.nd.gpu(0).exist:
-                compute_version = int("".join(tvm.nd.gpu(0).compute_version.split('.')))
-            
-            os.system("/usr/local/cuda/bin/nvcc {}.cu -lcuda -gencode=arch=compute_{},code=compute_{} -o {} && " \
-                "export CUDA_VISIBLE_DEVICES={} && "\
-                "/usr/local/cuda/bin/nsys nvprof ./{} > {} 2>&1 && " \
-                "rm {} && " \
-                "rm {}.cu".format(file_name, compute_version, compute_version, file_name, device_id, file_name, log_name, file_name, file_name))
-            exec_time = get_time_from_nvprof_file(log_name)
-            os.system("rm {}".format(log_name))
+                cuda_version = int("".join(tvm.nd.gpu(0).compute_version.split('.')))
+            exec_time = get_time_from_nvprof_file("log", cuda_version)
             print("{}: exec={} ms/op".format(ctx, exec_time / 1e6))
+            os.chdir(cur_dir)
+            shutil.rmtree(dir_name)
+            
     return True
 
 
@@ -627,7 +592,7 @@ def test_single_file(input_file, attrs, poly, profiling=True, max_run_times=3):
             logging.info("Run Pass! max run time: %d, current run time: %d", max_run_times, 1)
             return
         for i in range(max_run_times):
-            if get_result(desc, poly, attrs, profiling):
+            if get_result(input_file, desc, poly, attrs, profiling):
                 logging.info("Run Pass! max run time: %d, current run time: %d", max_run_times, i + 1)
                 return
             logging.info("Precision error! max run time: %d, current run time: %d", max_run_times, i + 1)

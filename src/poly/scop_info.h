@@ -504,6 +504,10 @@ class UserConfig {
 
   bool GetEnableMultiDimReduce() { return enable_multi_dim_reduce_; }
   bool GetEnableReduceEpilogueFusion() { return enable_reduce_epilogue_fusion_; }
+  bool GetEnableSoftmaxFusion() { return enable_softmax_fusion_; }
+
+  bool GetEnableBroadcastBatchMatMul() { return enable_broadcast_batchmatmul_; }
+  bool GetEnablePadSplitTranspose() { return enable_pad_split_transpose_; }
 
   bool GetEnableUnPadFusion() { return enable_unpad_fusion_; }
   void SetEnableUnPadFusion(bool enable_unpad_fusion) { enable_unpad_fusion_ = enable_unpad_fusion; }
@@ -683,6 +687,9 @@ class UserConfig {
     ParseBoolAttr(attrs, "pragma_enable_padding_fusion", &enable_padding_fusion_);
     ParseBoolAttr(attrs, "enable_multi_dim_reduce", &enable_multi_dim_reduce_);
     ParseBoolAttr(attrs, "enable_reduce_epilogue_fusion", &enable_reduce_epilogue_fusion_);
+    ParseBoolAttr(attrs, "enable_softmax_fusion", &enable_softmax_fusion_);
+    ParseBoolAttr(attrs, "enable_broadcast_batchmatmul", &enable_broadcast_batchmatmul_);
+    ParseBoolAttr(attrs, "enable_pad_split_transpose", &enable_pad_split_transpose_);
     ParseBoolAttr(attrs, "pragma_enable_pooling", &enable_pooling_);
     ParseBoolAttr(attrs, "pragma_enable_unpad_fusion", &enable_unpad_fusion_);
     ParseBoolAttr(attrs, "pragma_enable_tensor_core_fusion", &enable_tensor_core_fusion_);
@@ -830,6 +837,9 @@ class UserConfig {
   bool enable_padding_fusion_{false};
   bool enable_multi_dim_reduce_{false};
   bool enable_reduce_epilogue_fusion_{false};
+  bool enable_softmax_fusion_{false};
+  bool enable_broadcast_batchmatmul_{false};
+  bool enable_pad_split_transpose_{false};
   std::unordered_set<std::string> padded_tensors;
   // lib config
   bool enable_akg_reduce_lib_{true};

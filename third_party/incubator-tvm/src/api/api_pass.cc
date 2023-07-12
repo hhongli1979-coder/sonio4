@@ -86,7 +86,11 @@ TVM_REGISTER_API("ir_pass.Equal")
 
 TVM_REGISTER_API("ir_pass.MicroKernelBind")
 .set_body([](TVMArgs args, TVMRetValue *ret) {
-  *ret = MicroKernelBind(args[0], args[1], args[2], args[3], args[4]);
+  if (args.size() <= 5) {
+    *ret = MicroKernelBind(args[0], args[1], args[2], args[3], args[4], {});
+  } else {
+    *ret = MicroKernelBind(args[0], args[1], args[2], args[3], args[4], args[5]);
+  }
 });
 
 TVM_REGISTER_API("ir_pass.MicroKernelRewrite")
@@ -96,7 +100,7 @@ TVM_REGISTER_API("ir_pass.MicroKernelRewrite")
 
 TVM_REGISTER_API("ir_pass.MicroKernelReduceAxisReplace")
 .set_body([](TVMArgs args, TVMRetValue *ret) {
-  *ret = MicroKernelReduceAxisReplace(args[0], args[1], args[2], args[3]);
+  *ret = MicroKernelReduceAxisReplace(args[0], args[1], args[2], args[3], args[4]);
 });
 
 TVM_REGISTER_API("ir_pass.StorageFlatten")

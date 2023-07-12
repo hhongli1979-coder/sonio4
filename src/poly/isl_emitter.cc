@@ -381,6 +381,32 @@ Stmt IslEmitter::EmitWrite(const isl::ast_node_user &node) {
   auto lhs = build.access_from(isl::multi_pw_aff(original));
   Type type = info_.GetDtypeOf(lhs);
 
+  auto unpad_solver = [&](Stmt stmt, Array<Expr> &local_args) {
+    isl::id unpad_transpose_stmt_id;
+    for (auto &stmt : info_.analysis_result_.GetStatementMap()) {
+      if (stmt.second->IsInstance<IfThenElse>()) {
+        unpad_transpose_stmt_id = stmt.first;
+        break;
+      }
+    }
+    const Node *unpad_transpose_node = info_.analysis_result_.GetStatementMap().at(unpad_transpose_stmt_id);
+    CHECK(unpad_transpose_node);
+    // compute VarMap to replace old iterators
+    auto tuple = info_.analysis_result_.GetOperatorDomainMap().at(unpad_transpose_stmt_id).tuple;
+
+    var_map_.clear();
+    for (unsigned int i = 0; i < tuple.size(); ++i) {
+      isl::id isl_old_iter = tuple.get_id(i);
+      var_map_.emplace(isl_old_iter, local_args[i]);
+    }
+
+    const auto if_node = static_cast<const IfThenElse *>(unpad_transpose_node);
+    const std::function<Stmt(std::string, const Node *, const Array<Expr> &, VarMap)> f = 
+      std::bind(&IslEmitter::EmitAccessNode, this, _1, _2, _3, _4);
+    Expr cond = EmitExpr(f, var_map_).Mutate(if_node->condition);
+    return IfThenElse::make(cond, stmt);
+  };
+
   if (auto op = lhs.as<isl::ast_expr_op>()) {
     if (auto access = op.as<isl::ast_expr_op_access>()) {
       Expr value = EmitLoad(rhs, type);
@@ -395,7 +421,60 @@ Stmt IslEmitter::EmitWrite(const isl::ast_node_user &node) {
         isl::union_map writes = info_.analysis_result_.GetWrites().domain_factor_domain();
         isl::union_map reads = info_.analysis_result_.GetReads().domain_factor_domain();
 
-        if (info_.user_config_.GetEnableTransposeFusion()) {
+        if (info_.user_config_.GetEnableSplitFusion()) {
+          if (!is_split_filter_group_) {
+            ReplaceIndexForSplit replacer(value, iters_);
+            auto split_stmts = replacer.Mutate(split_stmts_);
+            split_need_remove_for_ = true;
+            return split_stmts;
+          } else {
+
+            Tensor t;
+            Array<Expr> local_args;
+
+            if (info_.user_config_.GetEnableTransposeFusion()) {
+              isl::union_map transpose_write;
+              for (auto write : writes.get_map_list()) {
+                if (write.get_tuple_id(isl_dim_out).name().find("T_transpose") == 0 || 
+                    (info_.user_config_.GetEnableUnPadFusion() && write.get_tuple_id(isl_dim_out).name().find("unpad") == 0)) {
+                  transpose_write = transpose_write.is_null() ?
+                    isl::union_map(write) : transpose_write.unite(isl::union_map(write));
+                }
+              }
+              
+              isl::pw_multi_aff transpose_stmt = 
+                isl::pw_multi_aff(isl::map::from(reads.reverse().apply_range(transpose_write).preimage_domain(original)));
+              auto new_lhs = build.access_from(transpose_stmt);
+
+              if (auto new_op = new_lhs.as<isl::ast_expr_op>()) {
+                for (unsigned int i = 1; i < new_op.get_n_arg(); ++i) {
+                  local_args.push_back(RemoveMinusIndex().Mutate(Interpret(new_op.get_arg(static_cast<int>(i)))));
+                }
+                auto var = new_op.get_arg(0).as<isl::ast_expr_id>().get_id();
+                t = info_.FindTensor(var);
+                CHECK(t.defined());
+                std::cout << local_args << std::endl;
+                auto stmt = Provide::make(t->op, 0, value, local_args);
+
+                if (info_.user_config_.GetEnableUnPadFusion()) {
+                  stmt = unpad_solver(stmt, local_args);
+                }
+                return stmt;
+              }
+            } else {
+              auto var = op.get_arg(0).as<isl::ast_expr_id>().get_id();
+        
+              for (unsigned int i = 1; i < op.get_n_arg(); ++i) {
+                local_args.push_back(Interpret(op.get_arg(static_cast<int>(i))));
+              }
+
+              t = info_.FindTensor(var);
+              CHECK(t.defined());
+            }
+
+            return Provide::make(t->op, 0, value, local_args);
+          }
+        } else if (info_.user_config_.GetEnableTransposeFusion()) {
           isl::union_map transpose_write;
           for (auto write : writes.get_map_list()) {
             if (write.get_tuple_id(isl_dim_out).name() == "T_transpose") {
@@ -422,53 +501,11 @@ Stmt IslEmitter::EmitWrite(const isl::ast_node_user &node) {
             CHECK(t.defined());
 
             auto stmt = Provide::make(t->op, 0, value, local_args);
-
             if (info_.user_config_.GetEnableUnPadFusion()) {
-
-              isl::id unpad_transpose_stmt_id;
-              for (auto &stmt : info_.analysis_result_.GetStatementMap()) {
-                if (stmt.second->IsInstance<IfThenElse>()) {
-                  unpad_transpose_stmt_id = stmt.first;
-                  break;
-                }
-              }
-              const Node *unpad_transpose_node = info_.analysis_result_.GetStatementMap().at(unpad_transpose_stmt_id);
-              CHECK(unpad_transpose_node);
-              // compute VarMap to replace old iterators
-              auto tuple = info_.analysis_result_.GetOperatorDomainMap().at(unpad_transpose_stmt_id).tuple;
-
-              var_map_.clear();
-              for (unsigned int i = 0; i < tuple.size(); ++i) {
-                isl::id isl_old_iter = tuple.get_id(i);
-                var_map_.emplace(isl_old_iter, local_args[i]);
-              }
-
-              const auto if_node = static_cast<const IfThenElse *>(unpad_transpose_node);
-              const std::function<Stmt(std::string, const Node *, const Array<Expr> &, VarMap)> f = 
-                std::bind(&IslEmitter::EmitAccessNode, this, _1, _2, _3, _4);
-              Expr cond = EmitExpr(f, var_map_).Mutate(if_node->condition);
-              stmt = IfThenElse::make(cond, stmt);
+              stmt = unpad_solver(stmt, local_args);
             }
+            
             return stmt;
-          }
-        } else if (info_.user_config_.GetEnableSplitFusion()) {
-          if (!is_split_filter_group_) {
-            ReplaceIndexForSplit replacer(value, iters_);
-            auto split_stmts = replacer.Mutate(split_stmts_);
-            split_need_remove_for_ = true;
-            return split_stmts;
-          } else {
-            auto var = op.get_arg(0).as<isl::ast_expr_id>().get_id();
-        
-            Array<Expr> local_args;
-            for (unsigned int i = 1; i < op.get_n_arg(); ++i) {
-              local_args.push_back(Interpret(op.get_arg(static_cast<int>(i))));
-            }
-
-            Tensor t = info_.FindTensor(var);
-            CHECK(t.defined());
-
-            return Provide::make(t->op, 0, value, local_args);
           }
         }
         

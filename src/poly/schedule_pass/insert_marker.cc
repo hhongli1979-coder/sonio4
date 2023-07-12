@@ -28,6 +28,30 @@ namespace akg {
 namespace ir {
 namespace poly {
 
+isl::schedule_node InsertMarker::InsertSequenceImpl(isl::schedule_node orig_node) {
+  isl::schedule_node res_node = orig_node;
+  isl::schedule_node root_node = orig_node.root();
+  int start_depth = orig_node.get_tree_depth();
+  isl::schedule_node_filter filter_node = orig_node.child(0).as<isl::schedule_node_filter>();
+  isl::union_set_list filters = isl::union_set_list(root_node.child(0).ctx(), filter_node.get_filter().n_set());
+  std::vector<isl::set> vset;
+
+  filter_node.get_filter().foreach_set([&vset](isl::set set) { vset.push_back(set); });
+  std::sort(vset.begin(), vset.end(), [](const isl::set &a, const isl::set &b) { 
+    return a.get_tuple_name() < b.get_tuple_name();
+  });
+
+  for (size_t i = 0; i < vset.size(); ++i) {
+    filters = filters.add(vset[i]);
+  }
+
+  while (res_node.has_children()) {
+    res_node = res_node.child(0);
+  }
+  res_node = res_node.insert_sequence(filters);
+  return res_node.ancestor(res_node.get_tree_depth() - start_depth);
+}
+
 isl::schedule_node InsertMarker::InsertMarkerImpl(isl::schedule_node node) {
   auto InsertSkipNode = [this](isl::schedule_node each_node) -> isl::schedule_node {
     if (each_node.isa<isl::schedule_node_sequence>()) {
@@ -39,7 +63,6 @@ isl::schedule_node InsertMarker::InsertMarkerImpl(isl::schedule_node node) {
         bool found_elem_fusion_group = false;
         bool found_transpose_fusion_group = false;
         bool found_split_fusion_group = false;
-        bool found_init_op = false;
         int set_cnt = 0;
         id_domain.foreach_set([&](const isl::set &s) -> void {
           set_cnt += 1;
@@ -63,7 +86,6 @@ isl::schedule_node InsertMarker::InsertMarkerImpl(isl::schedule_node node) {
                     found_elem_fusion_group = std::regex_match(prov.basic_op_type, elem_pattern);
                     found_transpose_fusion_group = std::regex_match(prov.basic_op_type, transpose_pattern) ||
                                                    op->func->func_name().find("T_transpose") == 0;
-                    found_init_op = found_init_op || std::regex_match(prov.basic_op_type, init_pattern);
                     break;
                   }
                 }
@@ -95,13 +117,13 @@ isl::schedule_node InsertMarker::InsertMarkerImpl(isl::schedule_node node) {
         });
         if (found_pad_fusion_group) {
           each_node = each_node.insert_mark(SKIP_MARKER);
-        } else if (found_split_fusion_group) {
+        } else if (found_split_fusion_group && each_node.isa<isl::schedule_node_leaf>()) {
           each_node = each_node.insert_mark(SPLIT_MARKER);
           scop_info_.user_config_.SetEnableSplitFusion(true);
         } else if (found_transpose_fusion_group) {
           each_node = each_node.insert_mark(SKIP_MARKER);
           scop_info_.user_config_.SetEnableTransposeFusion(true);
-        } else if (found_elem_fusion_group && !found_init_op) {
+        } else if (found_elem_fusion_group && each_node.isa<isl::schedule_node_leaf>()) {
           each_node = each_node.insert_mark(EPILOGUE_MARKER);
           scop_info_.user_config_.SetEnableTensorCoreFusion(true);
         }
@@ -110,6 +132,9 @@ isl::schedule_node InsertMarker::InsertMarkerImpl(isl::schedule_node node) {
     }
     return each_node;
   };
+  if (scop_info_.user_config_.GetKernelName().find("Fused_MatMul_Add_Split") == 0) {
+    node = InsertSequenceImpl(node);
+  }
   node = MapDescendantTopDown(node, InsertSkipNode);
   if ((scop_info_.user_config_.GetEnableTensorCoreFusion() || scop_info_.user_config_.GetEnableTransposeFusion()) &&
        scop_info_.user_config_.GetMindTrickWasUsed()) {
@@ -141,6 +166,10 @@ isl::schedule InsertMarker::Run(isl::schedule sch) {
       (scop_info_.user_config_.GetEnableMatmul() ||
       scop_info_.user_config_.GetEnableConvTensorCore())) {
     node = InsertMarkerImpl(node);
+  }
+  if (scop_info_.user_config_.GetEnableSoftmaxFusion() &&
+      scop_info_.user_config_.GetMindTrickWasUsed()) {
+    scop_info_.user_config_.SetMindTrickWasUsed(false);
   }
   return node.get_schedule();
 }

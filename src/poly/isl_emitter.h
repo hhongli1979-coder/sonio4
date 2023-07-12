@@ -23,6 +23,7 @@
 #include "ir_pass.h"
 #include "poly/scop_info.h"
 #include "pass/utils.h"
+#include "pass/arith_expr_simplify.h"
 
 namespace akg {
 namespace ir {
@@ -187,6 +188,18 @@ class ReplaceLoopVar : public air::ir::IRMutator {
 
  private:
   VarMap var_map;
+};
+
+class RemoveMinusIndex : public air::ir::IRMutator {
+ public:
+  explicit RemoveMinusIndex() {}
+  ~RemoveMinusIndex() override = default;
+  Expr Mutate_(const Mod *op, const Expr &e) final {
+    auto ret_a = IRMutator::Mutate(op->a);
+    auto ret_b = IRMutator::Mutate(op->b);
+    ArithExprSimplifier simplifier;
+    return simplifier.ModSimplify(ret_a, ret_b);
+  }
 };
 
 class ReplaceIndexForSplit : public air::ir::IRMutator {

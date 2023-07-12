@@ -32,7 +32,9 @@ isl::schedule ComputeTransferCopyin::Run(isl::schedule sch) {
   isl::union_map raw_copyin = scop_info_.analysis_result_.GetCopyin().domain_factor_domain();
   isl::union_map reads = fake_copyin.domain_factor_domain();
   isl::union_map transfer_copyin = fake_copyin;
+  isl::union_map old_reads;
   while (!reads.is_empty()) {
+    old_reads = reads;
     isl::union_map writes = raw_writes.intersect_range(reads.range());
     isl::union_map dependence = DependenceAnalysis(writes, reads, writes, sch.get_map());
     isl::union_set stmt = dependence.domain().universe();
@@ -52,6 +54,9 @@ isl::schedule ComputeTransferCopyin::Run(isl::schedule sch) {
     transfer_copyin = transfer_copyin.subtract(copyin);
     reads = reads.subtract(raw_copyin);
     reads = reads.subtract(fake_copyin.domain_factor_domain());
+    if (old_reads.is_equal(reads) && scop_info_.user_config_.GetEnablePadSplitTranspose()) {
+      break;
+    }
   }
   return sch;
 }

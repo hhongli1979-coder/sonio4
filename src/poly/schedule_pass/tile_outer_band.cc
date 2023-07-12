@@ -19,6 +19,7 @@
 #include "build_module.h"
 #include "separate_epilogue.h"
 #include "fuse_epilogue.h"
+#include "fuse_softmax.h"
 #include "poly/scop.h"
 #include "poly/schedule_tree_util.h"
 #include "poly/schedule_pass/transfer_stmt.h"
@@ -984,10 +985,27 @@ isl::schedule_node TileOuterBand::TileElementWiseForCuda(const isl::schedule_nod
   }
 
   node = node.insert_mark(PROMOTE_GLOBAL_TO_SHARED).child(0);
-
   if (scop_info_.user_config_.GetEnableReduceEpilogueFusion()) {
     EpilogueFuse epilogue_fuse;
     node = epilogue_fuse.Run(node);
+  }
+  if (scop_info_.user_config_.GetEnableSoftmaxFusion()) {
+    SoftmaxFuse softmax_fuse;
+    node = softmax_fuse.Run(node);
+    isl::schedule_node_sequence sequence_node = node.as<isl::schedule_node_sequence>();
+    int sequence_depth = sequence_node.get_tree_depth();
+    for (unsigned int i = 0; i < sequence_node.n_children(); i++) {
+      node = sequence_node.child(i).child(0);
+      node = TileThreadAndBlockConfig(node);
+      if (enable_vectorization) {
+        level_tile_size = GetTileSizeOfLevelForCuda(node, TileType::C0);
+        node = isolate_tile_->IsolateTilesForCudaAndCpu(node, level_tile_size, start_pos_);
+        node = node.insert_mark(PROMOTE_GLOBAL_TO_REGISTER_VECTORIZED);
+      }
+      sequence_node = node.ancestor(node.get_tree_depth() - sequence_depth).as<isl::schedule_node_sequence>();
+    }
+    node = sequence_node.ancestor(sequence_node.get_tree_depth() - start_depth);
+    return node;
   }
   // tile thread config
   node = TileThreadAndBlockConfig(node);

@@ -1188,7 +1188,7 @@ op_dsl = {
                                                         inputs[0][0]['shape'], len(inputs[1][0]['shape']),
                                                         output[0]['tensor_name'], get_input(inputs[1][0]),
                                                         get_input(inputs[0][0])),
-    "Gather": lambda inputs, output, attr: "%s = gather_np(%s, %s, %s)" %
+    "Gather": lambda inputs, output, attr: "%s = gather_np(%s, np.array(%s, dtype=int), %s)" %
                                            (output[0]['tensor_name'], get_input(inputs[0][0]), get_input(inputs[1][0]),
                                             get_attr(attr, "axis")),
     "StandardNormal": lambda inputs, output, attr: "%s = np.random.standard_normal(%s)" %

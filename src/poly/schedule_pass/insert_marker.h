@@ -35,6 +35,7 @@ class InsertMarker : public SchedulePass {
 
  private:
   isl::schedule_node InsertMarkerImpl(isl::schedule_node node);
+  isl::schedule_node InsertSequenceImpl(isl::schedule_node node);
 
   // Provides stmt after analysis.
   std::unordered_map<const For *, std::vector<ProvideEntry>> provides_ana_;

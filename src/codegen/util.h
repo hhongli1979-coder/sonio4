@@ -118,6 +118,8 @@ constexpr auto kOrigKernelName = "orig_kernel_name";
 constexpr auto kOnlyOneIterOnReduceAxis = "pragma_only_one_iter_on_reduce_axis";
 constexpr auto kNeedDumpMicroKernel = "pragma_need_dump_micro_kernel";
 constexpr auto kMicroKernelName = "micro_kernel_name";
+constexpr auto kEnableUpdateMindTricks = "pragma_enable_update_mind_tricks";
+constexpr auto kDisableInlineReduce = "disable_inline_reduce";
 
 static std::unordered_map<std::string, int> help_tiling_level = {
   {"None", 0},

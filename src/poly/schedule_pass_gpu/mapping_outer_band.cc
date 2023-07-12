@@ -534,8 +534,14 @@ isl::schedule_node MappingOuterBand::DoBlockMapping(const isl::schedule_node &or
 
 MappingCfg *MappingOuterBand::GetCurrentConfig(isl::schedule_node &node) {
   auto vector_length = scop_info_.analysis_result_.GetVectorizedLength();
-  isl::id tensor_id = isl::id(scop_info_.ctx_, scop_info_.analysis_result_.GetMatrixName(MATRIX_C));
-  int vectorization_loop = vector_length / scop_info_.GetDtypeOf(tensor_id).bits();
+  int vectorization_loop = 0;
+  for (auto bind : scop_info_.user_config_.GetOriginBind()) {
+    // output
+    if (bind.second->name.find("input") != 0) {
+      vectorization_loop = vector_length / scop_info_.GetDtypeOf(bind.second->name).bits();
+      break;
+    }
+  }
   isl::multi_val tile_size;
   auto ctx = node.ctx();
   auto space = node.as<isl::schedule_node_band>().get_space();

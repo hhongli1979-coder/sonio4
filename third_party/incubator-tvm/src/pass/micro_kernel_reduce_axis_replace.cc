@@ -176,20 +176,22 @@ class MicroKernelReduceAxisReplacer : public IRMutator {
   bool is_less_than_{false};
 };
 
-Stmt MicroKernelReduceAxisReplace(Stmt stmt, Array<Expr> reduce_axis_pair, bool is_conv_micro,
-                                  const Map<std::string, NodeRef> &attrs) {
-  if (is_conv_micro) {
-    Array<Expr> kernel_size = Downcast<Array<Expr>>(attrs["kernel_size"]);
-    int kh = kernel_size[0].as<IntImm>()->value;
-    int kw = kernel_size[1].as<IntImm>()->value;
-    if (kh != 1 || kw != 1) {
-      // double buffering do not change the reduce axis
-      stmt = MicroKernelConvSimpleReplacer(reduce_axis_pair).Mutate(stmt);
-      return stmt;
+Stmt MicroKernelReduceAxisReplace(Stmt stmt, Array<Expr> reduce_axis_pair, bool need_replace,
+                                  bool is_conv_micro, const Map<std::string, NodeRef> &attrs) {
+  if (need_replace) {
+    if (is_conv_micro) {
+      Array<Expr> kernel_size = Downcast<Array<Expr>>(attrs["kernel_size"]);
+      int kh = kernel_size[0].as<IntImm>()->value;
+      int kw = kernel_size[1].as<IntImm>()->value;
+      if (kh != 1 || kw != 1) {
+        // double buffering do not change the reduce axis
+        stmt = MicroKernelConvSimpleReplacer(reduce_axis_pair).Mutate(stmt);
+        return stmt;
+      }
     }
+    stmt = PrelogueDoubleBufferSimplifier(reduce_axis_pair).Mutate(stmt);
+    stmt = MicroKernelReduceAxisReplacer(reduce_axis_pair).Mutate(stmt);
   }
-  stmt = PrelogueDoubleBufferSimplifier(reduce_axis_pair).Mutate(stmt);
-  stmt = MicroKernelReduceAxisReplacer(reduce_axis_pair).Mutate(stmt);
   return stmt;
 }
 

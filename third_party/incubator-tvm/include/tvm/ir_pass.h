@@ -214,7 +214,7 @@ Stmt Inline(Stmt stmt,
  * \return Transformed stmt.
  */
 air::runtime::Module MicroKernelBind(Stmt stmt, Map<Expr, Expr> symbolic_constant_pairs, bool need_unroll,
-                                     std::string kernel_name, Array<NodeRef> buffer_list);
+                                     std::string kernel_name, Array<NodeRef> buffer_list, Array<Expr> bind_block);
 
 /*!
  * \brief Try to modify the AST to micro-kernel format.
@@ -240,7 +240,7 @@ Stmt MicroKernelRewrite(Stmt stmt, Map<std::string, Array<Array<Expr>>> micro_ke
  * \param attrs Stores the kh, kw attribute.
  * \return Transformed stmt.
  */
-Stmt MicroKernelReduceAxisReplace(Stmt stmt, Array<Expr> reduce_axis_pair,
+Stmt MicroKernelReduceAxisReplace(Stmt stmt, Array<Expr> reduce_axis_pair, bool need_replace,
                                   bool is_conv_micro, const Map<std::string, NodeRef> &attrs);
 
 /*!

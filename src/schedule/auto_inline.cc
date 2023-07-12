@@ -462,6 +462,10 @@ void AutoInline(Schedule sch, const Target &target, bool enable_cse) {
           (i < sch->stages.size() - 1 && sch->stages[i + 1]->op->name.find("T_split") == 0);
     };
 
+    auto DisableInline = [&]() -> bool {
+      return i < sch->stages.size() - 1 && sch->stages[i + 1]->op->tag == "comm_reduce";
+    };
+
     if (s->op->tag == "injective,pad" && before_backbone) {
       front_pad.push_back(s->op->root_iter_vars().size());
     }
@@ -475,14 +479,15 @@ void AutoInline(Schedule sch, const Target &target, bool enable_cse) {
         !s->is_output && uninlinable.count(s->op) == 0 && 
         !(has_conv && (!IsConvInline(s->op, conv_inputs) || s->op->tag == "injective,pad")) &&
         !(has_matmul && (!(IsConvInline(s->op, matmul_inputs) && !NeedSplit()) || s->op->tag == "injective,pad")) &&
-        (s->op->attrs.count("no_inline") == 0 && common_subexpr.count(s->op) == 0)) {
+        (s->op->attrs.count("no_inline") == 0 && common_subexpr.count(s->op) == 0) &&
+        !((g_attrs.GetBool(kDisableInlineReduce, false) && DisableInline()))) {
       static_cast<void>(s.compute_inline());
     }
   }
 
   auto mindtrick_dir = std::getenv("MS_AKG_MIND_TRICKS_DIR");
   if (mindtrick_dir && (front_pad.size() > 0) && g_attrs.count(kOrigKernelName) > 0 &&
-      !g_attrs[kOrigKernelName].as<StringImm>()->value.empty()) {
+      !g_attrs[kOrigKernelName].as<StringImm>()->value.empty() && g_attrs.GetBool(kEnableUpdateMindTricks, false)) {
     DIR *const dir = opendir(mindtrick_dir);
     if (dir) {
       std::vector<std::string> files;
