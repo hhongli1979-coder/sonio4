@@ -105,6 +105,10 @@ class CUDAModuleNode : public runtime::ModuleNode {
     }
   }
 
+  int GetSharedMemSize() {
+    return shared_mem_size_;
+  }
+
   // get a CUfunction from primary context in device_id
   CUfunction GetFunc(int device_id, const std::string& func_name, ThreadWorkLoad wl) {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -174,6 +178,8 @@ class CUDAModuleNode : public runtime::ModuleNode {
   std::unordered_map<std::string, FunctionInfo> fmap_;
   // The cuda source.
   std::string cuda_source_;
+  // shared memory buffer size.
+  int shared_mem_size_;
   // the internal modules per GPU, to be lazily initialized.
   std::array<CUmodule, kMaxNumGPUs> module_;
   // internal mutex when updating the module
@@ -191,12 +197,14 @@ class CUDAWrappedFunc {
   // initialize the CUDA function.
   void Init(CUDAModuleNode* m, ObjectPtr<Object> sptr, const std::string& func_name,
             size_t num_void_args, std::vector<size_t> arg_size,
-            const std::vector<std::string>& thread_axis_tags) {
+            const std::vector<std::string>& thread_axis_tags,
+            int shared_mem_size) {
     m_ = m;
     sptr_ = sptr;
     func_name_ = func_name;
     num_void_args_ = num_void_args;
     arg_size_ = arg_size;
+    shared_mem_size_ = shared_mem_size;
     std::fill(fcache_.begin(), fcache_.end(), nullptr);
     thread_axis_cfg_.Init(num_void_args, thread_axis_tags);
   }
@@ -231,9 +239,12 @@ class CUDAWrappedFunc {
       raw_args = NULL;
     }
 #else
+    if (shared_mem_size_ >= DEFAULT_MAX_SHARED_MEMORY) {
+      cuFuncSetAttribute(fcache_[device_id], CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES, shared_mem_size_);
+    }
     result =
         cuLaunchKernel(fcache_[device_id], wl.grid_dim(0), wl.grid_dim(1), wl.grid_dim(2),
-                       wl.block_dim(0), wl.block_dim(1), wl.block_dim(2), 0, strm, void_args, 0);
+                       wl.block_dim(0), wl.block_dim(1), wl.block_dim(2), shared_mem_size_, strm, void_args, 0);
 #endif
 
     if (result != CUDA_SUCCESS && result != CUDA_ERROR_DEINITIALIZED) {
@@ -265,6 +276,7 @@ class CUDAWrappedFunc {
 
   std::vector<size_t> arg_size_;
   size_t num_void_args_;
+  int shared_mem_size_;
   // Device function cache per device.
   // mark as mutable, to enable lazy initialization
   mutable std::array<CUfunction, kMaxNumGPUs> fcache_;
@@ -316,7 +328,8 @@ PackedFunc CUDAModuleNode::GetFunction(const std::string& name,
     CHECK_EQ(bits % 8, 0U);
     arg_size[i] = bits / 8;
   }
-  f.Init(this, sptr_to_self, name, info.arg_types.size(), arg_size, info.thread_axis_tags);
+  f.Init(this, sptr_to_self, name, info.arg_types.size(), arg_size, info.thread_axis_tags, info.shared_mem_size);
+  shared_mem_size_ = info.shared_mem_size;
   return PackFuncVoidAddr(f, info.arg_types);
 }
 

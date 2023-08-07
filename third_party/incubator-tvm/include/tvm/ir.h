@@ -1312,6 +1312,10 @@ constexpr const char* prefetch_scope = "prefetch_scope";
  */
 constexpr const char* double_buffer_scope = "double_buffer_scope";
 /*!
+ * \brief Marks shared memory promotion complete
+ */
+constexpr const char* shared_mem_promoted_complete = "shared_mem_promoted_complete";
+/*!
  * \brief Marks region used by double buffer write
  */
 constexpr const char* double_buffer_write = "double_buffer_write";
@@ -1592,6 +1596,22 @@ constexpr const char *tvm_call_trace_packed_lowered =
  */
 constexpr const char* tvm_storage_sync = "tvm_storage_sync";
 /*!
+ * \brief tvm intrinsic for async pipeline commit.
+ *
+ *  void tvm_producer_commit() {
+ *     nvcuda::wmma::producer_commit();
+ *  }
+ */
+constexpr const char* tvm_producer_commit = "tvm_producer_commit";
+/*!
+ * \brief tvm intrinsic for async pipeline wait.
+ *
+ *  void tvm_consumer_wait(UIntImm prior) {
+ *     nvcuda::wmma::consumer_wait<prior>();
+ *  }
+ */
+constexpr const char* tvm_consumer_wait = "tvm_consumer_wait";
+/*!
  * \brief See pseudo code
  *
  *  Type tvm_warp_shuffle(Type value, warp_id) {
@@ -1629,6 +1649,14 @@ constexpr const char* tvm_thread_allreduce = "tvm_thread_allreduce";
  *  }
  */
 constexpr const char* tvm_load_matrix_sync = "tvm_load_matrix_sync";
+/*!
+ * \brief tvm intrinsic for shared memory memcpy async operators.
+ *
+ *  void tvm_memcpy_async(Expr shared_buffer_ptr, Expr global_buffer_ptr) {
+ *    nvcuda::wmma::memcpy_async(shared_buffer_ptr, global_buffer_ptr);
+ *  }
+ */
+constexpr const char* tvm_memcpy_async = "tvm_memcpy_async";
 /*!
  * \brief tvm intrinsic for tensor core mma_sync operators.
  *

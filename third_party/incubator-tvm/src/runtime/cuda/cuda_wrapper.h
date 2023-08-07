@@ -73,6 +73,7 @@ class CudaWrapper : public SymbolsWrapper {
   using cudaEventRecordFunc = cudaError_t (*)(cudaEvent_t, cudaStream_t);
   using cudaStreamWaitEventFunc = cudaError_t (*)(cudaStream_t, cudaEvent_t, unsigned int);
   using cudaLaunchKernelFunc = cudaError_t (*)(const void *, dim3, dim3, void **, size_t, cudaStream_t);
+  using cudaFuncSetAttributeFunc = cudaError_t (*)(const void *, enum cudaFuncAttribute, int);
   using cudaGetErrorStringFunc = const char* (*)(cudaError_t);
 
   using cuDeviceGetNameFunc = CUresult (*)(char *, int, CUdevice);
@@ -84,7 +85,9 @@ class CudaWrapper : public SymbolsWrapper {
   using cuModuleGetGlobal_v2Func = CUresult (*)(CUdeviceptr*, size_t*, CUmodule, const char*);
   using cuLaunchKernelFunc = CUresult (*)(CUfunction, unsigned int, unsigned int, unsigned int, unsigned int,
                                           unsigned int, unsigned int, unsigned int, CUstream, void **, void **);
+  using cuFuncSetAttributeFunc = CUresult (*)(CUfunction, CUfunction_attribute, int);
   using cuGetErrorNameFunc = CUresult (*)(CUresult, const char **);
+  using cuGetErrorStringFunc = CUresult (*)(CUresult, const char **);
 
   using nvrtcCreateProgramFunc = nvrtcResult (*)(nvrtcProgram *, const char *, const char *, int, const char * const *,
                                                  const char * const *);
@@ -112,6 +115,7 @@ class CudaWrapper : public SymbolsWrapper {
   DEFINE_FUNC_PTR(cudaEventRecord);
   DEFINE_FUNC_PTR(cudaStreamWaitEvent);
   DEFINE_FUNC_PTR(cudaLaunchKernel);
+  DEFINE_FUNC_PTR(cudaFuncSetAttribute);
   DEFINE_FUNC_PTR(cudaGetErrorString);
 
   DEFINE_FUNC_PTR(cuDeviceGetName);
@@ -122,7 +126,9 @@ class CudaWrapper : public SymbolsWrapper {
   DEFINE_FUNC_PTR(cuMemsetD32_v2);
   DEFINE_FUNC_PTR(cuModuleGetGlobal_v2);
   DEFINE_FUNC_PTR(cuLaunchKernel);
+  DEFINE_FUNC_PTR(cuFuncSetAttribute);
   DEFINE_FUNC_PTR(cuGetErrorName);
+  DEFINE_FUNC_PTR(cuGetErrorString);
 
   DEFINE_FUNC_PTR(nvrtcCreateProgram);
   DEFINE_FUNC_PTR(nvrtcDestroyProgram);

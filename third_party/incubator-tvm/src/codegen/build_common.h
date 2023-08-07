@@ -44,6 +44,7 @@ ExtractFuncInfo(const Array<LoweredFunc>& funcs) {
     for (size_t i = 0; i < f->thread_axis.size(); ++i) {
       info.thread_axis_tags.push_back(f->thread_axis[i]->thread_tag);
     }
+    info.shared_mem_size = f->shared_mem_size;
     fmap[f->name] = info;
   }
   return fmap;

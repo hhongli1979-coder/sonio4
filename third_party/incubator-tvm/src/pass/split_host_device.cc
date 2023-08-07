@@ -76,6 +76,10 @@ class IRUseDefAnalysis : public IRMutator {
       if (!workspace_.defined() && op->node.defined()) {
         workspace_ = op->node;
       }
+    } else if (op->attr_key == attr::storage_scope) {
+      const Variable* v = op->node.as<Variable>();
+      CHECK(v);
+      alloc_storage_scope_[v] = op->value.as<StringImm>()->value;
     }
     return IRMutator::Mutate_(op, s);
   }
@@ -105,6 +109,9 @@ class IRUseDefAnalysis : public IRMutator {
 
   Stmt Mutate_(const Allocate *op, const Stmt& s) final {
     this->HandleDef(op->buffer_var.get());
+    auto it = alloc_storage_scope_.find(op->buffer_var.get());
+    if (it != alloc_storage_scope_.end() && it->second == "shared")
+      shared_mem_size_ += op->constant_allocation_size() * op->type.bytes();
     return IRMutator::Mutate_(op, s);
   }
 
@@ -173,8 +180,10 @@ class IRUseDefAnalysis : public IRMutator {
   Array<IterVar> thread_axis_;
   Array<Expr> thread_extent_;
   NodeRef workspace_;
+  int shared_mem_size_{0};
   std::unordered_map<const Variable*, int> use_count_;
   std::unordered_map<const Variable*, int> def_count_;
+  std::unordered_map<const Variable*, std::string> alloc_storage_scope_;
 };
 
 class HostDeviceSplitter : public IRMutator {
@@ -225,6 +234,7 @@ class HostDeviceSplitter : public IRMutator {
     n->name = os.str();
     n->func_type = kDeviceFunc;
     n->thread_axis = m.thread_axis_;
+    n->shared_mem_size = m.shared_mem_size_;
     n->workspace = m.workspace_;
     // Strictly order the arguments: Var pointers, positional arguments.
     for (Var v : m.undefined_) {

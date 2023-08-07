@@ -40,8 +40,6 @@ constexpr auto FRAGMENT_C = "fragment_c";
 
 constexpr auto FOR_INFO_COLLECT_DEPTH = 3;
 constexpr auto LOCAL_INDEX_POS = 4;
-constexpr auto TENSOR_CORE_MODE_ONE = "1";
-constexpr auto TENSOR_CORE_MODE_TWO = "2";
 constexpr auto WARP_MARKER = "warp_marker";
 
 constexpr auto DATA_LOAD_STORE_FOR_DEPTH = 2;
@@ -49,7 +47,7 @@ constexpr auto DATA_COMPUTE_FOR_DEPTH = 3;
 constexpr auto CONV_OUTPUT_DIMENSION = 4;
 constexpr auto CONV_MATRIXA_DIMENSION = 4;
 
-const std::vector<std::vector<int>> AKG_TILE_SIZE{{16, 16, 4}, {16, 16, 8}, {32, 32, 4}};
+const std::vector<std::vector<int>> AKG_TILE_SIZE{{16, 16, 4}, {16, 16, 8}, {32, 32, 4}, {16, 16, 32}};
 const std::vector<std::vector<int>> NVCUDA_TILE_SIZE{{16, 16, 16}, {8, 32, 16}, {32, 8, 16}};
 
 struct Tile {

@@ -39,6 +39,7 @@ struct FunctionInfo {
   std::string name;
   std::vector<TVMType> arg_types;
   std::vector<std::string> thread_axis_tags;
+  int shared_mem_size;
 
   void Save(dmlc::JSONWriter *writer) const;
   void Load(dmlc::JSONReader *reader);

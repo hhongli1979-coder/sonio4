@@ -38,7 +38,7 @@ namespace runtime {
     CUresult result = x;                                                \
     if (result != CUDA_SUCCESS && result != CUDA_ERROR_DEINITIALIZED) { \
       const char *msg;                                                  \
-      cuGetErrorName(result, &msg);                                     \
+      cuGetErrorString(result, &msg);                                     \
       LOG(FATAL)                                                        \
           << "CUDAError: " #x " failed with error: " << msg;            \
     }                                                                   \

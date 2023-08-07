@@ -161,6 +161,8 @@ class ModuleNode : public Object {
    * \return Possible source code when available.
    */
   TVM_DLL virtual std::string GetSource(const std::string& format = "");
+
+  TVM_DLL virtual int GetSharedMemSize();
   /*!
    * \brief Get packed function from current module by name.
    *

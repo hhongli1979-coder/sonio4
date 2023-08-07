@@ -2112,7 +2112,7 @@ void ConvStrategy::AddGpuConstraint() {
                          shape->k / SafeDivisor(mma.k)};
   std::stringstream ss;
   ss << "[Conv] M = " << shape->m << " H = " << shape->h << " W = " << shape->w << " N = " << shape->n
-     << " K = " << shape->k << ", middle band = [" << middle_band.m << ", " << middle_band.h << ", " << middle_band.w
+     << " K = " << shape->k << ", middle band = [" << middle_band.m << ", " << middle_band.h << ", " << middle_band.w << ", "
      << middle_band.n << ", " << middle_band.k << "]";
   analyzer_->GetTileLogger().AppendLog(GPU_MAPPING, ss);
 

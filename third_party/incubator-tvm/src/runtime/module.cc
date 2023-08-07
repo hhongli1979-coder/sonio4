@@ -115,6 +115,11 @@ std::string ModuleNode::GetSource(const std::string& format) {
   return "";
 }
 
+int ModuleNode::GetSharedMemSize() {
+  LOG(FATAL) << "Module[" << type_key() << "] does not support GetSharedMemSize";
+  return 0;
+}
+
 const PackedFunc* ModuleNode::GetFuncFromEnv(const std::string& name) {
   auto it = import_cache_.find(name);
   if (it != import_cache_.end()) return it->second.get();
@@ -182,6 +187,11 @@ TVM_REGISTER_GLOBAL("module._Enabled")
 TVM_REGISTER_GLOBAL("module._GetSource")
 .set_body([](TVMArgs args, TVMRetValue *ret) {
     *ret = args[0].operator Module()->GetSource(args[1]);
+    });
+
+TVM_REGISTER_GLOBAL("module._GetSharedMemSize")
+.set_body([](TVMArgs args, TVMRetValue *ret) {
+    *ret = args[0].operator Module()->GetSharedMemSize();
     });
 
 TVM_REGISTER_GLOBAL("module._ImportsSize")

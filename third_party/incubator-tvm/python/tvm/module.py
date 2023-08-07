@@ -53,6 +53,19 @@ class Module(ModuleBase):
             The result source code.
         """
         return _GetSource(self, fmt)
+    
+    def get_shared_mem_size(self):
+        """Get shared memory usage from module, if available.
+
+        Parameters
+        ----------
+
+        Returns
+        -------
+        size : int
+            The shared memory usage.
+        """
+        return _GetSharedMemSize(self)
 
     @property
     def imported_modules(self):

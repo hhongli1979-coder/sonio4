@@ -279,6 +279,8 @@ class CodeGenC :
   std::unordered_map<const Variable*, std::string> alloc_storage_scope_;
   /*! \brief the data type of allocated buffers */
   std::unordered_map<const Variable*, Type> handle_data_type_;
+  /*! \brief the size of allocated shared memory buffers */
+  std::vector<int> dynamic_shared_mem_sizes_;
   /*! \brief reserves common C keywords */
   void ReserveKeywordsAsUnique();
 
