@@ -334,12 +334,6 @@ if(USE_OPENMP)
   include(${TVM_DIR}/cmake/modules/OpenMP.cmake)
 endif()
 
-if(USE_RPC)
-  message(STATUS "Build with RPC support...")
-  file(GLOB RUNTIME_RPC_SRCS ${TVM_DIR}/src/runtime/rpc/*.cc)
-  list(APPEND RUNTIME_SRCS ${RUNTIME_RPC_SRCS})
-endif(USE_RPC)
-
 file(GLOB COMPILER_OFF_SRC ${TVM_DIR}/src/codegen/opt/build_*_off.cc)
 list(APPEND COMPILER_SRCS ${COMPILER_OFF_SRC})
 
