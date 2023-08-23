@@ -59,5 +59,41 @@ class InplaceAssignMutator : public IRMutator {
   Map<std::string, NodeRef> op_attrs_;
 };
 
+class AssignToInplaceAssignMutator : public IRMutator {
+ public:
+  Stmt Mutate_(const AttrStmt *op, const Stmt &s) override {
+    if (op->attr_key == "attrs") {
+      op_attrs_ = Downcast<Map<std::string, NodeRef>>(op->node);
+      is_assign_ = false;
+      auto body = this->Mutate(op->body);
+      if (!is_assign_) {
+        return s;
+      }
+      is_assign_ = false;
+      op_attrs_.Set("fake_output", make_const(Int(1), true));
+      return AttrStmt::make(op_attrs_, "attrs", Expr(1), body);
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+  Stmt Mutate_(const Provide *op, const Stmt &s) override {
+    CHECK(op->value.as<Call>());
+    auto call = op->value.as<Call>();
+    auto op_name = call->name;
+    if (op_name == "Assign") {
+      is_assign_ = true;
+      auto &inputs = call->args;
+      return Provide::make(op->func, op->value_index,
+                           Call::make(call->type, "InplaceAssign", {inputs[0], inputs[1], inputs[1]}, call->call_type),
+                           op->args);
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+ private:
+  Map<std::string, NodeRef> op_attrs_;
+  bool is_assign_{false};
+};
+
+Stmt AssignToInplaceAssign(const Stmt &s, BuildInfo *) { return AssignToInplaceAssignMutator().Mutate(s); }
 Stmt InplaceAssignOpt(const Stmt &s, BuildInfo *info) { return InplaceAssignMutator(info->opt).Mutate(s); }
 }  // namespace akg
