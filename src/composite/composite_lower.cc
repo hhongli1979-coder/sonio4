@@ -1,5 +1,5 @@
 /**
- * Copyright 2021 Huawei Technologies Co., Ltd
+ * Copyright 2021-2023 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -112,6 +112,15 @@ Module LowerCompositeToModule(const std::string &target, bool poly, const std::s
   return build_root->GetModule();
 }
 
+Array<NodeRef> LowerComposite(const std::string &target, bool poly, const std::string &segment_tree_str,
+                              const Map<std::string, NodeRef> &segment_infos) {
+  auto build_str = std::string(kModule) + "0[" + segment_tree_str + "]";
+  auto build_root = std::dynamic_pointer_cast<ModuleLowerNode>(
+    ConstructLowerTree(GetRealTarget(target), poly, build_str, segment_infos));
+  build_root->Process();
+  return build_root->GetArgs();
+}
+
 NodeRef TuneComposite(const std::string &target, bool poly, const std::string &segment_tree_str,
                       const Map<std::string, NodeRef> &segment_infos) {
   auto build_str = std::string(kTune) + "0[" + segment_tree_str + "]";
@@ -121,6 +130,7 @@ NodeRef TuneComposite(const std::string &target, bool poly, const std::string &s
 }
 }  // namespace lower
 
+TVM_REGISTER_GLOBAL("lower_composite").set_body_typed(lower::LowerComposite);
 TVM_REGISTER_GLOBAL("lower_composite_to_module").set_body_typed(lower::LowerCompositeToModule);
 TVM_REGISTER_GLOBAL("tune_composite").set_body_typed(lower::TuneComposite);
 }  // namespace akg
