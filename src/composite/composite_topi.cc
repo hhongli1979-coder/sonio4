@@ -16,6 +16,8 @@
 #include "topi/elemwise.h"
 #include "topi/reduction.h"
 #include "topi/broadcast.h"
+#include "topi/nn.h"
+#include "topi/transform.h"
 #include "pass/utils.h"
 #include "composite/utils/util.h"
 
@@ -556,6 +558,24 @@ TVM_REGISTER_GLOBAL("Equal").set_body([](TVMArgs args, TVMRetValue *rv) {
 
 TVM_REGISTER_GLOBAL("Greater").set_body([](TVMArgs args, TVMRetValue *rv) {
   TOPI_TWO_INPUTS_CALL(args, rv, topi::greater);
+});
+
+TVM_REGISTER_GLOBAL("ReLU").set_body([](TVMArgs args, TVMRetValue *rv) {
+  CHECK_GE(args.size(), ONE);
+  auto inputs = args[0].operator Array<NodeRef>();
+  CHECK(inputs[0]->IsInstance<TensorNode>());
+  auto data = Downcast<Tensor>(inputs[0]);
+  *rv = topi::relu(data,0);
+});
+
+TVM_REGISTER_GLOBAL("Squeeze").set_body([](TVMArgs args, TVMRetValue *rv) {
+  auto ref = [](OpAttr attrs) -> Array<Integer> {
+    CHECK(attrs.count("axis"));
+    auto axis = Downcast<Array<Integer>>(attrs["axis"]);
+    return axis;
+  };
+
+  TOPI_ONE_INPUT_ONE_ATTR_CALL(args, rv, topi::squeeze, ref);
 });
 
 TVM_REGISTER_GLOBAL("Less").set_body([](TVMArgs args, TVMRetValue *rv) { TOPI_TWO_INPUTS_CALL(args, rv, topi::less); });

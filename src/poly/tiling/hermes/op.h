@@ -41,6 +41,8 @@ class Op {
     Floor,
     Ceil,
     Exp,
+    ExpandDims,
+    Squeeze,
     Fabs,
     Log,
     Pow,
