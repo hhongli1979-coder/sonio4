@@ -205,23 +205,7 @@ class Module(ModuleBase):
             The function that takes same argument as func and returns a ProfileResult.
             The ProfileResult reports `repeat` time costs in seconds.
         """
-        try:
-            feval = _RPCTimeEvaluator(
-                self, func_name, ctx.device_type, ctx.device_id, number, repeat, min_repeat_ms,
-                cooldown_interval_ms, repeats_to_cooldown, preproc_name)
-
-            def evaluator(*args):
-                """Internal wrapped evaluator."""
-                # Wrap feval so we can add more stats in future.
-                blob = feval(*args)
-                fmt = "@" + ("d" * repeat)
-                results = struct.unpack(fmt, blob)
-                mean = sum(results) / float(repeat)
-                return ProfileResult(mean=mean, results=results)
-
-            return evaluator
-        except NameError:
-            raise NameError("time_evaluate is only supported when RPC is enabled")
+        raise NameError("time_evaluate is only supported when RPC is enabled")
 
 
 def system_lib():
@@ -268,7 +252,6 @@ def load(path, fmt=""):
     cc.create_shared if the path is in format .o or .tar
     """
     # High level handling for .o and .tar file.
-    # We support this to be consistent with RPC module load.
     if path.endswith(".o"):
         _cc.create_shared(path + ".so", path)
         path += ".so"
