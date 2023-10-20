@@ -26,7 +26,6 @@ namespace {
 constexpr auto kAttrs = "attrs";
 constexpr auto kJsonStr = "json_str";
 constexpr auto kKernelName = "kernel_name";
-constexpr auto kIsTbeCodeGen = "is_tbe_codegen";
 constexpr auto kArgs = "args";
 }  // namespace
 void JsonLowerLeaf::Lower(StageType s) {
@@ -49,7 +48,12 @@ void JsonLowerLeaf::Lower(StageType s) {
 
 BuildInfo JsonLowerLeaf::GenBuildInfo(Map<std::string, NodeRef> &attrs) {
   info_.attrs = attrs;
-  ExtractBuildInfo(String2Json(json_str_), info_);
+  picojson::value input_json = String2Json(json_str_);
+  auto arch = GetArch(input_json);
+  if (!arch.empty()) {
+    info_.opt.arch = arch;
+  }
+  ExtractBuildInfo(input_json, info_);
   if (attrs.find(kKernelName) != attrs.end()) {
     CHECK(attrs[kKernelName]->IsInstance<StringImm>());
     info_.kernel_name = attrs[kKernelName].as<StringImm>()->value;

@@ -158,31 +158,31 @@ def save_profiling_csv(kernel_name, akg_cycle=-1, tbe_cycle=-1):
 
 def get_profiling_compare_result(desc, poly, attrs=None, profiling=True, need_compare=True):
     akg_cycles = True
-    tbe_cycles = True
+    other_cycles = True
     result, akg_cycles = get_result(desc, poly, attrs, profiling, need_compare)
     if akg_cycles is None:
         akg_cycles_num = -1
     else:
         akg_cycles_num = akg_cycles['run_time']
 
-    npu_pro_com = os.getenv("USE_NPU_PROFILING_COMPARE")
+    npu_pro_com = os.getenv("USE_OTHER_EXCUTE_FILE")
     if npu_pro_com is None:
         return result
 
-    logging.info("============================= TBE =============================")
+    logging.info("=============== OTHER EXCUTE FILE ===============")
 
-    _, tbe_cycles = get_result(desc, poly, attrs, profiling, need_compare, is_only_npu = True)
-    if tbe_cycles is None:
-        tbe_cycles_num = -1
+    _, other_cycles = get_result(desc, poly, attrs, profiling, need_compare, use_other_excute_file = True)
+    if other_cycles is None:
+        other_cycles_num = -1
     else:
-        tbe_cycles_num = tbe_cycles['run_time']
+        other_cycles_num = other_cycles['run_time']
 
     kerel_name = json.loads(desc).get("op", "test")
-    save_profiling_csv(kerel_name, akg_cycles_num, tbe_cycles_num)
+    save_profiling_csv(kerel_name, akg_cycles_num, other_cycles_num)
     return result
 
 
-def get_model(desc, poly, backend, attrs=None, is_only_npu=False):
+def get_model(desc, poly, backend, attrs=None, use_other_excute_file=False):
     kernel_name = json.loads(desc).get("op", "test")
     if os.environ.get("SYMBOLIC_TILING") == "1":
         kernel_name_str = "ST_TBE_" + kernel_name
@@ -190,9 +190,9 @@ def get_model(desc, poly, backend, attrs=None, is_only_npu=False):
         kernel_name_str = "AT_TBE_" + kernel_name
 
     logging.info("[KERNEL NAME]: %s", kernel_name_str)
-    if is_only_npu:
+    if use_other_excute_file:
         postfixs = [".o", ".json"]
-        is_success = copy_to_akg_kernel_meta(kernel_name, postfixs)
+        is_success = copy_to_akg_kernel_meta(kernel_name, postfixs, True)
         if not is_success:
             return None
         return kernel_name
@@ -231,9 +231,9 @@ def get_compare_result(desc, output, expect, output_indexes):
     return compare_res
 
 
-def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precision_check=True, is_only_npu=False):
+def get_result(desc, poly, attrs=None, profiling=True, need_compare=True, precision_check=True, use_other_excute_file=False):
     backend = _get_backend(desc)
-    mod = get_model(desc, poly, backend, attrs, is_only_npu)
+    mod = get_model(desc, poly, backend, attrs, use_other_excute_file)
     arch = get_ascend_type(_get_json_dict(desc))
     if mod is None:
         return False, None
@@ -521,7 +521,7 @@ def main(argv):
                 online_tuning = 1
                 attrs_list["online_tuning"] = 1
             elif option in ("-l", "--lower"):
-                attrs_list["is_tbe_codegen"] = True
+                attrs_list["enable_tbe_codegen"] = True
             elif option in ("-bm", "--benchmark"):
                 attrs_list["benchmark"] = True
             elif option == "--ci":
@@ -584,8 +584,8 @@ def main(argv):
                 for fk, fv in frontend_choice.items():
                     os.environ[fk] = fv
                     logging.info("Frontend Choice: {}={}".format(fk, os.environ[fk]))
-                    if attrs_list.get("is_tbe_codegen"):
-                        attrs_list.pop("is_tbe_codegen")
+                    if attrs_list.get("enable_tbe_codegen"):
+                        attrs_list.pop("enable_tbe_codegen")
                     attrs_copy = copy.deepcopy(attrs_list)
                     if 1:
                         p = Process(target=test_single_file,

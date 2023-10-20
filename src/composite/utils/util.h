@@ -49,6 +49,7 @@ std::string type2string(const air::Type &type);
 
 std::string GetRealTarget(const std::string &target);
 std::string GetProcess(const picojson::value &json);
+std::string GetArch(const picojson::value &json);
 bool IsBlockIdx(const std::string &name);
 bool IsBlockIdxX(const std::string &name);
 bool IsBlockIdxY(const std::string &name);
@@ -149,6 +150,7 @@ struct BuildOpt {
   std::unordered_map<Tensor, Map<std::string, NodeRef>, NodeHash, NodeEqual>
     tensor_attrs;  // attrs for individual tensor
   std::string target;
+  std::string arch;
   bool stitch{false};
   bool tuning{false};
   size_t stitch_ir_idx{0};
