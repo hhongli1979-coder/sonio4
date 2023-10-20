@@ -1025,7 +1025,7 @@ def op_build(op_func, input_shapes, input_types, op_attrs=None, kernel_name="",
             source_code = mod.get_source()
     elif target_name == CCE:
         mod = npu_op_build(s, op_var, shape_var, kernel_name, binds, attrs, dump_ir, polyhedral)
-        if attrs.get("is_tbe_codegen"):
+        if attrs.get("enable_tbe_codegen"):
             source_code = mod.imported_modules[0].get_source()
         else:
             return mod
@@ -1040,13 +1040,13 @@ def op_build(op_func, input_shapes, input_types, op_attrs=None, kernel_name="",
 
 def npu_op_build(s, op_var, shape_var, kernel_name="", binds=None, attrs=None,
                  dump_ir=True, polyhedral=True):
-    if attrs.get("is_tbe_codegen"):
+    if attrs.get("enable_tbe_codegen"):
         # use akg + tbe compile
         from akg.tvm import build_module
         from akg.python.akg.utils.tbe_codegen_utils import build_tbe_codegen
         if attrs is None:
             attrs = {} 
-        attrs.update({"is_tbe_codegen":True})
+        attrs.update({"enable_tbe_codegen":True})
         binds, arg_list = build_module.get_binds(op_var)
         stmt = akg.lower(s, op_var, shape_params=shape_var, name=kernel_name, binds=binds, attrs=attrs,
             simple_mode=True, polyhedral=polyhedral, tuning=False, target="cce")

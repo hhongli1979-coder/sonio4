@@ -1311,7 +1311,7 @@ void ScopInfo::CreateDataFlow() {
     } else {
       auto stmt_type = GetStmtType(stmt_info);
       SetStmtType(index, id.get_name(), stmt_type);
-      DispatchDataFlow(stmt_type, id, stmt_info, op_read_map, op_write_map);
+      DispatchDataFlow(stmt_type, id, stmt_info, op_read_map, op_write_map, user_config_.GetAicoreVersion());
     }
   }
   FusionAnalysis();

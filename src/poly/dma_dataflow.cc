@@ -191,7 +191,7 @@ MemType BufferDefInfo::DstMemType() {
 }
 
 void DispatchDataFlow(STMT_OP_TYPE op_type, const isl::id &stmt_id, const StmtOpInfo &stmt_op, StmtIdHashMap &read_map,
-                      StmtIdHashMap &write_map) {
+                      StmtIdHashMap &write_map, const int aicore_version) {
   auto GenerateDf = [](const isl::id &stmt_id, StmtIdHashMap &rw_map, bool rw, const DataFlowAttrs &attr) {
     if (rw_map.find(stmt_id) != rw_map.end()) {
       for (const auto &id : rw_map[stmt_id]) {
@@ -215,7 +215,11 @@ void DispatchDataFlow(STMT_OP_TYPE op_type, const isl::id &stmt_id, const StmtOp
   auto GenerateGemmDf = [&]() {
     DataFlow::Get().AddFlow(stmt_id.get_name(), stmt_op.A_, true, Mmu_Gemm_A);
     DataFlow::Get().AddFlow(stmt_id.get_name(), stmt_op.B_, true, Mmu_Gemm_B);
-    DataFlow::Get().AddFlow(stmt_id.get_name(), stmt_op.C_, false, Mmu_Gemm_C);
+    if (aicore_version == 1) {
+      DataFlow::Get().AddFlow(stmt_id.get_name(), stmt_op.C_, false, Mmu_Gemm_C_V1);
+    } else {
+      DataFlow::Get().AddFlow(stmt_id.get_name(), stmt_op.C_, false, Mmu_Gemm_C_V2);
+    }
     DataFlow::Get().SetMmuFlow(stmt_id.get_name());
   };
   auto GenerateConvDf = [&]() {
