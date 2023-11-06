@@ -102,6 +102,17 @@ std::string GetProcess(const picojson::value &input_json) {
   return GetRealTarget(target) + option;
 }
 
+std::string GetArch(const picojson::value &input_json) {
+  std::string arch = "";
+  if (input_json.contains("target_info")) {
+    auto target_json = input_json.get("target_info");
+    if (target_json.contains("arch")) {
+      arch = target_json.get("arch").get<std::string>();
+    }
+  }
+  return arch;
+}
+
 picojson::value String2Json(const std::string &json_str) {
   picojson::value v;
   std::string err = picojson::parse(v, json_str);

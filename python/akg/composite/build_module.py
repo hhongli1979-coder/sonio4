@@ -395,16 +395,30 @@ def _update_attrs_cpu(all_ops, attrs, poly):
     return attrs
 
 
-def _update_attrs_ascend(all_ops, attr):
+def _update_attrs_ascend(desc_d, attr):
+    all_ops = set(op['name'] for op in desc_d['op_desc'])
     attr["pragma_rmselfdep"] = all(i not in all_ops for i in ["BatchMatMul", "MatMul"])
     # For the MatMul/BatchMatMul with bias, the inline is necessary
     # For the Ascend, turn 'enable_auto_inline' off for composite op by default.
     attr["enable_auto_inline"] = any(i in all_ops for i in ["BatchMatMul", "MatMul"])
     attr["multicore_loop_switch_hoist"] = "UnsortedSegmentSum" not in all_ops
+
+    ascend_type = get_ascend_type(desc_d)
+    ascend_type_to_section = {"Ascend910A": "1.6", "Ascend310P3": "1.7",
+                              "Ascend910B1": "2.1", "Ascend910B2": "2.2", "Ascend910B3": "2.3", "Ascend910B4": "2.4"}
+    attr["aicore_version"] = 1
+    if ascend_type is not None:
+        section = ascend_type_to_section.get(ascend_type, "1.6")
+        config_func = akg.tvm.get_global_func("cce.set_product_section")
+        config_func(section)
+        if section >= "2.1":
+            attr["enable_tbe_codegen"] = True
+            attr["aicore_version"] = 2
+
     return attr
 
 def _cpp_build(attrs, process, poly, segment_tree, segment_infos):
-    if attrs.get("is_tbe_codegen"):
+    if attrs.get("enable_tbe_codegen"):
         func = tvm.get_global_func("lower_composite")
     else:
         func = tvm.get_global_func("lower_composite_to_module")
@@ -544,8 +558,7 @@ def _build_to_module_ascend(desc_s_in, desc_d_in, attr, use_repo=True):
 
         if attr is None:
             attr = {'dim': ''}
-        all_ops = set(op['name'] for op in desc_d['op_desc'])
-        attr = _update_attrs_ascend(all_ops, attr)
+        attr = _update_attrs_ascend(desc_d, attr)
         attr = _auto_set_single_block(desc_d, attr)
         if given_attrs is not None:
             for key, value in given_attrs.items():
@@ -639,18 +652,10 @@ def _build_to_module_ascend(desc_s_in, desc_d_in, attr, use_repo=True):
     }
     process = desc_d_in["process"]
     ascend_type = get_ascend_type(desc_d_in)
-    ascend_type_to_section = {"Ascend910A": "1.6", "Ascend310P3": "1.7",
-                              "Ascend910B1": "2.1", "Ascend910B2": "2.2", "Ascend910B3": "2.3", "Ascend910B4": "2.4"}
-    if ascend_type is not None:
-        section = ascend_type_to_section.get(ascend_type, "1.6")
-        config_func = akg.tvm.get_global_func("cce.set_product_section")
-        config_func(section)
-        if section >= "2.1":
-            attr["is_tbe_codegen"] = True
     segment_tree, segment_infos = get_construct_args(desc_s_in, attr, post_funcs)
     poly = True
     res = _cpp_build(attr, process, poly, segment_tree, segment_infos)
-    if attr.get("is_tbe_codegen"):
+    if attr.get("enable_tbe_codegen"):
         kernel_name = desc_d_in['op']
         stmt_json = akg.tvm.save_json(res[0], "0.8.0")
         args_json = []
@@ -744,7 +749,7 @@ def get_tiling_space(kernel_desc, level=1, attr=None):
     elif backend == "cpu":
         attr = _update_attrs_cpu(all_ops, attr, True)
     else:
-        attr = _update_attrs_ascend(all_ops, attr)
+        attr = _update_attrs_ascend(desc_d, attr)
 
     segment_tree, segment_infos = get_tune_construct_args(kernel_desc, attr)
     tune_composite = tvm.get_global_func("tune_composite")

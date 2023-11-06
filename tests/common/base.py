@@ -287,7 +287,7 @@ class TestBase(object):
                     kwargs["attrs"] = {}
 
                 kwargs["attrs"]["simple_mode"] = True
-                kwargs["attrs"]["is_tbe_codegen"] = True
+                kwargs["attrs"]["enable_tbe_codegen"] = True
 
                 return func(*args, **kwargs)
 

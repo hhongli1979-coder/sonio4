@@ -213,6 +213,39 @@ class HoistC0Write : public IRMutator {
   std::unordered_map<const Variable *, VarExpr> vmap_;
 };
 
+class CallFixpipeOp : public IRMutator {
+ public:
+  explicit CallFixpipeOp(ScopInfo &scop_info) : scop_info_(scop_info) {}
+  ~CallFixpipeOp() override = default;
+
+  Stmt Mutate_(const Provide *op, const Stmt &s) override {
+    if(is_fixpipe_op_) {
+      Expr default_expr = Expr("fixpipe_op_default_arg");
+      Tensor tensor = scop_info_.FindTensor(op->func->func_name());
+      Expr call_fixpipe_op = Call::make(tensor->dtype, "fixpipe_op", {op->value, default_expr, default_expr,
+                                        default_expr, default_expr, default_expr, default_expr, default_expr,
+                                        default_expr, default_expr}, Call::PureIntrinsic);
+      Stmt stmt = Provide::make(op->func, op->value_index, call_fixpipe_op, op->args);
+      return stmt;
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+  Stmt Mutate_(const AttrStmt *op, const Stmt &s) override {
+    if(op->attr_key == PRAGMA_MMU_C0WRITE) {
+      is_fixpipe_op_ = true;
+      auto stmt = IRMutator::Mutate_(op, s);;
+      is_fixpipe_op_ = false;
+      return stmt;
+    }
+    return IRMutator::Mutate_(op, s);
+  }
+
+ private:
+  bool is_fixpipe_op_{false};
+  ScopInfo &scop_info_;
+};
+
 /*
  * for i
  *   for j
@@ -1449,11 +1482,10 @@ Stmt HoistC0write(ScopInfo &info, const Stmt &body, std::vector<Stmt> &c0write) 
   Stmt stmt = body;
   if (!c0write.empty()) {
     if (info.mmu_info_.IsGemm()) {
-      auto f = HoistC0Write(info.user_config_.GetOriginBind(), c0write.back());
-      static_cast<void>(f.Mutate(body));
-      f.mutate_ = true;
-      stmt = f.Mutate(body);
-      if (!f.found_) stmt = Block::make(body, c0write.back());
+      stmt = Block::make(body, c0write.back());
+      if (info.user_config_.GetAicoreVersion() != 1) {
+        stmt = CallFixpipeOp(info).Mutate(stmt);
+      }
       // each time we use the first stmt in c0write to construct <c0_write, c1_write> block,
       // so we need to clean vector to emit correct block for tail part.
       c0write.clear();
@@ -1623,9 +1655,15 @@ void NPUIslEmitter::EmitWriteAttr(const std::vector<IslIdSet> &write, std::vecto
       stmts[i] = Evaluate::make(0);
     }
     if (info_.mmu_info_.IsGemm() && !info_.mmu_info_.IsSpecGemm() && info_.mmu_info_.IsC(id.get_name())) {
-      stmts[i] = AttrStmt::make(make_zero(Int(INT_32)), PRAGMA_MMU_C1WRITE, Expr(1), stmts[i]);
-      if (!mmu_c0write_.empty()) {
-        mmu_c0write_.emplace_back(Block::make(mmu_c0write_[0], stmts[i]));
+      if (info_.user_config_.GetAicoreVersion() == 1) {
+        stmts[i] = AttrStmt::make(make_zero(Int(INT_32)), PRAGMA_MMU_C1WRITE, Expr(1), stmts[i]);
+        if (!mmu_c0write_.empty()) {
+          mmu_c0write_.emplace_back(Block::make(mmu_c0write_[0], stmts[i]));
+          stmts[i] = Evaluate::make(0);
+        }
+      } else {
+        stmts[i] = AttrStmt::make(make_zero(Int(INT_32)), PRAGMA_MMU_C0WRITE, Expr(1), stmts[i]);
+        mmu_c0write_.emplace_back(stmts[i]);
         stmts[i] = Evaluate::make(0);
       }
     }
@@ -1893,10 +1931,15 @@ Stmt NPUIslEmitter::EmitMarkAllocC(const isl::ast_node_mark &node) {
   body = RemoveNoOp(body);
   body = HoistC0write(info_, body, mmu_c0write_);
 
-  auto c_buf = info_.mmu_info_.IsSpecGemm() ? info_.mmu_info_.GetCName() : info_.mmu_info_.GetCName() + LOCAL_BUF;
-  auto c_c0c = c_buf + LOCAL_C0C;
-  body = InsertRealize(body, isl::id(info_.GetCtx(), c_c0c), false);
-  body = InsertRealize(body, isl::id(info_.GetCtx(), c_buf), false);
+  if (info_.user_config_.GetAicoreVersion() == 1) {
+    auto c_buf = info_.mmu_info_.IsSpecGemm() ? info_.mmu_info_.GetCName() : info_.mmu_info_.GetCName() + LOCAL_BUF;
+    auto c_c0c = c_buf + LOCAL_C0C;
+    body = InsertRealize(body, isl::id(info_.GetCtx(), c_c0c), false);
+    body = InsertRealize(body, isl::id(info_.GetCtx(), c_buf), false);
+  } else {
+    auto c_c0c = info_.mmu_info_.GetCName() + LOCAL_C0C;
+    body = InsertRealize(body, isl::id(info_.GetCtx(), c_c0c), false);
+  }
   body = AttrStmt::make(make_zero(Int(INT_32)), ALLOC_C, Expr(1), body);
   return body;
 }
@@ -2494,6 +2537,8 @@ class SpecialLoopDistribution : public IRMutator {
 };
 
 Stmt NPUIslEmitter::EmitterPostProcess(Stmt &stmt) {
+  auto aicore_version = info_.user_config_.GetAicoreVersion();
+  stmt = AttrStmt::make(make_zero(Int(INT_32)), "pragma_aicore_version", Expr(aicore_version), stmt);
   stmt = RemoveCond(stmt);
   /// emit global realize
   if (!info_.mmu_info_.IsSpecGemm()) {

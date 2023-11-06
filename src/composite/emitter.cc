@@ -171,6 +171,14 @@ const PackedFunc *Emitter::GetTopiFunc() {
   const auto *topi_f = air::runtime::Registry::Get(op_name_);
   if (topi_f == nullptr && !opt_.target.empty()) {
     std::string target = opt_.target;
+    if (!opt_.arch.empty() && target == "aicore" && op_name_ == "BatchMatMul") {
+      static std::map<std::string, std::string> arch_version = {{"Ascend910A", "V1"}, {"Ascend310P3", "V1"},
+                                                                {"Ascend910B1", "V2"}, {"Ascend910B2", "V2"},
+                                                                {"Ascend910B3", "V2"}, {"Ascend910B4", "V2"}};
+      if(arch_version.count(opt_.arch)) {
+        target += arch_version[opt_.arch];
+      }
+    }
     target[0] = std::toupper(target[0]);
     topi_f = air::runtime::Registry::Get(target + op_name_);
   }
