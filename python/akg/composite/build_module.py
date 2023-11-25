@@ -19,6 +19,7 @@ import os
 import json
 from collections.abc import Iterable
 import akg
+import math
 from akg import tvm
 from tvm.autotvm.env import AutotvmGlobalScope
 from akg.utils.tbe_codegen_utils import build_tbe_codegen
@@ -313,12 +314,12 @@ def merge_attrs(attrs_a, attrs_b):
     return attrs
 
 
-def read_repo_file(repo_file):
+def read_repo_file(repo_file, is_json_load=True):
     if not os.path.exists(repo_file):
         return {}
     with open(repo_file, 'r') as f:
-        repo = json.loads(f.read())
-    return repo
+        repo = f.read()
+    return json.loads(repo) if is_json_load else repo
 
 
 def _get_default_repository_file(process):
@@ -638,6 +639,7 @@ def _build_to_module_ascend(desc_s_in, desc_d_in, attr, use_repo=True):
         ConstructType.NORMAL: _normal_postprocess,
     }
     process = desc_d_in["process"]
+    kernel_name = desc_d_in['op']
     ascend_type = get_ascend_type(desc_d_in)
     ascend_type_to_section = {"Ascend910A": "1.6", "Ascend310P3": "1.7",
                               "Ascend910B1": "2.1", "Ascend910B2": "2.2", "Ascend910B3": "2.3", "Ascend910B4": "2.4"}
@@ -648,10 +650,14 @@ def _build_to_module_ascend(desc_s_in, desc_d_in, attr, use_repo=True):
         if section >= "2.1":
             attr["is_tbe_codegen"] = True
     segment_tree, segment_infos = get_construct_args(desc_s_in, attr, post_funcs)
+
+    if desc_d_in.get("enable_cce_lib"):
+        attr["enable_cce_lib"] = True
+        return _build_to_module_ascend_lib(desc_s_in, kernel_name)
+
     poly = True
     res = _cpp_build(attr, process, poly, segment_tree, segment_infos)
     if attr.get("is_tbe_codegen"):
-        kernel_name = desc_d_in['op']
         stmt_json = akg.tvm.save_json(res[0], "0.8.0")
         args_json = []
         for buf in res[1]:
@@ -662,6 +668,178 @@ def _build_to_module_ascend(desc_s_in, desc_d_in, attr, use_repo=True):
             raise TypeError("npu_inference codegen failed.")
         return kernel_name
     return res
+
+def _build_to_module_ascend_lib(desc_s_in, kernel_name):
+
+    def _get_cce_code(desc_s):
+        cce_lib_path = ""
+        all_ops = set(op['name'] for op in desc_s['op_desc'])
+        output_type = list(set(op['data_type'] for op in desc_s['output_desc']))[0]
+        op_type_to_lib = {"BatchMatMul": "pp_matmul", "MatMul": "pp_matmul",
+                          "PagedAttention": "old_paged_attention_mix_f32",
+                          "ReshapeAndCache": "reshape_and_cache_fp16"}
+        for op in all_ops:
+            if op in op_type_to_lib:
+                cce_lib_path = "../../../../src/cce_lib/kernel/"
+                cce_lib_path += op_type_to_lib[op] + ".cce"
+                return read_repo_file(cce_lib_path, is_json_load=False)
+        return cce_lib_path
+    
+    def _update_kernel_name(cce_code, kernel_name):
+        new_cce_code = cce_code
+        mix_suffix = "_mix_aic"
+        cce_kernel_extern = 'extern "C" __global__ __aicore__ void '
+        if mix_suffix in cce_code:
+            cur_kernel_name = cce_code.split(mix_suffix)[0].split(" ")[-1]
+            new_cce_code = cce_code.replace(cur_kernel_name, kernel_name)
+        else:
+            cur_kernel_name = cce_code.split(cce_kernel_extern)[-1].split("(")[0]
+            new_cce_code = cce_code.replace(cur_kernel_name, kernel_name +"_kernel0")
+        return new_cce_code
+
+    def _get_all_shape(shapes):
+        shape_split = shapes.split(".")
+        shape_list = []
+        for shape in shape_split:
+            if "-" in shape:
+                tmp_shape = shape.split("-")[0]
+                for _ in range(shape.count("-") + 1):
+                    shape_list.append(tmp_shape)
+            else:
+                shape_list.append(shape)
+        return shape_list
+    
+    def _get_tiling_info(desc_s):
+        compute, shape, dtype = generate_trait(desc_s)
+        tiling_info = {}
+        if "MatMul" in compute:
+            trans_a = compute.split("_")[1]
+            trans_b = compute.split("_")[-1].split(".")[0]
+
+            shape_list = _get_all_shape(shape)
+            bias_flag = int(len(shape_list) > 3)
+            tensor_A = shape_list[0]
+            tensor_B = shape_list[1]
+
+            tensor_A_split = tensor_A.split("_")
+            if len(tensor_A_split) > 2:
+                batch_size = int(tensor_A.split("_")[0])
+            else:
+                batch_size = 1
+            if trans_a == "1":
+                M = int(tensor_A_split[-1])
+                K = int(tensor_A_split[-2])
+            else:
+                M = int(tensor_A_split[-2])
+                K = int(tensor_A_split[-1])
+
+            if trans_b == "1":
+                N = int(tensor_B.split("_")[-2])
+            else:
+                N = int(tensor_B.split("_")[-1])
+            tensor_A_type = str(dtype.split("-")[0])
+            tiling_info = {"batch_size":batch_size, "M": M, "N": N, "K": K, "trans_a": int(trans_a), "trans_b": int(trans_b),
+                           "tensor_A_type": tensor_A_type, "bias_flag": bias_flag, "kernel_name": "MatMul"}
+        elif "PagedAttention" in compute:
+            shape_list = _get_all_shape(shape)
+            query = shape_list[0]
+            key_cache = shape_list[1]
+            table_shape = shape_list[3]
+
+            num_tokens = int(query.split("_")[0])
+            num_heads = int(query.split("_")[1])
+            embedding_size = int(query.split("_")[2])
+            num_blocks = int(key_cache.split("_")[0])
+            block_size = int(key_cache.split("_")[1])
+            kv_heads = int(key_cache.split("_")[2])
+
+            max_num_blocks_per_query = int(table_shape.split("_")[1])
+            tor = float(1.0 / math.sqrt(1.0 * embedding_size))
+
+            tiling_info = {"num_tokens": num_tokens, "num_heads": num_heads, "embedding_size": embedding_size, 
+                           "num_blocks": num_blocks, "block_size": block_size, "max_num_blocks_per_query": max_num_blocks_per_query,
+                           "tor": tor, "kv_heads": kv_heads, "kernel_name": "PagedAttention"}
+        elif "ReshapeAndCache" in compute:
+            shape_list = _get_all_shape(shape)
+            kv = shape_list[0]
+
+            num_tokens = kv.split("_")[0]
+            num_heads = kv.split("_")[1]
+            head_size = kv.split("_")[2]
+
+            tiling_info = {"num_tokens": num_tokens, "num_heads": num_heads, "head_size": head_size, 
+                           "kernel_name": "ReshapeAndCache"}
+        return tiling_info
+
+    def _update_cce_tiling(cce_code, desc_s):
+        tiling_info = _get_tiling_info(desc_s)
+        block_dim = "1"
+        replace_cce = cce_code
+        workspace = []
+        core_type = "AIC"
+        if tiling_info.get("kernel_name") == "MatMul":
+            tiling_func = tvm.get_global_func("pp_matmul_tiling")
+            tiling_str = tiling_func(tiling_info).split(" ")
+            block_dim = tiling_str[0]
+            replace_cce = cce_code.replace("gm_tiling_data->batch", tiling_str[1])
+            replace_cce = replace_cce.replace("gm_tiling_data->m;", tiling_str[2] + ";")
+            replace_cce = replace_cce.replace("gm_tiling_data->k;", tiling_str[3] + ";")
+            replace_cce = replace_cce.replace("gm_tiling_data->n;", tiling_str[4] + ";")
+            replace_cce = replace_cce.replace("gm_tiling_data->m0", tiling_str[5])
+            replace_cce = replace_cce.replace("gm_tiling_data->k0", tiling_str[6])
+            replace_cce = replace_cce.replace("gm_tiling_data->n0", tiling_str[7])
+            replace_cce = replace_cce.replace("gm_tiling_data->mLoop", tiling_str[8])
+            replace_cce = replace_cce.replace("gm_tiling_data->kLoop", tiling_str[9])
+            replace_cce = replace_cce.replace("gm_tiling_data->nLoop", tiling_str[10])
+            replace_cce = replace_cce.replace("gm_tiling_data->coreLoop", tiling_str[11])
+            replace_cce = replace_cce.replace("gm_tiling_data->swizzlCount", tiling_str[12])
+            replace_cce = replace_cce.replace("gm_tiling_data->trans_a", tiling_str[13])
+            replace_cce = replace_cce.replace("gm_tiling_data->trans_b", tiling_str[14])
+            replace_cce = replace_cce.replace("gm_tiling_data->swizzleDir", tiling_str[15])
+            replace_cce = replace_cce.replace("gm_tiling_data->tilingKey", tiling_str[16])
+            replace_cce = replace_cce.replace("__gm__ half *__restrict__ gm_c,", "__gm__ half *__restrict__ gm_c")
+            replace_cce = replace_cce.replace("__gm__ uint8_t *__restrict__ tiling_data", "")
+            replace_cce = replace_cce.replace("auto gm_tiling_data = reinterpret_cast<__gm__ AsdOps::PpMatmulTilingData *>(tiling_data);", "")
+            replace_cce = replace_cce.replace(", tiling_data)", ")")
+            replace_cce = replace_cce.replace('#include "kernel_operator.h"', "")
+            replace_cce = replace_cce.replace('#include "ops/matmul/tiling/tiling_data.h"', "")
+        elif tiling_info.get("kernel_name") == "PagedAttention":
+            core_type = "MIX"
+            tiling_func = tvm.get_global_func("old_paged_attention_tiling")
+            tiling_str = tiling_func(tiling_info).split(" ")
+            block_dim = tiling_str[0]
+            workspace.append(int(tiling_str[10]))
+            workspace.append(int(tiling_str[11]))
+            workspace.append(int(tiling_str[12]))
+            replace_cce = cce_code.replace("(*((__gm__ int32_t *)tiling_para_gm))", tiling_str[1])
+            replace_cce = replace_cce.replace("(*((__gm__ int32_t *)tiling_para_gm + 1))", tiling_str[2])
+            replace_cce = replace_cce.replace("(*((__gm__ int32_t *)tiling_para_gm + 2))", tiling_str[3])
+            replace_cce = replace_cce.replace("(*((__gm__ int32_t *)tiling_para_gm + 3))", tiling_str[4])
+            replace_cce = replace_cce.replace("(*((__gm__ int32_t *)tiling_para_gm + 4))",  tiling_str[5])
+            replace_cce = replace_cce.replace("(*((__gm__ int32_t *)tiling_para_gm + 5))", tiling_str[6])
+            replace_cce = replace_cce.replace("(*((__gm__ float *)tiling_para_gm + 6))", tiling_str[7])
+            replace_cce = replace_cce.replace("(*((__gm__ int32_t *)tiling_para_gm + 7))", tiling_str[8])
+            replace_cce = replace_cce.replace("(*((__gm__ int32_t *)tiling_para_gm + 8))", tiling_str[9])
+            replace_cce = replace_cce.replace("__gm__ uint8_t *__restrict__ tiling_para_gm", "")
+            replace_cce = replace_cce.replace("__gm__ uint8_t *__restrict__ o_tmp_gm,", "__gm__ uint8_t *__restrict__ o_tmp_gm")
+        elif tiling_info.get("kernel_name") == "ReshapeAndCache":
+            core_type = "AIV"
+            block_dim = tiling_info["num_tokens"]
+            replace_cce = cce_code.replace("(*((__gm__ int32_t *)tiling_para_gm))", tiling_info["num_tokens"])
+            replace_cce = replace_cce.replace("(*((__gm__ int32_t *)tiling_para_gm + 1))", tiling_info["num_heads"])
+            replace_cce = replace_cce.replace("(*((__gm__ int32_t *)tiling_para_gm + 2))", tiling_info["head_size"])
+            replace_cce = replace_cce.replace("__gm__ uint8_t * __restrict__ tiling_para_gm", "")
+            replace_cce = replace_cce.replace("__gm__ uint8_t * __restrict__ value_real_output_gm,", "__gm__ uint8_t * __restrict__ value_real_output_gm")
+        return replace_cce, block_dim, workspace, core_type
+
+    func = tvm.get_global_func("build_cce_lib")
+    cce_code = _get_cce_code(json.loads(desc_s_in))
+    cce_code = _update_kernel_name(cce_code, kernel_name)
+    # update tiling
+    cce_code, block_dim, workspace, core_type = _update_cce_tiling(cce_code, json.loads(desc_s_in))
+    attrs = {"block_dim": block_dim, "kernel_name": kernel_name, "core_type": core_type}
+    func(cce_code, workspace, attrs, None)
+    return kernel_name
 
 def _set_backend(desc_d):
     desc_d_process = desc_d

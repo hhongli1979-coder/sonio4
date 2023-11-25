@@ -19,6 +19,7 @@ import os
 import json
 import types
 import akg.tvm
+from akg.utils.format_transform import get_shape
 
 
 def parse_int_const(value):
@@ -28,6 +29,20 @@ def parse_int_const(value):
         return value.value
     return None
 
+def parse_workspace_array(workspace):
+    total_bytes = []
+    workspace_list = get_shape(workspace)
+    for ws in workspace_list:
+        total_bytes.append(parse_int_const(ws))
+
+    if total_bytes is None:
+        return None
+
+    workspace_dict = {
+        "num": len(total_bytes),
+        "size": total_bytes
+    }
+    return workspace_dict
 
 def parse_workspace(workspace):
     if not isinstance(workspace, akg.tvm.container.Map):
@@ -35,7 +50,10 @@ def parse_workspace(workspace):
 
     total_bytes = 0
     if "total_bytes" in workspace:
-        total_bytes = parse_int_const(workspace["total_bytes"])
+        ws = workspace["total_bytes"]
+        if isinstance(ws, akg.tvm.container.Array):
+            return parse_workspace_array(ws)
+        total_bytes = parse_int_const(ws)
 
     if total_bytes is None or total_bytes == 0:
         return None
