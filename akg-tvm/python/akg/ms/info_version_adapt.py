@@ -46,6 +46,8 @@ def convert_input_to_attr(kernel_info:dict):
         "ReduceSum": [(1, "axis")],
         "Transpose": [(1, "perm")],
         "ExpandDims": [(1, "axis")],
+        "BroadcastTo": [(1, "shape")],
+        "Cast": [(1, "dst_type")],
         "Tile": [(1, "multiples")],
         "StridedSlice": [(3, "strides"), (2, "end"), (1, "begin")],
         "OneHot": [(1, "depth")],
