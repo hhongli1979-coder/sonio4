@@ -44,7 +44,8 @@ def generate_trait(desc):
         input_idx.sort()
         input_idx_str = ''.join(str(i) for i in input_idx)
         op_trait = op['name'] + input_idx_str
-        if op['name'] == "MatMul":
+        if  op['name'].find("MatMul") is not None:
+            # for MatMul and BatchMatMul
             for attr in op['attr']:
                 if attr['name'] == "transpose_a":
                     transpose_a = str(int(attr['value']))
@@ -719,10 +720,15 @@ def _build_to_module_ascend_lib(desc_s_in, kernel_name):
                 M = int(tensor_A_split[-2])
                 K = int(tensor_A_split[-1])
 
+            tensor_B_split = tensor_B.split("_")
             if trans_b == "1":
-                N = int(tensor_B.split("_")[-2])
+                N = int(tensor_B_split[-2])
             else:
-                N = int(tensor_B.split("_")[-1])
+                N = int(tensor_B_split[-1])
+            if len(tensor_A_split) == 3 and len(tensor_B_split) == 2:
+                # change bmm with shape [b,m,k]*[k,n] to matmul with shape [b*m,k]*[k,n]
+                M = M*batch_size
+                batch_size = 1
             tensor_A_type = str(dtype.split("-")[0])
             tiling_info = {"batch_size":batch_size, "M": M, "N": N, "K": K, "trans_a": int(trans_a), "trans_b": int(trans_b),
                            "tensor_A_type": tensor_A_type, "bias_flag": bias_flag, "op_type": "MatMul"}
