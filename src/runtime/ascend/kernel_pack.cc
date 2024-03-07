@@ -66,6 +66,9 @@ void KernelPack::ParseKernelJson(const picojson::value::object &js) {
   kernel_json_info_.block_dim = static_cast<uint32_t>(js.at("blockDim").get<int64_t>());
   kernel_json_info_.kernel_name = js.at("kernelName").get<std::string>();
   kernel_json_info_.magic = js.at("magic").get<std::string>();
+  if (js.count("coreType")) {
+    kernel_json_info_.core_type = js.at("coreType").get<std::string>();
+  }
   if (js.count("opParaSize")) {
     kernel_json_info_.op_para_size = static_cast<uint32_t>(js.at("opParaSize").get<int64_t>());
   }
@@ -119,7 +122,8 @@ bool KernelPack::LoadKernelMeta(const std::string &json_f) {
 
 KernelJsonInfo KernelPack::kernel_json_info() const { return kernel_json_info_; }
 
-bool GetFuncStub(const KernelPack &kernel_pack, uint32_t *block_dim, std::string *func_name) {
+bool GetFuncStub(const KernelPack &kernel_pack, uint32_t *block_dim, std::string *func_name,
+                 std::string *core_type) {
   auto kernel = kernel_pack.GetKernel();
   if (kernel == nullptr) {
     LOG(FATAL) << "Invalid kernel pack, json or kernel is nullptr.";
@@ -134,6 +138,7 @@ bool GetFuncStub(const KernelPack &kernel_pack, uint32_t *block_dim, std::string
 
   *block_dim = kernel_json_info.block_dim;
   *func_name = kernel_json_info.kernel_name;
+  *core_type = kernel_json_info.core_type;
   return true;
 }
 

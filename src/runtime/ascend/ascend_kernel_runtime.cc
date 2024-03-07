@@ -32,6 +32,8 @@ namespace air {
 namespace runtime {
 constexpr auto kBinFileSuffix = ".so";
 constexpr auto kDoBinFileSuffix = "_do";
+constexpr auto kAiCoreStr = "AiCore";
+constexpr auto kMIXStr = "MIX";
 
 static thread_local aclrtContext thread_local_rt_context{nullptr};
 
@@ -196,14 +198,26 @@ bool AscendKernelRuntime::Run(const std::string &kernel_name, const std::vector<
                               const std::vector<int64_t> &input_shape_args) {
   uint32_t blockdim = 1;  // default blockdim equal to 1.
   std::string func_name = kernel_name;
+  std::string core_type = kAiCoreStr;
   auto kernel_pack_ptr = GetKernelPack(kernel_name);
-  auto func_stub = GetFuncStub(*kernel_pack_ptr, &blockdim, &func_name);
+  auto func_stub = GetFuncStub(*kernel_pack_ptr, &blockdim, &func_name, &core_type);
   if (!func_stub) {
     LOG(FATAL) << "GenFuncStub failed.";
     return false;
   }
   // pack all addresses into a vector.
   std::vector<void *> runtimeargs;
+  if (core_type == kMIXStr) {
+    uint64_t *addr = nullptr;
+    uint32_t len = 0;
+    auto ret = rtGetC2cCtrlAddr(reinterpret_cast<uint64_t *>(&addr), &len);
+    if (ret != ACL_SUCCESS || addr == nullptr) {
+      LOG(FATAL) << "Call runtime rtGetC2cCtrlAddr error, ret[" << GetErrorMsg(ret) << "]";
+      return false;
+    }
+    runtimeargs.push_back(addr); 
+  }
+
   for (auto tensor : input_tensors) {
     runtimeargs.push_back(tensor->GetDeviceAddress());
   }
@@ -219,16 +233,6 @@ bool AscendKernelRuntime::Run(const std::string &kernel_name, const std::vector<
   auto func_ptr = reinterpret_cast<CallFunc>(GetKernelFunc(kernel_name, func_name));
   func_ptr(blockdim, nullptr, stream(), runtimeargs.data());
   SyncStream();
-#ifdef USE_CCE_PROFILING
-  uint32_t stream_id;
-  uint32_t task_id;
-  auto rt_ret = rtGetTaskIdAndStreamID(&task_id, &stream_id);
-  if (rt_ret != ACL_SUCCESS) {
-    LOG(FATAL) << "Profiling get task_id stream_id failed";
-  }
-  auto label = std::to_string(stream_id) + "_" + std::to_string(task_id);
-  ProfileMgr::GetInstance().SetKernelLabel(label);
-#endif
   return true;
 }
 

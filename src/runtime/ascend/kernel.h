@@ -37,6 +37,7 @@ struct KernelJsonInfo {
   std::string bin_file_suffix;
   uint32_t block_dim;
   std::string kernel_name;
+  std::string core_type;
   std::string magic;
   std::vector<size_t> parameters;
   std::string sha256;
@@ -74,7 +75,8 @@ class KernelPack {
 
 using KernelPackPtr = std::shared_ptr<KernelPack>;
 
-bool GetFuncStub(const KernelPack &kernel_pack, uint32_t *block_dim, std::string *func_name);
+bool GetFuncStub(const KernelPack &kernel_pack, uint32_t *block_dim, std::string *func_name,
+                 std::string *core_type);
 KernelPackPtr GetKernelPack(const std::string &kernel_name);
 
 }  // namespace runtime

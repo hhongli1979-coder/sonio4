@@ -46,6 +46,24 @@
 #define RT_STREAM_FAST_SYNC   (0x400U)
 #define RT_STREAM_CP_PROCESS_USE (0x800U)
 
+// profiling
+#define ACL_PROF_ACL_API                0x0001ULL
+#define ACL_PROF_TASK_TIME              0x0002ULL
+#define ACL_PROF_AICORE_METRICS         0x0004ULL
+#define ACL_PROF_AICPU                  0x0008ULL
+#define ACL_PROF_L2CACHE                0x0010ULL
+#define ACL_PROF_HCCL_TRACE             0x0020ULL
+#define ACL_PROF_TRAINING_TRACE         0x0040ULL
+#define ACL_PROF_MSPROFTX               0x0080ULL
+#define ACL_PROF_RUNTIME_API            0x0100ULL
+#define ACL_PROF_FWK_SCHEDULE_L0        0x0200ULL
+#define ACL_PROF_TASK_TIME_L0           0x0800ULL
+#define ACL_PROF_TASK_MEMORY            0x1000ULL
+#define ACL_PROF_FWK_SCHEDULE_L1        0x01000000ULL
+#define ACL_PROF_TASK_TIME_L2           0x2000ULL
+
+static const int ACL_SUCCESS = 0;
+static const int ACL_ERROR_NONE = 0;
 
 static const int32_t ACL_RT_SUCCESS                          = 0; // success
 static const int32_t ACL_ERROR_RT_PARAM_INVALID              = 107000; // param invalid
@@ -186,6 +204,21 @@ typedef enum aclrtMemAttr {
 } aclrtMemAttr;
 
 
+// profiling
+typedef struct aclprofConfig aclprofConfig;
+typedef struct aclprofAicoreEvents aclprofAicoreEvents;
+typedef enum {
+    ACL_AICORE_ARITHMETIC_UTILIZATION = 0,
+    ACL_AICORE_PIPE_UTILIZATION = 1,
+    ACL_AICORE_MEMORY_BANDWIDTH = 2,
+    ACL_AICORE_L0B_AND_WIDTH = 3,
+    ACL_AICORE_RESOURCE_CONFLICT_RATIO = 4,
+    ACL_AICORE_MEMORY_UB = 5,
+    ACL_AICORE_L2_CACHE = 6,
+    ACL_AICORE_PIPE_EXECUTE_UTILIZATION = 7,
+    ACL_AICORE_NONE = 0xFF
+} aclprofAicoreMetrics;
+
 typedef struct tagRtDevBinary {
     uint32_t magic;    // magic number
     uint32_t version;  // version of binary
@@ -193,9 +226,7 @@ typedef struct tagRtDevBinary {
     uint64_t length;   // binary length
 } rtDevBinary_t;
 
-
-static const int ACL_SUCCESS = 0;
-
+// kernel launch
 aclError aclrtSetCurrentContext(aclrtContext context);
 aclError aclrtGetDeviceCount(uint32_t *count);
 aclError aclrtGetCurrentContext(aclrtContext *context);
@@ -216,5 +247,18 @@ aclError aclrtDestroyStream(aclrtStream stream);
 aclError aclrtDestroyContext(aclrtContext context);
 aclError aclrtResetDevice(int32_t deviceId);
 aclError aclrtGetDevice(int32_t *deviceId);
+
+// profiling
+aclError aclprofInit(const char *profilerResultPath, size_t length);
+aclError aclprofStart(const aclprofConfig *profilerConfig);
+aclError aclprofStop(const aclprofConfig *profilerConfig);
+aclError aclprofFinalize();
+aclprofConfig *aclprofCreateConfig(uint32_t *deviceIdList, uint32_t deviceNums,
+                                   aclprofAicoreMetrics aicoreMetrics,
+                                   const aclprofAicoreEvents *aicoreEvents,
+                                   uint64_t dataTypeConfig);
+aclError aclprofDestroyConfig(const aclprofConfig *profilerConfig);
+
+rtError_t rtGetC2cCtrlAddr(uint64_t *addr, uint32_t *len);
 
 #endif  // TVM_RUNTIME_CCE_ACL_H_

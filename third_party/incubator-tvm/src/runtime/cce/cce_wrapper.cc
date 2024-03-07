@@ -83,7 +83,7 @@ bool CceWrapper::LoadAscendCL() {
   }
   ascendcl_handle_ = handle_ptr;
 
-  // aclrt
+  // kernel launch
   LOAD_FUNCTION_PTR(aclrtSetDevice);
   LOAD_FUNCTION_PTR(aclrtCreateContext);
   LOAD_FUNCTION_PTR(aclrtCreateStream);
@@ -103,6 +103,13 @@ bool CceWrapper::LoadAscendCL() {
   LOAD_FUNCTION_PTR(aclrtMemcpyAsync);
   LOAD_FUNCTION_PTR(aclrtGetMemInfo);
   LOAD_FUNCTION_PTR(aclrtGetDevice);
+  // profiling
+  LOAD_FUNCTION_PTR(aclprofInit);
+  LOAD_FUNCTION_PTR(aclprofStart);
+  LOAD_FUNCTION_PTR(aclprofStop);
+  LOAD_FUNCTION_PTR(aclprofFinalize);
+  LOAD_FUNCTION_PTR(aclprofCreateConfig);
+  LOAD_FUNCTION_PTR(aclprofDestroyConfig);
 
   return true;
 }
@@ -116,8 +123,7 @@ bool CceWrapper::LoadRuntime() {
   }
   runtime_handle_ = handle_ptr;
 
-  // rt
-  LOAD_FUNCTION_PTR(rtGetTaskIdAndStreamID);
+  LOAD_FUNCTION_PTR(rtGetC2cCtrlAddr);
 
   return true;
 }
@@ -173,7 +179,6 @@ aclError aclrtCreateContext(aclrtContext *context, int32_t deviceId) {
   CHECK_NOTNULL(func);
   return func(context, deviceId);
 }
-
 
 aclError aclrtCreateStream(aclrtStream *stream) {
   auto func = air::runtime::CceWrapper::GetInstance()->aclrtCreateStream;
@@ -241,8 +246,48 @@ aclError aclrtGetDevice(int32_t *deviceId) {
   return func(deviceId);
 }
 
-rtError_t rtGetTaskIdAndStreamID(uint32_t *taskId, uint32_t *streamId) {
-  auto func = air::runtime::CceWrapper::GetInstance()->rtGetTaskIdAndStreamID;
+aclError aclprofInit(const char *profilerResultPath, size_t length) {
+  auto func = air::runtime::CceWrapper::GetInstance()->aclprofInit;
   CHECK_NOTNULL(func);
-  return func(taskId, streamId);
+  return func(profilerResultPath, length);
+}
+
+aclError aclprofStart(const aclprofConfig *profilerConfig) {
+  auto func = air::runtime::CceWrapper::GetInstance()->aclprofStart;
+  CHECK_NOTNULL(func);
+  return func(profilerConfig);
+}
+
+aclError aclprofStop(const aclprofConfig *profilerConfig) {
+  auto func = air::runtime::CceWrapper::GetInstance()->aclprofStop;
+  CHECK_NOTNULL(func);
+  return func(profilerConfig);
+}
+
+aclError aclprofFinalize() {
+  auto func = air::runtime::CceWrapper::GetInstance()->aclprofFinalize;
+  CHECK_NOTNULL(func);
+  return func();
+}
+
+aclprofConfig *aclprofCreateConfig(uint32_t *deviceIdList, uint32_t deviceNums,
+                                   aclprofAicoreMetrics aicoreMetrics,
+                                   const aclprofAicoreEvents *aicoreEvents,
+                                   uint64_t dataTypeConfig) {
+  auto func = air::runtime::CceWrapper::GetInstance()->aclprofCreateConfig;
+  CHECK_NOTNULL(func);
+  return func(deviceIdList, deviceNums, aicoreMetrics, aicoreEvents, dataTypeConfig);
+}
+
+aclError aclprofDestroyConfig(const aclprofConfig *profilerConfig) {
+  auto func = air::runtime::CceWrapper::GetInstance()->aclprofDestroyConfig;
+  CHECK_NOTNULL(func);
+  return func(profilerConfig);
+}
+
+
+rtError_t rtGetC2cCtrlAddr(uint64_t *addr, uint32_t *len) {
+  auto func = air::runtime::CceWrapper::GetInstance()->rtGetC2cCtrlAddr;
+  CHECK_NOTNULL(func);
+  return func(addr, len);
 }

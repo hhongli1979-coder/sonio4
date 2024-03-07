@@ -73,14 +73,18 @@ class CceWrapper : public SymbolsWrapper {
   using aclrtDestroyStreamFunc = aclError (*)(aclrtStream);
   using aclrtDestroyContextFunc = aclError (*)(aclrtContext);
   using aclrtResetDeviceFunc = aclError (*)(int32_t);
-  using aclrtGetDeviceFunc = rtError_t (*)(int32_t *);
+  using aclrtGetDeviceFunc = aclError (*)(int32_t *); 
+  using aclprofInitFunc = aclError (*)(const char *, size_t);
+  using aclprofStartFunc = aclError (*)(const aclprofConfig *);
+  using aclprofStopFunc = aclError (*)(const aclprofConfig *);
+  using aclprofFinalizeFunc = aclError (*)();
+  using aclprofCreateConfigFunc = aclprofConfig * (*)(uint32_t *, uint32_t , aclprofAicoreMetrics ,
+                                               const aclprofAicoreEvents *, uint64_t);
+  using aclprofDestroyConfigFunc = aclError (*)(const aclprofConfig *);
 
-  using rtFunctionRegisterFunc = rtError_t (*)(void *, const void *, const char *, const void *, uint32_t);
-  using rtDevBinaryRegisterFunc = rtError_t (*)(const rtDevBinary_t *, void **);
-  using rtDevBinaryUnRegisterFunc = rtError_t (*)(void *);
-  using rtGetTaskIdAndStreamIDFunc = rtError_t (*)(uint32_t *, uint32_t *);
+  using rtGetC2cCtrlAddrFunc = rtError_t (*)(uint64_t *, uint32_t *);
 
-  // aclrt
+  // kernel launch
   DEFINE_FUNC_PTR(aclrtSetCurrentContext);
   DEFINE_FUNC_PTR(aclrtGetDeviceCount);
   DEFINE_FUNC_PTR(aclrtGetCurrentContext);
@@ -100,9 +104,15 @@ class CceWrapper : public SymbolsWrapper {
   DEFINE_FUNC_PTR(aclrtDestroyContext);
   DEFINE_FUNC_PTR(aclrtResetDevice);
   DEFINE_FUNC_PTR(aclrtGetDevice);
+  // profiling
+  DEFINE_FUNC_PTR(aclprofInit);
+  DEFINE_FUNC_PTR(aclprofStart);
+  DEFINE_FUNC_PTR(aclprofStop);
+  DEFINE_FUNC_PTR(aclprofFinalize);
+  DEFINE_FUNC_PTR(aclprofCreateConfig);
+  DEFINE_FUNC_PTR(aclprofDestroyConfig);
 
-  // rt
-  DEFINE_FUNC_PTR(rtGetTaskIdAndStreamID);
+  DEFINE_FUNC_PTR(rtGetC2cCtrlAddr);
 };
 
 }  // namespace runtime

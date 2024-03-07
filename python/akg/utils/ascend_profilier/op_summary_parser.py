@@ -3,11 +3,13 @@ from .file_manager import FileManager
 from .op_summary_bean import OpSummaryBean
 from .cann_file_parser import CANNFileParser, CANNDataEnum
 
+MAX_TIME_CONSUME = 9999999999
 
 class OpSummaryParser():
 
-    def __init__(self, profiler_path: str):
+    def __init__(self, profiler_path: str, arch: dict):
         self._profiler_path = profiler_path
+        self._arch = arch
 
     @classmethod
     def _project_map_for_headers(cls, input_headers: list):
@@ -25,6 +27,7 @@ class OpSummaryParser():
         op_summary_file_set = CANNFileParser(self._profiler_path).get_file_list_by_type(CANNDataEnum.OP_SUMMARY)
         summary_data = []
         for file_path in op_summary_file_set:
+            FileManager.update_csv_file(file_path, self.check_task_duration)
             all_data = FileManager.read_csv_file(file_path, OpSummaryBean)
             if all_data:
                 OpSummaryBean.headers = OpSummaryHeaders.OP_SUMMARY_SHOW_HEADERS
@@ -32,10 +35,17 @@ class OpSummaryParser():
                 summary_data.extend([data.row for data in all_data])
             else:
                 raise RuntimeError("parse op summary csv failed.")
-
         return self.create_dict(summary_data[0],output_headers)
 
-    def create_dict(self,summary_data,headers):
+    def check_task_duration(self, csv_file_row):
+        cur_task_duration = float(csv_file_row.get(OpSummaryHeaders.TASK_DURATION, MAX_TIME_CONSUME))
+        is_res = cur_task_duration > 0
+        if self._arch is not None and "910B" in self._arch:
+            cur_task_type = str(csv_file_row.get(OpSummaryHeaders.TASK_TYPE, ""))
+            is_res = is_res and (cur_task_type == "AI_CORE" or cur_task_type == "AI_VECTOR_CORE")
+        return is_res
+
+    def create_dict(self, summary_data, headers):
         summary_dict={}
         for i in range(len(summary_data)):
             summary_dict[headers[i]] = summary_data[i]
