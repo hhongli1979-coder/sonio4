@@ -34,6 +34,7 @@
 #include <tvm/ir_pass.h>
 #include <tvm/string.h>
 #include <memory>
+#include <iomanip>
 #include "../pass/ir_util.h"
 
 namespace air {
@@ -625,7 +626,7 @@ TVM_STATIC_IR_FUNCTOR(IRPrinter, vtable)
         stream << op->value;
         break;
       case 32:
-        stream << op->value << 'f';
+        stream << std::setprecision(17) << op->value << 'f';
         break;
       case 16:
         stream << op->value << 'h';

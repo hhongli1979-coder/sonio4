@@ -83,6 +83,7 @@ const std::vector<std::tuple<Op::OpType, std::string, std::string>> Op::ops_{
   std::tuple<Op::OpType, std::string, std::string>{Op::OpType::Orig, "Orig", "orig"},
   std::tuple<Op::OpType, std::string, std::string>{Op::OpType::With, "With", "with"},
   std::tuple<Op::OpType, std::string, std::string>{Op::OpType::Assignment, "Assignment", ""},
+  std::tuple<Op::OpType, std::string, std::string>{Op::OpType::Erf, "Erf", "erf"},
 };
 
 Op::Op() : op_type_{Op::OpType::Assignment} {}
@@ -245,6 +246,7 @@ bool Op::FitBufferName(const std::string &name, bool cstInput) const {
 Op::OpCategory Op::Category() const {
   switch (op_type_) {
     case Op::OpType::Add:
+    case Op::OpType::Erf:
     case Op::OpType::AddN:
     case Op::OpType::TensorAdd:
     case Op::OpType::Cast:

@@ -93,6 +93,7 @@ class Op {
     Orig,
     With,
     Assignment,
+    Erf,
   };
 
   enum class OpCategory {
