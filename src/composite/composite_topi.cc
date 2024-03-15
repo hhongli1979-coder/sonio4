@@ -18,6 +18,7 @@
 #include "topi/broadcast.h"
 #include "pass/utils.h"
 #include "composite/utils/util.h"
+#include <topi/transform.h>
 
 namespace akg {
 namespace {
@@ -1318,6 +1319,124 @@ TVM_REGISTER_GLOBAL("Atan2").set_body([](TVMArgs args, TVMRetValue *rv) {
 
 TVM_REGISTER_GLOBAL("Expm1").set_body([](TVMArgs args, TVMRetValue *rv) {
   TOPI_ONE_INPUT_CALL(args, rv, topi::expm1);
+});
+
+TVM_REGISTER_GLOBAL("FastErf").set_body([](TVMArgs args, TVMRetValue *rv) {
+  auto inputs = args[0].operator Array<NodeRef>();
+  CHECK_EQ(inputs.size(), ONE);
+  Tensor input_x = Downcast<Tensor>(inputs[0]);
+
+  auto dtype = input_x->dtype;
+  if (dtype == Float(BIT16)) {
+    input_x = topi::cast(input_x, Float(BIT32));
+  }
+  double cst_1_num = 3.9200000762939453;
+  double cst_2_num = -3.9200000762939453;
+  double cst_3_num = 0.053443748503923416;
+  double cst_4_num = 7.5517015457153320;
+  double cst_5_num = 101.62808990478516;
+  double cst_6_num = 1393.8061523437500;
+  double cst_7_num = 5063.7915039062500;
+  double cst_8_num = 29639.384765625000;
+  double cst_9_num = 31.212858200073242;
+  double cst_10_num = 398.56964111328125;
+  double cst_11_num = 3023.1247558593750;
+  double cst_12_num = 13243.366210937500;
+  double cst_13_num = 26267.224609375000;
+
+  auto cst_1 = make_const(Float(BIT32), cst_1_num);
+  auto cst_2 = make_const(Float(BIT32), cst_2_num);
+  auto cst_3 = make_const(Float(BIT32), cst_3_num);
+  auto cst_4 = make_const(Float(BIT32), cst_4_num);
+  auto cst_5 = make_const(Float(BIT32), cst_5_num);
+  auto cst_6 = make_const(Float(BIT32), cst_6_num);
+  auto cst_7 = make_const(Float(BIT32), cst_7_num);
+  auto cst_8 = make_const(Float(BIT32), cst_8_num);
+  auto cst_9 = make_const(Float(BIT32), cst_9_num);
+  auto cst_10 = make_const(Float(BIT32), cst_10_num);
+  auto cst_11 = make_const(Float(BIT32), cst_11_num);
+  auto cst_12 = make_const(Float(BIT32), cst_12_num);
+  auto cst_13 = make_const(Float(BIT32), cst_13_num);
+
+  input_x = topi::minimum(input_x, cst_1);
+  input_x = topi::maximum(input_x, cst_2);
+  auto x_pow = topi::multiply(input_x, input_x);
+
+  auto mul_add_1 = topi::multiply(x_pow, cst_3);
+  mul_add_1 = topi::add(mul_add_1, cst_4);
+  mul_add_1 = topi::multiply(mul_add_1, x_pow);
+  mul_add_1 = topi::add(mul_add_1, cst_5);
+  mul_add_1 = topi::multiply(mul_add_1, x_pow);
+  mul_add_1 = topi::add(mul_add_1, cst_6);
+  mul_add_1 = topi::multiply(mul_add_1, x_pow);
+  mul_add_1 = topi::add(mul_add_1, cst_7);
+  mul_add_1 = topi::multiply(mul_add_1, x_pow);
+  mul_add_1 = topi::add(mul_add_1, cst_8);
+
+  mul_add_1 = topi::multiply(mul_add_1, input_x);
+
+  auto mul_add_2 = topi::add(x_pow, cst_9);
+  mul_add_2 = topi::multiply(mul_add_2, x_pow);
+  mul_add_2 = topi::add(mul_add_2, cst_10);
+  mul_add_2 = topi::multiply(mul_add_2, x_pow);
+  mul_add_2 = topi::add(mul_add_2, cst_11);
+  mul_add_2 = topi::multiply(mul_add_2, x_pow);
+  mul_add_2 = topi::add(mul_add_2, cst_12);
+  mul_add_2 = topi::multiply(mul_add_2, x_pow);
+  mul_add_2 = topi::add(mul_add_2, cst_13);
+
+  mul_add_1 = topi::divide(mul_add_1, mul_add_2);
+  if (dtype == Float(BIT16)) {
+    mul_add_1 = topi::cast(mul_add_1, dtype);
+  }
+  *rv = mul_add_1;
+});
+
+TVM_REGISTER_GLOBAL("Gelu").set_body([](TVMArgs args, TVMRetValue *rv) {
+  auto inputs = args[0].operator Array<NodeRef>();
+  CHECK_EQ(inputs.size(), ONE);
+  Tensor input_x = Downcast<Tensor>(inputs[0]);
+
+  auto dtype = input_x->dtype;
+  if (dtype == Float(BIT16)) {
+    input_x = topi::cast(input_x, Float(BIT32));
+  }
+  double cst_1_num = 0.044714998453855515;
+  double cst_2_num = -1.5957690477371216;
+  double cst_3_num = 1.0;
+
+  auto cst_1 = make_const(Float(BIT32), cst_1_num);
+  auto cst_2 = make_const(Float(BIT32), cst_2_num);
+  auto cst_3 = make_const(Float(BIT32), cst_3_num);
+
+  auto res = topi::multiply(input_x, input_x);
+  res = topi::multiply(res, input_x);
+  res = topi::multiply(res, cst_1);
+  res = topi::add(input_x, res);
+  res = topi::multiply(res, cst_2);
+  res = topi::exp(res);
+  res = topi::add(res, cst_3);
+  res = topi::divide(input_x, res);
+
+  if (dtype == Float(BIT16)) {
+    res = topi::cast(res, dtype);
+  }
+  *rv = res;
+});
+
+TVM_REGISTER_GLOBAL("StridedSliceV2").set_body([](TVMArgs args, TVMRetValue *rv) {
+  auto inputs = args[0].operator Array<NodeRef>();
+  auto attrs = args[1].operator OpAttr();
+  auto input_x = Downcast<Tensor>(inputs[0]);
+  CHECK(attrs.count("begin"));
+  CHECK(attrs.count("end"));
+  CHECK(attrs.count("strides"));
+  CHECK(attrs.count("axes"));
+  auto begin = ArrayOrInt(attrs["begin"]);
+  auto end = ArrayOrInt(attrs["end"]);
+  auto axes = ArrayOrInt(attrs["axes"]);
+  auto strides = ArrayOrInt(attrs["strides"]);
+  *rv = topi::strided_slice_v2(input_x, begin, end, axes, strides);
 });
 
 }  // namespace akg

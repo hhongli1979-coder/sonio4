@@ -36,6 +36,7 @@
 #include <tvm/node/serialization.h>
 #include <tvm/attrs.h>
 
+#include <iomanip>
 #include <string>
 #include <map>
 
@@ -182,7 +183,7 @@ class JSONAttrGetter : public AttrVisitor {
   JSONAttrGetter(std::string tvm_version):AttrVisitor(tvm_version){}
   void Visit(const char* key, double* value) final {
     std::stringstream ss;
-    ss << *value;
+    ss << std::setprecision(17) << *value;
     node_->attrs[key] = ss.str();
   }
   void Visit(const char* key, int64_t* value) final {
