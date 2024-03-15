@@ -872,7 +872,8 @@ def _build_to_module_ascend_lib(desc_s_in, kernel_name, repository=None):
             head_size = int(kv.split("_")[2])
 
             tiling_info = {"num_tokens": num_tokens, "num_heads": num_heads, "head_size": head_size, 
-                           "kernel_name": "ReshapeAndCache"}
+                           "op_type": "ReshapeAndCache"}
+        tiling_info["use_repo"] = 0
         if  repository is not None:
             repo_attr = get_attr_from_dict([compute, shape, dtype, 'metadata', 'attrs', 'dim'], repository, {})
             if len(repo_attr) > 0:
