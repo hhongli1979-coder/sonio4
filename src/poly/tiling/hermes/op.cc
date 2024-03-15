@@ -83,6 +83,8 @@ const std::vector<std::tuple<Op::OpType, std::string, std::string>> Op::ops_{
   std::tuple<Op::OpType, std::string, std::string>{Op::OpType::Orig, "Orig", "orig"},
   std::tuple<Op::OpType, std::string, std::string>{Op::OpType::With, "With", "with"},
   std::tuple<Op::OpType, std::string, std::string>{Op::OpType::Assignment, "Assignment", ""},
+  std::tuple<Op::OpType, std::string, std::string>{Op::OpType::ExpandDims, "ExpandDims", "expanddims"},
+  std::tuple<Op::OpType, std::string, std::string>{Op::OpType::Squeeze, "Squeeze", "squeeze"}
 };
 
 Op::Op() : op_type_{Op::OpType::Assignment} {}
@@ -296,6 +298,8 @@ Op::OpCategory Op::Category() const {
       return Op::OpCategory::Transpose;
 
     case Op::OpType::Reshape:
+    case Op::OpType::Squeeze:
+    case Op::OpType::ExpandDims:
     case Op::OpType::FourToFiveNCHW:
       return Op::OpCategory::Reshape;
 
