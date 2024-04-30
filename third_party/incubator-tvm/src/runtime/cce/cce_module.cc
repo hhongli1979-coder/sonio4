@@ -208,17 +208,6 @@ class CceWrappedFunc {
       akg::RecordCore(blockDim, true);
     }
 
-#ifdef USE_CCE_PROFILING    
-    uint32_t stream_id;
-    uint32_t task_id;
-    auto rt_ret = rtGetTaskIdAndStreamID(&task_id, &stream_id);
-    if (rt_ret != ACL_SUCCESS) {
-      LOG(FATAL) << "Profiling get task_id stream_id failed";
-    }
-    auto label = std::to_string(stream_id) + "_" + std::to_string(task_id);
-    ProfileMgr::GetInstance().SetKernelLabel(label);
-#endif
-
     delete[] raw_args;
     if (result != ACL_SUCCESS) {
       const char* msg{nullptr};

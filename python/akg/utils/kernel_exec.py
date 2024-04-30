@@ -43,8 +43,6 @@ from akg.utils import custom_tiling as ct_util
 from akg.utils import validation_check as vc_util
 from akg.utils.dsl_create import TensorUtils
 from akg.utils.util import parse_kwargs
-from akg.backend.parsing_profiling_data import HWTSLogParser, max_time_consume
-from akg.backend.parsing_profiling_data import validate_and_normalize_path
 from akg.backend import aic_model
 from .ascend_profilier.cann_file_parser import CANNFileParser
 from .ascend_profilier.op_summary_parser import OpSummaryParser
@@ -80,6 +78,49 @@ class ReturnType(IntEnum):
     FEAT = 1
     MOD = 2
     MOD_AND_FEAT = 3
+
+def validate_and_normalize_path(
+        path,
+        check_absolute_path=False,
+        allow_parent_dir=True,
+):
+    """
+    Validates path and returns its normalized form.
+
+    If path has a valid scheme, treat path as url, otherwise consider path a
+    unix local path.
+
+    Note:
+        File scheme (rfc8089) is currently not supported.
+
+    Args:
+        path (str): Path to be normalized.
+        check_absolute_path (bool): Whether check path scheme is supported.
+        allow_parent_dir (bool): Whether allow parent dir in path.
+
+    Returns:
+        str, normalized path.
+    """
+    if not path:
+        raise RuntimeError("The path is invalid!")
+
+    path_str = str(path)
+    if not allow_parent_dir:
+        path_components = path_str.split("/")
+        if ".." in path_components:
+            raise RuntimeError("The parent path is not allowed!")
+
+    # path does not have valid schema, treat it as unix local path.
+    if check_absolute_path:
+        if not path_str.startswith("/"):
+            raise RuntimeError("The path is invalid!")
+    try:
+        # most unix systems allow
+        normalized_path = os.path.realpath(path)
+    except ValueError:
+        raise RuntimeError("The path is invalid!")
+
+    return normalized_path
 
 
 def debug_mode(debug_flag):
@@ -182,16 +223,10 @@ def profiling_mode_run(kernel_name, args, outputs, tuning, device_id, arch=None)
         tuning: tuning model.
         device_id: device_id on device.
     """
-    akg.tvm.get_global_func("ascend_start_profiling")(kernel_name)
-    time_before_launch = time.time()
+    akg.tvm.get_global_func("ascend_start_profiling")(device_id)
     output_data = ascend_run(kernel_name, args, outputs, device_id)
     akg.tvm.get_global_func("ascend_stop_profiling")()
-    cycle = 0
-    if arch is not None and "910B" in arch:
-        # for ascend910B profiling
-        cycle = profiling_analyse_910B(time_before_launch)
-    else:
-        cycle = profiling_analyse(device_id, time_before_launch)
+    cycle = profiling_analyse(arch)
     logging.info('=====Task Duration(us)==============================')
     if cycle != PROF_ERROR_CODE:
         logging.info(cycle)
@@ -201,96 +236,16 @@ def profiling_mode_run(kernel_name, args, outputs, tuning, device_id, arch=None)
     logging.info('=====Task Duration(us)==============================')
     return output_data, {'run_time': cycle}
 
-def  profiling_analyse_910B(time_before_launch):
+def  profiling_analyse(arch):
     public_path = os.getenv('PROFILING_DIR')
     if public_path is None:
         raise RuntimeError("Environment PROFILING_DIR not set!")
     public_path = validate_and_normalize_path(public_path)
     CANNFileParser(public_path).export_cann_profiling()
-    cann_file_parser = OpSummaryParser(public_path)
-    profiler_file = cann_file_parser._profiler_path
-    logging.debug("prof file is: %s", os.path.basename(profiler_file))
-    file_create_time = os.path.getctime(profiler_file)
-    if file_create_time < time_before_launch:
-        raise RuntimeError("The PROF file is too old")
+    cann_file_parser = OpSummaryParser(public_path, arch)
     datas:dict = cann_file_parser.generate_op_summary_data()
-    task_duration = float(datas.get(OpSummaryHeaders.TASK_DURATION,max_time_consume))
-    # # aic_total_cycles means ai core cycle
-    # # aiv_total_cycles means ai vector cycle
-    # aiv_total_cycle = int(datas.get(OpSummaryHeaders.AIV_TOTAL_CYCLES,max_time_consume))
-    # aic_total_cycle = int(datas.get(OpSummaryHeaders.AIC_TOTAL_CYCLES,max_time_consume))
-    # return aiv_total_cycle+aic_total_cycle
+    task_duration = float(datas.get(OpSummaryHeaders.TASK_DURATION, PROF_ERROR_CODE))
     return task_duration
-
-def profiling_analyse(device_id, time_before_launch):
-    """analyse profiling."""
-
-    def exec_cmds_with_pipe(cmd_list):
-        cmd_num = len(cmd_list)
-        if cmd_num <= 1:
-            raise RuntimeError("length of cmd_list should be greater than 1.")
-        ps = []
-        for i, cmd in enumerate(cmd_list):
-            if i == 0:
-                p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
-            else:
-                p = subprocess.Popen(cmd, stdin=ps[-1].stdout, stdout=subprocess.PIPE)
-            ps.append(p)
-
-        # Popen.communicate() will 1. read data and wait for process to terminate
-        #                          2. returns a tuple(stdout, stderr)
-        return ps[-1].communicate()[0]
-
-    if not isinstance(device_id, int):
-        raise TypeError("device_id must be an integer.")
-
-    try:
-        public_path = os.getenv('PROFILING_DIR')
-        if public_path is None:
-            raise RuntimeError("Environment PROFILING_DIR not set!")
-
-        public_path = validate_and_normalize_path(public_path)
-        cmd_list = [
-            ["find", public_path, "-iname", "*.log.%d" % device_id, "-printf", "'%T+\t%p\n'"],
-            ["grep", "PROF"],
-            ["sort", "-r"],
-            ["head", "-n10"],
-            ["awk", "{print $2}"],
-            ["head", "-n1"],
-        ]
-        for _ in range(200):
-            stdout_data = exec_cmds_with_pipe(cmd_list)
-            if not isinstance(stdout_data, bytes) or stdout_data.decode('utf8').strip() == '':
-                time.sleep(1)
-            else:
-                break
-        try:
-            tmp_path = stdout_data.decode('utf8').strip().split('/')
-            device_file = tmp_path[-2]
-            prof_file = tmp_path[-3]
-        except BaseException:
-            logging.warning("failed to decode profiling result")
-            return PROF_ERROR_CODE
-        logging.debug("prof file is: %s", prof_file)
-
-        file_abs_path = public_path + "/" + prof_file + "/" + device_file
-        file_create_time = os.path.getctime(file_abs_path)
-
-        if file_create_time < time_before_launch:
-            raise RuntimeError("The PROF file is too old")
-
-        count = 0
-        while count < 5:
-            try:
-                hwtslog_parser = HWTSLogParser(file_abs_path)
-                return hwtslog_parser.execute()
-            except BaseException:
-                time.sleep(1)
-                count += 1
-    except SyntaxError as e:
-        logging.error(e)
-        return PROF_ERROR_CODE
-
 
 def get_launch_args(arg_list, outputs):
     launch_args = []

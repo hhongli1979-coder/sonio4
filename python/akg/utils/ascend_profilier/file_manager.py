@@ -54,3 +54,33 @@ class FileManager:
             except Exception:
                 print(f"[WARNING] [{os.getpid()}] profiler.py: Can't remove the directory: {path}")
 
+    @classmethod
+    def update_csv_file(cls, file_path: str, check_func: any):
+        if not os.path.isfile(file_path):
+            return
+        file_size = os.path.getsize(file_path)
+        if file_size <= 0:
+            return
+        if file_size > MAX_CSV_SIZE:
+            warn(f"The file size exceeds the preset value {MAX_CSV_SIZE / 1024 / 1024}MB, "
+                 f"please check the file: {file_path}")
+            return
+
+        try:
+            csv_header = []
+            result_data = []
+            with open(file_path, newline="") as csv_file:
+                csv_reader = csv.DictReader(csv_file)
+                csv_header = csv_reader.fieldnames
+                for row in csv_reader:
+                    if check_func(row):
+                        result_data.append(row)
+
+            with os.fdopen(os.open(file_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as csv_file:
+                csv_writer = csv.DictWriter(csv_file, fieldnames=csv_header)
+                csv_writer.writeheader()
+                for item in result_data:
+                    csv_writer.writerow(item)
+        except Exception:
+            raise RuntimeError(f"Failed to read the file: {file_path}")
+
