@@ -992,8 +992,18 @@ void GetLeftRightIndices(const Array<Var> &indices, const Array<IterVar> &reduce
   }
 }
 
-// only support fractal_zN: [ko mo mi ki] * [no ko ki ni] = [no mo mi ni]
-void AicoreCubeMatMul(const TVMArgs &args, TVMRetValue *rv) {
+void InputTypeCheck(const Tensor &input, const std::string &name, int aicore_version = 1) {
+  if (aicore_version == 1) {
+    TypeChecker(input, name, Float(BIT16));
+  } else {
+    std::vector<air::DataType> input_type = {Float(BIT16), Float(BIT32)};
+    if (std::find(input_type.begin(), input_type.end(), input->dtype) == input_type.end()) {
+      LOG(FATAL) << "dtype of " << name << " is not supported";
+    }
+  }
+}
+
+void InputsCheck(const TVMArgs &args, int aicore_version = 1) {
   CHECK_GE(args.size(), TWO);
   auto attrs = args[1].operator OpAttr();
   CHECK(attrs.count("transpose_a"));
@@ -1007,8 +1017,17 @@ void AicoreCubeMatMul(const TVMArgs &args, TVMRetValue *rv) {
   CHECK(inputs[1]->IsInstance<TensorNode>());
   auto left_matrix = Downcast<Tensor>(inputs[0]);
   auto right_matrix = Downcast<Tensor>(inputs[1]);
-  TypeChecker(left_matrix, "left_matrix", Float(BIT16));
-  TypeChecker(right_matrix, "right_matrix", Float(BIT16));
+  InputTypeCheck(left_matrix, "left_matrix", aicore_version);
+  InputTypeCheck(right_matrix, "right_matrix", aicore_version);
+}
+
+// only support fractal_zN: [ko mo mi ki] * [no ko ki ni] = [no mo mi ni]
+void AicoreCubeMatMul(const TVMArgs &args, TVMRetValue *rv, int aicore_version = 1) {
+  InputsCheck(args, aicore_version);
+  auto attrs = args[1].operator OpAttr();
+  auto inputs = args[0].operator Array<NodeRef>();
+  auto left_matrix = Downcast<Tensor>(inputs[0]);
+  auto right_matrix = Downcast<Tensor>(inputs[1]);
   bool transpose_a = static_cast<bool>(ir::GetInt32Const(Downcast<Expr>(attrs["transpose_a"])));
   bool transpose_b = static_cast<bool>(ir::GetInt32Const(Downcast<Expr>(attrs["transpose_b"])));
   Array<Expr> output_shape;
@@ -1029,20 +1048,27 @@ void AicoreCubeMatMul(const TVMArgs &args, TVMRetValue *rv) {
     SetComputeAttrszN(left_matrix, right_matrix, transpose_a, transpose_b, output_shape, k, inputs, attrs);
   // compute matmul(a,b)
   auto c_tensor = compute(output_shape, fcompute, output_name, "matmul", com_attrs);
-  if (inputs.size() > TWO) {
-    auto bias = Downcast<Tensor>(inputs[2]);
-    if (bias->dtype == Float(BIT16)) {
-      bias = topi::cast(bias, Float(BIT32));
-    } else {
-      TypeChecker(bias, "bias", Float(BIT32));
-    }
-    c_tensor = topi::add(c_tensor, bias);
-  }
   auto dst_type = GetString(attrs["dst_type"]);
-  if (dst_type == "float16") {
-    c_tensor = topi::cast(c_tensor, Float(BIT16));
+  if (aicore_version == 1) {
+    if (inputs.size() > TWO) {
+      auto bias = Downcast<Tensor>(inputs[2]);
+      if (bias->dtype == Float(BIT16)) {
+        bias = topi::cast(bias, Float(BIT32));
+      } else {
+        TypeChecker(bias, "bias", Float(BIT32));
+      }
+      c_tensor = topi::add(c_tensor, bias);
+    }
+    if (dst_type == "float16") {
+      c_tensor = topi::cast(c_tensor, Float(BIT16));
+    } else {
+      TypeChecker(c_tensor, "dst_type", Float(BIT32));
+    }
   } else {
-    TypeChecker(c_tensor, "dst_type", Float(BIT32));
+    if (dst_type != "float32") {
+      auto bit_num = std::stoi(dst_type.substr(dst_type.size() - 2));
+      c_tensor = topi::cast(c_tensor, Float(bit_num));
+    }
   }
   *rv = c_tensor;
 }
@@ -1151,7 +1177,7 @@ void AicoreVectorMatMul(const TVMArgs &args, TVMRetValue *rv) {
   *rv = c_tensor;
 }
 
-TVM_REGISTER_GLOBAL("AicoreBatchMatMul").set_body([](TVMArgs args, TVMRetValue *rv) {
+void AicoreBatchMatMul(const TVMArgs &args, TVMRetValue *rv, int aicore_version = 1) {
   CHECK_GE(args.size(), TWO);
   auto attrs = args[1].operator OpAttr();
   CHECK(attrs.count("left_format"));
@@ -1167,12 +1193,20 @@ TVM_REGISTER_GLOBAL("AicoreBatchMatMul").set_body([](TVMArgs args, TVMRetValue *
   };
 
   if (left_format == "FRACTAL_NZ" && right_format == "FRACTAL_NZ") {
-    return AicoreCubeMatMul(args, rv);
+    return AicoreCubeMatMul(args, rv, aicore_version);
   } else if (is_default_format(left_format) && is_default_format(right_format)) {
     return AicoreVectorMatMul(args, rv);
   } else {
     LOG(FATAL) << "format of " << left_format << "*" << right_format << " is not supported";
   }
+}
+
+TVM_REGISTER_GLOBAL("AicoreV1BatchMatMul").set_body([](TVMArgs args, TVMRetValue *rv) {
+  AicoreBatchMatMul(args, rv, 1); 
+});
+
+TVM_REGISTER_GLOBAL("AicoreV2BatchMatMul").set_body([](TVMArgs args, TVMRetValue *rv) {
+  AicoreBatchMatMul(args, rv, 2); 
 });
 
 #ifdef ENABLE_GENERAL_TOT

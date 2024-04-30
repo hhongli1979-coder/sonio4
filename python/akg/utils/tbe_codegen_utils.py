@@ -34,12 +34,15 @@ def set_workspace_for_json(json_path, workspace_dict):
     write_code(js_info, json_path)
 
 
-def copy_to_akg_kernel_meta(kernel_name, postfixs, workspace_dict=None):
+def copy_to_akg_kernel_meta(kernel_name, postfixs, workspace_dict=None, use_tbe_excute_file = False):
     source = os.path.realpath(os.getenv('MS_COMPILER_CACHE_PATH', './'))
     import shutil
     target_dir = get_kernel_meta_path()
     target = target_dir + kernel_name
-    source = source + "/" + "kernel_meta/" + kernel_name
+    if use_tbe_excute_file:
+        source = source + "/" + "tbe_kernel_meta/" + kernel_name
+    else:
+        source = source + "/" + "kernel_meta/" + kernel_name
     if source == target:
         return True
     create_directory(target_dir)

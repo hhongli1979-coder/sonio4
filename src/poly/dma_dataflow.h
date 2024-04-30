@@ -176,7 +176,7 @@ class DataFlow {
 };
 
 void DispatchDataFlow(STMT_OP_TYPE op_type, const isl::id &stmt_id, const StmtOpInfo &stmt_op, StmtIdHashMap &read_map,
-                      StmtIdHashMap &write_map);
+                      StmtIdHashMap &write_map, const int aicore_version = 1);
 void FusionAnalysis();
 
 void UpdateMemType(std::string stmt_id, MemType type);

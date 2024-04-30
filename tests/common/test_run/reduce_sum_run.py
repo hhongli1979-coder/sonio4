@@ -40,7 +40,7 @@ def compute_blockdim(shape):
 def reduce_sum_run(shape, reduce_axis, keepdims, dtype, attrs):
     if attrs is None:
         attrs = {}
-    if attrs.get("is_tbe_codegen") and not attrs.get("enable_atomic_add", False):
+    if attrs.get("enable_tbe_codegen") and not attrs.get("enable_atomic_add", False):
         attrs["keep_trivial_loop"] = 1
     if 'tuning' in attrs.keys():
         t = attrs.get("tuning", False)
@@ -92,7 +92,7 @@ def gen_data(dtype, keepdims, reduce_axis, shape, use_bisect=True):
 def sum_compile(shape, reduce_axis, keepdims, dtype, attrs, kernel_name="sum", tuning=False):
     if attrs is None:
         attrs = {}
-    if attrs.get("is_tbe_codegen") and not attrs.get("enable_atomic_add", False):
+    if attrs.get("enable_tbe_codegen") and not attrs.get("enable_atomic_add", False):
         attrs["keep_trivial_loop"] = 1
     op_attrs = [reduce_axis, keepdims]
     if attrs is not None and attrs.get("dynamic"):

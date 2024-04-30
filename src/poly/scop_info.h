@@ -439,6 +439,8 @@ class UserConfig {
 
   bool GetFrontendLower() { return frontend_lower_; }
 
+  int GetAicoreVersion() { return aicore_version_; }
+
   bool GetEnableAtomicAdd() { return enable_atomic_add_; }
 
   bool GetEnableAkgReduceLib() { return enable_akg_reduce_lib_; }
@@ -541,7 +543,8 @@ class UserConfig {
     ParseBoolAttr(attrs, "pragma_outerband_need_split", &outer_band_need_split_);
 
     // AKG_TBE
-    ParseBoolAttr(attrs, "is_tbe_codegen", &frontend_lower_);
+    ParseBoolAttr(attrs, "enable_tbe_codegen", &frontend_lower_);
+    ParseIntAttr(attrs, "aicore_version", &aicore_version_);
 
     // Mind-trick pass
     ParseIntAttr(attrs, "constrain_schedule_verbosity", &constrain_schedule_verbosity_);
@@ -757,6 +760,7 @@ class UserConfig {
   bool enable_atomic_add_{false};
   bool use_new_space_{false};
   bool frontend_lower_{false};
+  int aicore_version_{1};
 
   // tensor_core config
   bool enable_matmul_{false};
