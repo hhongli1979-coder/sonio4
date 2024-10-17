@@ -447,6 +447,7 @@ struct ConvertMindSporeToTosaPass : public ConvertMindSporeToTosaBase<ConvertMin
 
     target.addLegalDialect<tosa::TosaDialect>();
     target.addIllegalDialect<mindspore::MindSporeDialect>();
+    target.addLegalOp<mindspore::AccMulOp>();
     target.addLegalOp<mindspore::ReshapeOp>();
     target.addLegalOp<mindspore::AssignOp>();
     target.addLegalOp<mindspore::AddNOp>();

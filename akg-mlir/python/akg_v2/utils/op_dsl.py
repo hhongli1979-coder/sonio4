@@ -219,6 +219,9 @@ def reduce_str(inputs, output, attr, op_type):
              output[0]['tensor_name'], output[0]['tensor_name'], output[0]['shape'])
     return s
 
+def accmul_str(inputs, output, attr):
+    s="%s=np.multiply(np.multiply(%s,%s),%s)"% ( output[0]['tensor_name'], get_input(inputs[0][0]),get_input(inputs[1][0]),get_input(inputs[2][0]))
+    return s
 
 def cast_str(inputs, output, attr):
     """gen cast string"""
@@ -754,6 +757,7 @@ def global_pool2d_str(inputs, output, attr):
 def get_op_dsl():
     op_dsl = {
         "Custom": lambda inputs, output, attr: custom_str(inputs, output, attr),
+        "AccMul": lambda inputs, output, attr: accmul_str(inputs, output, attr),
         "ReduceSum": lambda inputs, output, attr: reduce_str(inputs, output, attr, "sum"),
         "ReduceMax": lambda inputs, output, attr: reduce_str(inputs, output, attr, "max"),
         "ReduceMin": lambda inputs, output, attr: reduce_str(inputs, output, attr, "min"),

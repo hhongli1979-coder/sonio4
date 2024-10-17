@@ -142,7 +142,12 @@ static Value createLinalgBodyCalculationForElementwiseOp(Operation *op, ValueRan
   if (auto val = createMathOps(op, args, resultTypes, rewriter)) {
     return val;
   }
-
+  // mindspore::AccMulOp
+  if (isa<mindspore::AccMulOp>(op) && elementTy.isa<FloatType>()) {
+    auto mulOp1 = rewriter.create<mlir::arith::MulFOp>(loc, resultTypes, args[0], args[1]);
+    auto mulOp2 = rewriter.create<mlir::arith::MulFOp>(loc, resultTypes, mulOp1, args[2]);
+    return mulOp2;
+  }
   // mindspore::DivOp
   if (isa<mindspore::DivOp>(op)) {
     if (elementTy.isa<IntegerType>()) {
@@ -1155,6 +1160,7 @@ void mlir::populateLowerMindSporeToLinalgPattern(RewritePatternSet &patterns) {
   (void)patterns.add<
     MindSporePointwiseConverter<mindspore::SinOp>,
     MindSporePointwiseConverter<mindspore::CosOp>,
+    MindSporePointwiseConverter<mindspore::AccMulOp>,
     MindSporePointwiseConverter<mindspore::DivOp>,
     MindSporePointwiseConverter<mindspore::AcosOp>,
     MindSporePointwiseConverter<mindspore::AcoshOp>,
