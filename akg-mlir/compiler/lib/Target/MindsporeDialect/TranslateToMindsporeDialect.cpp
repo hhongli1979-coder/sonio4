@@ -454,6 +454,7 @@ void MindBuilder::initMindOpFactory() {
   this->mindOpFactory["Atan2"] = &MindBuilder::convertBinaryOp<mindspore::Atan2Op>;
 
   this->mindOpFactory["Select"] = &MindBuilder::convertTernaryOp<mindspore::SelectOp>;
+  this->mindOpFactory["AccMul"] = &MindBuilder::convertTernaryOp<mindspore::AccMulOp>;
 
   this->mindOpFactory["ReduceMax"] = &MindBuilder::convertReduceOp<mindspore::ReduceMaxOp>;
   this->mindOpFactory["ReduceMin"] = &MindBuilder::convertReduceOp<mindspore::ReduceMinOp>;

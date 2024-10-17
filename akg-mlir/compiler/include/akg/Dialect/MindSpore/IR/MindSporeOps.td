@@ -2086,4 +2086,25 @@ def MindSpore_BatchMatMulOp : MindSpore_Op<"batchmatmul", [Pure]> {
   );
 }
 
+//===----------------------------------------------------------------------===//
+// MindSpore Operator: accmulop
+//===----------------------------------------------------------------------===//
+def MindSpore_AccMulOp : MindSpore_Op<"accmulop", [Pure]> {
+  let summary = "Result = Mul(Mul(Q, K), V)";
+
+  let description = [{
+      element-by-element matrixmul .
+  }];
+
+  let arguments = (ins
+    MindSpore_Tensor:$input_a,
+    MindSpore_Tensor:$input_b,
+    MindSpore_Tensor:$input_c
+
+  );
+
+  let results = (outs
+    MindSpore_Tensor:$output
+  );
+}
 #endif // AKG_DIALECT_MINDSPORE_IR_MINDSPORE_OPS
