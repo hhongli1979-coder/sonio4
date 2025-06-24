@@ -202,8 +202,9 @@ mkdir -pv "${OUTPUT_PATH}/akg"
 
 third_party_patch() {
   echo "Start patching to llvm."
-  local FILE=${AKG_DIR}/third-party/llvm_patch_7cbf1a2591520c2491aa35339f227775f4d3adf6.patch
-  if [ -f "$FILE" ]; then
+  local FILE_1=${AKG_DIR}/third-party/llvm_patch_7cbf1a2591520c2491aa35339f227775f4d3adf6.patch
+  local FILE_2=${AKG_DIR}/third-party/llvm_patch_add_sqrt.patch
+  if [ -f "$FILE_1" ] && [ -f "$FILE_2" ]; then
     cd ${PATH_TO_SOURCE_LLVM}
     local LLVM_CUR_COMMIT_ID=$(echo `git rev-parse HEAD`)
     if [[ "X${LLVM_CUR_COMMIT_ID}" != "X7cbf1a2591520c2491aa35339f227775f4d3adf6" ]]; then
@@ -216,7 +217,8 @@ third_party_patch() {
     fi
     git checkout .
     git clean -df
-    patch -p1 -i ${FILE}
+    patch -p1 -i ${FILE_1}
+    patch -p1 -i ${FILE_2}
     echo "Success patch to llvm!"
   fi
 }

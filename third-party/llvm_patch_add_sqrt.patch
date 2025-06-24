@@ -1,0 +1,69 @@
+From 1ddb00f5195908290d8ef82436d3fc696058c7cb Mon Sep 17 00:00:00 2001
+From: djh <dujinhang1@huawei.com>
+Date: Tue, 24 Jun 2025 11:11:37 +0800
+Subject: [PATCH] Add sqrt operation to UnaryFn
+
+---
+ mlir/include/mlir/Dialect/Linalg/IR/LinalgEnums.td           | 3 ++-
+ mlir/lib/Dialect/Linalg/IR/LinalgOps.cpp                     | 2 ++
+ mlir/python/mlir/dialects/linalg/opdsl/lang/comprehension.py | 1 +
+ mlir/python/mlir/dialects/linalg/opdsl/lang/emitter.py       | 5 +++++
+ 4 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/mlir/include/mlir/Dialect/Linalg/IR/LinalgEnums.td b/mlir/include/mlir/Dialect/Linalg/IR/LinalgEnums.td
+index 6d50cda97186..38b2b9ed6467 100644
+--- a/mlir/include/mlir/Dialect/Linalg/IR/LinalgEnums.td
++++ b/mlir/include/mlir/Dialect/Linalg/IR/LinalgEnums.td
+@@ -22,7 +22,8 @@ def UnaryFn : I32EnumAttr<"UnaryFn", "", [
+   I32EnumAttrCase<"abs", 2>,
+   I32EnumAttrCase<"ceil", 3>,
+   I32EnumAttrCase<"floor", 4>,
+-  I32EnumAttrCase<"negf", 5>
++  I32EnumAttrCase<"negf", 5>,
++  I32EnumAttrCase<"sqrt", 6>
+ ]> {
+   let genSpecializedAttr = 0;
+   let cppNamespace = "::mlir::linalg";
+diff --git a/mlir/lib/Dialect/Linalg/IR/LinalgOps.cpp b/mlir/lib/Dialect/Linalg/IR/LinalgOps.cpp
+index df1e3218e4ea..07dd8288e330 100644
+--- a/mlir/lib/Dialect/Linalg/IR/LinalgOps.cpp
++++ b/mlir/lib/Dialect/Linalg/IR/LinalgOps.cpp
+@@ -305,6 +305,8 @@ public:
+       return builder.create<math::FloorOp>(arg.getLoc(), arg);
+     case UnaryFn::negf:
+       return builder.create<arith::NegFOp>(arg.getLoc(), arg);
++    case UnaryFn::sqrt:
++      return builder.create<math::SqrtOp>(arg.getLoc(), arg);
+     }
+     llvm_unreachable("unsupported unary function");
+   }
+diff --git a/mlir/python/mlir/dialects/linalg/opdsl/lang/comprehension.py b/mlir/python/mlir/dialects/linalg/opdsl/lang/comprehension.py
+index 135f55ea516d..76eb4bb2e228 100644
+--- a/mlir/python/mlir/dialects/linalg/opdsl/lang/comprehension.py
++++ b/mlir/python/mlir/dialects/linalg/opdsl/lang/comprehension.py
+@@ -278,6 +278,7 @@ class UnaryFn:
+   ceil = UnaryFnType("ceil")
+   floor = UnaryFnType("floor")
+   negf = UnaryFnType("negf")
++  sqrt = UnaryFnType("sqrt")
+ 
+ 
+ class BinaryFnType:
+diff --git a/mlir/python/mlir/dialects/linalg/opdsl/lang/emitter.py b/mlir/python/mlir/dialects/linalg/opdsl/lang/emitter.py
+index b63cb40717ae..c3759888a45b 100644
+--- a/mlir/python/mlir/dialects/linalg/opdsl/lang/emitter.py
++++ b/mlir/python/mlir/dialects/linalg/opdsl/lang/emitter.py
+@@ -416,6 +416,11 @@ class _BodyBuilder:
+       return complex.NegOp(x).result
+     raise NotImplementedError("Unsupported 'negf' operand: {x}")
+ 
++  def _unary_sqrt(self, x: Value) -> Value:
++    if _is_floating_point_type(x.type):
++      return math.SqrtOp(x).result
++    raise NotImplementedError("Unsupported 'sqrt' operand: {x}")
++
+   def _binary_add(self, lhs: Value, rhs: Value) -> Value:
+     if _is_floating_point_type(lhs.type):
+       return arith.AddFOp(lhs, rhs).result
+-- 
+2.33.0
