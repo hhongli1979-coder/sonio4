@@ -192,25 +192,6 @@ def print_summary(results: Dict[str, Dict]) -> None:
         tokens_str = f"{info['tokens']:,}"
         chars_str = f"{info['chars']:,}"
         print(f"{file_path:<100} {tokens_str:>15} {chars_str:>15}")
-    
-    # if len(sorted_files) > 20:
-    #     print(f"... 还有 {len(sorted_files) - 20} 个文件")
-
-
-def save_results(results: Dict[str, Dict], output_file: str) -> None:
-    """保存结果到文件
-    
-    Args:
-        results: 分析结果
-        output_file: 输出文件路径
-    """
-    try:
-        import json
-        with open(output_file, 'w', encoding='utf-8') as f:
-            json.dump(results, f, ensure_ascii=False, indent=2)
-        logger.info(f"结果已保存到: {output_file}")
-    except Exception as e:
-        logger.error(f"保存结果时发生错误: {e}")
 
 
 def main():
@@ -224,17 +205,9 @@ def main():
     
     # 分析文件
     results = analyze_files(directory)
-    
-    if results:
-        # 打印摘要
-        print_summary(results)
-        
-        # 保存结果
-        output_file = "token_analysis_results.json"
-        save_results(results, output_file)
-    else:
-        logger.info("未找到任何文件或分析失败")
+    print_summary(results)
 
 
+# python tools/count_tokens_script.py python/ai_kernel_generator/resources
 if __name__ == "__main__":
     main() 
