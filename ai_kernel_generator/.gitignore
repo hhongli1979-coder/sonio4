@@ -12,6 +12,12 @@ bin-release/
 **/__pycache__
 .pytest_cache
 
+# Python package build artifacts
+*.egg-info/
+build/
+dist/
+*.egg
+
 # Executables
 *.swf
 *.air
