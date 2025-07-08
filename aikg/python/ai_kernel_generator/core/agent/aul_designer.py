@@ -27,17 +27,27 @@ from ai_kernel_generator.core.utils import ParsedCode, ActionType
 logger = logging.getLogger(__name__)
 
 
-def get_aul_base_doc() -> str:
+def get_aul_base_doc(impl_type: str) -> str:
     """加载AUL规范文档"""
     # 按顺序定义要加载的AUL文档文件
-    aul_doc_files = [
-        "aul_base.md",
-        "aul_rules.md",
-        "aul_npu.md",
-        # "aul_npu_special_op.md",
-        "aul_npu_templetes.md",
-        "aul_suggestions.md"
-    ]
+    if impl_type == "swft":
+        aul_doc_files = [
+            "aul_base.md",
+            "aul_rules.md",
+            "aul_npu.md",
+            "aul_npu_special_op.md",
+            "aul_npu_templetes.md",
+            "aul_suggestions.md"
+        ]
+    else:
+        # triton
+        aul_doc_files = [
+            "aul_base.md",
+            "aul_rules.md",
+            "aul_npu.md",
+            "aul_npu_templetes.md",
+            "aul_suggestions.md"
+        ]
 
     aul_docs_dir = Path(get_project_root()) / "resources" / "docs" / "aul_docs"
     combined_spec = ""
@@ -157,7 +167,7 @@ class AULDesigner(AgentBase):
         self.aul_base_doc = {
             "op_name": self.op_name,
             "task_desc": remove_copyright_from_text(self.task_desc),
-            "aul_spec": get_aul_base_doc(),
+            "aul_spec": get_aul_base_doc(self.impl_type),
             "supported_compute_api": "",
             "aul_tiling": self.load_doc("aul_docs/aul_tiling.md"),
             "hardware_info": self.get_hardware_doc(),
