@@ -128,6 +128,8 @@ class AgentBase(ABC):
             tuple: (生成内容, 格式化提示词, 推理内容)
         """
         formatted_prompt = prompt.format(**input)
+        print(formatted_prompt)
+        import pdb; pdb.set_trace()
         # self.count_tokens(formatted_prompt, model_name, self.agent_name) # 暂不开启token统计
         # 创建模型
         model = create_model(model_name)
