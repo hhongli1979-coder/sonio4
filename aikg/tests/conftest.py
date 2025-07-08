@@ -30,10 +30,10 @@ def pytest_configure(config):
         '3': logging.ERROR
     }
     log_level = level_map.get(glog_level, logging.INFO)
-    
+
     # 设置根日志记录器的级别
     logging.getLogger().setLevel(log_level)
-    
+
     # 更安全的方式：检查并设置pytest的日志配置
     level_name = logging.getLevelName(log_level)
     if hasattr(config, 'option'):
@@ -41,7 +41,7 @@ def pytest_configure(config):
             config.option.log_cli_level = level_name
         if hasattr(config.option, 'log_level'):
             config.option.log_level = level_name
-    
+
     print(f"pytest配置: 根据环境变量AIKG_LOG_LEVEL={glog_level}设置日志级别为{level_name}")
     print(f"DEBUG: 根日志记录器级别: {logging.getLogger().level}")
 
@@ -55,4 +55,4 @@ def manage_test_dir():
     original_dir = os.getcwd()
     yield
     # 测试结束后恢复到初始目录
-    os.chdir(original_dir) 
+    os.chdir(original_dir)

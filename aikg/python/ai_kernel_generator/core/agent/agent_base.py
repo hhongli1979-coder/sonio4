@@ -38,28 +38,29 @@ class AgentBase(ABC):
     @staticmethod
     def count_tokens(text: str, model_name: str, agent_name: str) -> None:
         """使用tiktoken准确计算字符串的token数量并打印日志
-        
+
         Args:
             text: 要统计的文本
             model_name: 模型名称，用于日志打印
             agent_name: 代理名称，用于日志打印
-            
+
         """
         if not text:
             logger.debug(f"LLM Start:  [status] %s -- [model] %s -- [token_count] %s", agent_name, model_name, 0)
             return
-            
+
         try:
             import tiktoken
         except ImportError:
             return
-        
+
         try:
             encoding = tiktoken.get_encoding("cl100k_base")
             tokens = encoding.encode(text)
             token_count = len(tokens)
-            logger.debug(f"LLM Start:  [status] %s -- [model] %s -- [token_count] %s", agent_name, model_name, token_count)
-            
+            logger.debug(f"LLM Start:  [status] %s -- [model] %s -- [token_count] %s",
+                         agent_name, model_name, token_count)
+
         except Exception as e:
             return
 

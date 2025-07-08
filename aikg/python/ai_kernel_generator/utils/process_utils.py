@@ -35,10 +35,10 @@ def run_command(cmd_list, cmd_msg="untitled_command", env=None):
             text=True,
             bufsize=0,  # 改为无缓冲
             env=env)
-        
+
         # 直接使用communicate获取完整输出，确保不丢失错误信息
         stdout, stderr = process.communicate()
-        
+
         # 处理和显示输出
         if stdout:
             for line in stdout.splitlines(True):
@@ -50,14 +50,14 @@ def run_command(cmd_list, cmd_msg="untitled_command", env=None):
         returncode = process.returncode
         result = (returncode == 0)
         cmd_desc = f"'{cmd_msg}'" if cmd_msg else "Untitled"
-        
+
         if result:
             logger.info(f"{cmd_desc} executed successfully.")
         else:
             logger.error(f"{cmd_desc} failed with return code {returncode}.")
             if stderr:
                 logger.error(f"Error output: {stderr.strip()}")
-                
+
         return (result, stderr or "")
 
     except Exception as e:
