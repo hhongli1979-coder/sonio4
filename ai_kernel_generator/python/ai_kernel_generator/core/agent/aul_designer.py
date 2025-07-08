@@ -34,7 +34,7 @@ def get_aul_base_doc() -> str:
         "aul_base.md",
         "aul_rules.md",
         "aul_npu.md",
-        "aul_npu_special_op.md",
+        # "aul_npu_special_op.md",
         "aul_npu_templetes.md",
         "aul_suggestions.md"
     ]
