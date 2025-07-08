@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Tuple
 
 from ai_kernel_generator.core.agent.agent_base import AgentBase
-from ai_kernel_generator.utils.common_utils import ParserFactory
+from ai_kernel_generator.utils.common_utils import ParserFactory, remove_copyright_from_text
 from ai_kernel_generator.utils.markdown_utils import extract_function_details
 from ai_kernel_generator import get_project_root
 from ai_kernel_generator.core.utils import ParsedCode, ActionType
@@ -34,7 +34,7 @@ def get_aul_base_doc() -> str:
         "aul_base.md",
         "aul_rules.md",
         "aul_npu.md",
-        "aul_npu_special_op.md",
+        # "aul_npu_special_op.md",
         "aul_npu_templetes.md",
         "aul_suggestions.md"
     ]
@@ -156,7 +156,7 @@ class AULDesigner(AgentBase):
         # 准备基础文档数据
         self.aul_base_doc = {
             "op_name": self.op_name,
-            "task_desc": self.task_desc,
+            "task_desc": remove_copyright_from_text(self.task_desc),
             "aul_spec": get_aul_base_doc(),
             "supported_compute_api": "",
             "aul_tiling": self.load_doc("aul_docs/aul_tiling.md"),
