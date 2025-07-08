@@ -18,8 +18,9 @@
 - 确保正确导入 `import torch`、`import triton`、`import triton.language as tl`
 - 确保内核函数使用 `@triton.jit` 装饰器
 
-## Triton 特定限制检查
-- 不要使用 `break/return` 等 Triton 不支持的控制流语句
+## Triton 特定限制检查（重点关注）
+- **绝对禁止使用 `return` 语句**：Triton 内核不支持早期返回，必须用 `mask` 处理边界
+- **绝对禁止使用 `break/continue` 语句**：Triton 不支持这些控制流语句
 - 不要使用链式布尔运算符（如 `a < b < c`），应拆分为前置布尔运算符
 - 不要使用 lambda 表达式，使用显式函数或内联计算
 - 不要对张量进行直接索引，使用 `tl.arange` 替代索引操作

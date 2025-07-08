@@ -55,12 +55,30 @@ Triton 的性能核心在于高效的内存访问。
 
 ## 4. 控制流
 
+### 重要约束
+- **绝对不能使用 `return` 语句**：Triton 内核不支持早期返回
+- **绝对不能使用 `break/continue` 语句**：这些控制流语句不受支持
+- **边界检查必须用 `mask`**：所有越界处理都通过 `mask` 参数实现
+
+### 支持的控制流
 - **静态条件**: Python 的 `if` 语句用于**编译时常量**判断，无运行时开销。
   - `if BLOCK_SIZE > 64:`
 - **动态条件**: `tl.where` 用于**张量**的条件判断，是 SIMD 友好的。
 - **循环**:
   - **Python `for` 循环**: Triton 会尽力优化。
   - **`tl.static_range(start, end)`**: 编译时展开循环，用于循环次数少且固定的情况。
+
+### 正确的边界处理模式
+```python
+# 错误：使用return
+if pid >= max_pids:
+    return  # 不支持！
+
+# 正确：使用mask
+offsets = pid * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)
+mask = offsets < n_elements
+data = tl.load(ptr + offsets, mask=mask)
+```
 
 ## 5. 性能与编译器提示
 
