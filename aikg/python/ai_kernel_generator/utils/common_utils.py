@@ -136,6 +136,21 @@ class ParserFactory:
             )
         return cls._api_parser
 
+    @classmethod
+    def get_feature_parser(cls):
+        """获取特征匹配的的解析器"""
+        if cls._feature_parser is None:
+            cls._feature_parser = cls.create_output_parser(
+                "FeatureBlock",
+                {
+                    'op_type': (str, ...),
+                    'op_name_primary': (str, ...),
+                    'op_name_secondary': (list[str], ...),
+                    'op_shape': (list[str], ...),
+                    'description': (str, ...)
+                }
+            )
+        return cls._feature_parser
     @staticmethod
     def create_output_parser(parser_name, fields):
         """创建输出解析器
