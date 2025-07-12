@@ -89,6 +89,7 @@ class TritonCoder(AgentBase):
             **self.triton_base_doc,
         }
         self.triton_direct_gen_input = {
+            "aul_code": "",  # 空的aul_code字段
             "from_aul": False,
             **self.triton_base_doc,
         }
@@ -128,6 +129,7 @@ class TritonCoder(AgentBase):
             tuple: (生成内容, 格式化提示词, 推理内容)
         """
         # 提取代码内容并更新状态
+        assert action_type in [ActionType.DO_CODER, ActionType.DO_CODER_DIRECT, ActionType.FIX_CODER], f"TritonCoder不支持的动作类型: {action_type}"
         aul_code = parsed_code.aul_code if parsed_code else ""
         triton_code = parsed_code.triton_code if parsed_code else ""
         self.update(action_type, aul_code, triton_code, suggestions)

@@ -3,6 +3,7 @@ from collections import defaultdict
 from ai_kernel_generator.core.coder_only_task import CoderOnlyTask
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
+from ai_kernel_generator.core.utils import ActionType
 from ..utils import get_benchmark_name, get_benchmark_task, add_op_prefix
 from ai_kernel_generator.config.config_validator import load_config
 
@@ -34,7 +35,7 @@ async def test_parallel_coder_only_task_triton_a100(framework, impl_type, backen
             device_pool=device_pool,
             framework=framework
         )
-        task_pool.create_task(task.run)
+        task_pool.create_task(lambda: task.run(action_type=ActionType.DO_CODER_DIRECT))
 
     results = await task_pool.wait_all()
     for op_name, result in results:
