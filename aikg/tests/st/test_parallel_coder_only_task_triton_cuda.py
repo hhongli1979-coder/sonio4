@@ -1,5 +1,6 @@
 import pytest
 from collections import defaultdict
+from functools import partial
 from ai_kernel_generator.core.coder_only_task import CoderOnlyTask
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
@@ -16,7 +17,7 @@ async def test_parallel_coder_only_task_triton_a100(framework, impl_type, backen
     task_pool = TaskPool(1)
     device_pool = DevicePool([1, 2])
     config = load_config()  # or load_config("/your-path-to-config/xxx_config.yaml")
-    benchmark_name = get_benchmark_name([19], framework=framework)
+    benchmark_name = get_benchmark_name([19,], framework=framework)
 
     result_dict = defaultdict(int)
 
@@ -35,7 +36,7 @@ async def test_parallel_coder_only_task_triton_a100(framework, impl_type, backen
             device_pool=device_pool,
             framework=framework
         )
-        task_pool.create_task(lambda: task.run(action_type=ActionType.DO_CODER_DIRECT))
+        task_pool.create_task(partial(task.run, action_type=ActionType.DO_CODER_DIRECT))
 
     results = await task_pool.wait_all()
     for op_name, result in results:
