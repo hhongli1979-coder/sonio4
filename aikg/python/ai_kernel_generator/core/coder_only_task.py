@@ -20,6 +20,7 @@ from ai_kernel_generator.core.task_base import TaskBase
 from ai_kernel_generator.core.agent.coder import CoderFactory
 from ai_kernel_generator.core.verifier.kernel_verifier import KernelVerifier
 from ai_kernel_generator.core.utils import ParsedCode
+from ai_kernel_generator.utils.common_utils import ParserFactory
 
 logger = logging.getLogger(__name__)
 
@@ -92,15 +93,22 @@ class CoderOnlyTask(TaskBase):
             
             # 解析coder结果
             try:
-                coder_result = json.loads(coder_res)
+                # 使用robust_parse方法解析coder结果
+                code_parser = ParserFactory.get_code_parser()
+                parsed_result = ParserFactory.robust_parse(coder_res, code_parser)
+                
+                if not parsed_result or not hasattr(parsed_result, 'code'):
+                    logger.error(f"Failed to parse coder result: {coder_res}")
+                    return self.op_name, False
+                
                 if self.impl_type == "triton":
-                    parsed_code = ParsedCode(triton_code=coder_result.get("code", ""))
+                    parsed_code = ParsedCode(triton_code=parsed_result.code)
                 elif self.impl_type == "swft":
-                    parsed_code = ParsedCode(swft_code=coder_result.get("code", ""))
+                    parsed_code = ParsedCode(swft_code=parsed_result.code)
                 else:
                     raise ValueError(f"Unsupported impl_type: {self.impl_type}")
-            except json.JSONDecodeError:
-                logger.error(f"Failed to parse coder result: {coder_res}")
+            except Exception as e:
+                logger.error(f"Failed to parse coder result: {e}, content: {coder_res}")
                 return self.op_name, False
             
             # 运行verifier
