@@ -54,4 +54,4 @@ async def test_parallel_coder_only_task_triton_ascend910b4(framework, impl_type,
         f.write(f"结果字典: {dict(result_dict)}\n")
         f.write(f"通过率: {pass_rate}\n")
     print("结果已保存到 test_coder_only_results.txt")
-    print('-' * 60) 
+    print('-' * 60)

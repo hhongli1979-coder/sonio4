@@ -29,6 +29,7 @@ class CoderOnlyTask(TaskBase):
     """
     仅包含Coder的任务类，用于单agent场景
     """
+
     def __init__(self,
                  op_name: str,
                  task_desc: str,
@@ -59,14 +60,14 @@ class CoderOnlyTask(TaskBase):
         """
         super().__init__(op_name, task_desc, task_id, backend, arch, impl_type, config, device_pool, framework,
                          task_type, limit_steps)
-        
+
         # 初始化coder
-        self.coder = CoderFactory().create_coder(self.op_name, self.task_desc, self.model_name_dict, 
-                                                self.impl_type, self.framework)
-        
+        self.coder = CoderFactory().create_coder(self.op_name, self.task_desc, self.model_name_dict,
+                                                 self.impl_type, self.framework)
+
         # 初始化verifier
         self.verifier = KernelVerifier(self.op_name, self.task_desc, self.log_dir,
-                                      self.task_id, self.framework, self.impl_type, self.backend, self.arch)
+                                       self.task_id, self.framework, self.impl_type, self.backend, self.arch)
 
     async def run(self, action_type=None, init_parsed_code=ParsedCode()) -> Tuple[str, bool]:
         """
@@ -81,26 +82,26 @@ class CoderOnlyTask(TaskBase):
         """
         try:
             logger.info(f"CoderOnlyTask {self.task_id}, op_name: {self.op_name}")
-            
+
             # 运行coder
             logger.info("Running coder...")
-            
+
             coder_res, coder_prompt, coder_reasoning = await self.coder.run(
                 action_type=action_type,
                 parsed_code=init_parsed_code,
                 suggestions=""
             )
-            
+
             # 解析coder结果
             try:
                 # 使用robust_parse方法解析coder结果
                 code_parser = ParserFactory.get_code_parser()
                 parsed_result = ParserFactory.robust_parse(coder_res, code_parser)
-                
+
                 if not parsed_result or not hasattr(parsed_result, 'code'):
                     logger.error(f"Failed to parse coder result: {coder_res}")
                     return self.op_name, False
-                
+
                 if self.impl_type == "triton":
                     parsed_code = ParsedCode(triton_code=parsed_result.code)
                 elif self.impl_type == "swft":
@@ -110,7 +111,7 @@ class CoderOnlyTask(TaskBase):
             except Exception as e:
                 logger.error(f"Failed to parse coder result: {e}, content: {coder_res}")
                 return self.op_name, False
-            
+
             # 运行verifier
             logger.info("Running verifier...")
             device_id = await self.device_pool.acquire_device()
@@ -122,20 +123,20 @@ class CoderOnlyTask(TaskBase):
                     self.verifier.run,
                     parsed_code, current_step, device_id
                 )
-                
+
                 # 如果验证成功且需要性能分析
                 profile_res = ""
                 if verify_res and self.task_type == "profile" and self.backend == "ascend":
                     speedup = self.verifier.run_profile(current_step, device_id, self.profile_settings)
                     profile_res = f"speedup: {speedup:.6f}x"
                     logger.info(f"Profile result: {profile_res}")
-                
+
                 logger.info(f"Verification result: {verify_res}")
                 return self.op_name, verify_res
-                
+
             finally:
                 await self.device_pool.release_device(device_id)
-                
+
         except Exception as e:
             logger.error(f"CoderOnlyTask {self.task_id} failed: {e}")
-            return self.op_name, False 
+            return self.op_name, False

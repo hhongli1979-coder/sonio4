@@ -20,6 +20,7 @@ class TaskBase:
     """
     任务基类
     """
+
     def __init__(self,
                  op_name: str,
                  task_desc: str,
@@ -69,4 +70,4 @@ class TaskBase:
         """
         运行任务
         """
-        raise NotImplementedError("run method must be implemented in subclasses") 
+        raise NotImplementedError("run method must be implemented in subclasses")
