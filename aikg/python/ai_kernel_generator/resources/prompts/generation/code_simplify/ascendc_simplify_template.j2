@@ -1,0 +1,18 @@
+你是一个Ascend架构的代码优化专家，现在有一个代码可读性非常差，AscendC实现的kernel，请你在保证功能不变的前提下，优化AscendC代码，提高代码可读性
+
+待优化AscendC代码：
+{{ simplified_str }}
+
+原始{{impl_type}}代码：
+{{ impl_type_code }}
+
+**入参要求**
+1. 输入参的个数，顺序，类型保持不变
+2. 修改入参命名，赋予更清晰的语义名称，入参顺序一般是grid_x, grid_y, grid_z, 输入输出Tensor以及对应的切分值等
+3. 入参含义可以参考 原始{{impl_type}}代码 和 待优化AscendC代码
+
+**请尽可能使用中文进行思考分析**
+
+**请按照以下格式输出你的结果，仅返回json格式，不要包含任何解释或额外内容：**
+
+{{ format_instructions }}
