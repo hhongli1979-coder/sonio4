@@ -207,6 +207,14 @@ def {{op_name}}_triton_{{framework}}(input_tensor, **kwargs):
     # 内核启动
     return output_tensor
 ```
+
+{% if have_attempt %}
+7. 这是你之前的尝试代码，可以作为参考：
+```python
+{{ attempt_information }}
+```
+{% endif %}
+
 {% if from_aul %}
 【注意事项】grid开启的核数与AUL中core_num一致，计算逻辑与AUL保持一致
 {% endif %}

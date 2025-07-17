@@ -22,6 +22,8 @@ from ai_kernel_generator.core.verifier.kernel_verifier import KernelVerifier
 from ai_kernel_generator.core.utils import ParsedCode, ActionType
 from ai_kernel_generator.utils.common_utils import ParserFactory
 
+import random
+
 logger = logging.getLogger(__name__)
 
 
@@ -77,6 +79,9 @@ class CoderOnlyTask(TaskBase):
         self.conductor = Conductor(self.op_name, self.task_id, self.log_dir, self.impl_type, 
                                   self.model_name_dict, coder_only_mode=True)
 
+        self.code_parent: str | None = None  # 用于存储父代码
+        self.code_history: list = []  # 用于存储代码历史
+
     def init_conductor(self):
         """
         初始化Conductor，针对coder_only模式进行优化。
@@ -109,16 +114,23 @@ class CoderOnlyTask(TaskBase):
             current_action = init_action_type
             parsed_code = init_parsed_code
             suggestions = init_suggestions
-            
+
             verify_res = False
 
             while current_action != ActionType.EXIT:
                 logger.info(f"CoderOnlyTask {self.task_id}, op_name: {self.op_name}, action_type: {current_action.value}")
 
+                if len(self.code_history):
+                    pre_code = self.sample(3)
+                    n = len(pre_code)
+                    suggestions = ""
+                    for i in range(n):
+                        suggestions += f"### Attempt {i + 1}:\n{pre_code[i][0]}\nVerify result: {pre_code[i][1]}\n\n"
+
                 if current_action in [ActionType.DO_CODER_DIRECT, ActionType.FIX_CODER]:
                     # 运行coder
                     logger.info("Running coder...")
-                    
+
                     coder_res, coder_prompt, coder_reasoning = await self.coder.run(
                         action_type=current_action,
                         parsed_code=parsed_code,
@@ -140,7 +152,7 @@ class CoderOnlyTask(TaskBase):
                             return self.op_name, False
 
                         parsed_code.triton_code = parsed_result.code
-                        
+
                     except Exception as e:
                         logger.error(f"Failed to parse coder result: {e}, content: {coder_res}")
                         return self.op_name, False
@@ -169,6 +181,18 @@ class CoderOnlyTask(TaskBase):
                             str(verify_res), verify_log, profile_res, current_action
                         )
 
+                        if verify_res:
+                            self.code_history.append(
+                                (parsed_code.triton_code, verify_res)
+                            )
+                        else:
+                            self.code_history.append(
+                                (parsed_code.triton_code, verify_log)
+                            )
+                        self.code_parent = parsed_code.triton_code  # 更新父代码
+                    except Exception as e:
+                        logger.error(f"Verifier run failed: {e}")
+
                     finally:
                         await self.device_pool.release_device(device_id)
 
@@ -184,7 +208,24 @@ class CoderOnlyTask(TaskBase):
                 return self.op_name, True
             else:
                 return self.op_name, False
-                
+
         except Exception as e:
             logger.error(f"CoderOnlyTask {self.task_id} failed: {e}")
             return self.op_name, False
+
+    def sample(self, num_samples: int) -> list:
+        """
+        从代码历史中随机采样指定数量的代码。
+
+        Args:
+            num_samples (int): 采样数量，超过历史记录长度时自动调整。
+
+        Returns:
+            list: 随机采样的代码列表。
+        """
+        if not self.code_history:
+            return []
+
+        # 确保采样数量不超过历史记录长度
+        num_samples = min(num_samples, len(self.code_history))
+        return random.sample(self.code_history, num_samples)
