@@ -1,19 +1,9 @@
 '''
 # 使用示例：
-python database/batch_gen_metadata.py --impl_type "triton" --backend "ascend" --arch "ascend910b4" --path ""database/triton/ascend910b4"" --mode overwrite
-
-## 默认模式：跳过已存在的metadata.json
-python database/batch_gen_metadata.py --impl_type xxx --backend xxx --arch xxx --path "./your_files_dir" --mode skip
-
-## 覆盖模式：重新生成所有metadata.json
-python database/batch_gen_metadata.py --impl_type xxx --backend xxx --arch xxx --path "./your_files_dir" --mode overwrite
+python tests/ut/batch_gen_metadata.py --impl_type "triton" --framework "numpy" --backend "ascend" --arch "ascend910b4" --path "database/temp/2_standard_matrix_multiplication_"
 '''
 
 import argparse
-import json
-import asyncio
-import yaml
-import shutil
 import logging
 from pathlib import Path
 from ai_kernel_generator import get_project_root
@@ -74,7 +64,8 @@ def main():
         impl_type=args.impl_type,
         framework=args.framework,
         backend=args.backend,
-        arch=args.arch
+        arch=args.arch,
+        path=args.path
     )
 
 

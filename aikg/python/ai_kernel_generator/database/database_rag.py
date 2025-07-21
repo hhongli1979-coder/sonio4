@@ -79,12 +79,12 @@ class DatabaseRAG(BaseRetriever):
             distance_strategy = strategy
         )
 
-    def feature_extractor(self, task_code: str, framework_code:str, impl_type:str, backend:str, arch: str):
+    def feature_extractor(self,impl_code: str, framework_code:str, impl_type:str, backend:str, arch: str):
         """提取任务特征"""
         # 特征提取
         feature_extractor = FeatureExtraction(
             model_config=self.config.get("agent_model_config"),
-            task_desc=task_code,
+            impl_code=impl_code,
             framework_code=framework_code,
             impl_type=impl_type,
             backend=backend,
