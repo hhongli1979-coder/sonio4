@@ -149,3 +149,58 @@ def create_model(name: Optional[str] = None, config_path: Optional[str] = None) 
         )
 
     return model
+
+
+def create_embedding_model(name: Optional[str] = None, config_path: Optional[str] = None):
+    """
+    根据预设名称创建embedding模型
+    
+    Args:
+        name: 预设配置名称，如果为None则使用默认配置
+        config_path: 配置文件路径，如果为None则使用默认路径
+        
+    Returns:
+        OpenAIEmbeddings: 创建的embedding模型实例，兼容LangChain
+    """
+    # 使用默认路径或指定路径
+    config_path = config_path or CONFIG_PATH
+    
+    # 检查配置文件是否存在
+    if not os.path.exists(config_path):
+        raise FileNotFoundError(f"配置文件未找到: {config_path}")
+    
+    # 加载配置
+    with open(config_path, "r", encoding="utf-8") as f:
+        config = yaml.safe_load(f)
+    
+    # 如果未指定预设名称，使用默认embedding预设
+    name = name or config.get("default_embedding_preset", "sflow_qwen3_embedding_8b")
+    
+    # 检查预设是否存在
+    if name not in config:
+        available_presets = [k for k in config.keys() if k.startswith("sflow_") and "embedding" in k]
+        raise ValueError(f"embedding预设 '{name}' 未找到。可用预设: {', '.join(available_presets)}")
+    
+    # 获取预设配置
+    preset_config = config[name]
+    
+    # 获取API密钥
+    api_key_env = preset_config.get("api_key_env")
+    if not api_key_env:
+        raise ValueError(f"预设 '{name}' 未配置 api_key_env")
+        
+    api_key = os.getenv(api_key_env)
+    if not api_key:
+        raise ValueError(f"API密钥未找到。请设置环境变量 {api_key_env}")
+    
+    # 使用LangChain的OpenAIEmbeddings，配置硅流平台
+    from langchain_community.embeddings import OpenAIEmbeddings
+    
+    embedding_model = OpenAIEmbeddings(
+        openai_api_key=api_key,
+        openai_api_base=preset_config.get("api_base", "https://api.siliconflow.cn/v1"),
+        model=preset_config.get("model"),
+        **({"dimensions": preset_config.get("dimensions")} if preset_config.get("dimensions") else {})
+    )
+    
+    return embedding_model
