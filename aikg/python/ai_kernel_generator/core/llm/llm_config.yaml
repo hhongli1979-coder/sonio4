@@ -118,9 +118,9 @@ sflow_qwen3_235b:
   presence_penalty: 0.5
 
 
-sflow_qwen3_235b:
+sflow_kimi_k2:
   api_base: "https://api.siliconflow.cn/v1/"
-  model: "Qwen/Qwen3-235B-A22B"
+  model: "Pro/moonshotai/Kimi-K2-Instruct"
   api_key_env: "AIKG_SILICONFLOW_API_KEY"
   max_tokens: 8192
   temperature: 0.6
@@ -238,11 +238,32 @@ vllm_llama_70b_default:
 vllm_deepseek_r1_default:
   api_base: "http://localhost:8001/v1"
   model: "deepseek_r1"
-  max_tokens: 4096
+  max_tokens: 8192
   temperature: 0.1
   top_p: 0.95
   frequency_penalty: 0.6
   presence_penalty: 0.5
+
+
+vllm_qwen3_235b_default:
+  api_base: "http://localhost:8001/v1"
+  model: "qwen3_235b_07"
+  max_tokens: 8192
+  temperature: 0.6
+  top_p: 0.95
+  frequency_penalty: 0.6
+  presence_penalty: 0.5
+
+
+vllm_qwen3_coder_default:
+  api_base: "http://localhost:8001/v1"
+  model: "qwen3_coder"
+  max_tokens: 8192
+  temperature: 0.6
+  top_p: 0.95
+  frequency_penalty: 0.6
+  presence_penalty: 0.5
+
 
 # MOONSHOT 模型配置
 # kimi-k2-0711-preview 模型，官方推荐 temperature: 0.6
@@ -288,4 +309,28 @@ moonshot_kimi_128k:
   presence_penalty: 0.0
 
 # 默认配置名称
-default_preset: "sflow_ds_r1_default" 
+default_preset: "sflow_ds_r1_default"
+
+
+# 硅流平台 Qwen3 Embedding 模型
+sflow_qwen3_embedding_8b:
+  api_base: "https://api.siliconflow.cn/v1"
+  model: "Qwen/Qwen3-Embedding-8B"
+  api_key_env: "AIKG_SILICONFLOW_API_KEY"
+  dimensions: 1024  # 可选，指定输出维度
+  encoding_format: "float"  # 输出格式：float 或 base64
+
+sflow_qwen3_embedding_4b:
+  api_base: "https://api.siliconflow.cn/v1"
+  model: "Qwen/Qwen3-Embedding-4B"
+  api_key_env: "AIKG_SILICONFLOW_API_KEY"
+  dimensions: 768
+
+sflow_qwen3_embedding_0.6b:
+  api_base: "https://api.siliconflow.cn/v1"
+  model: "Qwen/Qwen3-Embedding-0.6B"
+  api_key_env: "AIKG_SILICONFLOW_API_KEY"
+  dimensions: 512
+
+# 默认embedding配置
+default_embedding_preset: "sflow_qwen3_embedding_8b" 
