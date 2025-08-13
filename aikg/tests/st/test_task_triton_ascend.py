@@ -1,13 +1,13 @@
 import pytest
-from collections import defaultdict
 from ai_kernel_generator.core.task import Task
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ..utils import (
     get_kernelbench_op_name, get_multikernelbench_op_name,
-    get_kernelbench_task_desc, get_multikernelbench_task_desc, add_op_prefix
+    get_kernelbench_task_desc, get_multikernelbench_task_desc, add_op_prefix, process_task_results
 )
 from ai_kernel_generator.config.config_validator import load_config
+from ai_kernel_generator.utils.environment_check import check_env_for_task
 
 
 @pytest.mark.level0
@@ -30,15 +30,14 @@ async def test_kernelbench_mindspore_triton_ascend910b4():
     # or load_config("/your-path-to-config/xxx_config.yaml")
     config = load_config(config_path="./python/ai_kernel_generator/config/vllm_triton_coderonly_config.yaml")
 
+    check_env_for_task(framework, backend, dsl, config)
+
     # KernelBench: 按序号读取
     benchmark_name = get_kernelbench_op_name(
         task_index_list=[19, ], framework=framework)
 
     if benchmark_name is None:
-        print(f"跳过测试: benchmark '{benchmark}' 不支持")
-        return
-
-    result_dict = defaultdict(int)
+        raise RuntimeError(f"benchmark '{benchmark}' 不支持")
 
     for i in range(len(benchmark_name)):
         task_desc = get_kernelbench_task_desc(
@@ -60,27 +59,10 @@ async def test_kernelbench_mindspore_triton_ascend910b4():
         task_pool.create_task(task.run)
 
     results = await task_pool.wait_all()
-    for op_name, result, _ in results:
-        result_dict[op_name] += result
-
-    pass_num = 0
-    for result in result_dict.values():
-        if result:
-            pass_num += 1
-    pass_rate = pass_num / len(result_dict)
-
-    print('-' * 60)
-    print(f"Benchmark: {benchmark}")
-    print(f"Category: all")
-    print(result_dict)
-    print("PASS RATE: ", pass_rate)
-    with open("test_results.txt", "w", encoding="utf-8") as f:
-        f.write(f"Benchmark: {benchmark}\n")
-        f.write(f"Category: all\n")
-        f.write(f"结果字典: {dict(result_dict)}\n")
-        f.write(f"通过率: {pass_rate}\n")
-    print("结果已保存到 test_results.txt")
-    print('-' * 60)
+    
+    # 使用通用的结果处理函数
+    success = process_task_results(results, print_summary=True)
+    assert success, "存在测试case失败"
 
 
 @pytest.mark.level0
@@ -103,15 +85,14 @@ async def test_kernelbench_torch_triton_ascend910b4():
     # or load_config("/your-path-to-config/xxx_config.yaml")
     config = load_config(config_path="./python/ai_kernel_generator/config/vllm_triton_coderonly_config.yaml")
 
+    check_env_for_task(framework, backend, dsl, config)
+
     # KernelBench: 按序号读取
     benchmark_name = get_kernelbench_op_name(
         task_index_list=[19, ], framework=framework)
 
     if benchmark_name is None:
-        print(f"跳过测试: benchmark '{benchmark}' 不支持")
-        return
-
-    result_dict = defaultdict(int)
+        raise RuntimeError(f"benchmark '{benchmark}' 不支持")
 
     for i in range(len(benchmark_name)):
         task_desc = get_kernelbench_task_desc(
@@ -133,27 +114,10 @@ async def test_kernelbench_torch_triton_ascend910b4():
         task_pool.create_task(task.run)
 
     results = await task_pool.wait_all()
-    for op_name, result, _ in results:
-        result_dict[op_name] += result
-
-    pass_num = 0
-    for result in result_dict.values():
-        if result:
-            pass_num += 1
-    pass_rate = pass_num / len(result_dict)
-
-    print('-' * 60)
-    print(f"Benchmark: {benchmark}")
-    print(f"Category: all")
-    print(result_dict)
-    print("PASS RATE: ", pass_rate)
-    with open("test_results.txt", "w", encoding="utf-8") as f:
-        f.write(f"Benchmark: {benchmark}\n")
-        f.write(f"Category: all\n")
-        f.write(f"结果字典: {dict(result_dict)}\n")
-        f.write(f"通过率: {pass_rate}\n")
-    print("结果已保存到 test_results.txt")
-    print('-' * 60)
+    
+    # 使用通用的结果处理函数
+    success = process_task_results(results, print_summary=True)
+    assert success, "存在测试case失败"
 
 
 @pytest.mark.level1
@@ -177,6 +141,8 @@ async def test_multikernelbench_activation_torch_triton_ascend910b4():
     # or load_config("/your-path-to-config/xxx_config.yaml")
     config = load_config(config_path="./python/ai_kernel_generator/config/vllm_triton_coderonly_config.yaml")
 
+    check_env_for_task(framework, backend, dsl, config)
+
     # MultiKernelBench: 按分类读取，可以指定具体的 op_name 来获取单个 case
     benchmark_name = get_multikernelbench_op_name(
         op_name="relu", category=category, framework=framework)
@@ -185,10 +151,7 @@ async def test_multikernelbench_activation_torch_triton_ascend910b4():
     #     category=category, framework=framework)
 
     if benchmark_name is None:
-        print(f"跳过测试: benchmark '{benchmark}' 不支持")
-        return
-
-    result_dict = defaultdict(int)
+        raise RuntimeError(f"benchmark '{benchmark}' 不支持")
 
     for i in range(len(benchmark_name)):
         task_desc = get_multikernelbench_task_desc(
@@ -210,24 +173,7 @@ async def test_multikernelbench_activation_torch_triton_ascend910b4():
         task_pool.create_task(task.run)
 
     results = await task_pool.wait_all()
-    for op_name, result, _ in results:
-        result_dict[op_name] += result
-
-    pass_num = 0
-    for result in result_dict.values():
-        if result:
-            pass_num += 1
-    pass_rate = pass_num / len(result_dict)
-
-    print('-' * 60)
-    print(f"Benchmark: {benchmark}")
-    print(f"Category: {category}")
-    print(result_dict)
-    print("PASS RATE: ", pass_rate)
-    with open("test_results.txt", "w", encoding="utf-8") as f:
-        f.write(f"Benchmark: {benchmark}\n")
-        f.write(f"Category: {category}\n")
-        f.write(f"结果字典: {dict(result_dict)}\n")
-        f.write(f"通过率: {pass_rate}\n")
-    print("结果已保存到 test_results.txt")
-    print('-' * 60)
+    
+    # 使用通用的结果处理函数
+    success = process_task_results(results, print_summary=True)
+    assert success, "存在测试case失败"
