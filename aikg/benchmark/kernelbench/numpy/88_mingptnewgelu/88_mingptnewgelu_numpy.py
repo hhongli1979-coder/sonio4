@@ -16,12 +16,12 @@ class Model:
         return 0.5 * x * (1.0 + tanh)
 
 
-batch_size = 2000
-dim = 2000
+batch_size = 16
+dim = 2048
 
 
 def get_inputs():
-    return [np.random.rand(batch_size, dim).astype(np.float16)]
+    return [np.random.randn(batch_size, dim).astype(np.float32)]
 
 
 def get_init_inputs():

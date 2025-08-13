@@ -58,6 +58,9 @@ VALID_CONFIGS = {
             "ascend910b4": ["triton", "triton-russia"],
             "ascend310p3": ["swft"]
         },
+        "cpu": {
+            "ascend910b4": ["air"],
+        },
     },
     "torch": {
         "ascend": {
@@ -67,10 +70,16 @@ VALID_CONFIGS = {
         "cuda": {
             "a100": ["triton"],
         },
+        "cpu": {
+            "ascend910b4": ["air"],
+        },
     },
     "numpy": {
         "ascend": {
             "ascend310p3": ["swft"]
+        },
+        "cpu": {
+            "ascend910b4": ["air"],
         },
     }
 }

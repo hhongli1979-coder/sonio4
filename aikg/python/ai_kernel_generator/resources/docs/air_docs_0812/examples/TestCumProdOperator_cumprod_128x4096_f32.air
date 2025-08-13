@@ -1,0 +1,47 @@
+def cumprod_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const blockIdx = GetBlockIdx();
+    const USED_CORES : i32 = 16;
+    // 常量定义（顶层）;
+    const batch_size : i32 = 128;
+    // 改为4096，可以被128整除;
+    const input_len : i32 = 4096;
+    // 每个tile处理128个元素;
+    const tile_size : i32 = 128;
+    // 4096 / 128 = 32，完美切分;
+    const num_tiles : i32 = 32;
+    const num_cores : i32 = 16;
+    // 128 / 16 = 8;
+    const batches_per_core : i32 = 8;
+    if blockIdx < USED_CORES {
+        // 每个核处理8个batch;
+        const start_batch = blockIdx * batches_per_core;
+        for local_batch in batches_per_core {
+            const batch_idx = start_batch + local_batch;
+            // 当前batch的起始偏移;
+            const batch_offset = batch_idx * input_len;
+            // 累积乘积需要保持跨tile的状态;
+            mut running_product : f32 = 1.0;
+            // 处理每个tile（完美切分，每个tile都是128个元素）;
+            for tile_idx in num_tiles {
+                const tile_offset = tile_idx * tile_size;
+                const offset = batch_offset + tile_offset;
+                // 读取输入tile（固定大小tile_size）;
+                const x_tile = LocalTensor(VECIN, x, tile_size, offset);
+                // 先将VECIN数据搬运到VECCALC（因为VECIN不支持GetValue）;
+                const x_calc = LocalTensor(VECCALC, f32, tile_size);
+                Add(x_calc, x_tile, 0.0, tile_size);
+                // 计算累积乘积;
+                const tmp_tile = LocalTensor(VECCALC, f32, tile_size);
+                // 处理当前tile的每个元素;
+                for i in tile_size {
+                    const val = x_calc[i];
+                    running_product = running_product * val;
+                    tmp_tile[i] = running_product;
+                }
+                // 写入输出;
+                const z_tile = LocalTensor(VECOUT, z, tile_size, offset);
+                Add(z_tile, tmp_tile, 0.0, tile_size);
+            }
+        }
+    }
+}

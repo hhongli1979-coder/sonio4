@@ -1,0 +1,32 @@
+def min_reduction_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    // 使用单个核心处理所有批次和输出位置;
+    const blockIdx = GetBlockIdx();
+    // 根据shape计算的核心数;
+    const USED_CORES : i32 = 1;
+    // 只有需要的核心执行计算;
+    if blockIdx < USED_CORES {
+        const batch_size : i32 = 16;
+        const dim1 : i32 = 256;
+        const dim2 : i32 = 256;
+        // 遍历所有批次;
+        for batch in batch_size {
+            // 初始化整行的最小值累加器（dim2=256）;
+            const min_accumulator = LocalTensor(VECCALC, f32, dim2);
+            // 初始化为正无穷;
+            Duplicate(min_accumulator, 3.4e+38, dim2);
+            // 遍历dim1维度求最小值;
+            for row in dim1 {
+                // x的形状是[batch_size, dim1, dim2];
+                const offset = batch * dim1 * dim2 + row * dim2;
+                // 加载当前行的dim2个元素;
+                const x_row = LocalTensor(VECIN, x, dim2, offset);
+                // 向量求最小值;
+                Min(min_accumulator, min_accumulator, x_row, dim2);
+            }
+            // 直接写结果到输出 - 使用Add加0将结果写入VECOUT;
+            const output_offset = batch * dim2;
+            const z_out = LocalTensor(VECOUT, z, dim2, output_offset);
+            Add(z_out, min_accumulator, 0.0, dim2);
+        }
+    }
+}

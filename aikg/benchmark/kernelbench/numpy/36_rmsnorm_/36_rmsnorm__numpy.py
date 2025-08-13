@@ -18,12 +18,12 @@ class Model:
 
 batch_size = 16
 features = 64
-dim1 = 256
-dim2 = 256
+dim1 = 16
+dim2 = 16
 
 
 def get_inputs():
-    x = np.random.rand(batch_size, features, dim1, dim2).astype(np.float16)
+    x = np.random.randn(batch_size, features, dim1, dim2).astype(np.float32)
     return [x]
 
 

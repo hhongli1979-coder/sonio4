@@ -1,0 +1,19 @@
+def leakyrelu_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {
+    const BLOCK_LENGTH : i32 = 2048;
+    const TILE_LENGTH : i32 = 128;
+    const blockIdx = GetBlockIdx();
+    // batch_size = 8, 需要8个核心;
+    const USED_CORES : i32 = 8;
+    // 只有需要的核心执行计算;
+    if blockIdx < USED_CORES {
+        // 每个block处理2048个元素，需要8个block;
+        // 每个block处理16个tile;
+        for i in 16 {
+            const offset = blockIdx * BLOCK_LENGTH + i * TILE_LENGTH;
+            const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);
+            const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
+            // LeakyReLU: z = x if x > 0 else x * 0.01;
+            LeakyRelu(z_local, x_local, 0.01, TILE_LENGTH);
+        }
+    }
+}

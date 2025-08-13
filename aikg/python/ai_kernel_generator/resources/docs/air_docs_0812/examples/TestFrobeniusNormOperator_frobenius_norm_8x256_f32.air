@@ -1,0 +1,47 @@
+def frobenius_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const ROWS : i32 = 8;
+    const COLS : i32 = 256;
+    const TILE_LENGTH : i32 = 128;
+    // 256 / 128 = 2;
+    const TILES_PER_ROW : i32 = 2;
+    // 8 * 2 = 16;
+    const TOTAL_TILES : i32 = 16;
+    const blockIdx = GetBlockIdx();
+    const USED_CORES : i32 = 8;
+    // 单个block处理所有数据;
+    if blockIdx < USED_CORES {
+        // 第一步：计算所有元素的平方和;
+        mut global_sum_square : f32 = 0.0;
+        // 遍历所有行;
+        for row in ROWS {
+            for tile_idx in TILES_PER_ROW {
+                const offset = row * COLS + tile_idx * TILE_LENGTH;
+                // 加载输入数据;
+                const x_tile = LocalTensor(VECIN, x, TILE_LENGTH, offset);
+                // 计算平方;
+                const square_tile = LocalTensor(VECCALC, f32, TILE_LENGTH);
+                Mul(square_tile, x_tile, x_tile, TILE_LENGTH);
+                // 对当前tile求和;
+                const tile_sum = LocalTensor(VECCALC, f32, 16);
+                const workspace = LocalTensor(VECCALC, f32, 16);
+                ReduceSum(tile_sum, square_tile, workspace, TILE_LENGTH);
+                // 累加到总和;
+                const tile_sum_val : f32 = tile_sum[0];
+                global_sum_square = global_sum_square + tile_sum_val;
+            }
+        }
+        // 直接使用标量 sqrt 函数;
+        const frobenius_norm : f32 = sqrt(global_sum_square + 1e-08);
+        // 第二步：归一化 - 所有元素除以范数;
+        for row in ROWS {
+            for tile_idx in TILES_PER_ROW {
+                const offset = row * COLS + tile_idx * TILE_LENGTH;
+                // 加载输入数据;
+                const x_tile = LocalTensor(VECIN, x, TILE_LENGTH, offset);
+                // 执行除法：x / frobenius_norm;
+                const z_tile = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
+                Div(z_tile, x_tile, frobenius_norm, TILE_LENGTH);
+            }
+        }
+    }
+}

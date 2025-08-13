@@ -1,0 +1,36 @@
+def argmax_over_a_dimension_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const blockIdx = GetBlockIdx();
+    const USED_CORES : i32 = 16;
+    // 每个block处理一行（32个元素）;
+    if blockIdx < USED_CORES {
+        const n = blockIdx;
+        // 加载一行数据到本地;
+        const input_offset = n * 32;
+        const x_local = LocalTensor(VECIN, x, 32, input_offset);
+        // 初始化最大值和索引;
+        mut max_value : f32 = -10000000000.0;
+        mut max_index : f32 = 0.0;
+        // 使用计数器跟踪索引;
+        mut counter : f32 = 0.0;
+        // 遍历找最大值;
+        for idx in 32 {
+            const current_value = x_local[idx];
+            // 如果当前值大于最大值，更新最大值和索引;
+            if current_value > max_value {
+                max_value = current_value;
+                max_index = counter;
+            }
+            counter = counter + 1.0;
+        }
+        // 输出最大值索引 - 使用8个元素符合32字节对齐;
+        const output_buf = LocalTensor(VECCALC, f32, 8);
+        Duplicate(output_buf, 0.0, 8);
+        output_buf[0] = max_index;
+        // 创建零buffer用于Add操作;
+        const zero_buf = LocalTensor(VECCALC, f32, 8);
+        Duplicate(zero_buf, 0.0, 8);
+        // 输出到全局内存 - 使用Add作为复制操作;
+        const z_local = LocalTensor(VECOUT, z, 8, n * 8);
+        Add(z_local, output_buf, zero_buf, 8);
+    }
+}

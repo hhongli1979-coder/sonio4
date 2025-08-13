@@ -1,0 +1,9 @@
+{
+  "task_name": "test_relu",
+  "task_desc": "实现 ReLU 激活函数，对输入张量的每个元素应用 ReLU 操作（max(0, x)）",
+  "dsl": "air",
+  "prompt_length": 15883,
+  "api_docs_length": 7494,
+  "dsl_examples_count": 1,
+  "generated_at": "2025-08-16T16:02:47.060469"
+}

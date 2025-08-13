@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import logging
+import os
 from typing import Tuple, List
 from pathlib import Path
 
@@ -59,7 +60,7 @@ def get_inspirations(inspirations: List[dict]) -> str:
                 profile_text = f"代码执行耗时: {profile[0]:.4f}s"
             else:
                 profile_text = f"代码执行耗时: {profile:.4f}s" if profile != float('inf') else "代码执行耗时: N/A"
-            
+
             inspiration_text = f"## Inspiration {i+1} {profile_text}\n"
             inspiration_text += f"代码：\n```\n{impl_code}\n```\n"
             result_parts.append(inspiration_text)
@@ -134,69 +135,6 @@ class Coder(AgentBase):
             "database_examples": "",
         }
 
-    def _load_dsl_examples(self) -> str:
-        """
-        根据framework加载对应的DSL示例代码
-
-        Returns:
-            str: 示例代码内容，如果找不到对应示例则返回空字符串
-        """
-        if not self.framework:
-            logger.warning("framework为空，无法加载示例代码")
-            return ""
-
-        # 使用配置化的文档路径
-        try:
-            # 从config中获取coder的docs_dir
-            if not self.config:
-                raise ValueError("No config provided. Cannot resolve document path.")
-
-            docs_dir_config = self.config.get('docs_dir', {})
-            if 'coder' not in docs_dir_config:
-                raise ValueError("No doc directory configured for coder agent.")
-
-            coder_docs_dir = docs_dir_config['coder']
-            base_dir = Path(get_project_root()) / coder_docs_dir / "examples"
-
-        except Exception as e:
-            logger.warning(f"Failed to resolve configurable doc path: {e}, using fallback path")
-            # 降级到硬编码路径
-            base_dir = Path(get_project_root()) / "resources" / "docs" / "triton_docs" / "examples"
-
-        if not base_dir.exists():
-            logger.warning(f"Triton示例目录不存在: {base_dir}, 返回空字符串")
-            return ""
-
-        all_code = []
-        # 支持多种文件格式：py, md, txt等
-        supported_extensions = ['*.py', '*.md', '*.txt']
-
-        for extension in supported_extensions:
-            # 使用glob模式匹配framework开头的文件
-            for file_path in base_dir.glob(f"{self.framework}_{extension}"):
-                try:
-                    with open(file_path, "r", encoding="utf-8") as f:
-                        content = f.read().strip()
-                        if content:
-                            # 根据文件类型添加不同的注释标识
-                            if file_path.suffix == '.py':
-                                all_code.append(f"# Python File: {file_path.name}\n{content}\n")
-                            elif file_path.suffix == '.md':
-                                all_code.append(f"# Markdown File: {file_path.name}\n{content}\n")
-                            elif file_path.suffix == '.txt':
-                                all_code.append(f"# Text File: {file_path.name}\n{content}\n")
-                            else:
-                                all_code.append(f"# File: {file_path.name}\n{content}\n")
-                except Exception as e:
-                    logger.warning(f"读取示例文件 {file_path} 时发生错误: {str(e)}")
-                    continue
-
-        if not all_code:
-            logger.warning(f"未找到{self.framework}相关的示例文件")
-            return ""
-
-        return "\n".join(all_code)
-
     def load_doc(self, doc_path: str) -> str:
         """
         重写load_doc方法，特殊处理swft后端
@@ -233,6 +171,140 @@ class Coder(AgentBase):
             # 对于其他后端，使用父类的标准方法
             return super().load_doc(doc_path)
 
+    def _load_dsl_examples(self) -> str:
+        """加载DSL示例代码（返回所有示例）"""
+        import os
+        from pathlib import Path
+
+        try:
+            # 获取examples目录路径
+            project_root = get_project_root()
+            examples_dir = Path(project_root) / "resources" / "docs" / "air_docs_0812" / "examples"
+
+            if not examples_dir.exists():
+                logger.warning(f"Air examples directory not found: {examples_dir}")
+                return ""
+
+            # 收集所有.air文件内容
+            example_codes = []
+            air_files = sorted(examples_dir.glob("*.air"))
+
+            for air_file in air_files:
+                try:
+                    content = air_file.read_text(encoding='utf-8')
+                    # 从文件名提取操作类型
+                    op_type = air_file.stem.split('_')[1]  # 例如：TestAddOperator_add_8x2048_f16 -> add
+                    example_codes.append(f"# Example: {op_type} operation ({air_file.name})\n{content}")
+                except Exception as e:
+                    logger.warning(f"Failed to read air example file {air_file}: {e}")
+
+            if example_codes:
+                return "\n\n".join(example_codes)
+            else:
+                logger.warning("No air example files found")
+                return ""
+
+        except Exception as e:
+            logger.error(f"Error loading DSL examples: {e}")
+            return ""
+
+    def _get_example_files(self) -> list:
+        """获取所有示例文件名列表"""
+        import os
+        from pathlib import Path
+
+        try:
+            project_root = get_project_root()
+            examples_dir = Path(project_root) / "resources" / "docs" / "air_docs_0812" / "examples"
+
+            if not examples_dir.exists():
+                logger.warning(f"Air examples directory not found: {examples_dir}")
+                return []
+
+            air_files = sorted(examples_dir.glob("*.air"))
+            return [air_file.name for air_file in air_files]
+
+        except Exception as e:
+            logger.error(f"Error getting example files: {e}")
+            return []
+
+    async def _select_relevant_examples(self, op_name: str, task_desc: str) -> str:
+        """使用LLM选择相关的示例文件"""
+        import os
+        from pathlib import Path
+        from langchain.prompts import PromptTemplate
+
+        try:
+            # 获取所有示例文件名
+            example_files = self._get_example_files()
+            if not example_files:
+                return ""
+
+            # 创建prompt模板
+            example_selection_template = PromptTemplate(
+                input_variables=["op_name", "task_desc", "file_list"],
+                template="""你是一个AI助手，需要为给定的算子选择最相关的示例代码。
+
+任务信息：
+- 算子名称：{op_name}
+- 任务描述：{task_desc}
+
+可用的示例文件（文件名列表）：
+{file_list}
+
+请从上述文件中选择1-3个最相关的示例文件。选择标准：
+1. 算子类型的相关性（例如池化算子参考其他池化算子）
+2. 数据类型的相似性（f16/f32）
+3. 操作复杂度的相似性
+
+请直接返回选中的文件名，每行一个文件名，不要有其他说明。
+如果没有相关的，返回最通用的1个示例。
+"""
+            )
+
+            # 准备输入数据
+            input_data = {
+                "op_name": op_name,
+                "task_desc": task_desc,
+                "file_list": chr(10).join(f'- {fname}' for fname in example_files)
+            }
+
+            # 使用run_llm调用LLM
+            model_name = self.model_config.get("example_selector", self.model_config.get("coder", "ollama_qwen_coder_7b_default"))
+            response_content, _, _ = await self.run_llm(example_selection_template, input_data, model_name)
+
+            # 解析响应
+            selected_files = [line.strip() for line in response_content.strip().split('\n') if line.strip()]
+
+            # 限制为最多3个文件
+            selected_files = selected_files[:3]
+
+            # 记录选择的文件
+            logger.info(f"[Example Selection] Op: {op_name}")
+            logger.info(f"[Example Selection] Selected {len(selected_files)} files: {selected_files}")
+
+            # 加载选中的示例内容
+            project_root = get_project_root()
+            examples_dir = Path(project_root) / "resources" / "docs" / "air_docs_0812" / "examples"
+
+            example_codes = []
+            for fname in selected_files:
+                file_path = examples_dir / fname
+                if file_path.exists():
+                    try:
+                        content = file_path.read_text(encoding='utf-8')
+                        op_type = fname.split('_')[1] if '_' in fname else 'unknown'
+                        example_codes.append(f"# Example: {op_type} operation ({fname})\n{content}")
+                    except Exception as e:
+                        logger.warning(f"Failed to read selected example file {fname}: {e}")
+
+            return "\n\n".join(example_codes) if example_codes else ""
+
+        except Exception as e:
+            logger.error(f"Error selecting relevant examples: {e}")
+            # 降级处理：返回所有示例
+            return self._load_dsl_examples()
+
     async def run(self, task_info: dict) -> Tuple[str, str, str]:
         """执行代码生成
 
@@ -250,7 +322,7 @@ class Coder(AgentBase):
             conductor_suggestion = task_info.get('conductor_suggestion', '')
 
             # 获取api文档
-            if len(self.base_doc["api_docs"]) > 5000:  # 如果api文档过长，使用llm进行content压缩
+            if False:
                 api_parser = ParserFactory.get_api_parser()
                 format_api_instructions = api_parser.get_format_instructions()
                 api_input_data = {
@@ -283,12 +355,17 @@ class Coder(AgentBase):
             else:
                 api_docs_suitable = self.base_doc["api_docs"]
 
-            # 获取dsl示例代码
-            # TODO
-            # if len(self.base_doc["dsl_examples"]) > 5000:  # 如果dsl示例代码过长，使用llm进行content压缩
-            #     dsl_examples_suitable, _, _ = await self.run_llm(self.dsl_examples_prompt, self.base_doc, self.model_config.get("example_compressor", "default"))
-            # else:
-            dsl_examples_suitable = self.base_doc["dsl_examples"]
+            # 获取dsl示例代码 - 使用LLM选择相关示例
+            dsl_examples_suitable = await self._select_relevant_examples(self.op_name, self.task_desc)
+
+            # 用于测试的早期退出机制
+            if os.environ.get('AIKG_TEST_EXAMPLE_SELECTION', '0') == '1':
+                logger.info(f"[TEST MODE] Selected examples for op '{self.op_name}':")
+                logger.info(f"[TEST MODE] Task description: {self.task_desc}")
+                logger.info(f"[TEST MODE] Selected examples content preview (first 500 chars):")
+                logger.info(dsl_examples_suitable[:500] if dsl_examples_suitable else "[No examples selected]")
+                # 返回一个测试用的简单代码以满足返回值要求
+                return ("# Test mode - example selection completed", "", "")
 
             # 基于base_doc构建输入，只更新变化的部分
             input_data = {

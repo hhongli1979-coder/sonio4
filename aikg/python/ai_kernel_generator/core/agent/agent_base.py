@@ -60,7 +60,7 @@ class AgentBase(ABC):
             encoding = tiktoken.get_encoding("cl100k_base")
             tokens = encoding.encode(text)
             token_count = len(tokens)
-            logger.debug(f"LLM Start:  [status] %s -- [model] %s -- [token_count] %s",
+            print(f"LLM Start:  [status] %s -- [model] %s -- [token_count] %s",
                          agent_name, model_name, token_count)
 
         except Exception as e:
@@ -238,7 +238,7 @@ class AgentBase(ABC):
         """
         formatted_prompt = prompt.format(**input)
         self._check_input_dict(input)
-        # self.count_tokens(formatted_prompt, model_name, self.context) # 暂不开启token统计
+        self.count_tokens(formatted_prompt, model_name, self.context) # 暂不开启token统计
         # 创建模型
         model = create_model(model_name)
 

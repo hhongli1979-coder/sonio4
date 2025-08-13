@@ -1,0 +1,38 @@
+def mse_loss_custom(predictions : GlobalTensor<f32>, targets : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const blockIdx = GetBlockIdx();
+    // 根据shape计算的核心数;
+    const USED_CORES : i32 = 1;
+    // 只有需要的核心执行计算;
+    if blockIdx < USED_CORES {
+        const BLOCK_LENGTH : i32 = 4096;
+        const TILE_LENGTH : i32 = 128;
+        // 4096 / 128 = 32;
+        const rep : i32 = 32;
+        // 初始化累加变量;
+        mut total_sum : f32 = 0.0;
+        for i in rep {
+            // 计算偏移量;
+            const offset = blockIdx * BLOCK_LENGTH + i * TILE_LENGTH;
+            // 加载数据块;
+            const pred_tile = LocalTensor(VECIN, predictions, TILE_LENGTH, offset);
+            const target_tile = LocalTensor(VECIN, targets, TILE_LENGTH, offset);
+            // 计算差值;
+            const diff_tile = LocalTensor(VECCALC, f32, TILE_LENGTH);
+            Sub(diff_tile, pred_tile, target_tile, TILE_LENGTH);
+            // 计算平方差;
+            const squared_tile = LocalTensor(VECCALC, f32, TILE_LENGTH);
+            Mul(squared_tile, diff_tile, diff_tile, TILE_LENGTH);
+            // 计算当前块的平方和;
+            const tile_sum = LocalTensor(VECCALC, f32, 16);
+            const workspace = LocalTensor(VECCALC, f32, 16);
+            ReduceSum(tile_sum, squared_tile, workspace, TILE_LENGTH);
+            // 累加到总和;
+            const tile_sum_val : f32 = tile_sum[0];
+            total_sum = total_sum + tile_sum_val;
+        }
+        // 计算平均值;
+        const mean_val : f32 = total_sum / 4096.0;
+        // 写入结果;
+        z[0] = mean_val;
+    }
+}

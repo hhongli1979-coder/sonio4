@@ -1,0 +1,17 @@
+# Mock Air代码 - 故意包含错误用于测试错误收集系统
+# 这个文件会在不同的测试中产生不同的错误
+
+def test_kernel(input0: f16[8, 2048], output0: f16[8, 2048]):
+    # 故意的语法错误示例
+    invalid_syntax = !@#$%  # 这会导致 AIR_SYNTAX 错误
+    
+    # 未定义的函数调用
+    undefined_function()  # 这会导致 AIR_TO_CPP 错误
+    
+    # 类型不匹配
+    wrong_type: i32 = "string"  # 类型错误
+    
+    # 正常的代码（如果上面的错误被注释掉）
+    for i in range(8):
+        for j in range(2048):
+            output0[i, j] = input0[i, j]

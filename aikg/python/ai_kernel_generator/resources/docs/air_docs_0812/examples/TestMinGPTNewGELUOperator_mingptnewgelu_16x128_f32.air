@@ -1,0 +1,41 @@
+def mingptnewgelu_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const BATCH : i32 = 16;
+    const DIM : i32 = 128;
+    const TILE_SIZE : i32 = 128;
+    const blockIdx = GetBlockIdx();
+    const USED_CORES : i32 = 16;
+    if blockIdx < USED_CORES {
+        // 处理一行数据;
+        const offset = blockIdx * DIM;
+        // 加载输入;
+        const x_tile = LocalTensor(VECIN, x, TILE_SIZE, offset);
+        // 计算 x^3;
+        const x_cubed = LocalTensor(VECCALC, f32, TILE_SIZE);
+        const x_squared = LocalTensor(VECCALC, f32, TILE_SIZE);
+        // x^2;
+        Mul(x_squared, x_tile, x_tile, TILE_SIZE);
+        // x^3;
+        Mul(x_cubed, x_squared, x_tile, TILE_SIZE);
+        // 计算 0.044715 * x^3;
+        const x_cubed_scaled = LocalTensor(VECCALC, f32, TILE_SIZE);
+        Mul(x_cubed_scaled, x_cubed, 0.044715, TILE_SIZE);
+        // 计算 x + 0.044715 * x^3;
+        const inner_sum = LocalTensor(VECCALC, f32, TILE_SIZE);
+        Add(inner_sum, x_tile, x_cubed_scaled, TILE_SIZE);
+        // 计算 sqrt(2/π) * (x + 0.044715 * x^3);
+        const tanh_input = LocalTensor(VECCALC, f32, TILE_SIZE);
+        Mul(tanh_input, inner_sum, 0.7978845608, TILE_SIZE);
+        // 计算 tanh(...);
+        const tanh_result = LocalTensor(VECCALC, f32, TILE_SIZE);
+        Tanh(tanh_result, tanh_input, TILE_SIZE);
+        // 计算 1.0 + tanh(...);
+        const one_plus_tanh = LocalTensor(VECCALC, f32, TILE_SIZE);
+        Add(one_plus_tanh, 1.0, tanh_result, TILE_SIZE);
+        // 计算 x * (1.0 + tanh(...));
+        const x_times_bracket = LocalTensor(VECCALC, f32, TILE_SIZE);
+        Mul(x_times_bracket, x_tile, one_plus_tanh, TILE_SIZE);
+        // 计算 0.5 * x * (1.0 + tanh(...));
+        const z_tile = LocalTensor(VECOUT, z, TILE_SIZE, offset);
+        Mul(z_tile, x_times_bracket, 0.5, TILE_SIZE);
+    }
+}

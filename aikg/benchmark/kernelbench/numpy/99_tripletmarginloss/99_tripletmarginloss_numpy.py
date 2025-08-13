@@ -5,8 +5,8 @@ class Model:
     NumPy实现的模型类
     """
 
-    def __init__(self, margin=1.0):
-        self.margin = margin
+    def __init__(self):
+        self.margin = 1.0
 
     def __call__(self, anchor, positive, negative) -> np.ndarray:
         distance_ap = np.linalg.norm(anchor - positive, axis=1)
@@ -17,14 +17,13 @@ class Model:
 
 batch_size = 128
 input_shape = (4096, )
-dim = 1
 
 
 def get_inputs():
-    return [np.random.rand(batch_size, *input_shape).astype(np.float16), np.random.rand(batch_size,
-                                                               *input_shape).astype(np.float16), np.random.rand(batch_size, *input_shape).astype(np.float16)]
+    return [np.random.randn(batch_size, *input_shape).astype(np.float32), np.random.randn(batch_size,
+                                                               *input_shape).astype(np.float32), np.random.randn(batch_size, *input_shape).astype(np.float32)]
 
 
 def get_init_inputs():
-    return [1.0]  # Default margin
+    return []  # Default margin
 

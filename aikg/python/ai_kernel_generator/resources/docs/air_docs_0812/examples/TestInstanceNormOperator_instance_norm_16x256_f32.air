@@ -1,0 +1,71 @@
+def instance_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const BATCH_SIZE : i32 = 16;
+    const FEATURES : i32 = 256;
+    const TILE_LENGTH : i32 = 128;
+    // 256 / 128 = 2;
+    const TILES_PER_ROW : i32 = 2;
+    const blockIdx = GetBlockIdx();
+    const USED_CORES : i32 = 16;
+    // 每个block处理一行（一个instance）;
+    const row = blockIdx;
+    if blockIdx < USED_CORES {
+        // 第一步：计算该instance的均值;
+        mut sum_val : f32 = 0.0;
+        for tile_idx in TILES_PER_ROW {
+            const offset = row * FEATURES + tile_idx * TILE_LENGTH;
+            // 加载数据tile;
+            const x_tile = LocalTensor(VECIN, x, TILE_LENGTH, offset);
+            // 对当前tile求和;
+            const tile_sum = LocalTensor(VECCALC, f32, 16);
+            const workspace = LocalTensor(VECCALC, f32, 16);
+            ReduceSum(tile_sum, x_tile, workspace, TILE_LENGTH);
+            // 累加到总和;
+            const tile_sum_val : f32 = tile_sum[0];
+            sum_val = sum_val + tile_sum_val;
+        }
+        // 计算均值;
+        const mean : f32 = sum_val / 256.0;
+        // 第二步：计算方差;
+        mut sum_square_diff : f32 = 0.0;
+        for tile_idx in TILES_PER_ROW {
+            const offset = row * FEATURES + tile_idx * TILE_LENGTH;
+            // 加载数据tile;
+            const x_tile = LocalTensor(VECIN, x, TILE_LENGTH, offset);
+            // 计算(x - mean);
+            const mean_broadcast = LocalTensor(VECCALC, f32, TILE_LENGTH);
+            Duplicate(mean_broadcast, mean, TILE_LENGTH);
+            const diff_tile = LocalTensor(VECCALC, f32, TILE_LENGTH);
+            Sub(diff_tile, x_tile, mean_broadcast, TILE_LENGTH);
+            // 计算(x - mean)^2;
+            const square_diff_tile = LocalTensor(VECCALC, f32, TILE_LENGTH);
+            Mul(square_diff_tile, diff_tile, diff_tile, TILE_LENGTH);
+            // 对当前tile求和;
+            const tile_sum = LocalTensor(VECCALC, f32, 16);
+            const workspace = LocalTensor(VECCALC, f32, 16);
+            ReduceSum(tile_sum, square_diff_tile, workspace, TILE_LENGTH);
+            // 累加到总和;
+            const tile_sum_val : f32 = tile_sum[0];
+            sum_square_diff = sum_square_diff + tile_sum_val;
+        }
+        // 计算方差;
+        const variance : f32 = sum_square_diff / 256.0;
+        // 直接使用标量 sqrt;
+        const std : f32 = sqrt(variance + 1e-05);
+        // 第三步：归一化该instance;
+        for tile_idx in TILES_PER_ROW {
+            const offset = row * FEATURES + tile_idx * TILE_LENGTH;
+            // 加载数据;
+            const x_tile = LocalTensor(VECIN, x, TILE_LENGTH, offset);
+            // 计算(x - mean);
+            const mean_broadcast = LocalTensor(VECCALC, f32, TILE_LENGTH);
+            Duplicate(mean_broadcast, mean, TILE_LENGTH);
+            const diff_tile = LocalTensor(VECCALC, f32, TILE_LENGTH);
+            Sub(diff_tile, x_tile, mean_broadcast, TILE_LENGTH);
+            // 除以标准差;
+            const std_broadcast = LocalTensor(VECCALC, f32, TILE_LENGTH);
+            Duplicate(std_broadcast, std, TILE_LENGTH);
+            const z_tile = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
+            Div(z_tile, diff_tile, std_broadcast, TILE_LENGTH);
+        }
+    }
+}

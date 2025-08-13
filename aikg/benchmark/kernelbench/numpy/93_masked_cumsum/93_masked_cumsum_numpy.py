@@ -5,8 +5,8 @@ class Model:
     NumPy实现的模型类
     """
 
-    def __init__(self, dim):
-        self.dim = dim
+    def __init__(self):
+        self.dim = 1
 
     def __call__(self, x, mask) -> np.ndarray:
         masked_input = x * mask
@@ -14,16 +14,15 @@ class Model:
 
 
 batch_size = 128
-input_shape = (4000,)
-dim = 1
+input_shape = (2048,)
 
 
 def get_inputs():
-    x = np.random.rand(batch_size, *input_shape).astype(np.float16)
-    mask = np.random.randint(0, 2, x.shape).astype(bool)  # Random boolean mask
+    x = np.random.randn(batch_size, *input_shape).astype(np.float32)
+    mask = np.random.randint(0, 2, x.shape).astype(np.int16)  # Random boolean mask
     return [x, mask]
 
 
 def get_init_inputs():
-    return [dim]
+    return []
 

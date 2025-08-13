@@ -17,11 +17,10 @@ class Model:
 
 batch_size = 128
 input_shape = (1,)
-dim = 1
 
 
 def get_inputs():
-    return [np.random.rand(batch_size, *input_shape).astype(np.float16), np.random.randint(0, 2, (batch_size, 1)).astype(float) * 2 - 1]
+    return [np.random.randn(batch_size, *input_shape).astype(np.float32), np.random.randint(0, 2, (batch_size, 1)).astype(float) * 2 - 1]
 
 
 def get_init_inputs():
