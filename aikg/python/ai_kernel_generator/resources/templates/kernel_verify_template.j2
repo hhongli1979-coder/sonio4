@@ -139,7 +139,7 @@ def load_binary_data(data_dir, reference_outputs):
         i += 1
     
     if not loaded_outputs:
-        raise RuntimeError("未找到任何输出文件, 一般是因为输入数据类型和原任务的输入数据类型不匹配")
+        raise RuntimeError("未找到任何输出文件, 编译时报错导致")
     
     return loaded_outputs
 
@@ -189,18 +189,45 @@ def get_limit(data_type):
         return 0.004
 {% endif %}
 
-def compare(framework_out_flatten, impl_out_flatten, limit, data_type):
+def compare(framework_out, impl_out, limit, data_type):
     err_cnt = 0
-    size = len(framework_out_flatten)
-    abs_diff = np.abs(framework_out_flatten - impl_out_flatten)
-    abs_ref = np.abs(impl_out_flatten)
+    size = framework_out.size
+    abs_diff = np.abs(framework_out - impl_out)
+    abs_ref = np.abs(impl_out)
     eps = 1e-8
     
     relative_error = np.where(abs_ref > eps, abs_diff / abs_ref, abs_diff)
     err_cnt = np.sum(relative_error > limit).astype(np.int32)
     limit_cnt = int(size * limit)
     if err_cnt > limit_cnt:
-        raise AssertionError(f"验证失败: err_cnt = {err_cnt} / {limit_cnt}，输出不一致（dtype={data_type}, limit={limit}）")
+        # 查找不相等的位置
+        diff_indices = np.where(framework_out != impl_out)
+        
+        # 收集差异信息
+        differences = []
+        all_diffs = []
+        
+        # 遍历每个不相等的位置
+        for idx_tuple in zip(*diff_indices):
+            # 获取原始值和差值
+            framework_val = framework_out[idx_tuple]
+            impl_val = impl_out[idx_tuple]
+            diff_val = framework_val - impl_val
+            
+            # 存储差异信息
+            differences.append({
+                "position": idx_tuple,
+                "framework_value": framework_val.item() if framework_val.size == 1 else framework_val,
+                "impl_value": impl_val.item() if impl_val.size == 1 else impl_val,
+                "difference": diff_val.item() if diff_val.size == 1 else diff_val
+            })
+            all_diffs.append(diff_val)
+        
+        # 计算整体统计信息
+        max_diff = np.max(all_diffs)
+        min_diff = np.min(all_diffs)
+        raise AssertionError(f"验证失败: err_cnt = {err_cnt} / {limit_cnt}，输出不一致（dtype={data_type}, limit={limit}），
+                               最大差异={max_diff}，最小差异={min_diff}，差异信息={differences}")        
 
 def verify_implementations():
     """验证框架实现和具体实现的结果一致性"""
@@ -315,21 +342,21 @@ def verify_implementations():
         data_type = framework_output[i].dtype
         limit = get_limit(data_type)
         {% if framework == "torch" %}
-        framework_out_flatten = fw_out.flatten().detach().cpu().numpy()
-        impl_out_flatten = impl_out.flatten()
-        if isinstance(impl_out_flatten, torch.Tensor):
-            impl_out_flatten = impl_out_flatten.detach().cpu().numpy()
+        framework_out_np = fw_out.detach().cpu().numpy()
+        impl_out_np = impl_out
+        if isinstance(impl_out_np, torch.Tensor):
+            impl_out_np = impl_out_np.detach().cpu().numpy()
         {% elif framework == "numpy" %}
-        framework_out_flatten = fw_out.flatten()
-        impl_out_flatten = impl_out.flatten()
+        framework_out_np = fw_out
+        impl_out_np = impl_out
         {% elif framework == "mindspore" %}
-        framework_out_flatten = fw_out.flatten().asnumpy()
-        impl_out_flatten = impl_out.flatten()
-        if isinstance(impl_out_flatten, ms.Tensor):
-            impl_out_flatten = impl_out_flatten.asnumpy()
+        framework_out_np = fw_out.asnumpy()
+        impl_out_np = impl_out
+        if isinstance(impl_out_np, ms.Tensor):
+        impl_out_np = impl_out_np.asnumpy()
         {% endif %}
         
-        compare(framework_out_flatten, impl_out_flatten, limit, data_type)
+        compare(framework_out_np, impl_out_np, limit, data_type)
     
     # 构建验证成功信息
     import time
