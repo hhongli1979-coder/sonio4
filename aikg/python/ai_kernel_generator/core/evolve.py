@@ -152,7 +152,7 @@ async def evolve(
     random_hash = uuid.uuid4().hex[:8]
     evolve_database_path = os.path.expanduser(f"~/aikg_db/{random_hash}/")
     os.makedirs(evolve_database_path, exist_ok=True)
-    evolve_db = EvolveDatabase(database_path=evolve_database_path)
+    evolve_db = EvolveDatabase(database_path=evolve_database_path, config=config)
 
     all_results = []
     best_success_rate = 0.0

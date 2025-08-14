@@ -17,6 +17,7 @@ import asyncio
 from pathlib import Path
 from ai_kernel_generator import get_project_root
 from ai_kernel_generator.database.database import Database, DEFAULT_DATABASE_PATH, RetrievalStrategy
+from ai_kernel_generator.config.config_validator import load_config
 from ..utils import get_kernelbench_op_name
 
 DEFAULT_BENCHMARK_PATH = Path(get_project_root()).parent.parent / "benchmark"
@@ -36,13 +37,13 @@ def gen_task_code(framework_path: str = "", impl_path: str = ""):
 @pytest.mark.use_model
 @pytest.mark.asyncio
 async def test_insert_and_delete():
-    # 初始化系统
-    db_system = Database(random_mode=True)
-
     arch = "ascend310p3"
     backend = "ascend"
     framework = "numpy"
     dsl = "swft"
+
+    config = load_config(dsl)
+    db_system = Database(config=config)
 
     # 插入示例
     id_list = [49, 50]
@@ -76,13 +77,13 @@ async def test_insert_and_delete():
     (RetrievalStrategy.RULE)
 ])
 async def test_samples(strategy_mode):
-    # 初始化系统
-    db_system = Database()
-
     arch = "ascend310p3"
     backend = "ascend"
     framework = "numpy"
     dsl = "swft"
+    
+    config = load_config(dsl)
+    db_system = Database(config=config)
 
     # 查询示例
     benchmark_id = 53
@@ -110,13 +111,13 @@ async def test_samples(strategy_mode):
 @pytest.mark.use_vector_store
 @pytest.mark.asyncio
 async def test_async_database():
-    # 初始化系统
-    db_system = Database()
-
     arch = "ascend310p3"
     backend = "ascend"
     framework = "numpy"
     dsl = "swft"
+    
+    config = load_config(dsl)
+    db_system = Database(config=config)
 
     # 定义并发任务: 2个添加任务、2个查询任务、2个删除任务
     async def insert_task(benchmark_id):
@@ -167,13 +168,13 @@ async def test_async_database():
 @pytest.mark.use_model
 @pytest.mark.asyncio
 async def test_random_database():
-    # 初始化系统
-    db_system = Database(random_mode=True)
-
     arch = "ascend310p3"
     backend = "ascend"
     framework = "numpy"
     dsl = "swft"
+    
+    config = load_config(dsl)
+    db_system = Database(config=config)
 
     # 插入示例
     id_list = [49, 50]
