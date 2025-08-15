@@ -23,7 +23,8 @@ def topk_kernel(x, indices, x_out, indices_out):
             # 注意：通过比较数值大小，实现排序功能
             if x > res:
                 res.load(x)
-                index.load(Scalar("INT32", j))
+                j_scalar = Scalar("INT32", j)
+                index.load(j_scalar)
         tmp = move_to_scalar(ub_x[i])
         ub_x = move_scalar_to_ub(res, ub_x, i)
         ub_x = move_scalar_to_ub(tmp, ub_x, index)
