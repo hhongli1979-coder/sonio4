@@ -1,0 +1,70 @@
+import torch
+import torch.nn as nn
+
+class Model(nn.Module):
+    def __init__(self, dim=1):
+        super(Model, self).__init__()
+        self.dim = dim
+
+    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+        # ReduceProd operation
+        # This operation is commonly used in neural networks for:
+        # - Computing the product of elements along a dimension
+        # - Used in probability computations and geometric means
+        # - Implementing custom reduction operations
+        
+        # Perform reduction product operation
+        result = torch.prod(var, dim=self.dim, keepdim=True)
+        
+        return result
+
+def get_inputs_dyn_list():
+    # ReduceProd along dimension 1 variation cases with both aligned and non-aligned shapes
+    
+    # Case 1: Small tensor size 15x15 (non-aligned)
+    var1 = torch.randn(15, 15, dtype=torch.float32)
+    
+    # Case 2: Small tensor size 31x31 (non-aligned)
+    var2 = torch.randn(31, 31, dtype=torch.float32)
+    
+    # Case 3: Small tensor size 32x32 (aligned)
+    var3 = torch.randn(32, 32, dtype=torch.float32)
+    
+    # Case 4: Medium tensor size 127x127 (non-aligned)
+    var4 = torch.randn(127, 127, dtype=torch.float32)
+    
+    # Case 5: Medium tensor size 128x128 (aligned)
+    var5 = torch.randn(128, 128, dtype=torch.float32)
+    
+    # Case 6: Large tensor size 511x511 (non-aligned)
+    var6 = torch.randn(511, 511, dtype=torch.float32)
+    
+    # Case 7: Large tensor size 512x512 (aligned)
+    var7 = torch.randn(512, 512, dtype=torch.float32)
+    
+    # Case 8: Very large tensor size 1023x1023 (non-aligned)
+    var8 = torch.randn(1023, 1023, dtype=torch.float32)
+    
+    # Case 9: Very large tensor size 1024x1024 (aligned)
+    var9 = torch.randn(1024, 1024, dtype=torch.float32)
+    
+    # Case 10: Extreme tensor size 4095x4095 (non-aligned)
+    var10 = torch.randn(4095, 4095, dtype=torch.float32)
+    
+    return [
+        [var1],
+        [var2],
+        [var3],
+        [var4],
+        [var5],
+        [var6],
+        [var7],
+        [var8],
+        [var9],
+        [var10]
+    ]
+
+def get_init_inputs():
+    # Fixed parameters for ReduceProd along dimension 1
+    dim = 1  # Dimension along which to compute the product
+    return [dim]
