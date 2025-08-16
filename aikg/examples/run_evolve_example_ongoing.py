@@ -13,31 +13,48 @@
 # limitations under the License.
 
 import asyncio
+from pathlib import Path
+import json
+from datetime import datetime
 from ai_kernel_generator.core.evolve import evolve
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ai_kernel_generator.config.config_validator import load_config
 from ai_kernel_generator.utils.environment_check import check_env_for_task
-from tests.utils import get_kernelbench_op_name, get_kernelbench_task_desc, add_op_prefix
-
-
-TASK_ID = 6
 
 
 def get_op_name():
     """获取算子名称"""
-    benchmark_name = get_kernelbench_op_name([TASK_ID], framework="torch")
-    if benchmark_name and len(benchmark_name) > 0:
-        return add_op_prefix(benchmark_name[0], benchmark="KernelBench")
-    else:
-        raise ValueError(f"未找到TASK_ID {TASK_ID}对应的算子")
-
+    return "aikg_relu"
 
 def get_task_desc():
     """获取任务描述"""
-    benchmark_name = get_kernelbench_op_name([TASK_ID], framework="torch")
-    return get_kernelbench_task_desc(benchmark_name[0], framework="torch")
+    return '''
+import torch
+import torch.nn as nn
 
+
+class Model(nn.Module):
+
+    def __init__(self):
+        super(Model, self).__init__()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return torch.relu(x)
+
+
+batch_size = 16
+dim = 16384
+
+
+def get_inputs():
+    x = torch.randn(batch_size, dim)
+    return [x]
+
+
+def get_init_inputs():
+    return []  # No special initialization inputs needed
+'''
 
 async def run_evolve_example():
     """运行进化式算子生成示例"""
@@ -51,7 +68,7 @@ async def run_evolve_example():
 
     # 进化参数配置
     max_rounds = 5  # 进化轮数
-    parallel_num = 6  # 每轮并行任务数
+    parallel_num = 4  # 每轮并行任务数
 
     print("="*80)
     print("AI KERNEL GENERATOR - 进化式算子生成示例")
@@ -149,8 +166,9 @@ async def run_evolve_example():
     print("="*80)
 
     # 保存结果到文件
-    import json
-    result_file = f"evolve_result_{evolution_result.get('op_name', 'unknown')}_{dsl}_{framework}.json"
+    timestamp_str = datetime.now().strftime("%Y%m%d%H%M") # 获取当前时间，并格式化为 "YYYYMMDDHHMM"
+    file_name = f"evolve_result_{evolution_result.get('op_name', 'unknown')}_{dsl}_{framework}_{timestamp_str}.json"
+    result_file = Path(config.get("log_dir", "")) / file_name
 
     # 为了JSON序列化，需要处理可能包含不可序列化对象的task_info字段
     serializable_result = evolution_result.copy()
