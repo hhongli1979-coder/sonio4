@@ -20,7 +20,7 @@ input_shape = (1,)
 
 
 def get_inputs():
-    return [np.random.randn(batch_size, *input_shape).astype(np.float32), np.random.randint(0, 2, (batch_size, 1)).astype(float) * 2 - 1]
+    return [np.random.randn(batch_size, *input_shape).astype(np.float32), np.random.randint(0, 2, (batch_size, 1)).astype(np.float32) * 2 - 1]
 
 
 def get_init_inputs():

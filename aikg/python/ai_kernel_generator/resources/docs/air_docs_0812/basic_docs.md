@@ -12,6 +12,14 @@ Air是华为昇腾NPU的张量计算DSL。
 
 ## 基础语法
 
+### 保留关键词（不能作为变量名）
+```
+def, return, const, mut, true, false, for, in, if, else, as,
+Pipe, print, VECIN, VECOUT, GlobalTensor, Tensor,
+i8, i16, i32, i64, u8, u16, u32, u64, f16, f32, f64,
+index  // ⚠️ 特别注意：index 是关键词，不能作为变量名！
+```
+
 ### 数据类型
 - 标量：`i16`, `i32`, `f16`, `f32`, `f64`
 - 张量：`GlobalTensor<T>`, `LocalTensor`
@@ -20,6 +28,15 @@ Air是华为昇腾NPU的张量计算DSL。
 ```air
 const TILE_SIZE: i32 = 128;    // 不可变
 mut sum: f32 = 0.0;            // 可变标量
+
+// ⚠️ 命名陷阱：避免使用关键词
+// const index: i32 = 0;       // 错误！index 是关键词
+// const mut: f32 = 1.0;       // 错误！mut 是关键词
+// const Tensor: i32 = 5;      // 错误！Tensor 是关键词
+
+// ✅ 正确的变量名
+const idx: i32 = 0;           // 使用 idx 代替 index
+const tensor_idx: i32 = 5;    // 或其他描述性名称
 ```
 
 ### 循环与条件
@@ -101,6 +118,14 @@ def kernel(x: GlobalTensor<f16>, z: GlobalTensor<f16>) {
         }
     }
 }
+```
+
+### 单个元素输出
+```air
+// 错误：对单个元素使用LocalTensor(VECOUT)和Duplicate
+
+// 正确：直接写GlobalTensor
+z[0] = value;  // 简单高效
 ```
 
 ## ⚠️ 不支持的语法

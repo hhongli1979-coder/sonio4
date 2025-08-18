@@ -12,7 +12,12 @@ def relu_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {
             const offset = blockIdx * BLOCK_LENGTH + i * TILE_LENGTH;
             const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);
             const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
-            Relu(z_local, x_local, TILE_LENGTH);
+            const f32_local1 = LocalTensor(VECCALC, f32, TILE_LENGTH);
+            const f32_local2 = LocalTensor(VECCALC, f32, TILE_LENGTH);
+            // Cast: dst, src, round_mode, mask, count;
+            Cast(f32_local1, x_local, "RoundMode::CAST_NONE", TILE_LENGTH);
+            Relu(f32_local2, f32_local1, TILE_LENGTH);
+            Cast(z_local, f32_local2, "RoundMode::CAST_NONE", TILE_LENGTH);
         }
     }
 }

@@ -252,7 +252,7 @@ class Coder(AgentBase):
 可用的示例文件（文件名列表）：
 {file_list}
 
-请从上述文件中选择1-3个最相关的示例文件。选择标准：
+请从上述文件中选择1个最相关的示例文件。选择标准：
 1. 算子类型的相关性（例如池化算子参考其他池化算子）
 2. 数据类型的相似性（f16/f32）
 3. 操作复杂度的相似性
@@ -276,8 +276,8 @@ class Coder(AgentBase):
             # 解析响应
             selected_files = [line.strip() for line in response_content.strip().split('\n') if line.strip()]
 
-            # 限制为最多3个文件
-            selected_files = selected_files[:3]
+            # 限制为最多1个文件
+            selected_files = selected_files[:1]
 
             # 记录选择的文件
             logger.info(f"[Example Selection] Op: {op_name}")

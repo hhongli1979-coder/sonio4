@@ -13,7 +13,17 @@ def leakyrelu_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {
             const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);
             const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
             // LeakyReLU: z = x if x > 0 else x * 0.01;
-            LeakyRelu(z_local, x_local, 0.01, TILE_LENGTH);
+            const mask0 : u64 = 18446744073709551615;
+            const mask1 : u64 = 18446744073709551615;
+            const mask = {mask0, mask1};
+            const rep : u8 = 1;
+            const dstDataBlockStride : i32 = 1;
+            const src0DataBlockStride : i32 = 1;
+            const src1DataBlockStride : i32 = 1;
+            const dstRepeatStride : i32 = 1;
+            const src0RepeatStride : i32 = 1;
+            const src1RepeatStride : i32 = 1;
+            LeakyRelu(z_local, x_local, 0.01, mask, rep, (dstDataBlockStride, src0DataBlockStride, src1DataBlockStride, dstRepeatStride, src0RepeatStride, src1RepeatStride));
         }
     }
 }
