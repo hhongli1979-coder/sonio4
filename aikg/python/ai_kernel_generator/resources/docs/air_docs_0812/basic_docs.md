@@ -37,14 +37,8 @@ const b: f32 = (f32)a;  // a必须是标量
 // 声明时隐式转换（支持）
 const c: f32 = a;  // a自动转换为f32
 
-// 张量元素的类型转换（可以一步完成）
-const converted: f32 = (f32)(tensor[0]);  // 括号优先级：先取值再转换
-// ⚠️ 注意优先级：(f32)tensor[0] 等价于 ((f32)tensor)[0]，会报错！
-// 正确写法：(f32)(tensor[0]) - 先索引取值，再类型转换
-
-// 也可以分两步（更清晰）
-const tensor_val = tensor[0];  // 先取出标量
-const converted: f32 = (f32)tensor_val;  // 再转换
+// 张量元素的类型转换
+const converted: f32 = (f32)tensor[0];  // 先取值tensor[0]，再转换为f32
 
 // ⚠️ 字面量默认类型
 // 浮点字面量默认为f64，整数字面量默认为i32
