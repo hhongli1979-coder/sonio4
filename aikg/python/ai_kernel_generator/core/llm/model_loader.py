@@ -47,6 +47,8 @@ def create_model(name: Optional[str] = None, config_path: Optional[str] = None) 
         ChatDeepSeek | ChatOllama: 创建的模型实例
     """
     # 使用默认路径或指定路径
+    if VLLM_API_BASE_ENV in os.environ:
+        name = 'vllm_deepseek_r1_default'
     config_path = config_path or CONFIG_PATH
 
     # 检查配置文件是否存在
