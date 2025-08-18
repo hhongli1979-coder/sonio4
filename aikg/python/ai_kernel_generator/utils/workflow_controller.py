@@ -118,8 +118,8 @@ class WorkflowController:
     @staticmethod
     def count_sequence_repeats(agent_history: List[str], pattern: List[str]) -> int:
         """
-        统计指定序列在agent历史末尾的连续重复次数
-        检查历史末尾是否匹配重复的序列模式
+        统计指定序列在agent历史中的重复次数
+        检查历史中包含多少个完整的序列模式
 
         Args:
             agent_history: agent执行历史
@@ -133,20 +133,18 @@ class WorkflowController:
 
         pattern_length = len(pattern)
         history_length = len(agent_history)
-        max_possible_repeats = history_length // pattern_length
+        
+        # 如果历史长度小于模式长度，不可能有匹配
+        if history_length < pattern_length:
+            return 0
 
-        # 从最大可能重复数开始向下检查
-        for repeat_count in range(max_possible_repeats, 0, -1):
-            required_length = repeat_count * pattern_length
-            if required_length <= history_length:
-                # 检查历史末尾指定长度是否匹配重复的序列模式
-                tail_segment = agent_history[-required_length:]
-                expected_pattern = pattern * repeat_count
+        # 计算历史记录中包含多少个完整的模式序列
+        count = 0
+        for i in range(0, history_length - pattern_length + 1):
+            if agent_history[i:i+pattern_length] == pattern:
+                count += 1
 
-                if tail_segment == expected_pattern:
-                    return repeat_count
-
-        return 0
+        return count
 
     @staticmethod
     def get_valid_next_agent(agent_name: str, agent_next_mapping: Dict[str, Set[str]],
@@ -172,6 +170,12 @@ class WorkflowController:
         """
         # 获取当前agent的可能下一步
         possible_next = agent_next_mapping.get(agent_name, set())
+
+        # 检查总步数上限
+        if step_count >= max_step:
+            logger.info(f"Step count {step_count} exceeds max_step {max_step}")
+            # 当步数超过限制时，不返回任何下一步
+            return set()
 
         # 获取违禁agent
         illegal_agents = WorkflowController.get_illegal_agent(

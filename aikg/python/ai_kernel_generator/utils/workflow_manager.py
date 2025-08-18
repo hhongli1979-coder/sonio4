@@ -41,6 +41,10 @@ class WorkflowManager:
         Returns:
             str: 解析后的完整路径
         """
+        # 如果是None，使用默认配置
+        if workflow_name_or_path is None:
+            workflow_name_or_path = "default_workflow"
+            
         # 如果已经是完整的文件路径（包含.yaml或.yml）
         if workflow_name_or_path.endswith(('.yaml', '.yml')):
             # 如果是绝对路径，直接返回
@@ -76,14 +80,14 @@ class WorkflowManager:
             limitation_info = config.get('limitation_info', {})
 
             # 处理必须设置的项
-            required_settings = limitation_info.get('required', {})
-            max_step = required_settings.get('max_step')
+            required_settings = limitation_info.get('required', {}) if limitation_info else {}
+            max_step = required_settings.get('max_step') if required_settings else None
             if max_step is None:
                 raise ValueError("Missing required setting 'max_step' in limitation_info.required")
 
             # 处理可选设置的项
-            optional_settings = limitation_info.get('optional', {})
-            repeat_limits = optional_settings.get('repeat_limits', {})
+            optional_settings = limitation_info.get('optional', {}) if limitation_info else {}
+            repeat_limits = optional_settings.get('repeat_limits', {}) if optional_settings else {}
 
             # 获取start_agent
             start_agent = config.get('start_agent')
