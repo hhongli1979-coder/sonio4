@@ -1,0 +1,31 @@
+def swish_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {
+    const BLOCK_LENGTH : i32 = 16384;
+    const TILE_LENGTH : i32 = 128;
+    // 实际需要的核心数;
+    const USED_CORES : i32 = 16;
+    const blockIdx = GetBlockIdx();
+    const loops = 16384 / TILE_LENGTH;
+    // 只有前8个核心执行计算;
+    if blockIdx < USED_CORES {
+        for i in loops {
+            const offset = blockIdx * BLOCK_LENGTH + i * TILE_LENGTH;
+            const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);
+            const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
+            // 临时变量;
+            const neg_x = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const exp_neg_x = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const one_plus_exp = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const sigmoid = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            // 计算 -x (使用0-x);
+            Sub(neg_x, 0.0, x_local, TILE_LENGTH);
+            // 计算 exp(-x);
+            Exp(exp_neg_x, neg_x, TILE_LENGTH);
+            // 计算 1 + exp(-x);
+            Add(one_plus_exp, exp_neg_x, 1.0, TILE_LENGTH);
+            // 计算 sigmoid(x) = 1 / (1 + exp(-x));
+            Reciprocal(sigmoid, one_plus_exp, TILE_LENGTH);
+            // 计算 x * sigmoid(x);
+            Mul(z_local, x_local, sigmoid, TILE_LENGTH);
+        }
+    }
+}

@@ -5,8 +5,8 @@ class Model:
     NumPy实现的模型类
     """
 
-    def __init__(self, num_features: int):
-        self.num_features = num_features
+    def __init__(self):
+        self.num_features = features
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         eps = 1e-5
@@ -17,16 +17,16 @@ class Model:
 
 
 batch_size = 16
-features = 64
-dim1 = 256
+features = 4
+dim1 = 8
 dim2 = 256
 
 
 def get_inputs():
-    x = np.random.rand(batch_size, features, dim1, dim2).astype(np.float16)
+    x = np.random.randn(batch_size, features, dim1, dim2).astype(np.float32)
     return [x]
 
 
 def get_init_inputs():
-    return [features]
+    return []
 

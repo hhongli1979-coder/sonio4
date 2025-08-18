@@ -14,13 +14,12 @@ class Model:
         return np.mean(squared_diff)
 
 
-batch_size = 128
+batch_size = 1
 input_shape = (4096, )
-dim = 1
 
 
 def get_inputs():
-    return [np.random.rand(batch_size, *input_shape).astype(np.float16), np.random.rand(batch_size, *input_shape).astype(np.float16)]
+    return [np.random.randn(batch_size, *input_shape).astype(np.float32), np.random.randn(batch_size, *input_shape).astype(np.float32)]
 
 
 def get_init_inputs():

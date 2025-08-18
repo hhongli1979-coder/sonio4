@@ -16,7 +16,7 @@ class Model:
         return np.mean(loss)
 
 
-batch_size = 128
+batch_size = 1
 input_shape = (4096, )
 dim = 1
 

@@ -5,16 +5,15 @@ class Model:
     NumPy实现的模型类
     """
 
-    def __init__(self, dim):
-        self.dim = dim
+    def __init__(self):
+        pass
 
     def __call__(self, x) -> np.ndarray:
         return np.cumsum(x, axis=1)
 
 
 batch_size = 128
-input_shape = (4000, )
-dim = 1
+input_shape = (4096, )
 
 
 def get_inputs():
@@ -25,7 +24,7 @@ def get_inputs():
         list: A list containing a single randomly generated tensor with shape
               (batch_size, *input_shape).
     """
-    return [np.random.rand(batch_size, *input_shape).astype(np.float16)]
+    return [np.random.randn(batch_size, *input_shape).astype(np.float32)]
 
 
 def get_init_inputs():
@@ -35,5 +34,5 @@ def get_init_inputs():
     Returns:
         list: A list containing the `dim` parameter for model initialization.
     """
-    return [dim]
+    return []
 

@@ -2,6 +2,11 @@ import os
 import json
 import numpy as np
 from typing import Union, Literal, List, Tuple, Any
+try:
+    from ai_kernel_generator.utils.verify_debug import compare_with_debug, analyze_verification_failure, print_analysis_report
+    DEBUG_AVAILABLE = True
+except ImportError:
+    DEBUG_AVAILABLE = False
 {% if framework == "torch" %}
 import torch
 from {{ op_name }}_torch import Model as FrameworkModel, get_inputs, get_init_inputs
@@ -32,6 +37,9 @@ MS_TO_NP_DTYPE_MAP = {
 
 {% if "triton" in dsl %}
 from {{ op_name }}_triton import {{ impl_func_name }}
+{% elif "air" in dsl %}
+from pyair import compile_air_and_run
+from {{ op_name }}_air import air_code
 {% elif dsl == "swft" %}
 from {{ op_name }}_swft import {{ impl_func_name }}
 {% endif %}
@@ -206,6 +214,7 @@ def compare(framework_out_flatten, impl_out_flatten, limit, data_type):
         raise AssertionError(error_msg)
 
 def verify_implementations():
+    print('verify', __file__)
     """验证框架实现和具体实现的结果一致性"""
     # 获取运行模式
     backend = "{{ backend }}"  # 计算设备后端
@@ -295,6 +304,9 @@ def verify_implementations():
     {% if "triton" in dsl %}
     # 运行Triton实现
     impl_output = {{ impl_func_name }}(*inputs)
+    {% elif dsl == "air" %}
+    # 运行Triton实现
+    impl_output = compile_air_and_run(air_code, framework_output.shape, *inputs)
     {% elif dsl == "swft" %}
     # 运行SWFT实现
     data_dir = os.path.dirname(__file__)
@@ -331,7 +343,10 @@ def verify_implementations():
         if isinstance(impl_out_flatten, ms.Tensor):
             impl_out_flatten = impl_out_flatten.asnumpy()
         {% endif %}
-        
+
+    if DEBUG_AVAILABLE and os.environ.get('AIKG_DEBUG_VERIFY', '0') == '1':
+        compare_with_debug(framework_out_flatten, impl_out_flatten, limit, data_type, "{{ op_name }}")
+    else:
         compare(framework_out_flatten, impl_out_flatten, limit, data_type)
     
     # 构建验证成功信息

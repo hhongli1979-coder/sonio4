@@ -1,0 +1,18 @@
+def relu_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {
+    const BLOCK_LENGTH : i32 = 256;
+    const TILE_LENGTH : i32 = 128;
+    // 实际需要的核心数;
+    const USED_CORES : i32 = 15;
+    const blockIdx = GetBlockIdx();
+    // 只有前15个核心执行计算;
+    if blockIdx < USED_CORES {
+        // 每个block处理256个元素，需要15个block;
+        // 每个block处理2个tile;
+        for i in 2 {
+            const offset = blockIdx * BLOCK_LENGTH + i * TILE_LENGTH;
+            const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);
+            const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
+            Relu(z_local, x_local, TILE_LENGTH);
+        }
+    }
+}

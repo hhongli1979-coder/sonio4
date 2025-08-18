@@ -1,0 +1,26 @@
+# Model preset configuration
+agent_model_config:
+  designer: deepseek_r1_default
+  coder: deepseek_r1_default
+  conductor: deepseek_r1_default
+  api_generator: deepseek_r1_default
+  example_selector: deepseek_v3_default
+
+# Log configuration
+log_dir: "~/aikg_logs"
+
+# Workflow configuration
+workflow_config_path: "config/coder_only_workflow.yaml"
+
+# Documentation directory configuration
+docs_dir:
+  designer: "resources/docs/air_docs_0812"
+  coder: "resources/docs/air_docs_0812"
+
+# Performance analysis configuration
+profile_settings:
+  run_times: 50
+  warmup_times: 5
+
+# Verification configuration
+verify_timeout: 300  # Timeout for verification in seconds (default 5 minutes)

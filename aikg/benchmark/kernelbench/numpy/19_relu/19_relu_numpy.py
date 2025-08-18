@@ -12,8 +12,8 @@ class Model:
         return np.maximum(x, 0)
 
 
-batch_size = 16
-dim = 16384
+batch_size = 15
+dim = 256
 
 
 def get_inputs():

@@ -1,0 +1,21 @@
+def cumsum_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const outer_val : i32 = 4;
+    const inner_val : i32 = 128;
+    const total_size = outer_val * inner_val;
+    const blockIdx = GetBlockIdx();
+    // 根据shape计算的核心数;
+    const USED_CORES : i32 = 4;
+    // 只有需要的核心执行计算;
+    if blockIdx < USED_CORES {
+        // 加载输入数据到LocalTensor;
+        const x_local = LocalTensor(VECIN, x, total_size, 0);
+        // 分配输出空间;
+        const z_local = LocalTensor(VECOUT, z, total_size, 0);
+        // 分配最后一行输出空间（CumSum接口需要）;
+        const lastRow_local = LocalTensor(VECCALC, f32, inner_val);
+        // 使用VECCALC位置，大小为TOTAL_SIZE * sizeof(f32) = TOTAL_SIZE * 4;
+        const workspace = LocalTensor(VECCALC, u8, 16384);
+        // CumSumInfo包含(outer, inner)两个参数;
+        CumSum(z_local, lastRow_local, x_local, workspace, (outer_val, inner_val));
+    }
+}

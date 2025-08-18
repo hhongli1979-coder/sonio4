@@ -29,8 +29,8 @@ limitation_info:
   optional:
     repeat_limits:
       single_agent:
-        coder: 3
+        coder: 1
       sequences:
         coder_verifier:
           pattern: [coder, verifier]
-          max_repeats: 3
+          max_repeats: 1

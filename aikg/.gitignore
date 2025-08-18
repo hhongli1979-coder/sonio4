@@ -41,3 +41,9 @@ tmp/
 
 # test result
 *.txt
+
+ascend_docs
+ascend_docs_md
+task_logs*
+aikg_logs
+debug_data

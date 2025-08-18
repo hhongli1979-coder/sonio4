@@ -1,0 +1,55 @@
+def cosine_similarity_loss_custom(predictions : GlobalTensor<f32>, targets : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const blockIdx = GetBlockIdx();
+    // 根据shape计算的核心数;
+    const USED_CORES : i32 = 1;
+    // 只有需要的核心执行计算;
+    if blockIdx < USED_CORES {
+        // 初始化累加变量;
+        mut dot_product_sum : f32 = 0.0;
+        mut norm_p_sum : f32 = 0.0;
+        mut norm_t_sum : f32 = 0.0;
+        // 循环处理每个tile;
+        // 4096 / 128 = 32;
+        for i in 32 {
+            const offset = blockIdx * 4096 + i * 128;
+            // 加载输入数据;
+            const pred_tile = LocalTensor(VECIN, predictions, 128, offset);
+            const target_tile = LocalTensor(VECIN, targets, 128, offset);
+            // 计算dot product: predictions * targets;
+            const dot_tile = LocalTensor(VECCALC, f32, 128);
+            Mul(dot_tile, pred_tile, target_tile, 128);
+            // 对dot product求和;
+            const dot_sum = LocalTensor(VECCALC, f32, 16);
+            const workspace = LocalTensor(VECCALC, f32, 16);
+            ReduceSum(dot_sum, dot_tile, workspace, 128);
+            const dot_sum_val : f32 = dot_sum[0];
+            dot_product_sum = dot_product_sum + dot_sum_val;
+            // 计算predictions的平方;
+            const pred_square = LocalTensor(VECCALC, f32, 128);
+            Mul(pred_square, pred_tile, pred_tile, 128);
+            // 对predictions平方求和;
+            const pred_sum = LocalTensor(VECCALC, f32, 16);
+            ReduceSum(pred_sum, pred_square, workspace, 128);
+            const pred_sum_val : f32 = pred_sum[0];
+            norm_p_sum = norm_p_sum + pred_sum_val;
+            // 计算targets的平方;
+            const target_square = LocalTensor(VECCALC, f32, 128);
+            Mul(target_square, target_tile, target_tile, 128);
+            // 对targets平方求和;
+            const target_sum = LocalTensor(VECCALC, f32, 16);
+            ReduceSum(target_sum, target_square, workspace, 128);
+            const target_sum_val : f32 = target_sum[0];
+            norm_t_sum = norm_t_sum + target_sum_val;
+        }
+        // 直接使用标量 sqrt;
+        const norm_p : f32 = sqrt(norm_p_sum);
+        const norm_t : f32 = sqrt(norm_t_sum);
+        // 添加epsilon防止除零;
+        const denominator : f32 = norm_p * norm_t + 1e-08;
+        const cosine_sim : f32 = dot_product_sum / denominator;
+        // 计算loss = 1 - cosine_sim;
+        const loss : f32 = 1.0 - cosine_sim;
+        // 写入结果;
+        z[0] = loss;
+    }
+}

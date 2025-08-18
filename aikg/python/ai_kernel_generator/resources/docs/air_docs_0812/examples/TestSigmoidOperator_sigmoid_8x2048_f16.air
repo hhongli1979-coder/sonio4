@@ -1,0 +1,46 @@
+def sigmoid_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {
+    const BLOCK_LENGTH : i32 = 2048;
+    const TILE_LENGTH : i32 = 128;
+    // 实际需要的核心数;
+    const USED_CORES : i32 = 8;
+    const blockIdx = GetBlockIdx();
+    // 只有前8个核心执行计算;
+    if blockIdx < USED_CORES {
+        for i in 16 {
+            const offset = blockIdx * BLOCK_LENGTH + i * TILE_LENGTH;
+            const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);
+            const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
+            // 临时变量;
+            const mask = LocalTensor(VECCALC, u8, TILE_LENGTH);
+            // 比较结果mask (uint8类型);
+            // -x;
+            const neg_x = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const exp_val = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            // exp(-x) 或 exp(x);
+            // 1 + exp(...);
+            const one_plus = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            // x > 0 的结果;
+            const result1 = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            // x <= 0 的结果;
+            const result2 = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            // Step 1: 比较 x > 0;
+            Compare(mask, x_local, 0.0, "GT", TILE_LENGTH);
+            // 计算 -x;
+            Sub(neg_x, 0.0, x_local, TILE_LENGTH);
+            // 计算 exp(-x);
+            Exp(exp_val, neg_x, TILE_LENGTH);
+            // 计算 1 + exp(-x);
+            Add(one_plus, exp_val, 1.0, TILE_LENGTH);
+            // 计算 1 / (1 + exp(-x));
+            Reciprocal(result1, one_plus, TILE_LENGTH);
+            // 计算 exp(x);
+            Exp(exp_val, x_local, TILE_LENGTH);
+            // 计算 1 + exp(x);
+            Add(one_plus, exp_val, 1.0, TILE_LENGTH);
+            // 计算 exp(x) / (1 + exp(x));
+            Div(result2, exp_val, one_plus, TILE_LENGTH);
+            // Step 4: 根据条件选择结果;
+            Select(z_local, mask, result1, result2, "SEL_MODE_0", TILE_LENGTH);
+        }
+    }
+}

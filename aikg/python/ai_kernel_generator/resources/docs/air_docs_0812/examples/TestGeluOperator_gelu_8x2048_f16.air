@@ -1,0 +1,42 @@
+def gelu_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {
+    const BLOCK_LENGTH : i32 = 2048;
+    const TILE_LENGTH : i32 = 128;
+    const blockIdx = GetBlockIdx();
+    // 根据shape计算的核心数;
+    const USED_CORES : i32 = 8;
+    // 只有需要的核心执行计算;
+    if blockIdx < USED_CORES {
+        for i in 16 {
+            const offset = blockIdx * BLOCK_LENGTH + i * TILE_LENGTH;
+            const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);
+            const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
+            // 临时变量;
+            const x_squared = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const x_cubed = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const cubic_term = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const inner = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const scaled_inner = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const tanh_val = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const one_plus_tanh = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            const half_x = LocalTensor(VECCALC, f16, TILE_LENGTH);
+            // 计算 x^2;
+            Mul(x_squared, x_local, x_local, TILE_LENGTH);
+            // 计算 x^3 = x * x^2;
+            Mul(x_cubed, x_local, x_squared, TILE_LENGTH);
+            // 计算 0.044715 * x^3;
+            Mul(cubic_term, x_cubed, 0.044715, TILE_LENGTH);
+            // 计算 x + 0.044715 * x^3;
+            Add(inner, x_local, cubic_term, TILE_LENGTH);
+            // 计算 sqrt(2/pi) * inner;
+            Mul(scaled_inner, inner, 0.7978845608, TILE_LENGTH);
+            // 计算 tanh(sqrt(2/pi) * inner);
+            Tanh(tanh_val, scaled_inner, TILE_LENGTH);
+            // 计算 1 + tanh(...);
+            Add(one_plus_tanh, tanh_val, 1.0, TILE_LENGTH);
+            // 计算 0.5 * x;
+            Mul(half_x, x_local, 0.5, TILE_LENGTH);
+            // 计算 0.5 * x * (1 + tanh(...));
+            Mul(z_local, half_x, one_plus_tanh, TILE_LENGTH);
+        }
+    }
+}

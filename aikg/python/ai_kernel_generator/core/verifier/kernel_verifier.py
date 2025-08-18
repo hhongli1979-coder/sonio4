@@ -161,6 +161,12 @@ class KernelVerifier:
             file_name = f"{self.op_name}_triton.py"
         else:
             file_name = f"{self.op_name}_{self.dsl}.py"
+        if 'air' in self.dsl:
+            impl_code = f"""
+air_code='''
+{impl_code}
+'''
+"""
         impl_file = os.path.join(verify_dir, file_name)
 
         # 生成import语句

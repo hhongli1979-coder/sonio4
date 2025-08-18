@@ -1,0 +1,45 @@
+def average_pooling_3d_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const blockIdx = GetBlockIdx();
+    const USED_CORES : i32 = 16;
+    // 每个block处理一个样本;
+    const n = blockIdx;
+    if blockIdx < USED_CORES {
+        // 创建buffer（C=8连续）;
+        // 累加器;
+        const sum_buf = LocalTensor(VECCALC, f32, 8);
+        // 对每个输出位置;
+        for out_d in 3 {
+            for out_h in 3 {
+                for out_w in 3 {
+                    // 初始化累加器为0;
+                    Duplicate(sum_buf, 0.0, 8);
+                    // 对3x3x3窗口的每个位置;
+                    for kd in 3 {
+                        for kh in 3 {
+                            for kw in 3 {
+                                // 输入位置;
+                                const in_d = out_d * 2 + kd;
+                                const in_h = out_h * 2 + kh;
+                                const in_w = out_w * 2 + kw;
+                                // offset = n*D*H*W*C + d*H*W*C + h*W*C + w*C + c;
+                                const input_offset = n * 8 * 8 * 8 * 8 + in_d * 8 * 8 * 8 + in_h * 8 * 8 + in_w * 8;
+                                // 加载这个位置的所有C个通道;
+                                const x_local = LocalTensor(VECIN, x, 8, input_offset);
+                                // 向量化Add操作：累加所有通道的值;
+                                Add(sum_buf, sum_buf, x_local, 8);
+                            }
+                        }
+                    }
+                    // 计算平均值（向量化乘法）;
+                    Mul(sum_buf, sum_buf, 0.037037037, 8);
+                    // 计算输出偏移（NDHWC布局）;
+                    const output_offset = n * 3 * 3 * 3 * 8 + out_d * 3 * 3 * 8 + out_h * 3 * 8 + out_w * 8;
+                    // 输出平均值;
+                    const z_local = LocalTensor(VECOUT, z, 8, output_offset);
+                    // 用Add作为复制操作;
+                    Add(z_local, sum_buf, 0.0, 8);
+                }
+            }
+        }
+    }
+}
