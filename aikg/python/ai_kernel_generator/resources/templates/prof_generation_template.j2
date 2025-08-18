@@ -1,5 +1,8 @@
 import os
+import re
 import json
+import logging
+import subprocess
 import numpy as np
 from typing import Union, Literal, List, Tuple, Any
 {% if framework == "torch" %}
@@ -234,7 +237,23 @@ def run_generation_implementations():
     def triton_benchmark_fn():
         result = {{ impl_func_name }}(*inputs)
         return result
-    
+
+    env = os.environ.copy()
+    env["TRITON_PRINT_AUTOTUNING"] = "1"
+    result = subprocess.run(
+        ["python", "verify_{{ op_name }}.py"],
+        stdout=subprocess.PIPE,
+        text=True,
+        env=env
+    )
+    triton_configs = None
+    if result.stdout.startswith("Triton autotuning"):
+        first_line = result.stdout.splitlines()[0]
+        triton_configs = re.findall(r"([A-Z][A-Za-z0-9_]+):\s*([^,;]+)",first_line)
+        print(f"autotune result: {triton_configs}")
+    else:
+        logging.info("autotuning config 解析失败")
+
     # 使用do_bench测量执行时间
     execution_time = triton.testing.do_bench(
         triton_benchmark_fn,
@@ -251,7 +270,9 @@ def run_generation_implementations():
         "run_times": {{ run_times }},
         "method": "triton_do_bench"
     }
-    
+    if triton_configs:
+        result_data["auto_tuning_configs"] = triton_configs
+
     with open("generation_profile_result.json", "w") as f:
         json.dump(result_data, f, indent=2)
     
