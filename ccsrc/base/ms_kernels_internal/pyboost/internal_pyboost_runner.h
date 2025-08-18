@@ -17,13 +17,13 @@
 #ifndef MS_CUSTOM_OPS_INTERNAL_OP_PYBOOST_RUNNER_H_
 #define MS_CUSTOM_OPS_INTERNAL_OP_PYBOOST_RUNNER_H_
 
-#include "ms_extension/api.h"
+#include "mindspore/ccsrc/ms_extension/api.h"
 #include <functional>
 #include <optional>
 #include <set>
 #include <unordered_map>
 
-#include "include/internal.h"
+#include "internal.h"
 #include "internal_helper.h"
 #include "internal_pyboost_utils.h"
 #include "internal_spinlock.h"

@@ -20,8 +20,8 @@
 #include <string>
 #include <vector>
 
-#include "common/kernel.h"
-#include "include/internal.h"
+#include "mindspore/ccsrc/include/runtime/hardware_abstract/kernel_base/kernel.h"
+#include "internal.h"
 #include "tiling_mem_mgr.h"
 
 #include "debug/profiler/profiling.h"

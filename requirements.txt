@@ -1,1 +1,2 @@
 mindspore>=2.6
+ninja>=1.11
