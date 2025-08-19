@@ -28,7 +28,7 @@ class AgentRecord:
     prompt: str = ""
     reasoning: str = ""
     error_log: str = ""
-    profile_res: tuple = ()
+    profile_res: dict = {}
 
 
 class Trace:
@@ -56,8 +56,15 @@ class Trace:
             with open(file_path, 'w', encoding='utf-8') as f:
                 f.write(str(content))
 
-    def insert_agent_record(self, agent_name: str, result: str = "", prompt: str = "", reasoning: str = "",
-                            error_log: str = "", profile_res: tuple = ()) -> None:
+    def insert_agent_record(
+        self,
+        agent_name: str,
+        result: str = "",
+        prompt: str = "",
+        reasoning: str = "",
+        error_log: str = "",
+        profile_res: dict = {},
+    ) -> None:
         """
         插入agent执行记录（只保存原始数据，不进行解析）
 

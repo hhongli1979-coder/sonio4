@@ -52,9 +52,16 @@ def get_inspirations(inspirations: List[dict]) -> str:
 
         if impl_code:  # 只有当impl_code不为空时才添加
             # 处理profile信息，支持三元组格式
-            if isinstance(profile, (list, tuple)) and len(profile) >= 3:
-                gen_time, base_time, speedup = profile[0], profile[1], profile[2]
+            if isinstance(profile, dict) and len(profile) >= 3:
+                gen_time, base_time, speedup, tuning_config = (
+                    profile.get("generation_time", 0),
+                    profile.get("base_time", 0),
+                    profile.get("speedup", float("inf")),
+                    profile.get("auto_tuning_config", ""),
+                )
                 profile_text = f"生成代码耗时: {gen_time:.4f}s, 基准代码耗时: {base_time:.4f}s, 加速比: {speedup:.2f}x"
+                if tuning_config:
+                    profile_text += f"\n自动调优最优配置: {tuning_config}"
             elif isinstance(profile, (list, tuple)) and len(profile) >= 1:
                 profile_text = f"代码执行耗时: {profile[0]:.4f}s"
             else:

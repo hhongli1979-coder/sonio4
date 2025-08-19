@@ -332,21 +332,24 @@ async def evolve(
                 round_success_count += 1
 
                 # 获取完整的profile三元组
-                profile_res = task_info.get("profile_res", (float('inf'), 0.0, 0.0))
+                profile_res = task_info.get(
+                    "profile_res",
+                    {"gen_time": float("inf"), "base_time": 0.0, "speedup": 0.0},
+                )
 
                 # 收集成功的实现信息
                 impl_info = {
-                    'op_name': task_op_name,
-                    'round': round_idx,
-                    'task_id': task_info.get('task_id', ''),
-                    'task_info': task_info,
-                    'profile': profile_res,  # 完整三元组
-                    'impl_code': task_info.get("coder_code", ""),
-                    'framework_code': task_desc,
-                    'backend': backend,
-                    'arch': arch,
-                    'dsl': dsl,
-                    'framework': framework
+                    "op_name": task_op_name,
+                    "round": round_idx,
+                    "task_id": task_info.get("task_id", ""),
+                    "task_info": task_info,
+                    "profile": profile_res,  # dict, easy to extend
+                    "impl_code": task_info.get("coder_code", ""),
+                    "framework_code": task_desc,
+                    "backend": backend,
+                    "arch": arch,
+                    "dsl": dsl,
+                    "framework": framework,
                 }
                 round_implementations.append(impl_info)
                 best_implementations.append(impl_info)

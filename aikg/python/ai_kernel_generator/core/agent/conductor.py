@@ -130,8 +130,15 @@ class Conductor(AgentBase):
         """为指定的agent获取解析器"""
         return ResultProcessor.get_agent_parser(agent_name, self.workflow_config_path, self.agent_parsers)
 
-    def record_agent_execution(self, agent_name: str, result: str, prompt: str = "", reasoning: str = "",
-                               error_log: str = "", profile_res=()) -> bool:
+    def record_agent_execution(
+        self,
+        agent_name: str,
+        result: str,
+        prompt: str = "",
+        reasoning: str = "",
+        error_log: str = "",
+        profile_res: dict = {},
+    ) -> bool:
         """
         记录agent执行结果，进行解析并更新任务信息
 

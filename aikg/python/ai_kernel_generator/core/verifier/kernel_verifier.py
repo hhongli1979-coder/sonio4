@@ -391,7 +391,9 @@ class KernelVerifier:
         except Exception as e:
             logger.warning(f"[{self.task_id}:{self.op_name}] 保存加速比结果失败: {str(e)}")
 
-    def run_profile(self, current_step: int = 0, device_id: str = "0", profile_settings: dict = {}):
+    def run_profile(
+        self, current_step: int = 0, device_id: str = "0", profile_settings: dict = {}
+    ) -> dict:
         """运行profile分析"""
         original_cwd = os.getcwd()
         try:
@@ -424,7 +426,7 @@ class KernelVerifier:
                 _, _, gen_time = self.analyze_nsys_data(gen_prof_path, warmup_times, run_times, "generation")
             else:
                 logger.warning(f"[{self.task_id}:{self.op_name}] 不支持的backend: {self.backend}")
-                return float('inf'), 0.0, 0.0
+                return {"gen_time": float("inf"), "base_time": 0.0, "speedup": 0.0}
 
             speedup = base_time / gen_time if gen_time > 0 else 0.0
             speedup_percent = speedup * 100.0
@@ -432,10 +434,22 @@ class KernelVerifier:
             logger.info(f"orig performance is {base_time:.2f} us")
             logger.info(f"aikg performance is {gen_time:.2f} us")
             logger.info(f"[{self.task_id}:{self.op_name}] 性能分析完成，加速比（基准为100%）: {speedup_percent:.2f} %")
-            return gen_time, base_time, speedup
+            gen_prof_json = verify_dir + f"/generation_profile_result.json"
+            # ugly code
+            with open(gen_prof_json, "r", encoding="utf-8") as f:
+                gen_prof_data = json.load(f)
+            prof_res = {
+                "gen_time": gen_time,
+                "base_time": base_time,
+                "speedup": speedup,
+            }
+            if "auto_tuning_config" in gen_prof_data:
+                prof_res["auto_tuning_config"] = gen_prof_data["auto_tuning_config"]
+            return prof_res
+
         except Exception as e:
             logger.warning(f"[{self.task_id}:{self.op_name}] 性能分析失败: {str(e)}")
-            return float('inf'), 0.0, 0.0
+            return {"gen_time": float("inf"), "base_time": 0.0, "speedup": 0.0}
         finally:
             # 恢复原始工作目录
             try:
