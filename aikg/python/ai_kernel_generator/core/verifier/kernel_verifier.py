@@ -35,9 +35,9 @@ PROFILE_GENERATION_TEMPLATE_PATH = os.path.join(
 
 # 类型定义
 FrameworkType = Literal["torch", "mindspore", "numpy"]
-ImplType = Literal["triton", "triton-russia", "swft"]
-BackendType = Literal["cuda", "ascend"]
-ArchType = Literal["a100", "v100", "ascend910b4", "ascend310p3"]
+ImplType = Literal["triton", "triton-russia", "swft", "torchcpp"]
+BackendType = Literal["cuda", "ascend", "cpu"]
+ArchType = Literal["a100", "v100", "ascend910b4", "ascend310p3", "x86_64", "arm64"]
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +91,7 @@ class KernelVerifier:
             raise ValueError(f"cuda后端只支持a100和v100架构，当前架构: {self.arch}")
         if self.backend == "ascend" and self.arch not in ["ascend910b4", "ascend310p3"]:
             raise ValueError(f"ascend后端只支持ascend910b4和ascend310p3架构，当前架构: {self.arch}")
+        # cpu 后端不强制限定具体架构，允许 x86_64/arm64 或忽略
 
     def _create_verify_dir(self, step_counter) -> str:
         """创建验证目录并返回目录路径"""
@@ -159,16 +160,81 @@ class KernelVerifier:
         # 创建具体实现文件
         if "triton" in self.dsl:
             file_name = f"{self.op_name}_triton.py"
-        else:
+            impl_file = os.path.join(verify_dir, file_name)
+            import_statements = self._generate_import_statements()
+            with open(impl_file, "w", encoding="utf-8") as f:
+                f.write(import_statements + impl_code)
+        elif self.dsl == "swft":
             file_name = f"{self.op_name}_{self.dsl}.py"
-        impl_file = os.path.join(verify_dir, file_name)
+            impl_file = os.path.join(verify_dir, file_name)
+            import_statements = self._generate_import_statements()
+            with open(impl_file, "w", encoding="utf-8") as f:
+                f.write(import_statements + impl_code)
+        elif self.dsl == "torchcpp":
+            # 写入 C++ 源文件
+            cpp_file = os.path.join(verify_dir, f"{self.op_name}_torchcpp.cpp")
+            with open(cpp_file, "w", encoding="utf-8") as f:
+                f.write(impl_code)
 
-        # 生成import语句
-        import_statements = self._generate_import_statements()
-
-        with open(impl_file, "w", encoding="utf-8") as f:
-            # 先写入import语句，再写入原始代码
-            f.write(import_statements + impl_code)
+            # 写入 Python 包装文件，负责构建并加载 C++ 扩展
+            wrapper_file = os.path.join(verify_dir, f"{self.op_name}_torchcpp.py")
+            module_name = f"{self.op_name}_torchcpp_{self.task_id}"
+            wrapper_code = (
+                "import os\n"
+                "import torch\n"
+                "import sys\n"
+                "from torch.utils.cpp_extension import load as load_ext\n\n"
+                "_EXT_MODULE = None\n\n"
+                f"def _load_extension():\n"
+                f"    global _EXT_MODULE\n"
+                f"    if _EXT_MODULE is not None:\n"
+                f"        return _EXT_MODULE\n"
+                f"    src_path = os.path.join(os.path.dirname(__file__), '{self.op_name}_torchcpp.cpp')\n"
+                f"    name = '{module_name}'\n"
+                f"    try:\n"
+                f"        # 尝试使用 torch.utils.cpp_extension.load (需要 ninja)\n"
+                f"        _EXT_MODULE = load_ext(name=name, sources=[src_path], extra_cflags=['-O3'], verbose=False)\n"
+                f"        print(f'[INFO] C++ 扩展编译成功: {{name}}')\n"
+                f"    except RuntimeError as e:\n"
+                f"        if 'Ninja is required' in str(e):\n"
+                f"            print('[WARNING] Ninja 未安装，尝试使用 setuptools 编译...')\n"
+                f"            try:\n"
+                f"                from torch.utils.cpp_extension import load_inline\n"
+                f"                with open(src_path, 'r') as f:\n"
+                f"                    cpp_source = f.read()\n"
+                f"                _EXT_MODULE = load_inline(\n"
+                f"                    name=name,\n"
+                f"                    cpp_sources=[cpp_source],\n"
+                f"                    extra_cflags=['-O3'],\n"
+                f"                    verbose=False\n"
+                f"                )\n"
+                f"                print(f'[INFO] C++ 扩展使用 setuptools 编译成功: {{name}}')\n"
+                f"            except Exception as e2:\n"
+                f"                print(f'[ERROR] setuptools 编译也失败: {{e2}}')\n"
+                f"                raise RuntimeError(f'C++ 扩展编译失败，请安装 ninja: conda install ninja 或 pip install ninja')\n"
+                f"        else:\n"
+                f"            raise e\n"
+                f"    except Exception as e:\n"
+                f"        print(f'[ERROR] C++ 扩展编译失败: {{e}}')\n"
+                f"        raise\n"
+                f"    return _EXT_MODULE\n\n"
+                f"def {self.impl_func_name}(*args, **kwargs):\n"
+                f"    ext = _load_extension()\n"
+                f"    if not hasattr(ext, '{self.impl_func_name}'):\n"
+                f"        available = [n for n in dir(ext) if not n.startswith('_')]\n"
+                f"        raise AttributeError(\"C++ 扩展未导出期望的函数: {self.impl_func_name}. 可用符号: %s\" % available)\n"
+                f"    fn = getattr(ext, '{self.impl_func_name}')\n"
+                f"    return fn(*args, **kwargs)\n"
+            )
+            with open(wrapper_file, "w", encoding="utf-8") as f:
+                f.write(wrapper_code)
+        else:
+            # 兜底：按原逻辑落一个 {op}_{dsl}.py
+            file_name = f"{self.op_name}_{self.dsl}.py"
+            impl_file = os.path.join(verify_dir, file_name)
+            import_statements = self._generate_import_statements()
+            with open(impl_file, "w", encoding="utf-8") as f:
+                f.write(import_statements + impl_code)
 
         # 生成验证脚本
         verify_file = os.path.join(verify_dir, f"verify_{self.op_name}.py")
@@ -422,6 +488,9 @@ class KernelVerifier:
                 _, _, base_time = self.analyze_nsys_data(base_prof_path, warmup_times, run_times, "base")
                 _, _, gen_prof_path = self.run_nsys(os.path.join(verify_dir, f"profile_{self.op_name}_generation.py"))
                 _, _, gen_time = self.analyze_nsys_data(gen_prof_path, warmup_times, run_times, "generation")
+            elif self.backend == "cpu":
+                # CPU 走与 triton 一致的 JSON 结果读取路径，模板将写出两份结果文件
+                base_time, gen_time = self.run_triton_do_bench_profile(verify_dir)
             else:
                 logger.warning(f"[{self.task_id}:{self.op_name}] 不支持的backend: {self.backend}")
                 return float('inf'), 0.0, 0.0

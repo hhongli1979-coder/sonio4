@@ -34,6 +34,8 @@ MS_TO_NP_DTYPE_MAP = {
 from {{ op_name }}_triton import {{ impl_func_name }}
 {% elif dsl == "swft" %}
 from {{ op_name }}_swft import {{ impl_func_name }}
+{% elif dsl == "torchcpp" %}
+from {{ op_name }}_torchcpp import {{ impl_func_name }}
 {% endif %}
 
 {% if framework == "torch" %}
@@ -307,6 +309,9 @@ def verify_implementations():
     
     # 加载SWFT输出
     impl_output = load_binary_data(data_dir, framework_output)
+    {% elif dsl == "torchcpp" %}
+    # 运行PyTorch C++ Extension实现（CPU）
+    impl_output = {{ impl_func_name }}(*inputs)
     {% endif %}
 
     if not isinstance(framework_output, (list, tuple)):
