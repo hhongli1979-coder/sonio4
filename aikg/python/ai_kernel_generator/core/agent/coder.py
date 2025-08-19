@@ -54,7 +54,7 @@ def get_inspirations(inspirations: List[dict]) -> str:
             # 处理profile信息，支持三元组格式
             if isinstance(profile, dict) and len(profile) >= 3:
                 gen_time, base_time, speedup, tuning_config = (
-                    profile.get("generation_time", 0),
+                    profile.get("gen_time", 0),
                     profile.get("base_time", 0),
                     profile.get("speedup", float("inf")),
                     profile.get("auto_tuning_config", ""),

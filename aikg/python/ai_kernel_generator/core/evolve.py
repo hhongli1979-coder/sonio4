@@ -378,8 +378,11 @@ async def evolve(
                              [(f"failed_task_{i}", False) for i in range(round_total_count - round_success_count)])
 
     # 按性能排序最佳实现（gen_time越小越好）
-    best_implementations.sort(key=lambda x: x['profile'][0] if isinstance(
-        x['profile'], (list, tuple)) else x['profile'])
+    best_implementations.sort(
+        key=lambda x: (
+            x["profile"]["gen_time"] if isinstance(x["profile"], dict) else x["profile"]
+        )
+    )
 
     # 计算最终成功率
     final_success_rate = total_successful_tasks / total_tasks if total_tasks > 0 else 0.0
