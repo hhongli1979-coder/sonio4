@@ -271,7 +271,7 @@ def run_generation_implementations():
         "method": "triton_do_bench"
     }
     if triton_configs:
-        result_data["auto_tuning_configs"] = triton_configs
+        result_data["auto_tuning_config"] = triton_configs
 
     with open("generation_profile_result.json", "w") as f:
         json.dump(result_data, f, indent=2)

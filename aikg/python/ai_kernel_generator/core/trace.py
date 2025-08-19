@@ -17,7 +17,7 @@
 只负责存储原始数据，不进行解析逻辑
 """
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -28,7 +28,7 @@ class AgentRecord:
     prompt: str = ""
     reasoning: str = ""
     error_log: str = ""
-    profile_res: dict = {}
+    profile_res: dict = field(default_factory=dict)
 
 
 class Trace:
