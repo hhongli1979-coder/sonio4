@@ -2,14 +2,12 @@ def cumprod_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
     const blockIdx = GetBlockIdx();
     const USED_CORES : i32 = 16;
     // 常量定义（顶层）;
-    const batch_size : i32 = 128;
     // 改为4096，可以被128整除;
     const input_len : i32 = 4096;
     // 每个tile处理128个元素;
     const tile_size : i32 = 128;
     // 4096 / 128 = 32，完美切分;
     const num_tiles : i32 = 32;
-    const num_cores : i32 = 16;
     // 128 / 16 = 8;
     const batches_per_core : i32 = 8;
     if blockIdx < USED_CORES {

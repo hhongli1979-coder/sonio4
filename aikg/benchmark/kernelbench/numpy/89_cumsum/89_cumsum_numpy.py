@@ -12,8 +12,8 @@ class Model:
         return np.cumsum(x, axis=1)
 
 
-batch_size = 128
-input_shape = (4096, )
+batch_size = 8
+input_shape = (128, )
 
 
 def get_inputs():

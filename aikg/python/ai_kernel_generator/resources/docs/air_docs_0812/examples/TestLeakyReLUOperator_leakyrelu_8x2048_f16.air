@@ -19,11 +19,9 @@ def leakyrelu_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {
             const rep : u8 = 1;
             const dstDataBlockStride : i32 = 1;
             const src0DataBlockStride : i32 = 1;
-            const src1DataBlockStride : i32 = 1;
-            const dstRepeatStride : i32 = 1;
-            const src0RepeatStride : i32 = 1;
-            const src1RepeatStride : i32 = 1;
-            LeakyRelu(z_local, x_local, 0.01, mask, rep, (dstDataBlockStride, src0DataBlockStride, src1DataBlockStride, dstRepeatStride, src0RepeatStride, src1RepeatStride));
+            const dstRepeatStride : i32 = 8;
+            const src0RepeatStride : i32 = 8;
+            LeakyRelu(z_local, x_local, 0.01, mask, rep, (dstDataBlockStride, src0DataBlockStride, dstRepeatStride, src0RepeatStride));
         }
     }
 }

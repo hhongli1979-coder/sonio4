@@ -1,40 +1,44 @@
-def crossentropy_loss_custom(predictions : GlobalTensor<f32>, targets : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+def crossentropy_loss_custom(predictions : GlobalTensor<f32>, targets : GlobalTensor<i32>, z : GlobalTensor<f32>) {
     const blockIdx = GetBlockIdx();
-    // 根据shape计算的核心数;
     const USED_CORES : i32 = 1;
-    // 只有需要的核心执行计算;
     if blockIdx < USED_CORES {
-        // 获取target索引（直接作为整数使用）;
-        const target_f32 : f32 = targets[0];
         // 加载predictions;
         const pred_local = LocalTensor(VECIN, predictions, 128, 0);
+        // 获取target索引;
+        const target_idx : i32 = targets[0];
         // 找最大值（用于数值稳定）;
         const max_val_tensor = LocalTensor(VECCALC, f32, 16);
         const workspace = LocalTensor(VECCALC, f32, 16);
         ReduceMax(max_val_tensor, pred_local, workspace, 128);
         const max_val : f32 = max_val_tensor[0];
         // 计算shifted = predictions - max_val;
+        const max_val_vec = LocalTensor(VECCALC, f32, 128);
+        Duplicate(max_val_vec, max_val, 128);
         const shifted = LocalTensor(VECCALC, f32, 128);
-        Sub(shifted, pred_local, 128.0, 128);
+        Sub(shifted, pred_local, max_val_vec, 128);
         // 计算exp(shifted);
         const exp_shifted = LocalTensor(VECCALC, f32, 128);
         Exp(exp_shifted, shifted, 128);
         // 计算sum(exp_shifted);
         const sum_exp_tensor = LocalTensor(VECCALC, f32, 16);
-        ReduceSum(sum_exp_tensor, exp_shifted, workspace, 128);
+        const workspace2 = LocalTensor(VECCALC, f32, 16);
+        ReduceSum(sum_exp_tensor, exp_shifted, workspace2, 128);
         const sum_exp : f32 = sum_exp_tensor[0];
-        // 创建单元素张量存储sum_exp和log结果;
+        // 计算log(sum_exp);
         const sum_exp_single = LocalTensor(VECCALC, f32, 1);
         sum_exp_single[0] = sum_exp;
         const log_sum_exp_tensor = LocalTensor(VECCALC, f32, 1);
         Ln(log_sum_exp_tensor, sum_exp_single, 1);
         const log_sum_exp : f32 = log_sum_exp_tensor[0];
-        // 实际应用中应该根据target值在host侧处理;
-        const target_shifted : f32 = shifted[0];
         // 计算log_softmax = shifted - log(sum_exp);
-        const log_softmax_target : f32 = target_shifted - log_sum_exp;
+        const log_sum_exp_vec = LocalTensor(VECCALC, f32, 128);
+        Duplicate(log_sum_exp_vec, log_sum_exp, 128);
+        const log_softmax = LocalTensor(VECCALC, f32, 128);
+        Sub(log_softmax, shifted, log_sum_exp_vec, 128);
+        // 直接使用索引获取目标值;
+        const selected_value : f32 = log_softmax[target_idx];
         // 损失是负的log_softmax值;
-        const loss : f32 = 0 - log_softmax_target;
+        const loss : f32 = 0 - selected_value;
         // 写入结果;
         z[0] = loss;
     }

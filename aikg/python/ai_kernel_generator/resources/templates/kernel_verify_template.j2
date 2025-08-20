@@ -306,7 +306,7 @@ def verify_implementations():
     impl_output = {{ impl_func_name }}(*inputs)
     {% elif dsl == "air" %}
     # 运行Triton实现
-    impl_output = compile_air_and_run(air_code, framework_output.shape, *inputs)
+    impl_output = compile_air_and_run(air_code, framework_output.shape, framework_output.dtype, *inputs)
     {% elif dsl == "swft" %}
     # 运行SWFT实现
     data_dir = os.path.dirname(__file__)
