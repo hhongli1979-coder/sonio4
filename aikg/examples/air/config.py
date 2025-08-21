@@ -15,7 +15,7 @@ DEEPSEEK_API_KEY = os.environ.get('AIKG_DEEPSEEK_API_KEY', 'sk-d230f4d223bf42259
 # DEEPSEEK_API_KEY = os.environ.get('AIKG_DEEPSEEK_API_KEY', 'sk-f9dfec7507d1482d9dae261d24886789')
 
 # 环境变量配置
-STREAM_OUTPUT_MODE = 'on'
+AIKG_STREAM_OUTPUT = 'on'
 
 # 并发配置
 MAX_CONCURRENT_TASKS = 10 if os.environ.get('AIKG_VLLM_API_BASE', '') == '' else 4
@@ -130,7 +130,7 @@ def get_benchmark_indices(test_type=None):
 
 def setup_environment():
     """设置环境变量"""
-    os.environ['STREAM_OUTPUT_MODE'] = STREAM_OUTPUT_MODE
+    os.environ['AIKG_STREAM_OUTPUT'] = AIKG_STREAM_OUTPUT
     if USE_MOCK:
         os.environ['AIKG_DEEPSEEK_API_KEY'] = 'mock-key'
     else:

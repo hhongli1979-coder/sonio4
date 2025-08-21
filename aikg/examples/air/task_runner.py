@@ -39,7 +39,7 @@ class TaskRunner:
         
     def setup_environment(self):
         """设置环境变量"""
-        os.environ['STREAM_OUTPUT_MODE'] = 'on'
+        os.environ['AIKG_STREAM_OUTPUT'] = 'on'
         
         if self.config['use_mock']:
             os.environ['AIKG_DEEPSEEK_API_KEY'] = 'mock-key'
