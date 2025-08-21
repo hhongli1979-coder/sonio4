@@ -15,22 +15,16 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.perm = perm
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Transpose operation using var as input
-        # var_scale, indices, updates, and smooth_scales are not used in this operation
-        
-        result = torch.permute(var, self.perm)
+    def forward(self, input_tensor):
+        # Transpose operation using input_tensor as input
+        result = torch.permute(input_tensor, self.perm)
         return result
 
 def get_inputs():
     # Using shapes that are representative of large model computations
-    # var (input) shape: [batch_size, height, width] = [32, 64, 128]
-    var = torch.randn(32, 64, 128, dtype=torch.float32)
-    var_scale = torch.randn(32, 128, 64, dtype=torch.float32)
-    indices = torch.randint(0, 10, (32, 64, 10), dtype=torch.int64)
-    updates = torch.randn(32, 128, 64, dtype=torch.float32)
-    smooth_scales = torch.randn(32, 128, 64, dtype=torch.float32)
-    return [var, var_scale, indices, updates, smooth_scales]
+    # input_tensor shape: [batch_size, height, width] = [32, 64, 128]
+    input_tensor = torch.randn(32, 64, 128, dtype=torch.float32)
+    return [input_tensor]
 
 def get_init_inputs():
     # Parameters for Transpose operation

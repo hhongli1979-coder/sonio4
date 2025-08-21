@@ -12,21 +12,17 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Element-wise multiplication of var and var_scale
-        # indices, updates, and smooth_scales are not used in this operation
-        result = var * var_scale
+    def forward(self, input1, input2):
+        # Element-wise multiplication of input1 and input2
+        result = input1 * input2
         return result
 
 def get_inputs():
     # Using shapes that are representative of large model computations
     # Input tensors have shape: [batch_size, sequence_length, hidden_size] = [32, 512, 1024]
-    var = torch.randn(32, 512, 1024, dtype=torch.float32)
-    var_scale = torch.randn(32, 512, 1024, dtype=torch.float32)
-    indices = torch.randint(0, 10, (32, 512, 10), dtype=torch.int64)
-    updates = torch.randn(32, 512, 1024, dtype=torch.float32)
-    smooth_scales = torch.randn(32, 512, 1024, dtype=torch.float32)
-    return [var, var_scale, indices, updates, smooth_scales]
+    input1 = torch.randn(32, 512, 1024, dtype=torch.float32)
+    input2 = torch.randn(32, 512, 1024, dtype=torch.float32)
+    return [input1, input2]
 
 def get_init_inputs():
     # No parameters for Element-wise multiplication operation

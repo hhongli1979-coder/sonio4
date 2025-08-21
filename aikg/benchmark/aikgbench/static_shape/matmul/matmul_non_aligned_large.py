@@ -8,25 +8,21 @@ class Model(nn.Module):
         self.alpha = alpha
         self.beta = beta
 
-    def forward(self, input, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as mat1, indices as mat2
-        mat1 = var_scale
-        mat2 = indices
-        
+    def forward(self, input_tensor, mat1, mat2):
         # torch.addmm(input, mat1, mat2, *, beta=1, alpha=1, out=None)
         # Performs the matrix multiplication of the matrices mat1 and mat2,
         # then adds the result to input multiplied by beta.
-        return torch.addmm(input, mat1, mat2, beta=self.beta, alpha=self.alpha)
+        return torch.addmm(input_tensor, mat1, mat2, beta=self.beta, alpha=self.alpha)
 
 
 def get_inputs():
     # Using large non-aligned shapes for testing
     # Shape (2047, 4095) represents batched input
     # Shape (2047, 8191) and (8191, 4095) represent large non-standard weight matrices
-    input = torch.randn(2047, 4095, dtype=torch.float32)
+    input_tensor = torch.randn(2047, 4095, dtype=torch.float32)
     mat1 = torch.randn(2047, 8191, dtype=torch.float32)
     mat2 = torch.randn(8191, 4095, dtype=torch.float32)
-    return [input, mat1, mat2]
+    return [input_tensor, mat1, mat2]
 
 
 def get_init_inputs():

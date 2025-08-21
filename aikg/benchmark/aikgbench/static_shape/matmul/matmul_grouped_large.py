@@ -16,27 +16,24 @@ class Model(nn.Module):
         self.num_groups = num_groups
         self.out_features = out_features
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Grouped matrix multiplication using var as input and var_scale as weights
-        # indices represent routing information
-        # updates and smooth_scales are not used in this operation
-        
-        batch_size = var.shape[0]
-        in_features = var.shape[-1]
+    def forward(self, input_tensor, weights):
+        # Grouped matrix multiplication using input_tensor as input and weights as weights
+        batch_size = input_tensor.shape[0]
+        in_features = input_tensor.shape[-1]
         
         # Reshape input for grouped matmul
-        # Assuming var_scale contains all group weights concatenated
-        weights_per_group = var_scale.shape[-1] // self.num_groups
+        # Assuming weights contains all group weights concatenated
+        weights_per_group = weights.shape[-1] // self.num_groups
         
         # For simplification, we'll compute a basic grouped matmul
         # In a real implementation, this would involve routing tokens to experts
         results = []
         for i in range(self.num_groups):
             # Extract weights for this group
-            group_weights = var_scale[:, i*weights_per_group:(i+1)*weights_per_group]
+            group_weights = weights[:, i*weights_per_group:(i+1)*weights_per_group]
             
             # Compute matmul for this group
-            group_result = torch.matmul(var, group_weights)
+            group_result = torch.matmul(input_tensor, group_weights)
             results.append(group_result)
         
         # Stack results
@@ -45,19 +42,14 @@ class Model(nn.Module):
 
 def get_inputs():
     # Using large shapes for testing
-    # var (input) shape: [batch_size, in_features] = [64, 8192]
-    # var_scale (weights) shape: [in_features, num_groups * out_features_per_group] = [8192, 16*512]
-    var = torch.randn(64, 8192, dtype=torch.float16)
-    var_scale = torch.randn(8192, 8192, dtype=torch.float16)
-    indices = torch.randint(0, 16, (64, 16), dtype=torch.int64)  # Routing indices
-    updates = torch.randn(64, 16, 512, dtype=torch.float16)
-    smooth_scales = torch.randn(64, 16, 512, dtype=torch.float16)
-    return [var, var_scale, indices, updates, smooth_scales]
+    # input_tensor shape: [batch_size, in_features] = [64, 8192]
+    # weights shape: [in_features, num_groups * out_features_per_group] = [8192, 16*512]
+    input_tensor = torch.randn(64, 8192, dtype=torch.float16)
+    weights = torch.randn(8192, 8192, dtype=torch.float16)
+    return [input_tensor, weights]
 
 def get_init_inputs():
     # Parameters for Grouped Matrix Multiplication operation
-    params = {
-        'num_groups': 16,      # Number of expert groups
-        'out_features': 8192   # Total output features
-    }
-    return []
+    num_groups = 16      # Number of expert groups
+    out_features = 8192   # Total output features
+    return [num_groups, out_features]

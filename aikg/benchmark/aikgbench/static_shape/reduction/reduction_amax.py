@@ -7,24 +7,24 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.dim = dim
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, input_tensor):
         # torch.amax(input, dim, keepdim=False)
         # Returns the maximum value of each row of the input tensor in the given dimension(s) dim.
         # This function is very similar to torch.max(), but differs in how gradients are propagated.
         # It is commonly used in neural networks for:
         # - Robust pooling operations
         # - Finding extreme values in feature maps
-        return torch.amax(var, self.dim)
+        return torch.amax(input_tensor, self.dim)
 
 
 def get_inputs():
     # Using a shape that is representative of large model computations
     # Shape (1024, 4096) represents a batch of 1024 samples with 4096 features each
-    inputs = torch.randn(1024, 4096, dtype=torch.float32)
-    return [inputs]
+    input_tensor = torch.randn(1024, 4096, dtype=torch.float32)
+    return [input_tensor]
 
 
 def get_init_inputs():
     # Specific dim value for reduction
-    # Extract params  # Reduce along second dimension (features dimension)
-    return []
+    dim = 1  # Reduce along second dimension (features dimension)
+    return [dim]

@@ -6,11 +6,7 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def forward(self, size, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as dtype and indices as device
-        dtype = var_scale
-        device = indices
-        
+    def forward(self, size, dtype=None, device=None):
         # torch.ones(size, *, out=None, dtype=None, layout=torch.strided, device=None, requires_grad=False)
         # Returns a tensor filled with the scalar value 1, with the shape defined by the variable argument size.
         # This is commonly used for initializing weight tensors or creating placeholder tensors in neural networks.
@@ -28,5 +24,4 @@ def get_inputs():
 
 def get_init_inputs():
     # No parameters needed for ones
-    # Extract params
     return []

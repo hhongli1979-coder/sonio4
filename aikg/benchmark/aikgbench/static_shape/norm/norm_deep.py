@@ -7,16 +7,12 @@ class Model(nn.Module):
         # For this test case, we'll use normalized_shape as the size of the last dimension
         self.normalized_shape = normalized_shape
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, tensor1, tensor2):
         # DeepNorm operation
         # This operation is commonly used in neural networks for:
         # - Implementing deep normalization in transformer architectures
         # - Used in deep transformer models to improve training stability
         # - Combining residual connections with layer normalization in a specific way
-        
-        # Using var_scale as the second tensor to add
-        tensor1 = var
-        tensor2 = var_scale if var_scale is not None else torch.randn(32, 1024, dtype=torch.float32)
         
         # Perform addition (simplified version of DeepNorm)
         # In a real DeepNorm implementation, there would be specific scaling factors
@@ -32,9 +28,9 @@ def get_inputs():
     # Shape (32, 1024) represents:
     # - 32 batch size (or sequence length)
     # - 1024 hidden dimension
-    var = torch.randn(32, 1024, dtype=torch.float32)
-    var_scale = torch.randn(32, 1024, dtype=torch.float32)
-    return [var, var_scale]
+    tensor1 = torch.randn(32, 1024, dtype=torch.float32)
+    tensor2 = torch.randn(32, 1024, dtype=torch.float32)
+    return [tensor1, tensor2]
 
 def get_init_inputs():
     # Parameters for DeepNorm operation

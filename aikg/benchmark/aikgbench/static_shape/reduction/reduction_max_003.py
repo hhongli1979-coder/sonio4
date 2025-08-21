@@ -6,7 +6,7 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, input_tensor):
         # torch.max(input, dim, keepdim=False)
         # Returns a namedtuple (values, indices) where values is the maximum value of each row
         # of the input tensor in the given dimension dim, and indices is the index location of
@@ -16,17 +16,16 @@ class Model(nn.Module):
         # - Max pooling in convolutional networks
         # - Finding the most activated neuron in a layer
         # - Attention mechanisms in transformers
-        return torch.max(var)
+        return torch.max(input_tensor)
 
 
 def get_inputs():
     # Using a shape that is representative of large model computations
     # Shape (1024, 4096) represents a batch of 1024 samples with 4096 features each
-    inputs = torch.randn(1024, 4096, dtype=torch.float32)
-    return [inputs]
+    input_tensor = torch.randn(1024, 4096, dtype=torch.float32)
+    return [input_tensor]
 
 
 def get_init_inputs():
     # No parameters needed for global max
-    # Extract params
     return []

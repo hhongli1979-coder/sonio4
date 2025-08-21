@@ -15,25 +15,18 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.dim = dim
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Softmax operation on var along the specified dimension
-        # var_scale, indices, updates, and smooth_scales are not used in this operation
-        result = torch.softmax(var, dim=self.dim)
+    def forward(self, input_tensor):
+        # Softmax operation on input_tensor along the specified dimension
+        result = torch.softmax(input_tensor, dim=self.dim)
         return result
 
 def get_inputs():
     # Using shapes that are representative of large model computations
     # Input tensor shape: [batch_size, sequence_length, hidden_size] = [32, 512, 1024]
-    var = torch.randn(32, 512, 1024, dtype=torch.float32)
-    var_scale = torch.randn(32, 512, 1024, dtype=torch.float32)
-    indices = torch.randint(0, 10, (32, 512, 10), dtype=torch.int64)
-    updates = torch.randn(32, 512, 1024, dtype=torch.float32)
-    smooth_scales = torch.randn(32, 512, 1024, dtype=torch.float32)
-    return [var, var_scale, indices, updates, smooth_scales]
+    input_tensor = torch.randn(32, 512, 1024, dtype=torch.float32)
+    return [input_tensor]
 
 def get_init_inputs():
     # Parameters for Softmax operation
-    params = {
-        'dim': -1  # Dimension along which to apply softmax
-    }
-    return []
+    dim = -1  # Dimension along which to apply softmax
+    return [dim]

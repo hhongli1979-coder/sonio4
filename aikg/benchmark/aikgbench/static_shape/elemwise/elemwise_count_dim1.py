@@ -7,8 +7,7 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.dim = dim
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as comparison value
+    def forward(self, input_tensor, cmp_val):
         # torch.eq(input, other, *, out=None)
         # Computes element-wise equality.
         # Then we count the number of True values along the specified dimension.
@@ -16,19 +15,19 @@ class Model(nn.Module):
         # - Counting elements that meet specific criteria
         # - Computing statistics on boolean masks
         # - Implementing certain counting mechanisms
-        condition = (var == var_scale)
+        condition = (input_tensor == cmp_val)
         return torch.sum(condition, dim=self.dim)
 
 
 def get_inputs():
     # Using a shape that is representative of large model computations
     # Shape (1024, 4096) represents a batch of 1024 samples with 4096 features each
-    inputs = torch.randn(1024, 4096, dtype=torch.float32)
+    input_tensor = torch.randn(1024, 4096, dtype=torch.float32)
     cmp_val = torch.tensor(0.5, dtype=torch.float32)  # Value to compare with
-    return [inputs, cmp_val]
+    return [input_tensor, cmp_val]
 
 
 def get_init_inputs():
     # Specific dim value for reduction
-    # Extract params  # Count along first dimension (batch dimension)
-    return []
+    dim = 1  # Count along second dimension (feature dimension)
+    return [dim]

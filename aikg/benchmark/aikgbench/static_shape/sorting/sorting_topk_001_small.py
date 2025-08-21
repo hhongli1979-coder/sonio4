@@ -15,23 +15,17 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.k = k
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Top-K operation using var as input
-        # var_scale, indices, updates, and smooth_scales are not used in this operation
-        
+    def forward(self, logits):
+        # Top-K operation using logits as input
         # Apply top-k operation
-        values, indices = torch.topk(var, self.k, dim=-1)
+        values, indices = torch.topk(logits, self.k, dim=-1)
         return values, indices
 
 def get_inputs():
     # Using small shapes for testing
-    # var (logits) shape: [batch_size, vocab_size] = [8, 1000]
-    var = torch.randn(8, 1000, dtype=torch.float16)
-    var_scale = torch.randn(8, 1000, dtype=torch.float16)
-    indices = torch.randint(0, 10, (8, 10), dtype=torch.int64)
-    updates = torch.randn(8, 10, dtype=torch.float16)
-    smooth_scales = torch.randn(8, 10, dtype=torch.float16)
-    return [var, var_scale, indices, updates, smooth_scales]
+    # logits shape: [batch_size, vocab_size] = [8, 1000]
+    logits = torch.randn(8, 1000, dtype=torch.float16)
+    return [logits]
 
 def get_init_inputs():
     # Parameters for Top-K operation

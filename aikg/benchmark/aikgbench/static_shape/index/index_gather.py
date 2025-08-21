@@ -6,16 +6,12 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.dim = dim
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, input_tensor, index_tensor):
         # Gather operation
         # This operation is commonly used in neural networks for:
         # - Collecting values from specific indices
         # - Used in attention mechanisms and embedding lookups
         # - Implementing advanced indexing operations
-        
-        # Using var_scale as the index tensor
-        input_tensor = var
-        index_tensor = var_scale if var_scale is not None else torch.tensor([[0, 1], [1, 2]], dtype=torch.int64)
         
         # Perform gather operation
         result = torch.gather(input_tensor, self.dim, index_tensor)
@@ -24,9 +20,9 @@ class Model(nn.Module):
 
 def get_inputs():
     # Using shapes that are representative of large model computations
-    var = torch.randn(3, 3, dtype=torch.float32)
-    var_scale = torch.tensor([[0, 1], [1, 2]], dtype=torch.int64)
-    return [var, var_scale]
+    input_tensor = torch.randn(3, 3, dtype=torch.float32)
+    index_tensor = torch.tensor([[0, 1], [1, 2]], dtype=torch.int64)
+    return [input_tensor, index_tensor]
 
 def get_init_inputs():
     # Parameters for Gather operation

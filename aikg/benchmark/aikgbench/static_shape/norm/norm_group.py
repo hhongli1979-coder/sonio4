@@ -7,7 +7,7 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.num_groups = num_groups
 
-    def forward(self, inp, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, input_tensor):
         # torch.nn.functional.group_norm(input, num_groups, weight=None, bias=None, eps=1e-05)
         # Applies Group Normalization over a mini-batch of inputs.
         # Group normalization is commonly used in neural networks for:
@@ -16,11 +16,11 @@ class Model(nn.Module):
         # - Improving training stability
         
         # Create weight and bias tensors with the correct shape
-        # The shape should match the channel dimension (inp.shape[1])
-        weight = torch.ones(inp.shape[1], dtype=inp.dtype, device=inp.device)
-        bias = torch.zeros(inp.shape[1], dtype=inp.dtype, device=inp.device)
+        # The shape should match the channel dimension (input_tensor.shape[1])
+        weight = torch.ones(input_tensor.shape[1], dtype=input_tensor.dtype, device=input_tensor.device)
+        bias = torch.zeros(input_tensor.shape[1], dtype=input_tensor.dtype, device=input_tensor.device)
         
-        return torch.nn.functional.group_norm(inp, self.num_groups, weight, bias)
+        return torch.nn.functional.group_norm(input_tensor, self.num_groups, weight, bias)
 
 
 def get_inputs():
@@ -29,20 +29,11 @@ def get_inputs():
     # - 16 batches
     # - 16 channels
     # - 4096 spatial locations (e.g., 64x64 image)
-    shape = (16, 16, 4096)
-    inp = torch.randn(shape, dtype=torch.float32)
-    
-    # Group norm parameters
-    num_groups = shape[1] // 2  # Number of groups (half the channel dimension)
-    weight = torch.randn((shape[1],), dtype=torch.float32)
-    bias = torch.randn((shape[1],), dtype=torch.float32)
-    
-    return [inp, num_groups, weight, bias]
+    input_tensor = torch.randn((16, 16, 4096), dtype=torch.float32)
+    return [input_tensor]
 
 
 def get_init_inputs():
     # Parameters for group_norm
-    shape = (16, 16, 4096)
-    num_groups = shape[1] // 2  # Number of groups (half the channel dimension)
-    
+    num_groups = 8  # Number of groups (half the channel dimension)
     return [num_groups]

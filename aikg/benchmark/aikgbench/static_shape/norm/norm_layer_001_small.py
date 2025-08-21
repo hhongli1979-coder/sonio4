@@ -16,32 +16,28 @@ class Model(nn.Module):
         self.normalized_shape = normalized_shape
         self.epsilon = epsilon
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Layer normalization using var as input, var_scale as gamma, and updates as beta
-        # indices and smooth_scales are not used in this operation
-        
+    def forward(self, input_tensor, gamma, beta):
+        # Layer normalization 
         # Calculate mean and variance along the last dimension
-        mean = var.mean(dim=-1, keepdim=True)
-        variance = var.var(dim=-1, keepdim=True, unbiased=False)
+        mean = input_tensor.mean(dim=-1, keepdim=True)
+        variance = input_tensor.var(dim=-1, keepdim=True, unbiased=False)
         
         # Normalize
-        normalized = (var - mean) / torch.sqrt(variance + self.epsilon)
+        normalized = (input_tensor - mean) / torch.sqrt(variance + self.epsilon)
         
         # Apply scale (gamma) and shift (beta) parameters
-        result = normalized * var_scale + updates
+        result = normalized * gamma + beta
         return result
 
 def get_inputs():
     # Using small shapes for testing
-    # var shape: [batch_size, sequence_length, hidden_size] = [8, 32, 64]
-    # var_scale (gamma) shape: [hidden_size] = [64]
-    # updates (beta) shape: [hidden_size] = [64]
-    var = torch.randn(8, 32, 64, dtype=torch.float32)
-    var_scale = torch.randn(64, dtype=torch.float32)
-    indices = torch.randint(0, 10, (8, 32, 10), dtype=torch.int64)
-    updates = torch.randn(64, dtype=torch.float32)
-    smooth_scales = torch.randn(8, 32, 64, dtype=torch.float32)
-    return [var, var_scale, indices, updates, smooth_scales]
+    # input_tensor shape: [batch_size, sequence_length, hidden_size] = [8, 32, 64]
+    # gamma shape: [hidden_size] = [64]
+    # beta shape: [hidden_size] = [64]
+    input_tensor = torch.randn(8, 32, 64, dtype=torch.float32)
+    gamma = torch.randn(64, dtype=torch.float32)
+    beta = torch.randn(64, dtype=torch.float32)
+    return [input_tensor, gamma, beta]
 
 def get_init_inputs():
     # Parameters for Layer Normalization operation

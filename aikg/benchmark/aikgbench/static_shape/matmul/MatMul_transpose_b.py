@@ -8,10 +8,10 @@ class Model(nn.Module):
         self.transpose_a = transpose_a
         self.transpose_b = transpose_b
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, matrix1, matrix2):
         # Transpose matrices if needed
-        mat1 = var.t() if self.transpose_a else var
-        mat2 = var_scale.t() if self.transpose_b else var_scale
+        mat1 = matrix1.t() if self.transpose_a else matrix1
+        mat2 = matrix2.t() if self.transpose_b else matrix2
         
         # torch.matmul(input, other, *, out=None)
         # Performs matrix multiplication of the matrices input and other.
@@ -21,9 +21,9 @@ class Model(nn.Module):
 def get_inputs():
     # Using shapes that are representative of large model computations
     # Shape (512, 1024) and (4096, 512) represent transposed matrix multiplication dimensions
-    inp1 = torch.randn(512, 1024, dtype=torch.float32)  # Will be transposed
-    inp2 = torch.randn(4096, 512, dtype=torch.float32)  # Will be transposed
-    return [inp1, inp2]
+    matrix1 = torch.randn(512, 1024, dtype=torch.float32)  # Will be transposed
+    matrix2 = torch.randn(4096, 512, dtype=torch.float32)  # Will be transposed
+    return [matrix1, matrix2]
 
 
 def get_init_inputs():

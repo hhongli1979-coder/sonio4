@@ -9,7 +9,7 @@ class Model(nn.Module):
         self.weight = nn.Parameter(torch.ones(normalized_shape, dtype=torch.float32))
         self.eps = 1e-6
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, input_tensor):
         # RMSNorm (Root Mean Square Layer Normalization)
         # This operation is commonly used in neural networks for:
         # - Normalizing activations in transformer models
@@ -17,10 +17,10 @@ class Model(nn.Module):
         # - Used in models like T5 and some variants of LLaMA
         
         # Calculate root mean square
-        rms = torch.sqrt(torch.mean(var ** 2, dim=-1, keepdim=True) + self.eps)
+        rms = torch.sqrt(torch.mean(input_tensor ** 2, dim=-1, keepdim=True) + self.eps)
         
         # Normalize and apply weight
-        result = var / rms * self.weight
+        result = input_tensor / rms * self.weight
         
         return result
 
@@ -29,8 +29,8 @@ def get_inputs():
     # Shape (32, 1024) represents:
     # - 32 batch size (or sequence length)
     # - 1024 hidden dimension
-    var = torch.randn(32, 1024, dtype=torch.float32)
-    return [var]
+    input_tensor = torch.randn(32, 1024, dtype=torch.float32)
+    return [input_tensor]
 
 def get_init_inputs():
     # Parameters for RMSNorm

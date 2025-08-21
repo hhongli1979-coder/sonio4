@@ -15,26 +15,18 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.dim = dim
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Cumulative sum operation using var as input
-        # var_scale, indices, updates, and smooth_scales are not used in this operation
-        
-        result = torch.cumsum(var, dim=self.dim)
+    def forward(self, input_tensor):
+        # Cumulative sum operation
+        result = torch.cumsum(input_tensor, dim=self.dim)
         return result
 
 def get_inputs():
     # Using shapes that are representative of large model computations
     # Input tensor shape: [batch_size, sequence_length, hidden_size] = [32, 1024, 2048]
-    var = torch.randn(32, 1024, 2048, dtype=torch.float16)
-    var_scale = torch.randn(32, 1024, 2048, dtype=torch.float16)
-    indices = torch.randint(0, 10, (32, 1024, 10), dtype=torch.int64)
-    updates = torch.randn(32, 1024, 2048, dtype=torch.float16)
-    smooth_scales = torch.randn(32, 1024, 2048, dtype=torch.float16)
-    return [var, var_scale, indices, updates, smooth_scales]
+    input_tensor = torch.randn(32, 1024, 2048, dtype=torch.float16)
+    return [input_tensor]
 
 def get_init_inputs():
     # Parameters for Cumulative Sum operation
-    params = {
-        'dim': 1  # Dimension along which to compute cumulative sum
-    }
-    return []
+    dim = 1  # Dimension along which to compute cumulative sum
+    return [dim]

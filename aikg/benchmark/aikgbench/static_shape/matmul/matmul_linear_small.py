@@ -16,38 +16,33 @@ class Model(nn.Module):
         self.has_bias = has_bias
         self.transpose_b = transpose_b
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Linear transformation: var @ var_scale^T
-        # indices, updates, and smooth_scales are not used in this operation
+    def forward(self, input_tensor, weight, bias=None):
+        # Linear transformation: input_tensor @ weight^T
         
         # Transpose weight matrix if needed
-        weight = var_scale.t() if self.transpose_b else var_scale
+        weight_matrix = weight.t() if self.transpose_b else weight
         
         # Perform matrix multiplication
-        result = torch.matmul(var, weight)
+        result = torch.matmul(input_tensor, weight_matrix)
         
-        # Add bias if needed (using updates as bias)
-        if self.has_bias:
-            result = result + updates
+        # Add bias if needed
+        if self.has_bias and bias is not None:
+            result = result + bias
             
         return result
 
 def get_inputs():
     # Using small shapes for testing
-    # var (input) shape: [batch_size, input_features] = [16, 64]
-    # var_scale (weight) shape: [input_features, output_features] = [64, 32]
-    # updates (bias) shape: [output_features] = [32]
-    var = torch.randn(16, 64, dtype=torch.float32)
-    var_scale = torch.randn(64, 32, dtype=torch.float32)
-    indices = torch.randint(0, 10, (16, 10), dtype=torch.int64)
-    updates = torch.randn(32, dtype=torch.float32)
-    smooth_scales = torch.randn(16, 32, dtype=torch.float32)
-    return [var, var_scale, indices, updates, smooth_scales]
+    # input_tensor shape: [batch_size, input_features] = [16, 64]
+    # weight shape: [input_features, output_features] = [64, 32]
+    # bias shape: [output_features] = [32]
+    input_tensor = torch.randn(16, 64, dtype=torch.float32)
+    weight = torch.randn(64, 32, dtype=torch.float32)
+    bias = torch.randn(32, dtype=torch.float32)
+    return [input_tensor, weight, bias]
 
 def get_init_inputs():
     # Parameters for Linear operation
-    params = {
-        'has_bias': False,     # Whether to include bias term
-        'transpose_b': False   # Whether to transpose the weight matrix
-    }
-    return []
+    has_bias = False     # Whether to include bias term
+    transpose_b = False   # Whether to transpose the weight matrix
+    return [has_bias, transpose_b]

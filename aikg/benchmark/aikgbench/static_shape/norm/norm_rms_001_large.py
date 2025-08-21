@@ -16,34 +16,31 @@ class Model(nn.Module):
         self.epsilon = epsilon
         self.rstd = rstd
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # RMS normalization with gamma parameter (var_scale)
-        # indices, updates, and smooth_scales are not used in this operation
-        
+    def forward(self, input_tensor, gamma):
+        # RMS normalization with gamma parameter
         # Calculate RMS normalization
-        variance = var.pow(2).mean(dim=-1, keepdim=True)
+        variance = input_tensor.pow(2).mean(dim=-1, keepdim=True)
         if self.rstd:
             rstd = torch.rsqrt(variance + self.epsilon)
-            result = var * rstd
+            result = input_tensor * rstd
         else:
             std = torch.sqrt(variance + self.epsilon)
-            result = var / std
+            result = input_tensor / std
             
         # Apply scale parameter (gamma)
-        result = result * var_scale
+        result = result * gamma
         return result
 
 def get_inputs():
     # Using large shapes for testing
-    # var shape: [batch_size, sequence_length, hidden_size] = [128, 1024, 8192]
-    # var_scale (gamma) shape: [hidden_size] = [8192]
-    var = torch.randn(128, 1024, 8192, dtype=torch.float32)
-    var_scale = torch.randn(8192, dtype=torch.float32)
-    indices = torch.randint(0, 10, (128, 1024, 10), dtype=torch.int64)
-    updates = torch.randn(128, 1024, 8192, dtype=torch.float32)
-    smooth_scales = torch.randn(128, 1024, 8192, dtype=torch.float32)
-    return [var, var_scale, indices, updates, smooth_scales]
+    # input_tensor shape: [batch_size, sequence_length, hidden_size] = [128, 1024, 8192]
+    # gamma shape: [hidden_size] = [8192]
+    input_tensor = torch.randn(128, 1024, 8192, dtype=torch.float32)
+    gamma = torch.randn(8192, dtype=torch.float32)
+    return [input_tensor, gamma]
 
 def get_init_inputs():
     # Parameters for RMS Normalization operation
-    return [1e-5, True]
+    epsilon = 1e-5
+    rstd = True
+    return [epsilon, rstd]

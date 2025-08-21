@@ -6,7 +6,7 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.num_groups = num_groups
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, input_tensor):
         # GroupNormSwish operation
         # This operation is commonly used in neural networks for:
         # - Normalizing activations in groups
@@ -14,7 +14,7 @@ class Model(nn.Module):
         # - Used in models like EfficientNet
         
         # Apply GroupNorm
-        group_norm = torch.nn.functional.group_norm(var, self.num_groups)
+        group_norm = torch.nn.functional.group_norm(input_tensor, self.num_groups)
         
         # Apply Swish activation (sigmoid(x) * x)
         result = torch.sigmoid(group_norm) * group_norm
@@ -27,12 +27,10 @@ def get_inputs():
     # - 32 batch size
     # - 256 channels
     # - 56 x 56 feature map size
-    var = torch.randn(32, 256, 56, 56, dtype=torch.float32)
-    return [var]
+    input_tensor = torch.randn(32, 256, 56, 56, dtype=torch.float32)
+    return [input_tensor]
 
 def get_init_inputs():
     # Parameters for GroupNormSwish operation
-    params = {
-        'num_groups': 32  # Number of groups for GroupNorm
-    }
-    return []
+    num_groups = 32  # Number of groups for GroupNorm
+    return [num_groups]

@@ -6,12 +6,7 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def forward(self, size, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as fill_value, indices as dtype, and updates as device
-        fill_value = var_scale
-        dtype = indices
-        device = updates
-        
+    def forward(self, size, fill_value, dtype=None, device=None):
         # torch.full(size, fill_value, *, out=None, dtype=None, layout=torch.strided, device=None, requires_grad=False)
         # Returns a tensor of size size filled with fill_value.
         # This is commonly used for initializing tensors with specific values or creating placeholder tensors.
@@ -30,5 +25,4 @@ def get_inputs():
 
 def get_init_inputs():
     # No parameters needed for full
-    # Extract params
     return []

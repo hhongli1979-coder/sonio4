@@ -8,17 +8,15 @@ class Model(nn.Module):
         # Expert weights for routing
         self.expert_weights = nn.Parameter(torch.randn(4, 1024, dtype=torch.float32))
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, gating_logits):
         # MoE Gating Top-K Softmax
         # This operation is commonly used in neural networks for:
         # - Implementing Mixture of Experts (MoE) routing in large models
         # - Selecting top-K experts for each token based on learned gates
         # - Enabling model scaling with conditional computation
         
-        gating_output = var  # Gating logits with shape (batch_size, num_experts)
-        
         # Apply softmax to get gating probabilities
-        gating_probs = torch.nn.functional.softmax(gating_output, dim=-1)
+        gating_probs = torch.nn.functional.softmax(gating_logits, dim=-1)
         
         # Select top-K experts for each token
         top_k_probs, top_k_indices = torch.topk(gating_probs, self.top_k, dim=-1)
@@ -38,7 +36,5 @@ def get_inputs():
 
 def get_init_inputs():
     # Parameters for MoE Gating Top-K Softmax
-    params = {
-        'top_k': 2  # Number of top experts to select
-    }
-    return []
+    top_k = 2  # Number of top experts to select
+    return [top_k]

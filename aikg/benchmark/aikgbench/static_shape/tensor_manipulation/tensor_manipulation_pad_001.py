@@ -15,35 +15,25 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.pad_value = pad_value
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Pad operation using var as input tensor and indices as pad specifications
-        # var_scale, updates, and smooth_scales are not used in this operation
-        
-        # For simplification, we'll simulate padding by expanding with pad_value
-        # In a real implementation, this would involve actual padding operations
-        pad_spec = indices  # Assuming indices represent padding specifications
-        
+    def forward(self, input_tensor, target_seq_len):
+        # Pad operation using input_tensor as input tensor and target_seq_len as pad specification
         # Create padded tensor
-        padded_shape = list(var.shape)
-        padded_shape[1] = pad_spec[0].item()  # Assuming first element is target seq length
+        padded_shape = list(input_tensor.shape)
+        padded_shape[1] = target_seq_len  # Set sequence length to target
         
         # Create result tensor filled with pad_value
-        result = torch.full(padded_shape, self.pad_value, dtype=var.dtype, device=var.device)
+        result = torch.full(padded_shape, self.pad_value, dtype=input_tensor.dtype, device=input_tensor.device)
         
         # Copy original data
-        result[:, :var.shape[1], :] = var
+        result[:, :input_tensor.shape[1], :] = input_tensor
         return result
 
 def get_inputs():
     # Using shapes that are representative of large model computations
-    # var (input) shape: [batch_size, seq_len, hidden_size] = [32, 512, 2048]
-    # indices (padding spec) shape: [target_seq_len] = [1024]
-    var = torch.randn(32, 512, 2048, dtype=torch.float16)
-    var_scale = torch.randn(32, 1024, 2048, dtype=torch.float16)
-    indices = torch.tensor([1024], dtype=torch.int32)  # Target sequence length
-    updates = torch.randn(32, 1024, 2048, dtype=torch.float16)
-    smooth_scales = torch.randn(32, 1024, 2048, dtype=torch.float16)
-    return [var, var_scale, indices, updates, smooth_scales]
+    # input_tensor shape: [batch_size, seq_len, hidden_size] = [32, 512, 2048]
+    input_tensor = torch.randn(32, 512, 2048, dtype=torch.float16)
+    target_seq_len = 1024  # Target sequence length
+    return [input_tensor, target_seq_len]
 
 def get_init_inputs():
     # Parameters for Pad operation

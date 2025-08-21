@@ -6,8 +6,7 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as the second operand (y)
+    def forward(self, x, y):
         # torch.atan2(input, other, *, out=None)
         # Returns a new tensor with the arctangent of the elements of input and other.
         # The atan2 function computes the element-wise angle (in radians) from the x-axis to points given by (other, input).
@@ -15,18 +14,17 @@ class Model(nn.Module):
         # - Implementing certain activation functions
         # - Mathematical transformations in specialized layers
         # - Angle computations in geometric operations
-        return torch.atan2(var_scale, var)  # Note: atan2(y, x) convention
+        return torch.atan2(y, x)  # Note: atan2(y, x) convention
 
 
 def get_inputs():
     # Using a shape that is representative of large model computations
     # Shape (1024, 4096) represents a batch of 1024 samples with 4096 features each
-    inp1 = torch.randn(1024, 4096, dtype=torch.float32)  # x coordinate
-    inp2 = torch.randn(1024, 4096, dtype=torch.float32)  # y coordinate
-    return [inp1, inp2]
+    x = torch.randn(1024, 4096, dtype=torch.float32)  # x coordinate
+    y = torch.randn(1024, 4096, dtype=torch.float32)  # y coordinate
+    return [x, y]
 
 
 def get_init_inputs():
     # No parameters needed for atan2
-    # Extract params
     return []

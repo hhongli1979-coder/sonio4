@@ -6,10 +6,7 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def forward(self, x, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as the second operand (y)
-        y = var_scale
-        
+    def forward(self, x, y):
         # Fused operation: gelu_and_mul
         # Computes gelu(x) * y in a single operation
         # This is more efficient than computing gelu and mul separately
@@ -30,5 +27,4 @@ def get_inputs():
 
 def get_init_inputs():
     # No parameters needed for gelu_and_mul
-    # Extract params
     return []

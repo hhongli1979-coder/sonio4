@@ -8,11 +8,7 @@ class Model(nn.Module):
         self.dropout_p = dropout_p
         self.is_causal = is_causal
 
-    def forward(self, query, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale to pass key, and indices to pass value
-        key = var_scale
-        value = indices
-        
+    def forward(self, query, key, value):
         # torch.nn.functional.scaled_dot_product_attention(query, key, value, attn_mask=None, dropout_p=0.0, is_causal=False)
         # Computes scaled dot product attention on query, key and value tensors, using an optional attention mask if passed,
         # and applying dropout if a probability greater than 0.0 is specified.

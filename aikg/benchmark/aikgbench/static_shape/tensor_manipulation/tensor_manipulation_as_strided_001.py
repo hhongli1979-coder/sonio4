@@ -17,23 +17,17 @@ class Model(nn.Module):
         self.stride = stride
         self.offset = offset
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # AsStrided operation using var as input
-        # var_scale, indices, updates, and smooth_scales are not used in this operation
-        
+    def forward(self, input_tensor):
+        # AsStrided operation using input_tensor as input
         # Using PyTorch's as_strided function
-        result = torch.as_strided(var, self.size, self.stride, self.offset)
+        result = torch.as_strided(input_tensor, self.size, self.stride, self.offset)
         return result
 
 def get_inputs():
     # Using shapes that are representative of large model computations
-    # var (input) shape: [height, width] = [32, 32]
-    var = torch.randn(32, 32, dtype=torch.float16)
-    var_scale = torch.randn(32, 32, dtype=torch.float16)
-    indices = torch.randint(0, 10, (32, 10), dtype=torch.int64)
-    updates = torch.randn(2, 2, dtype=torch.float16)
-    smooth_scales = torch.randn(2, 2, dtype=torch.float16)
-    return [var, var_scale, indices, updates, smooth_scales]
+    # input_tensor shape: [height, width] = [32, 32]
+    input_tensor = torch.randn(32, 32, dtype=torch.float16)
+    return [input_tensor]
 
 def get_init_inputs():
     # Parameters for AsStrided operation

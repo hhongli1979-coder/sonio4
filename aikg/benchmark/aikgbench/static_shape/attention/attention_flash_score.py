@@ -13,12 +13,7 @@ class Model(nn.Module):
         self.sparse_mod = sparse_mod
         self.layout = layout
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as key, indices as value
-        query = var
-        key = var_scale
-        value = indices
-        
+    def forward(self, query, key, value):
         # Flash Attention Score computation
         # This operation is commonly used in neural networks for:
         # - Efficiently computing scaled dot-product attention in transformer models
@@ -69,13 +64,11 @@ def get_inputs():
 
 def get_init_inputs():
     # Parameters for flash attention score
-    params = {
-        'scale_value': 0.088388,      # Scaling factor for query
-        'keep_prob': 1.0,             # Dropout probability (1.0 means no dropout)
-        'pre_tokens': 2147483647,     # Number of tokens to process before
-        'next_tokens': 2147483647,    # Number of tokens to process after
-        'inner_precise': 0,           # Precision flag
-        'sparse_mod': 0,              # Sparsity mode
-        'layout': "SBH"               # Tensor layout (Sequence, Batch, Hidden)
-    }
-    return []
+    scale_value = 0.088388      # Scaling factor for query
+    keep_prob = 1.0             # Dropout probability (1.0 means no dropout)
+    pre_tokens = 2147483647     # Number of tokens to process before
+    next_tokens = 2147483647    # Number of tokens to process after
+    inner_precise = 0           # Precision flag
+    sparse_mod = 0              # Sparsity mode
+    layout = "SBH"               # Tensor layout (Sequence, Batch, Hidden)
+    return [scale_value, keep_prob, pre_tokens, next_tokens, inner_precise, sparse_mod, layout]

@@ -7,13 +7,7 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.layout = layout
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as key, indices as cos, updates as sin
-        query = var
-        key = var_scale
-        cos = indices
-        sin = updates
-        
+    def forward(self, query, key, cos, sin):
         # Apply rotary position embedding
         # This operation is commonly used in neural networks for:
         # - Implementing rotary position embeddings in transformer models (e.g., RoFormer, LLaMA)
@@ -50,7 +44,5 @@ def get_inputs():
 
 def get_init_inputs():
     # Parameters for apply_rotary_pos_emb
-    params = {
-        'layout': 1  # Layout parameter
-    }
-    return []
+    layout = 1  # Layout parameter
+    return [layout]

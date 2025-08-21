@@ -8,11 +8,7 @@ class Model(nn.Module):
         self.alpha = alpha
         self.beta = beta
 
-    def forward(self, input, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as mat1, indices as mat2
-        mat1 = var_scale
-        mat2 = indices
-        
+    def forward(self, input_tensor, mat1, mat2):
         # Simulate INT8 quantized GEMM
         # Convert int8 tensors to float32 for computation
         mat1_float = mat1.to(torch.float32)
@@ -21,7 +17,7 @@ class Model(nn.Module):
         # torch.addmm(input, mat1, mat2, *, beta=1, alpha=1, out=None)
         # Performs the matrix multiplication of the matrices mat1 and mat2,
         # then adds the result to input multiplied by beta.
-        return torch.addmm(input, mat1_float, mat2_float, beta=self.beta, alpha=self.alpha)
+        return torch.addmm(input_tensor, mat1_float, mat2_float, beta=self.beta, alpha=self.alpha)
 
 
 def get_inputs():
@@ -29,10 +25,10 @@ def get_inputs():
     # Shape (1024, 1024) represents batched input
     # Shape (1024, 256) and (256, 1024) represent quantized weight matrices
     # Using int8 dtype for quantized tensors, float32 for others
-    input = torch.randn(1024, 1024, dtype=torch.float32)  # Accumulation in FP32
+    input_tensor = torch.randn(1024, 1024, dtype=torch.float32)  # Accumulation in FP32
     mat1 = torch.randint(-128, 127, (1024, 256), dtype=torch.int8)
     mat2 = torch.randint(-128, 127, (256, 1024), dtype=torch.int8)
-    return [input, mat1, mat2]
+    return [input_tensor, mat1, mat2]
 
 
 def get_init_inputs():

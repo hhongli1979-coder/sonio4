@@ -6,7 +6,7 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, input_tensor):
         # torch.linspace(start, end, steps, *, out=None, dtype=None, layout=torch.strided, device=None, requires_grad=False)
         # Creates a one-dimensional tensor of size steps whose values are evenly spaced from start to end, inclusive.
         # This operation is commonly used in neural networks for:
@@ -19,11 +19,10 @@ class Model(nn.Module):
 def get_inputs():
     # Using a size that is representative of large model computations
     # Size 4096 represents a typical feature dimension in large models
-    inputs = torch.randn(1024, 4096, dtype=torch.float32)
-    return [inputs]
+    input_tensor = torch.randn(1024, 4096, dtype=torch.float32)
+    return [input_tensor]
 
 
 def get_init_inputs():
     # No parameters needed for linspace
-    # Extract params
     return []

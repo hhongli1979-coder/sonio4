@@ -7,11 +7,7 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.num_groups = num_groups
 
-    def forward(self, query, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as key, indices as value
-        key = var_scale
-        value = indices
-        
+    def forward(self, query, key, value):
         # Grouped-Query Attention - Key component: Q @ K^T computation with grouped heads
         # This is the core matrix multiplication in attention with grouped-query structure
         batch, num_query_heads, seq_len, head_dim = query.shape

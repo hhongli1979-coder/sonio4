@@ -6,11 +6,7 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def forward(self, query, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as key, indices as value
-        key = var_scale
-        value = indices
-        
+    def forward(self, query, key, value):
         # Multi-Query Attention - Key component: Q @ K^T computation with shared key/value
         # This is the core matrix multiplication in attention with multi-query structure
         batch, num_query_heads, seq_len, head_dim = query.shape

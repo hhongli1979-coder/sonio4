@@ -14,21 +14,16 @@ class Model(nn.Module):
         self.split_dim = split_dim
         self.split_num = split_num
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Split var into split_num chunks along split_dim
-        # var_scale, indices, updates, and smooth_scales are not used in this operation
-        result = torch.chunk(var, chunks=self.split_num, dim=self.split_dim)
+    def forward(self, input_tensor):
+        # Split input_tensor into split_num chunks along split_dim
+        result = torch.chunk(input_tensor, chunks=self.split_num, dim=self.split_dim)
         return result
 
 def get_inputs():
     # Using shapes that are representative of large model computations
     # Input tensor has shape: [batch_size, sequence_length, hidden_size] = [32, 1024, 2048]
-    var = torch.randn(32, 1024, 2048, dtype=torch.float32)
-    var_scale = torch.randn(32, 512, 2048, dtype=torch.float32)
-    indices = torch.randint(0, 10, (32, 512, 10), dtype=torch.int64)
-    updates = torch.randn(32, 512, 1024, dtype=torch.float32)
-    smooth_scales = torch.randn(32, 512, 1024, dtype=torch.float32)
-    return [var, var_scale, indices, updates, smooth_scales]
+    input_tensor = torch.randn(32, 1024, 2048, dtype=torch.float32)
+    return [input_tensor]
 
 def get_init_inputs():
     # Parameters for Split operation

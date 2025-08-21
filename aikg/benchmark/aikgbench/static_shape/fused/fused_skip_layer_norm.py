@@ -7,10 +7,7 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.layer_shape = layer_shape
 
-    def forward(self, inp, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as residual
-        residual = var_scale
-        
+    def forward(self, inp, residual):
         # Fused operation: skip_layernorm
         # Computes layer_norm(inp + residual, layer_shape, weight, bias) in a single operation
         # This is more efficient than computing add and layer_norm separately
@@ -31,10 +28,7 @@ def get_inputs():
     shape = (1024, 4096)
     inp = torch.randn(shape, dtype=torch.float32)
     residual = torch.randn(shape, dtype=torch.float32)
-    layer_shape = (shape[-1],)  # Normalizing over the last dimension
-    weight = torch.randn(layer_shape, dtype=torch.float32)
-    bias = torch.randn(layer_shape, dtype=torch.float32)
-    return [inp, residual, layer_shape, weight, bias]
+    return [inp, residual]
 
 
 def get_init_inputs():

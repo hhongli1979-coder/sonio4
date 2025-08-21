@@ -19,16 +19,8 @@ class Model(nn.Module):
         self.topk = topk
         self.topp = topp
 
-    def forward(self, var, var_scale, indices, updates, smooth_scales):
-        # Top-K Top-P sampling operation using var as logits
-        # var_scale as sequence lengths, indices as log probabilities, updates as random seeds
-        # smooth_scales is not used in this operation
-        
-        logits = var
-        seq_lens = var_scale
-        log_probs = indices
-        random_seeds = updates
-        
+    def forward(self, logits):
+        # Top-K Top-P sampling operation using logits as input
         # For simplification, we'll implement a basic version of top-k sampling
         # In a real implementation, this would involve both top-k and top-p filtering
         
@@ -47,21 +39,12 @@ class Model(nn.Module):
 
 def get_inputs():
     # Using shapes that are representative of large model computations
-    # var (logits) shape: [batch_size, vocab_size] = [32, 32000]
-    # var_scale (seq_lens) shape: [batch_size, 1] = [32, 1]
-    # indices (log_probs) shape: [batch_size, log_probs_size] = [32, 15]
-    # updates (random_seeds) shape: [batch_size, 1] = [32, 1]
-    var = torch.randn(32, 32000, dtype=torch.float16)
-    var_scale = torch.randint(10, 21, (32, 1), dtype=torch.int32)
-    indices = torch.randn(32, 15, dtype=torch.float16)
-    updates = torch.randn(32, 1, dtype=torch.float32)
-    smooth_scales = torch.randn(32, 1, dtype=torch.float16)
-    return [var, var_scale, indices, updates, smooth_scales]
+    # logits shape: [batch_size, vocab_size] = [32, 32000]
+    logits = torch.randn(32, 32000, dtype=torch.float16)
+    return [logits]
 
 def get_init_inputs():
     # Parameters for Top-K Top-P Sampling operation
-    params = {
-        'topk': 10,   # Number of top elements to consider
-        'topp': 0.9   # Cumulative probability threshold
-    }
-    return []
+    topk = 10   # Number of top elements to consider
+    topp = 0.9   # Cumulative probability threshold
+    return [topk, topp]

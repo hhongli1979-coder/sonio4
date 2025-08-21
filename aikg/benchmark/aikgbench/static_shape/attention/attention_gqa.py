@@ -9,11 +9,7 @@ class Model(nn.Module):
         self.is_causal = is_causal
         self.num_groups = num_groups
 
-    def forward(self, query, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as key, indices as value
-        key = var_scale
-        value = indices
-        
+    def forward(self, query, key, value):
         # Grouped-Query Attention implementation
         # Repeat key and value tensors to match the number of query heads
         batch, num_heads, seq_len, head_dim = query.shape
