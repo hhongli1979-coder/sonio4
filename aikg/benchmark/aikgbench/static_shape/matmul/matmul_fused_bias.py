@@ -25,10 +25,10 @@ class Model(nn.Module):
 def get_inputs():
     # Using shapes that are representative of large model computations in fully connected layers
     # Shape (1024, 4096) represents batched input
-    # Shape (1024, 512) and (512, 4096) represent weight matrices
+    # Shape (1024, 1344) and (1344, 4096) represent weight matrices
     input_tensor = torch.randn(1024, 4096, dtype=torch.float32)
-    mat1 = torch.randn(1024, 512, dtype=torch.float32)
-    mat2 = torch.randn(512, 4096, dtype=torch.float32)
+    mat1 = torch.randn(1024, 1344, dtype=torch.float32)
+    mat2 = torch.randn(1344, 4096, dtype=torch.float32)
     bias = torch.randn(4096, dtype=torch.float32)  # 1D bias term
     return [input_tensor, mat1, mat2, bias]
 

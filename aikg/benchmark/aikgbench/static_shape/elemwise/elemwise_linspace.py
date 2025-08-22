@@ -17,8 +17,8 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a size that is representative of large model computations
-    # Size 4096 represents a typical feature dimension in large models
+    # Batch size: 1024 (divisible by 16)
+    # Hidden dimension: 4096
     input_tensor = torch.randn(1024, 4096, dtype=torch.float32)
     return [input_tensor]
 

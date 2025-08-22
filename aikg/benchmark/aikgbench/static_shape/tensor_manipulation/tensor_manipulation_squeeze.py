@@ -17,8 +17,8 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations
-    # Shape (1024, 4096, 1) represents a tensor with an extra dimension of size 1
+    # Batch size: 1024 (divisible by 16)
+    # Hidden dimension: 4096
     # Squeezing removes the last dimension to get (1024, 4096)
     input_tensor = torch.randn(1024, 4096, 1, dtype=torch.float32)
     return [input_tensor]

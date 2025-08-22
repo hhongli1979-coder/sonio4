@@ -42,10 +42,10 @@ class Model(nn.Module):
 
 def get_inputs():
     # Using small shapes for testing
-    # input_tensor shape: [batch_size, in_features] = [16, 64]
-    # weights shape: [in_features, num_groups * out_features_per_group] = [64, 4*32]
-    input_tensor = torch.randn(16, 64, dtype=torch.float16)
-    weights = torch.randn(64, 128, dtype=torch.float16)
+    # input_tensor shape: [batch_size, in_features] = [16, 1344]
+    # weights shape: [in_features, num_groups * out_features_per_group] = [1344, 4*672]
+    input_tensor = torch.randn(16, 1344, dtype=torch.float16)
+    weights = torch.randn(1344, 2688, dtype=torch.float16)
     return [input_tensor, weights]
 
 def get_init_inputs():

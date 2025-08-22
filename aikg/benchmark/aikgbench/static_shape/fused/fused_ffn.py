@@ -10,10 +10,10 @@ class Model(nn.Module):
         
         # FFN layers with expert-specific weights
         # For simplicity, we're using a single expert here
-        self.weight1 = nn.Parameter(torch.randn(1024, 2048, dtype=torch.float16))
-        self.weight2 = nn.Parameter(torch.randn(2048, 1024, dtype=torch.float16))
-        self.bias1 = nn.Parameter(torch.randn(2048, dtype=torch.float16))
-        self.bias2 = nn.Parameter(torch.randn(1024, dtype=torch.float16))
+        self.weight1 = nn.Parameter(torch.randn(4096, 8192, dtype=torch.float16))
+        self.weight2 = nn.Parameter(torch.randn(8192, 4096, dtype=torch.float16))
+        self.bias1 = nn.Parameter(torch.randn(8192, dtype=torch.float16))
+        self.bias2 = nn.Parameter(torch.randn(4096, dtype=torch.float16))
 
     def forward(self, x):
         # Feed-Forward Network (FFN) with expert routing
@@ -37,11 +37,9 @@ class Model(nn.Module):
         return output
 
 def get_inputs():
-    # Using shapes that are representative of large model computations in transformer models
-    # Shape (64, 1024) represents:
-    # - 64 batch size (number of tokens)
-    # - 1024 hidden dimension
-    x = torch.randn(64, 1024, dtype=torch.float16)
+    # Batch size: 64 (divisible by 16)
+    # Hidden dimension: 4096
+    x = torch.randn(64, 4096, dtype=torch.float16)
     return [x]
 
 def get_init_inputs():

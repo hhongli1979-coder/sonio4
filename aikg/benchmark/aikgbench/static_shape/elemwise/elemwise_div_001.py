@@ -18,8 +18,9 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # Input tensors have shape: [batch_size, sequence_length, hidden_size] = [32, 512, 1024]
+    # Batch size: 32 (not divisible by 16)
+    # Sequence length: 512
+    # Hidden size: 1024
     dividend = torch.randn(32, 512, 1024, dtype=torch.float32)
     divisor = torch.randn(32, 512, 1024, dtype=torch.float32) + 1.0  # Add 1.0 to avoid division by zero
     return [dividend, divisor]

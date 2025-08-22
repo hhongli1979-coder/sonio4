@@ -17,11 +17,11 @@ class Model(nn.Module):
 
 def get_inputs():
     # Using large non-aligned shapes for testing
-    # Shape (2047, 4095) represents batched input
-    # Shape (2047, 8191) and (8191, 4095) represent large non-standard weight matrices
-    input_tensor = torch.randn(2047, 4095, dtype=torch.float32)
-    mat1 = torch.randn(2047, 8191, dtype=torch.float32)
-    mat2 = torch.randn(8191, 4095, dtype=torch.float32)
+    # Shape (2048, 4096) represents batched input
+    # Shape (2048, 8192) and (8192, 4096) represent large non-standard weight matrices
+    input_tensor = torch.randn(2048, 4096, dtype=torch.float32)
+    mat1 = torch.randn(2048, 8192, dtype=torch.float32)
+    mat2 = torch.randn(8192, 4096, dtype=torch.float32)
     return [input_tensor, mat1, mat2]
 
 

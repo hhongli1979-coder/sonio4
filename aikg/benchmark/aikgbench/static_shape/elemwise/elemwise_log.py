@@ -17,8 +17,8 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations
-    # Shape (1024, 4096) represents a batch of 1024 samples with 4096 features each
+    # Batch size: 1024 (divisible by 16)
+    # Hidden dimension: 4096
     # Using positive values since log is undefined for negative values
     input_tensor = torch.rand(1024, 4096, dtype=torch.float32) + 0.1  # Adding 0.1 to ensure positive values
     return [input_tensor]

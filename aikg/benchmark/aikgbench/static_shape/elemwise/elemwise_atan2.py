@@ -18,8 +18,8 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations
-    # Shape (1024, 4096) represents a batch of 1024 samples with 4096 features each
+    # Batch size: 1024 (divisible by 16)
+    # Hidden dimension: 4096
     x = torch.randn(1024, 4096, dtype=torch.float32)  # x coordinate
     y = torch.randn(1024, 4096, dtype=torch.float32)  # y coordinate
     return [x, y]

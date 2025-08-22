@@ -23,16 +23,14 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations in transformer models
-    # Shape (16, 16, 4096) represents:
-    # - 16 batches
-    # - 16 sequences
-    # - 4096 hidden features
+    # Batch size: 16 (divisible by 16)
+    # Sequences: 16
+    # Hidden features: 4096
     input_tensor = torch.randn((16, 16, 4096), dtype=torch.float32)
     return [input_tensor]
 
 
 def get_init_inputs():
     # Parameters for layer_norm
-    normalized_shape = (4096,)  # Normalizing over the last dimension
+    normalized_shape = (4096,)
     return [normalized_shape]

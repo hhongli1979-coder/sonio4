@@ -22,9 +22,9 @@ class Model(nn.Module):
         return values, indices
 
 def get_inputs():
-    # Using large shapes for testing
-    # logits shape: [batch_size, vocab_size] = [128, 50000]
-    logits = torch.randn(128, 50000, dtype=torch.float16)
+    # Batch size: 128 (divisible by 16)
+    # Vocab size: 50257
+    logits = torch.randn(128, 50257, dtype=torch.float16)
     return [logits]
 
 def get_init_inputs():

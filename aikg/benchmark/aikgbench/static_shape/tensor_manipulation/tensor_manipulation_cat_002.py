@@ -18,8 +18,8 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations
-    # Shape (512, 4096) represents half of the batch dimension
+    # Batch size: 512 (not divisible by 16)
+    # Hidden dimension: 4096
     # Two tensors are concatenated along the batch dimension to get (1024, 4096)
     tensor1 = torch.randn(512, 4096, dtype=torch.float32)
     tensor2 = torch.randn(512, 4096, dtype=torch.float32)

@@ -23,8 +23,8 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations in transformer models
-    # Shape (1024, 4096) represents a batch of 1024 samples with 4096 features each
+    # Batch size: 1024 (divisible by 16)
+    # Hidden dimension: 4096
     shape = (1024, 4096)
     inp = torch.randn(shape, dtype=torch.float32)
     residual = torch.randn(shape, dtype=torch.float32)

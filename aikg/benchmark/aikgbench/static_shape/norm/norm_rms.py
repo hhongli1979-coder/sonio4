@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 
 class Model(nn.Module):
-    def __init__(self, normalized_shape=1024):
+    def __init__(self, normalized_shape=4096):
         super(Model, self).__init__()
         # In a real RMSNorm implementation, we would store the normalized_shape
         # but for this test case, we'll just use it to create a weight parameter
@@ -25,14 +25,12 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # Shape (32, 1024) represents:
-    # - 32 batch size (or sequence length)
-    # - 1024 hidden dimension
-    input_tensor = torch.randn(32, 1024, dtype=torch.float32)
+    # Batch size: 32 (not divisible by 16)
+    # Hidden dimension: 4096
+    input_tensor = torch.randn(32, 4096, dtype=torch.float32)
     return [input_tensor]
 
 def get_init_inputs():
     # Parameters for RMSNorm
-    normalized_shape = 1024  # The size of the normalized dimension
+    normalized_shape = 4096
     return [normalized_shape]

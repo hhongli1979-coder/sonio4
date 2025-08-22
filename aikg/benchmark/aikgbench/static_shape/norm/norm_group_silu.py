@@ -22,12 +22,10 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # Shape (32, 256, 56, 56) represents:
-    # - 32 batch size
-    # - 256 channels
-    # - 56 x 56 feature map size
-    input_tensor = torch.randn(32, 256, 56, 56, dtype=torch.float32)
+    # Batch size: 32 (not divisible by 16)
+    # Channels: 1344
+    # Feature map size: 56 x 56
+    input_tensor = torch.randn(32, 1344, 56, 56, dtype=torch.float32)
     return [input_tensor]
 
 def get_init_inputs():

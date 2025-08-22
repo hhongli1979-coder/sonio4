@@ -30,16 +30,14 @@ class Model(nn.Module):
         return query_rot, key_rot
 
 def get_inputs():
-    # Using shapes that are representative of large model computations in transformer models
-    # Shape (1, 1, 1, 128) represents:
-    # - 1 batch
-    # - 1 sequence length 
-    # - 1 head
-    # - 128 head dimension
-    query = torch.randn(1, 1, 1, 128, dtype=torch.float32)
-    key = torch.randn(1, 1, 1, 128, dtype=torch.float32)
-    cos = torch.randn(1, 1, 1, 128, dtype=torch.float32)
-    sin = torch.randn(1, 1, 1, 128, dtype=torch.float32)
+    # Batch: 1
+    # Sequence length: 1
+    # Head: 1
+    # Head dimension: 4096
+    query = torch.randn(1, 1, 1, 4096, dtype=torch.float32)
+    key = torch.randn(1, 1, 1, 4096, dtype=torch.float32)
+    cos = torch.randn(1, 1, 1, 4096, dtype=torch.float32)
+    sin = torch.randn(1, 1, 1, 4096, dtype=torch.float32)
     return [query, key, cos, sin]
 
 def get_init_inputs():

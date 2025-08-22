@@ -18,10 +18,10 @@ class Model(nn.Module):
 
 def get_inputs():
     # Using shapes that are representative of large model computations
-    # Shape (1024, 512) and (512, 4096) represent typical matrix multiplication dimensions
+    # Shape (1024, 1344) and (1344, 4096) represent typical matrix multiplication dimensions
     # in transformer models (e.g., projecting from embedding dimension to hidden dimension)
-    matrix1 = torch.randn(1024, 512, dtype=torch.float32)
-    matrix2 = torch.randn(512, 4096, dtype=torch.float32)
+    matrix1 = torch.randn(1024, 1344, dtype=torch.float32)
+    matrix2 = torch.randn(1344, 4096, dtype=torch.float32)
     return [matrix1, matrix2]
 
 

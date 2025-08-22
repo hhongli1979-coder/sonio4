@@ -22,10 +22,8 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # Shape (32, 1024) represents:
-    # - 32 batch size (or sequence length)
-    # - 1024 embedding dimension
+    # Batch size: 32 (not divisible by 16)
+    # Embedding dimension: 1024
     var = torch.randn(32, 1024, dtype=torch.float32)
     return [var]
 

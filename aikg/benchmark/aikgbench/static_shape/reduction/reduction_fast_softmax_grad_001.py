@@ -26,11 +26,11 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # softmax_output shape: [batch_size, num_heads, seq_len, seq_len] = [32, 16, 512, 512]
-    # grad_input shape: [batch_size, num_heads, seq_len, seq_len] = [32, 16, 512, 512]
-    softmax_output = torch.randn(32, 16, 512, 512, dtype=torch.float16)
-    grad_input = torch.randn(32, 16, 512, 512, dtype=torch.float16)
+    # Batch size: 32 (not divisible by 16)
+    # Number of heads: 16
+    # Sequence length: 1024
+    softmax_output = torch.randn(32, 16, 1024, 1024, dtype=torch.float16)
+    grad_input = torch.randn(32, 16, 1024, 1024, dtype=torch.float16)
     return [softmax_output, grad_input]
 
 def get_init_inputs():

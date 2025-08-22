@@ -21,12 +21,13 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # Input tensor shape: [batch_size, sequence_length, hidden_size] = [32, 512, 1024]
+    # Batch size: 32 (not divisible by 16)
+    # Sequence length: 512
+    # Hidden size: 1024
     input_tensor = torch.randn(32, 512, 1024, dtype=torch.float32)
     return [input_tensor]
 
 def get_init_inputs():
     # Parameters for Leaky ReLU activation operation
-    negative_slope = 0.01  # Controls the angle of negative slope
+    negative_slope = 0.01
     return [negative_slope]

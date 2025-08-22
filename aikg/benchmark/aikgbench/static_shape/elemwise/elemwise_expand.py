@@ -17,7 +17,6 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations
     # Shape (1, 4096) represents a tensor that can be expanded to (1024, 4096)
     input_tensor = torch.randn(1, 4096, dtype=torch.float32)
     return [input_tensor]

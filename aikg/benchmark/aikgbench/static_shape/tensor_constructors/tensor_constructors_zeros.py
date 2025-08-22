@@ -11,8 +11,9 @@ class Model(nn.Module):
         return torch.zeros_like(input_tensor)
 
 def get_inputs():
-    # Input tensor with shape (3, 4)
-    input_tensor = torch.randn(3, 4, dtype=torch.float32)
+    # Batch size: 16 (divisible by 16)
+    # Hidden dimension: 4096
+    input_tensor = torch.randn(16, 4096, dtype=torch.float32)
     return [input_tensor]
 
 def get_init_inputs():

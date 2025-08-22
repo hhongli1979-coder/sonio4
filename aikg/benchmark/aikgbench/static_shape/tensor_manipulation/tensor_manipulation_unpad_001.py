@@ -25,10 +25,11 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # input_tensor shape: [batch_size, max_seq_len, hidden_size] = [32, 1024, 2048]
+    # Batch size: 32 (not divisible by 16)
+    # Max sequence length: 1024
+    # Hidden size: 4096
     # seq_lengths shape: [batch_size] = [32]
-    input_tensor = torch.randn(32, 1024, 2048, dtype=torch.float16)
+    input_tensor = torch.randn(32, 1024, 4096, dtype=torch.float16)
     seq_lengths = torch.randint(512, 1024, (32,), dtype=torch.int32)  # Sequence lengths
     return [input_tensor, seq_lengths]
 

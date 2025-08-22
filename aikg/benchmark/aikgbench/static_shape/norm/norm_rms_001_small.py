@@ -32,11 +32,11 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using small shapes for testing
-    # input_tensor shape: [batch_size, sequence_length, hidden_size] = [8, 32, 64]
-    # gamma shape: [hidden_size] = [64]
-    input_tensor = torch.randn(8, 32, 64, dtype=torch.float32)
-    gamma = torch.randn(64, dtype=torch.float32)
+    # Batch size: 16 (divisible by 16)
+    # Hidden dimension: 2688
+    # Sequence length: 512
+    input_tensor = torch.randn(16, 512, 2688, dtype=torch.float32)
+    gamma = torch.randn(2688, dtype=torch.float32)
     return [input_tensor, gamma]
 
 def get_init_inputs():

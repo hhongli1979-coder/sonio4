@@ -7,7 +7,7 @@ class Model(nn.Module):
         self.alpha = alpha
         self.beta = beta
         # For this test case, we'll create a simple linear layer
-        self.linear = nn.Linear(1024, 1024, bias=True)
+        self.linear = nn.Linear(4096, 4096, bias=True)
 
     def forward(self, A, B, C):
         # GEMM (General Matrix Multiplication) operation
@@ -23,12 +23,14 @@ class Model(nn.Module):
 
 def get_inputs():
     # Using shapes that are representative of large model computations
-    # Shape (32, 1024) represents:
+    # Shape (32, 4096) represents:
     # - 32 batch size (or sequence length)
-    # - 1024 hidden dimension
-    A = torch.randn(32, 1024, dtype=torch.float32)
-    B = torch.randn(1024, 1024, dtype=torch.float32)
-    C = torch.randn(32, 1024, dtype=torch.float32)
+    # - 4096 hidden dimension
+    # Batch size: 32 (not divisible by 16)
+    # Hidden dimension: 4096 (one of the required hidden dimensions)
+    A = torch.randn(32, 4096, dtype=torch.float32)
+    B = torch.randn(4096, 4096, dtype=torch.float32)
+    C = torch.randn(32, 4096, dtype=torch.float32)
     return [A, B, C]
 
 def get_init_inputs():

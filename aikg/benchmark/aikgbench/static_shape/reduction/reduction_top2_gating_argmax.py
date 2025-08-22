@@ -21,10 +21,9 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations
-    # Shape (512, 4) represents a batch of 512 samples with 4 features each
-    # This is typical in expert routing scenarios
-    input_tensor = torch.randn(512, 4, dtype=torch.float32)
+    # Batch size: 1024 (divisible by 16)
+    # Hidden dimension: 8
+    input_tensor = torch.randn(1024, 8, dtype=torch.float32)
     return [input_tensor]
 
 

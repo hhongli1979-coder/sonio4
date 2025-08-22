@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 
 class Model(nn.Module):
-    def __init__(self, num_features=1024):
+    def __init__(self, num_features=4096):
         super(Model, self).__init__()
         # For this test case, we'll use num_features as the size of the feature dimension
         self.num_features = num_features
@@ -20,15 +20,13 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # Shape (32, 1024, 8, 8) represents:
-    # - 32 batch size
-    # - 1024 feature channels
-    # - 8 x 8 spatial dimensions
-    input_tensor = torch.randn(32, 1024, 8, 8, dtype=torch.float32)
+    # Batch size: 32 (not divisible by 16)
+    # Feature channels: 4096
+    # Spatial dimensions: 8 x 8
+    input_tensor = torch.randn(32, 4096, 8, 8, dtype=torch.float32)
     return [input_tensor]
 
 def get_init_inputs():
     # Parameters for InstanceNorm operation
-    num_features = 1024  # Number of features (channels)
+    num_features = 4096
     return [num_features]

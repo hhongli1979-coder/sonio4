@@ -32,16 +32,16 @@ class Model(nn.Module):
 
 def get_inputs():
     # Using shapes that are representative of large model computations
-    # input_tensor shape: [batch_size, sequence_length, hidden_size] = [32, 512, 1024]
-    # gamma shape: [hidden_size] = [1024]
-    # beta shape: [hidden_size] = [1024]
-    input_tensor = torch.randn(32, 512, 1024, dtype=torch.float32)
-    gamma = torch.randn(1024, dtype=torch.float32)
-    beta = torch.randn(1024, dtype=torch.float32)
+    # Batch size: 32 (not divisible by 16)
+    # Hidden dimension: 4096 (one of the required hidden dimensions)
+    # Sequence length: 512
+    input_tensor = torch.randn(32, 512, 4096, dtype=torch.float32)
+    gamma = torch.randn(4096, dtype=torch.float32)
+    beta = torch.randn(4096, dtype=torch.float32)
     return [input_tensor, gamma, beta]
 
 def get_init_inputs():
     # Parameters for Layer Normalization operation
-    normalized_shape = 1024  # Size of the last dimension
-    epsilon = 1e-5           # Small value to prevent division by zero
+    normalized_shape = 4096
+    epsilon = 1e-5
     return [normalized_shape, epsilon]

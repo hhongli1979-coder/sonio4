@@ -20,8 +20,8 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using large shapes for testing
-    # Shape (2048, 8192) represents a batch of 2048 samples with 8192 features each
+    # Batch size: 2048 (divisible by 16)
+    # Hidden dimension: 8192
     input_tensor = torch.randn(2048, 8192, dtype=torch.float32)
     return [input_tensor]
 

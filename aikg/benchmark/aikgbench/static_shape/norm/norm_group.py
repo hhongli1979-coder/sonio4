@@ -24,16 +24,14 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations in convolutional networks
-    # Shape (16, 16, 4096) represents:
-    # - 16 batches
-    # - 16 channels
-    # - 4096 spatial locations (e.g., 64x64 image)
+    # Batch size: 16 (divisible by 16)
+    # Channels: 16
+    # Spatial locations: 4096
     input_tensor = torch.randn((16, 16, 4096), dtype=torch.float32)
     return [input_tensor]
 
 
 def get_init_inputs():
     # Parameters for group_norm
-    num_groups = 8  # Number of groups (half the channel dimension)
+    num_groups = 8
     return [num_groups]

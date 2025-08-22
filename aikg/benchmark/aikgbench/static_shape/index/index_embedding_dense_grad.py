@@ -47,9 +47,11 @@ def get_inputs():
     """
     Generate random input tensors for testing with large model shapes.
     """
-    # Large model shapes: batch_size=32, sequence_length=1024, embedding_dim=1024
-    batch_size, seq_len, embedding_dim = 32, 1024, 1024
-    num_embeddings = 50000
+    # Batch size: 32 (not divisible by 16)
+    # Sequence length: 1024
+    # Embedding dimension: 4096
+    batch_size, seq_len, embedding_dim = 32, 1024, 4096
+    num_embeddings = 50257
 
     # Generate gradient output tensor
     grad_output = torch.randn(batch_size, seq_len, embedding_dim, dtype=torch.float32)

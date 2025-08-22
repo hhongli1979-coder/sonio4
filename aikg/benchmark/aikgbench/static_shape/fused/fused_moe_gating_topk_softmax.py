@@ -6,7 +6,7 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.top_k = top_k
         # Expert weights for routing
-        self.expert_weights = nn.Parameter(torch.randn(4, 1024, dtype=torch.float32))
+        self.expert_weights = nn.Parameter(torch.randn(8, 4096, dtype=torch.float32))
 
     def forward(self, gating_logits):
         # MoE Gating Top-K Softmax
@@ -27,11 +27,9 @@ class Model(nn.Module):
         return top_k_probs, top_k_indices
 
 def get_inputs():
-    # Using shapes that are representative of large model computations in MoE models
-    # Shape (64, 4) represents:
-    # - 64 batch size (number of tokens)
-    # - 4 number of experts
-    gating_logits = torch.randn(64, 4, dtype=torch.float32)
+    # Batch size: 1024 (divisible by 16)
+    # Number of experts: 8
+    gating_logits = torch.randn(1024, 8, dtype=torch.float32)
     return [gating_logits]
 
 def get_init_inputs():

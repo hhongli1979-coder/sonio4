@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 
 class Model(nn.Module):
-    def __init__(self, normalized_shape=1024):
+    def __init__(self, normalized_shape=4096):
         super(Model, self).__init__()
         # For this test case, we'll use normalized_shape as the size of the last dimension
         self.normalized_shape = normalized_shape
@@ -27,15 +27,13 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # Shape (32, 1024) represents:
-    # - 32 batch size (or sequence length)
-    # - 1024 hidden dimension
-    tensor1 = torch.randn(32, 1024, dtype=torch.float32)
-    tensor2 = torch.randn(32, 1024, dtype=torch.float32)
+    # Batch size: 32 (not divisible by 16)
+    # Hidden dimension: 4096
+    tensor1 = torch.randn(32, 4096, dtype=torch.float32)
+    tensor2 = torch.randn(32, 4096, dtype=torch.float32)
     return [tensor1, tensor2]
 
 def get_init_inputs():
     # Parameters for AddRmsNorm operation
-    normalized_shape = 1024  # Size of the normalized dimension
+    normalized_shape = 4096
     return [normalized_shape]

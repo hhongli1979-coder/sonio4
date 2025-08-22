@@ -26,10 +26,10 @@ class Model(nn.Module):
 def get_inputs():
     # Using shapes that are representative of large model computations in fully connected layers
     # Shape (1024, 4096) represents batched input
-    # Shape (512, 1024) and (4096, 512) represent transposed weight matrices
+    # Shape (1344, 1024) and (4096, 1344) represent transposed weight matrices
     input_tensor = torch.randn(1024, 4096, dtype=torch.float32)
-    mat1 = torch.randn(512, 1024, dtype=torch.float32)  # Will be transposed
-    mat2 = torch.randn(4096, 512, dtype=torch.float32)  # Will be transposed
+    mat1 = torch.randn(1344, 1024, dtype=torch.float32)  # Will be transposed
+    mat2 = torch.randn(4096, 1344, dtype=torch.float32)  # Will be transposed
     return [input_tensor, mat1, mat2]
 
 

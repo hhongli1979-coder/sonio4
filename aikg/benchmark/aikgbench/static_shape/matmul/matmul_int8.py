@@ -22,12 +22,12 @@ class Model(nn.Module):
 
 def get_inputs():
     # Using shapes that are representative of quantized model computations
-    # Shape (1024, 1024) represents batched input
-    # Shape (1024, 256) and (256, 1024) represent quantized weight matrices
+    # Shape (1024, 4096) represents batched input
+    # Shape (1024, 1344) and (1344, 4096) represent quantized weight matrices
     # Using int8 dtype for quantized tensors, float32 for others
-    input_tensor = torch.randn(1024, 1024, dtype=torch.float32)  # Accumulation in FP32
-    mat1 = torch.randint(-128, 127, (1024, 256), dtype=torch.int8)
-    mat2 = torch.randint(-128, 127, (256, 1024), dtype=torch.int8)
+    input_tensor = torch.randn(1024, 4096, dtype=torch.float32)  # Accumulation in FP32
+    mat1 = torch.randint(-128, 127, (1024, 1344), dtype=torch.int8)
+    mat2 = torch.randint(-128, 127, (1344, 4096), dtype=torch.int8)
     return [input_tensor, mat1, mat2]
 
 

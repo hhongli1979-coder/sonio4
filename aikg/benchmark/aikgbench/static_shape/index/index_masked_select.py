@@ -34,7 +34,9 @@ def get_inputs():
     """
     Generate random input tensors for testing with large model shapes.
     """
-    # Large model shapes: batch_size=32, sequence_length=1024, hidden_size=2048
+    # Batch size: 32 (not divisible by 16)
+    # Sequence length: 1024
+    # Hidden size: 2048
     batch_size, seq_len, hidden_size = 32, 1024, 2048
 
     # Generate input tensor

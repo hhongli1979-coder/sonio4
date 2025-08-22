@@ -22,15 +22,13 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # Shape (32, 1024) represents:
-    # - 32 batch size (or sequence length)
-    # - 1024 hidden dimension
-    tensor1 = torch.randn(32, 1024, dtype=torch.float32)
-    tensor2 = torch.randn(32, 1024, dtype=torch.float32)
+    # Batch size: 32 (not divisible by 16)
+    # Hidden dimension: 4096
+    tensor1 = torch.randn(32, 4096, dtype=torch.float32)
+    tensor2 = torch.randn(32, 4096, dtype=torch.float32)
     return [tensor1, tensor2]
 
 def get_init_inputs():
     # Parameters for AddLayerNorm operation
-    dim = 1  # Dimension for layer normalization
+    dim = 1
     return [dim]

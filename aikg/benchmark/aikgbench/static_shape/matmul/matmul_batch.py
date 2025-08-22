@@ -20,11 +20,11 @@ class Model(nn.Module):
 
 def get_inputs():
     # Using shapes that are representative of large model computations
-    # Shape (32, 1024, 1024) represents:
+    # Shape (32, 4096, 4096) represents:
     # - 32 batch size
-    # - 1024 x 1024 matrices
-    batch1 = torch.randn(32, 1024, 1024, dtype=torch.float32)
-    batch2 = torch.randn(32, 1024, 1024, dtype=torch.float32)
+    # - 4096 x 4096 matrices
+    batch1 = torch.randn(32, 4096, 4096, dtype=torch.float32)
+    batch2 = torch.randn(32, 4096, 4096, dtype=torch.float32)
     return [batch1, batch2]
 
 def get_init_inputs():

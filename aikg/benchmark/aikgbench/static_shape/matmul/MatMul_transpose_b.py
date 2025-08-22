@@ -17,14 +17,12 @@ class Model(nn.Module):
         # Performs matrix multiplication of the matrices input and other.
         return torch.matmul(mat1, mat2)
 
-
 def get_inputs():
     # Using shapes that are representative of large model computations
-    # Shape (512, 1024) and (4096, 512) represent transposed matrix multiplication dimensions
-    matrix1 = torch.randn(512, 1024, dtype=torch.float32)  # Will be transposed
-    matrix2 = torch.randn(4096, 512, dtype=torch.float32)  # Will be transposed
+    # Shape (1344, 1024) and (4096, 1344) represent transposed matrix multiplication dimensions
+    matrix1 = torch.randn(1344, 1024, dtype=torch.float32)  # Will be transposed
+    matrix2 = torch.randn(4096, 1344, dtype=torch.float32)  # Will be transposed
     return [matrix1, matrix2]
-
 
 def get_init_inputs():
     # Parameters for transpose matmul

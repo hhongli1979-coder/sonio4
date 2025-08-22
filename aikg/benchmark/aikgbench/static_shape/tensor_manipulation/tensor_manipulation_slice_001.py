@@ -26,14 +26,15 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # input_tensor shape: [batch_size, height, width] = [32, 64, 64]
-    input_tensor = torch.randn(32, 64, 64, dtype=torch.float32)
+    # Batch size: 32 (not divisible by 16)
+    # Height: 128
+    # Width: 128
+    input_tensor = torch.randn(32, 128, 128, dtype=torch.float32)
     return [input_tensor]
 
 def get_init_inputs():
     # Parameters for Slice operation
     start_indices = [0, 0, 0]    # Starting indices for slicing
-    end_indices = [32, 32, 32]   # Ending indices for slicing
+    end_indices = [32, 64, 64]   # Ending indices for slicing
     strides = [1, 1, 1]          # Stride for slicing
     return [start_indices, end_indices, strides]

@@ -22,12 +22,12 @@ class Model(nn.Module):
         return values, indices
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # logits shape: [batch_size, vocab_size] = [32, 32000]
+    # Batch size: 32 (not divisible by 16)
+    # Vocab size: 32000
     logits = torch.randn(32, 32000, dtype=torch.float16)
     return [logits]
 
 def get_init_inputs():
     # Parameters for Top-K operation
-    k = 10  # Number of top elements to select
+    k = 10
     return [k]

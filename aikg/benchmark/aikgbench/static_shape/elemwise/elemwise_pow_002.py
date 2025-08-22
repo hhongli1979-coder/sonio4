@@ -18,8 +18,8 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations
-    # Shape (1024, 4096) represents a batch of 1024 samples with 4096 features each
+    # Batch size: 1024 (divisible by 16)
+    # Hidden dimension: 4096
     input_tensor = torch.rand(1024, 4096, dtype=torch.float32) + 1e-6  # Using positive values for square root
     exponent = torch.full((1024, 4096), 0.5, dtype=torch.float32)  # Square root operation
     return [input_tensor, exponent]

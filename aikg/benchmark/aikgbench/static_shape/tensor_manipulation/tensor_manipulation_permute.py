@@ -18,14 +18,15 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations
-    # Shape (4, 64, 32) represents a typical tensor in transformer models
-    input_tensor = torch.randn(4, 64, 32, dtype=torch.float32)
+    # Batch size: 4 (not divisible by 16)
+    # Sequence length: 128
+    # Hidden dimension: 64
+    input_tensor = torch.randn(4, 128, 64, dtype=torch.float32)
     return [input_tensor]
 
 
 def get_init_inputs():
     # Specific dims for permutation
-    # Permute dimensions to (64, 4, 32)
+    # Permute dimensions to (128, 4, 64)
     dims = (1, 0, 2)
     return [dims]

@@ -18,8 +18,8 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Using a shape that is representative of large model computations
-    # Shape (1024, 2048) represents half of a typical feature dimension
+    # Batch size: 1024 (divisible by 16)
+    # Hidden dimension: 2048
     # Tiling along the second dimension gives us (1024, 4096)
     input_tensor = torch.randn(1024, 2048, dtype=torch.float32)
     return [input_tensor]

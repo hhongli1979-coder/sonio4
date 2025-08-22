@@ -20,8 +20,8 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Using shapes that are representative of large model computations
-    # Shape (1024, 1024) represents a typical matrix size in transformer models
+    # Batch size: 1024 (divisible by 16)
+    # Hidden dimension: 1024
     input_tensor = torch.randn(1024, 1024, dtype=torch.float32)
     return [input_tensor]
 
