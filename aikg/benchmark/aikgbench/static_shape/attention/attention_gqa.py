@@ -3,29 +3,21 @@ import torch.nn as nn
 
 
 class Model(nn.Module):
-    def __init__(self, dropout_p=0.0, is_causal=False, num_groups=4):
+    def __init__(self, dropout_p=0.0, is_causal=False, enable_gqa=False):
         super(Model, self).__init__()
         self.dropout_p = dropout_p
         self.is_causal = is_causal
-        self.num_groups = num_groups
+        self.enable_gqa = enable_gqa
 
-    def forward(self, query, key, value):
-        # Grouped-Query Attention implementation
-        # Repeat key and value tensors to match the number of query heads
-        batch, num_heads, seq_len, head_dim = query.shape
-        group_size = num_heads // self.num_groups
-        
-        # Reshape and repeat key and value for grouped-query attention
-        # Key and value have shape (batch, num_groups, seq_len, head_dim)
-        # We need to expand them to match query heads
-        key_expanded = key.repeat_interleave(group_size, dim=1)
-        value_expanded = value.repeat_interleave(group_size, dim=1)
-        
-        # torch.nn.functional.scaled_dot_product_attention
-        # Computes scaled dot product attention with grouped queries
+    def forward(self, query, key, value, attn_mask=None):        
+        # torch.nn.functional.scaled_dot_product_attention(query, key, value, attn_mask=None, dropout_p=0.0, is_causal=False)
+        # Computes scaled dot product attention on query, key and value tensors, using an optional attention mask if passed,
+        # and applying dropout if a probability greater than 0.0 is specified.
+        # This is a flash attention implementation with causal masking.
+        # This is the core computation in transformer models for relating different positions of the input sequence.
         return torch.nn.functional.scaled_dot_product_attention(
-            query, key_expanded, value_expanded, attn_mask=None, 
-            dropout_p=self.dropout_p, is_causal=self.is_causal
+            query, key, value, attn_mask=attn_mask, dropout_p=self.dropout_p, is_causal=self.is_causal,
+            enable_gqa=self.enable_gqa
         )
 
 
@@ -47,8 +39,8 @@ def get_inputs():
 
 
 def get_init_inputs():
-    # Parameters for grouped-query attention
+    # Parameters for scaled_dot_product_attention
     dropout_p = 0.0  # No dropout
     is_causal = False  # Not causal
-    num_groups = 4     # Number of groups (8 heads / 4 groups = 2 heads per group)
-    return [dropout_p, is_causal, num_groups]
+    enable_gqa = True  # Using Grouped-Query Attention
+    return [dropout_p, is_causal, enable_gqa]
