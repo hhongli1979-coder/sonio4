@@ -9,17 +9,15 @@ class Model(nn.Module):
         # Expert weights for routing
         self.expert_weights = nn.Parameter(torch.randn(4, 1024, dtype=torch.float32))
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, gating_logits):
         # MoE Gating Top-K Softmax
         # This operation is commonly used in neural networks for:
         # - Implementing Mixture of Experts (MoE) routing in large models
         # - Selecting top-K experts for each token based on learned gates
         # - Enabling model scaling with conditional computation
         
-        gating_output = var  # Gating logits with shape (batch_size, num_experts)
-        
         # Apply softmax to get gating probabilities
-        gating_probs = torch.nn.functional.softmax(gating_output, dim=-1)
+        gating_probs = torch.nn.functional.softmax(gating_logits, dim=-1)
         
         # Select top-K experts for each token
         top_k_probs, top_k_indices = torch.topk(gating_probs, self.top_k, dim=-1)
@@ -31,29 +29,29 @@ class Model(nn.Module):
 
 
 def get_inputs_dyn_list():
-    # Case 1: Small/Medium shapes
-    # Shape (32, 8) represents:
-    # - 32 batch size (number of tokens)
+    # Case 1: 16-aligned batch, small number of experts
+    # Shape (256, 8) represents:
+    # - 256 batch size (number of tokens)
     # - 8 number of experts
-    gating_logits1 = torch.randn(32, 8, dtype=torch.float32)
+    gating_logits1 = torch.randn(256, 8, dtype=torch.float32)
     
-    # Case 2: Standard large model shapes
-    # Shape (64, 4) represents:
-    # - 64 batch size (number of tokens)
-    # - 4 number of experts
-    gating_logits2 = torch.randn(64, 4, dtype=torch.float32)
+    # Case 2: Non-16-aligned batch, small number of experts
+    # Shape (125, 8) represents:
+    # - 125 batch size (number of tokens)
+    # - 8 number of experts
+    gating_logits2 = torch.randn(125, 8, dtype=torch.float32)
     
-    # Case 3: Large shapes
-    # Shape (128, 16) represents:
-    # - 128 batch size (number of tokens)
+    # Case 3: 16-aligned batch, larger number of experts
+    # Shape (512, 16) represents:
+    # - 512 batch size (number of tokens)
     # - 16 number of experts
-    gating_logits3 = torch.randn(128, 16, dtype=torch.float32)
+    gating_logits3 = torch.randn(512, 16, dtype=torch.float32)
     
-    # Case 4: Non-16-aligned shapes
-    # Shape (25, 6) represents:
-    # - 25 batch size (number of tokens)
-    # - 6 number of experts
-    gating_logits4 = torch.randn(25, 6, dtype=torch.float32)
+    # Case 4: Large batch size
+    # Shape (1024, 32) represents:
+    # - 1024 batch size (number of tokens)
+    # - 32 number of experts
+    gating_logits4 = torch.randn(1024, 32, dtype=torch.float32)
     
     return [
         [gating_logits1],  # Case 1 inputs

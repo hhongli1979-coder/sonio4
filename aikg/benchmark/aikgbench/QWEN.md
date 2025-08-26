@@ -134,3 +134,40 @@ Then, a torch Model is run based on these Models as the expected result. This is
 11. In `dynamic_shape`, `get_init_inputs()` should remain unchanged, still in the form of `return [param0, param1, ...]`.
 12. In `static_shape`, except for tensors which can use rand/randn, etc., all other shape and dim-related parameters should be fixed.
 13. Do not write comments about shape.
+
+
+
+
+
+我目前在做一个AI生成算子任务，为此我希望有一个更全面的benchmark验证我生成算子的效果，我当前已经收集了一批benchmark torch脚本了。它们的基础逻辑是：
+class Model(nn.Module):
+    def __init__(self, ...):
+        ...
+
+    def forward(self, var, var_scale, indices, updates, smooth_scales):
+        ...
+        return outputs
+
+def get_inputs():
+    ... # 相当于model的实际input
+    return inputs
+
+def get_init_inputs():
+    ... # 相当于model的入参
+    return params
+
+然后根据这些Model来跑一个torch Model作为expect。这就是benchmark的一个cases。
+我设定标准如下：
+（1）cases的shape不能太小，否则没有性能调优的必要了。请设置合理的Shape，例如常规的大模型shape都是100~10000之间的一些数，请根据经验分配shape；
+（2）cases的含义不能不清楚，例如有些torch.ops它的含义只通过算子名，不查文档是理解不了的。请帮我分析每个cases是不是简单易懂。如果难懂，就去主动查网页torch官方文档，在注释里补充明白；
+（3）cases里只能包含torch、python原始语法等，不要混入别的软件，例如numpy不要；
+（4）我希望的场景是大模型场景，支持的数据类型都是各类的float、int之类的，如果出现其他类型，则cases不要；
+（5）保持输出全是英文，不要有中文；
+（6）如果存在类型相似但是有区别的cases都尝试保留，名字做一下区分即可，例如：matmul_001, matmul_002
+（7）不需要测试代码只要生成cases即可；
+（8）数据类型不要特殊的，例如fp8、mxfp4之类的不要；bf16可以要；是特殊数据类型的话，文件名统一加前缀depreciated_xxx.py
+（9）get_init_inputs里return的是一个list(like: return [param0, param1, ...])，不是params of dict，如果不清楚，请自行查看现有cases。
+（10）dynamic_shape get_inputs() 升级成 get_inputs_dyn_list()，里面return的是多个原来get_inputs的结果，构成一个list；
+（11）dynamic_shape get_init_inputs ()不要有变化，还是原来的return [param0, param1, ...]的形式；
+（12）static_shape里的参数除了tensor内部可以用rand/randn之类的，其他都shape、dim相关的都应该是固定的。
+（13）不要写关于shape的注释。

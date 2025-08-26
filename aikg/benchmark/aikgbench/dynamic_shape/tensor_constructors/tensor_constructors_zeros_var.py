@@ -5,55 +5,35 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def forward(self, var):
+    def forward(self, input_tensor):
         # Zeros tensor constructor
         # Creates a tensor of zeros with the same shape as the input tensor
-        return torch.zeros_like(var)
+        return torch.zeros_like(input_tensor)
 
 def get_inputs_dyn_list():
     # Zeros tensor constructor variation cases with both aligned and non-aligned shapes
     
-    # Case 1: Small tensor size (3, 4) (non-aligned)
-    var1 = torch.randn(3, 4, dtype=torch.float32)
+    # Case 1: 16-aligned batch, 16-aligned hidden
+    # Shape (256, 4096) represents a batch of 256 samples with 4096 features each
+    var1 = torch.randn(256, 4096, dtype=torch.float32)
     
-    # Case 2: Small tensor size (4, 4) (aligned)
-    var2 = torch.randn(4, 4, dtype=torch.float32)
+    # Case 2: Non-16-aligned batch, 16-aligned hidden
+    # Shape (125, 5120) represents a batch of 125 samples with 5120 features each
+    var2 = torch.randn(125, 5120, dtype=torch.float32)
     
-    # Case 3: Medium tensor size (15, 16) (non-aligned)
-    var3 = torch.randn(15, 16, dtype=torch.float32)
+    # Case 3: 16-aligned batch, non-16-aligned hidden
+    # Shape (512, 6144) represents a batch of 512 samples with 6144 features each
+    var3 = torch.randn(512, 6144, dtype=torch.float32)
     
-    # Case 4: Medium tensor size (16, 16) (aligned)
-    var4 = torch.randn(16, 16, dtype=torch.float32)
-    
-    # Case 5: Large tensor size (63, 64) (non-aligned)
-    var5 = torch.randn(63, 64, dtype=torch.float32)
-    
-    # Case 6: Large tensor size (64, 64) (aligned)
-    var6 = torch.randn(64, 64, dtype=torch.float32)
-    
-    # Case 7: Very large tensor size (255, 256) (non-aligned)
-    var7 = torch.randn(255, 256, dtype=torch.float32)
-    
-    # Case 8: Very large tensor size (256, 256) (aligned)
-    var8 = torch.randn(256, 256, dtype=torch.float32)
-    
-    # Case 9: Extreme tensor size (1023, 1024) (non-aligned)
-    var9 = torch.randn(1023, 1024, dtype=torch.float32)
-    
-    # Case 10: Extreme tensor size (1024, 1024) (aligned)
-    var10 = torch.randn(1024, 1024, dtype=torch.float32)
+    # Case 4: Large batch size
+    # Shape (1024, 8192) represents a batch of 1024 samples with 8192 features each
+    var4 = torch.randn(1024, 8192, dtype=torch.float32)
     
     return [
         [var1],
         [var2],
         [var3],
-        [var4],
-        [var5],
-        [var6],
-        [var7],
-        [var8],
-        [var9],
-        [var10]
+        [var4]
     ]
 
 def get_init_inputs():

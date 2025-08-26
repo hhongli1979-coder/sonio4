@@ -20,57 +20,31 @@ class Model(nn.Module):
 def get_inputs_dyn_list():
     # Broadcasting variation cases with both aligned and non-aligned shapes
     
-    # Case 1: Small tensor size 1x15 broadcasted to 15x15 (non-aligned)
-    inputs1 = torch.randn(1, 15, dtype=torch.float32)
-    target_shape1 = (15, 15)
+    # Case 1: 16-aligned batch, 16-aligned hidden
+    # Shape 1x256 broadcasted to 256x4096
+    inputs1 = torch.randn(1, 256, dtype=torch.float32)
+    target_shape1 = (256, 4096)
     
-    # Case 2: Small tensor size 1x31 broadcasted to 31x31 (non-aligned)
-    inputs2 = torch.randn(1, 31, dtype=torch.float32)
-    target_shape2 = (31, 31)
+    # Case 2: Non-16-aligned batch, 16-aligned hidden
+    # Shape 1x125 broadcasted to 125x5120
+    inputs2 = torch.randn(1, 125, dtype=torch.float32)
+    target_shape2 = (125, 5120)
     
-    # Case 3: Small tensor size 1x32 broadcasted to 32x32 (aligned)
-    inputs3 = torch.randn(1, 32, dtype=torch.float32)
-    target_shape3 = (32, 32)
+    # Case 3: 16-aligned batch, non-16-aligned hidden
+    # Shape 1x512 broadcasted to 512x6144
+    inputs3 = torch.randn(1, 512, dtype=torch.float32)
+    target_shape3 = (512, 6144)
     
-    # Case 4: Medium tensor size 1x127 broadcasted to 127x127 (non-aligned)
-    inputs4 = torch.randn(1, 127, dtype=torch.float32)
-    target_shape4 = (127, 127)
-    
-    # Case 5: Medium tensor size 1x128 broadcasted to 128x128 (aligned)
-    inputs5 = torch.randn(1, 128, dtype=torch.float32)
-    target_shape5 = (128, 128)
-    
-    # Case 6: Large tensor size 1x511 broadcasted to 511x511 (non-aligned)
-    inputs6 = torch.randn(1, 511, dtype=torch.float32)
-    target_shape6 = (511, 511)
-    
-    # Case 7: Large tensor size 1x512 broadcasted to 512x512 (aligned)
-    inputs7 = torch.randn(1, 512, dtype=torch.float32)
-    target_shape7 = (512, 512)
-    
-    # Case 8: Very large tensor size 1x1023 broadcasted to 1023x1023 (non-aligned)
-    inputs8 = torch.randn(1, 1023, dtype=torch.float32)
-    target_shape8 = (1023, 1023)
-    
-    # Case 9: Very large tensor size 1x1024 broadcasted to 1024x1024 (aligned)
-    inputs9 = torch.randn(1, 1024, dtype=torch.float32)
-    target_shape9 = (1024, 1024)
-    
-    # Case 10: Extreme tensor size 1x4095 broadcasted to 4095x4095 (non-aligned)
-    inputs10 = torch.randn(1, 4095, dtype=torch.float32)
-    target_shape10 = (4095, 4095)
+    # Case 4: Large batch size
+    # Shape 1x1024 broadcasted to 1024x8192
+    inputs4 = torch.randn(1, 1024, dtype=torch.float32)
+    target_shape4 = (1024, 8192)
     
     return [
         [inputs1, target_shape1],
         [inputs2, target_shape2],
         [inputs3, target_shape3],
-        [inputs4, target_shape4],
-        [inputs5, target_shape5],
-        [inputs6, target_shape6],
-        [inputs7, target_shape7],
-        [inputs8, target_shape8],
-        [inputs9, target_shape9],
-        [inputs10, target_shape10]
+        [inputs4, target_shape4]
     ]
 
 

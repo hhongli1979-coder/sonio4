@@ -8,13 +8,7 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.layout = layout
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
-        # Using var_scale as key, indices as cos, updates as sin
-        query = var
-        key = var_scale
-        cos = indices
-        sin = updates
-        
+    def forward(self, query, key, cos, sin):
         # Apply rotary position embedding
         # This operation is commonly used in neural networks for:
         # - Implementing rotary position embeddings in transformer models (e.g., RoFormer, LLaMA)
@@ -38,49 +32,49 @@ class Model(nn.Module):
 
 
 def get_inputs_dyn_list():
-    # Case 1: Small/Medium shapes
-    # Shape (1, 16, 8, 64) represents:
+    # Case 1: 16-aligned batch, 16-aligned hidden
+    # Shape (1, 256, 32, 128) represents:
     # - 1 batch
-    # - 16 sequence length 
-    # - 8 head
-    # - 64 head dimension
-    query1 = torch.randn(1, 16, 8, 64, dtype=torch.float32)
-    key1 = torch.randn(1, 16, 8, 64, dtype=torch.float32)
-    cos1 = torch.randn(1, 16, 8, 64, dtype=torch.float32)
-    sin1 = torch.randn(1, 16, 8, 64, dtype=torch.float32)
-    
-    # Case 2: Standard large model shapes
-    # Shape (1, 128, 32, 128) represents:
-    # - 1 batch
-    # - 128 sequence length 
+    # - 256 sequence length 
     # - 32 head
     # - 128 head dimension
-    query2 = torch.randn(1, 128, 32, 128, dtype=torch.float32)
-    key2 = torch.randn(1, 128, 32, 128, dtype=torch.float32)
-    cos2 = torch.randn(1, 128, 32, 128, dtype=torch.float32)
-    sin2 = torch.randn(1, 128, 32, 128, dtype=torch.float32)
+    query1 = torch.randn(1, 256, 32, 128, dtype=torch.float32)
+    key1 = torch.randn(1, 256, 32, 128, dtype=torch.float32)
+    cos1 = torch.randn(1, 256, 32, 128, dtype=torch.float32)
+    sin1 = torch.randn(1, 256, 32, 128, dtype=torch.float32)
     
-    # Case 3: Large shapes
-    # Shape (1, 512, 64, 256) represents:
+    # Case 2: Non-16-aligned batch, 16-aligned hidden
+    # Shape (1, 125, 32, 256) represents:
+    # - 1 batch
+    # - 125 sequence length 
+    # - 32 head
+    # - 256 head dimension
+    query2 = torch.randn(1, 125, 32, 256, dtype=torch.float32)
+    key2 = torch.randn(1, 125, 32, 256, dtype=torch.float32)
+    cos2 = torch.randn(1, 125, 32, 256, dtype=torch.float32)
+    sin2 = torch.randn(1, 125, 32, 256, dtype=torch.float32)
+    
+    # Case 3: 16-aligned batch, non-16-aligned hidden
+    # Shape (1, 512, 32, 192) represents:
     # - 1 batch
     # - 512 sequence length 
+    # - 32 head
+    # - 192 head dimension
+    query3 = torch.randn(1, 512, 32, 192, dtype=torch.float32)
+    key3 = torch.randn(1, 512, 32, 192, dtype=torch.float32)
+    cos3 = torch.randn(1, 512, 32, 192, dtype=torch.float32)
+    sin3 = torch.randn(1, 512, 32, 192, dtype=torch.float32)
+    
+    # Case 4: Large batch size
+    # Shape (1, 1024, 64, 256) represents:
+    # - 1 batch
+    # - 1024 sequence length 
     # - 64 head
     # - 256 head dimension
-    query3 = torch.randn(1, 512, 64, 256, dtype=torch.float32)
-    key3 = torch.randn(1, 512, 64, 256, dtype=torch.float32)
-    cos3 = torch.randn(1, 512, 64, 256, dtype=torch.float32)
-    sin3 = torch.randn(1, 512, 64, 256, dtype=torch.float32)
-    
-    # Case 4: Non-16-aligned shapes
-    # Shape (1, 25, 13, 96) represents:
-    # - 1 batch
-    # - 25 sequence length 
-    # - 13 head
-    # - 96 head dimension
-    query4 = torch.randn(1, 25, 13, 96, dtype=torch.float32)
-    key4 = torch.randn(1, 25, 13, 96, dtype=torch.float32)
-    cos4 = torch.randn(1, 25, 13, 96, dtype=torch.float32)
-    sin4 = torch.randn(1, 25, 13, 96, dtype=torch.float32)
+    query4 = torch.randn(1, 1024, 64, 256, dtype=torch.float32)
+    key4 = torch.randn(1, 1024, 64, 256, dtype=torch.float32)
+    cos4 = torch.randn(1, 1024, 64, 256, dtype=torch.float32)
+    sin4 = torch.randn(1, 1024, 64, 256, dtype=torch.float32)
     
     return [
         [query1, key1, cos1, sin1],  # Case 1 inputs

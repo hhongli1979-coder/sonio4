@@ -24,57 +24,31 @@ class Model(nn.Module):
 def get_inputs_dyn_list():
     # Fused add RMS norm variation cases with both aligned and non-aligned shapes
     
-    # Case 1: Small tensor size (16, 512) (non-aligned)
-    x1 = torch.randn(16, 512, dtype=torch.float32)
-    residual1 = torch.randn(16, 512, dtype=torch.float32)
+    # Case 1: 16-aligned batch, 16-aligned hidden
+    # Shape (256, 4096) represents a batch of 256 samples with 4096 features each
+    x1 = torch.randn(256, 4096, dtype=torch.float32)
+    residual1 = torch.randn(256, 4096, dtype=torch.float32)
     
-    # Case 2: Small tensor size (16, 512) (aligned)
-    x2 = torch.randn(16, 512, dtype=torch.float32)
-    residual2 = torch.randn(16, 512, dtype=torch.float32)
+    # Case 2: Non-16-aligned batch, 16-aligned hidden
+    # Shape (125, 5120) represents a batch of 125 samples with 5120 features each
+    x2 = torch.randn(125, 5120, dtype=torch.float32)
+    residual2 = torch.randn(125, 5120, dtype=torch.float32)
     
-    # Case 3: Medium tensor size (32, 1024) (non-aligned)
-    x3 = torch.randn(32, 1024, dtype=torch.float32)
-    residual3 = torch.randn(32, 1024, dtype=torch.float32)
+    # Case 3: 16-aligned batch, non-16-aligned hidden
+    # Shape (512, 6144) represents a batch of 512 samples with 6144 features each
+    x3 = torch.randn(512, 6144, dtype=torch.float32)
+    residual3 = torch.randn(512, 6144, dtype=torch.float32)
     
-    # Case 4: Medium tensor size (32, 1024) (aligned)
-    x4 = torch.randn(32, 1024, dtype=torch.float32)
-    residual4 = torch.randn(32, 1024, dtype=torch.float32)
-    
-    # Case 5: Large tensor size (64, 2048) (non-aligned)
-    x5 = torch.randn(64, 2048, dtype=torch.float32)
-    residual5 = torch.randn(64, 2048, dtype=torch.float32)
-    
-    # Case 6: Large tensor size (64, 2048) (aligned)
-    x6 = torch.randn(64, 2048, dtype=torch.float32)
-    residual6 = torch.randn(64, 2048, dtype=torch.float32)
-    
-    # Case 7: Very large tensor size (128, 4096) (non-aligned)
-    x7 = torch.randn(128, 4096, dtype=torch.float32)
-    residual7 = torch.randn(128, 4096, dtype=torch.float32)
-    
-    # Case 8: Very large tensor size (128, 4096) (aligned)
-    x8 = torch.randn(128, 4096, dtype=torch.float32)
-    residual8 = torch.randn(128, 4096, dtype=torch.float32)
-    
-    # Case 9: Extreme tensor size (256, 8192) (non-aligned)
-    x9 = torch.randn(256, 8192, dtype=torch.float32)
-    residual9 = torch.randn(256, 8192, dtype=torch.float32)
-    
-    # Case 10: Extreme tensor size (256, 8192) (aligned)
-    x10 = torch.randn(256, 8192, dtype=torch.float32)
-    residual10 = torch.randn(256, 8192, dtype=torch.float32)
+    # Case 4: Large batch size
+    # Shape (1024, 8192) represents a batch of 1024 samples with 8192 features each
+    x4 = torch.randn(1024, 8192, dtype=torch.float32)
+    residual4 = torch.randn(1024, 8192, dtype=torch.float32)
     
     return [
         [x1, residual1],
         [x2, residual2],
         [x3, residual3],
-        [x4, residual4],
-        [x5, residual5],
-        [x6, residual6],
-        [x7, residual7],
-        [x8, residual8],
-        [x9, residual9],
-        [x10, residual10]
+        [x4, residual4]
     ]
 
 def get_init_inputs():

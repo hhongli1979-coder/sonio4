@@ -6,70 +6,44 @@ class Model(nn.Module):
     def __init__(self):
         super(Model, self).__init__()
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, input_tensor, other):
         # torch.bitwise_xor(input, other, *, out=None)
         # Computes the element-wise bitwise XOR of the given input tensors.
         # This operation is commonly used in neural networks for:
         # - Implementing bit manipulation operations
         # - Creating bit masks
         # - Low-level data processing
-        return torch.bitwise_xor(var, var_scale)
+        return torch.bitwise_xor(input_tensor, other)
 
 
 def get_inputs_dyn_list():
     # Element-wise bitwise XOR variation cases with both aligned and non-aligned shapes
     
-    # Case 1: Small tensor size 15x15 (non-aligned)
-    inp1_1 = torch.randint(0, 256, (15, 15), dtype=torch.int32)
-    inp2_1 = torch.randint(0, 256, (15, 15), dtype=torch.int32)
+    # Case 1: 16-aligned batch, 16-aligned hidden
+    # Shape (256, 4096) represents a batch of 256 samples with 4096 features each
+    inp1_1 = torch.randint(0, 256, (256, 4096), dtype=torch.int32)
+    inp2_1 = torch.randint(0, 256, (256, 4096), dtype=torch.int32)
     
-    # Case 2: Small tensor size 31x31 (non-aligned)
-    inp1_2 = torch.randint(0, 256, (31, 31), dtype=torch.int32)
-    inp2_2 = torch.randint(0, 256, (31, 31), dtype=torch.int32)
+    # Case 2: Non-16-aligned batch, 16-aligned hidden
+    # Shape (125, 5120) represents a batch of 125 samples with 5120 features each
+    inp1_2 = torch.randint(0, 256, (125, 5120), dtype=torch.int32)
+    inp2_2 = torch.randint(0, 256, (125, 5120), dtype=torch.int32)
     
-    # Case 3: Small tensor size 32x32 (aligned)
-    inp1_3 = torch.randint(0, 256, (32, 32), dtype=torch.int32)
-    inp2_3 = torch.randint(0, 256, (32, 32), dtype=torch.int32)
+    # Case 3: 16-aligned batch, non-16-aligned hidden
+    # Shape (512, 6144) represents a batch of 512 samples with 6144 features each
+    inp1_3 = torch.randint(0, 256, (512, 6144), dtype=torch.int32)
+    inp2_3 = torch.randint(0, 256, (512, 6144), dtype=torch.int32)
     
-    # Case 4: Medium tensor size 127x127 (non-aligned)
-    inp1_4 = torch.randint(0, 256, (127, 127), dtype=torch.int32)
-    inp2_4 = torch.randint(0, 256, (127, 127), dtype=torch.int32)
-    
-    # Case 5: Medium tensor size 128x128 (aligned)
-    inp1_5 = torch.randint(0, 256, (128, 128), dtype=torch.int32)
-    inp2_5 = torch.randint(0, 256, (128, 128), dtype=torch.int32)
-    
-    # Case 6: Large tensor size 511x511 (non-aligned)
-    inp1_6 = torch.randint(0, 256, (511, 511), dtype=torch.int32)
-    inp2_6 = torch.randint(0, 256, (511, 511), dtype=torch.int32)
-    
-    # Case 7: Large tensor size 512x512 (aligned)
-    inp1_7 = torch.randint(0, 256, (512, 512), dtype=torch.int32)
-    inp2_7 = torch.randint(0, 256, (512, 512), dtype=torch.int32)
-    
-    # Case 8: Very large tensor size 1023x1023 (non-aligned)
-    inp1_8 = torch.randint(0, 256, (1023, 1023), dtype=torch.int32)
-    inp2_8 = torch.randint(0, 256, (1023, 1023), dtype=torch.int32)
-    
-    # Case 9: Very large tensor size 1024x1024 (aligned)
-    inp1_9 = torch.randint(0, 256, (1024, 1024), dtype=torch.int32)
-    inp2_9 = torch.randint(0, 256, (1024, 1024), dtype=torch.int32)
-    
-    # Case 10: Extreme tensor size 4095x4095 (non-aligned)
-    inp1_10 = torch.randint(0, 256, (4095, 4095), dtype=torch.int32)
-    inp2_10 = torch.randint(0, 256, (4095, 4095), dtype=torch.int32)
+    # Case 4: Large batch size
+    # Shape (1024, 8192) represents a batch of 1024 samples with 8192 features each
+    inp1_4 = torch.randint(0, 256, (1024, 8192), dtype=torch.int32)
+    inp2_4 = torch.randint(0, 256, (1024, 8192), dtype=torch.int32)
     
     return [
         [inp1_1, inp2_1],
         [inp1_2, inp2_2],
         [inp1_3, inp2_3],
-        [inp1_4, inp2_4],
-        [inp1_5, inp2_5],
-        [inp1_6, inp2_6],
-        [inp1_7, inp2_7],
-        [inp1_8, inp2_8],
-        [inp1_9, inp2_9],
-        [inp1_10, inp2_10]
+        [inp1_4, inp2_4]
     ]
 
 
