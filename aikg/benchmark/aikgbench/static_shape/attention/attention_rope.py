@@ -4,13 +4,14 @@ import math
 
 
 class Model(nn.Module):
-    def __init__(self, dropout_p=0.0, is_causal=False, max_seq_len=2048):
+    def __init__(self, dropout_p=0.0, is_causal=False, enable_gqa=False, max_seq_len=2048):
         super(Model, self).__init__()
         self.dropout_p = dropout_p
         self.is_causal = is_causal
         self.max_seq_len = max_seq_len
+        self.enable_gqa = enable_gqa
 
-    def forward(self, query, key, value):
+    def forward(self, query, key, value, attn_mask=None):
         # Apply rotary position embeddings to query and key
         query_rot = self._apply_rotary_embeddings(query)
         key_rot = self._apply_rotary_embeddings(key)
@@ -18,8 +19,9 @@ class Model(nn.Module):
         # torch.nn.functional.scaled_dot_product_attention
         # Computes scaled dot product attention with rotary position embeddings
         return torch.nn.functional.scaled_dot_product_attention(
-            query_rot, key_rot, value, attn_mask=None, 
-            dropout_p=self.dropout_p, is_causal=self.is_causal
+            query_rot, key_rot, value, attn_mask=attn_mask, 
+            dropout_p=self.dropout_p, is_causal=self.is_causal,
+            enable_gqa=self.enable_gqa
         )
     
     def _apply_rotary_embeddings(self, x):
@@ -71,7 +73,8 @@ def get_inputs():
 
 def get_init_inputs():
     # Parameters for rotary position embedding attention
-    dropout_p = 0.0     # No dropout
-    is_causal = False   # Not causal
+    dropout_p = 0.0  # No dropout
+    is_causal = False  # Not causal
+    enable_gqa = True  # Using Grouped-Query Attention
     max_seq_len = 2048  # Maximum sequence length
-    return [dropout_p, is_causal, max_seq_len]
+    return [dropout_p, is_causal, enable_gqa, max_seq_len]

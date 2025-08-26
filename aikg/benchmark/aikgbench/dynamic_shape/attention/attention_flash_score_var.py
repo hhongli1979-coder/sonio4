@@ -13,7 +13,7 @@ class Model(nn.Module):
         self.sparse_mod = sparse_mod
         self.layout = layout
 
-    def forward(self, var, var_scale=None, indices=None, updates=None, smooth_scales=None):
+    def forward(self, var, var_scale=None, indices=None):
         # Using var_scale as key, indices as value
         query = var
         key = var_scale
