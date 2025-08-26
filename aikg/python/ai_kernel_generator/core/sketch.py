@@ -112,7 +112,8 @@ class Sketch(AgentBase):
             "agent_name": "sketch",
             "framework": task_info.get("framework", ""),
             "hash": task_info.get("task_id", "Sketch"),
-            "task_id": task_info.get("task_id", ""),
+            "task_id": "",
+            "workflow_name": task_info.get("workflow_name", ""),
             "step": self.llm_step_count,
         }
         self.context.update(to_update_context)

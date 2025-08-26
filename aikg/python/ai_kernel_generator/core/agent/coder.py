@@ -46,7 +46,6 @@ class Coder(AgentBase):
             raise ValueError("config is required for Coder")
 
         context = {
-            "agent_name": "coder",
             "dsl": dsl,
             "op_name": op_name,
             "framework": framework,

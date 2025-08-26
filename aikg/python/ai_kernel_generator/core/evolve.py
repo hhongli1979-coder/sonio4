@@ -25,6 +25,7 @@ from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ai_kernel_generator.core.sketch import Sketch
 from ai_kernel_generator import get_project_root
+from ai_kernel_generator.utils.collector import get_collector
 
 
 os.environ['AIKG_DATA_COLLECT'] = 'on'
@@ -405,6 +406,14 @@ async def evolve(
         }
         round_results.append(round_result)
         all_results.extend([(impl['op_name'], True) for impl in round_implementations])
+
+        if os.getenv("AIKG_DATA_COLLECT", "off").lower() == "on":
+            try:
+                collector = await get_collector()
+                collector.set_config(config)
+                saved_files = await collector.prepare_and_remove_data()
+            except Exception as e:
+                logger.error(f"Failed to prepare data for transmission in evolve round {round_idx}: {e}")
 
         # 打印轮次结果
         pretty_print_results([(impl['op_name'], True) for impl in round_implementations] +
