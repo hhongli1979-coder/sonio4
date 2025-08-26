@@ -17,7 +17,7 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Hidden dimension: 4096
     dividend = torch.randn(1024, 4096, dtype=torch.float32)
     divisor = torch.randn(1024, 4096, dtype=torch.float32) + 1e-6  # Adding small value to avoid division by zero

@@ -27,7 +27,7 @@ class Model(nn.Module):
         return top_k_probs, top_k_indices
 
 def get_inputs():
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Number of experts: 8
     gating_logits = torch.randn(1024, 8, dtype=torch.float32)
     return [gating_logits]

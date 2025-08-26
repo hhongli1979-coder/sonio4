@@ -22,7 +22,7 @@ class Model(nn.Module):
         return values, indices
 
 def get_inputs():
-    # Batch size: 128 (divisible by 16)
+    # Batch size: 128
     # Vocab size: 50257
     logits = torch.randn(128, 50257, dtype=torch.float16)
     return [logits]

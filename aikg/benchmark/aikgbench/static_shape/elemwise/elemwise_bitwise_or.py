@@ -17,7 +17,7 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Hidden dimension: 4096
     input1 = torch.randint(0, 256, (1024, 4096), dtype=torch.int32)
     input2 = torch.randint(0, 256, (1024, 4096), dtype=torch.int32)

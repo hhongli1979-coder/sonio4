@@ -19,7 +19,7 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Hidden dimension: 4096
     # Index tensor shape: [512, 4096]
     # Source tensor shape: [512, 4096]

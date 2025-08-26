@@ -24,7 +24,7 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Batch size: 16 (divisible by 16)
+    # Batch size: 16
     # Channels: 16
     # Spatial locations: 4096
     input_tensor = torch.randn((16, 16, 4096), dtype=torch.float32)

@@ -22,7 +22,7 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Batch size: 32 (not divisible by 16)
+    # Batch size: 32
     # Embedding dimension: 1024
     var = torch.randn(32, 1024, dtype=torch.float32)
     return [var]

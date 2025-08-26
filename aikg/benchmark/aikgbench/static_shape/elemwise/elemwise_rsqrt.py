@@ -18,7 +18,7 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Hidden dimension: 4096
     # Using positive values for rsqrt since sqrt of negative numbers is not defined in reals
     input_tensor = torch.rand(1024, 4096, dtype=torch.float32) + 1e-6  # Adding small value to avoid division by zero

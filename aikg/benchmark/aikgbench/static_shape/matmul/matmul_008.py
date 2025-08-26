@@ -26,7 +26,7 @@ def get_inputs():
     # Shape (32, 4096) represents:
     # - 32 batch size (or sequence length)
     # - 4096 hidden dimension
-    # Batch size: 32 (not divisible by 16)
+    # Batch size: 32
     # Hidden dimension: 4096 (one of the required hidden dimensions)
     A = torch.randn(32, 4096, dtype=torch.float32)
     B = torch.randn(4096, 4096, dtype=torch.float32)

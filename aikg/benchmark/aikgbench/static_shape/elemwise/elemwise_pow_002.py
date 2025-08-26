@@ -18,7 +18,7 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Hidden dimension: 4096
     input_tensor = torch.rand(1024, 4096, dtype=torch.float32) + 1e-6  # Using positive values for square root
     exponent = torch.full((1024, 4096), 0.5, dtype=torch.float32)  # Square root operation

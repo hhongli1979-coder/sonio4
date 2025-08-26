@@ -18,7 +18,7 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Hidden dimension: 4096
     # Index shape (1024, 100) represents updating 100 elements in each sample
     # Source shape (1024, 100) represents the values to scatter

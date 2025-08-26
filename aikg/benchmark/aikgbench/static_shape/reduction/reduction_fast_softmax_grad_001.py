@@ -26,7 +26,7 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Batch size: 32 (not divisible by 16)
+    # Batch size: 32
     # Number of heads: 16
     # Sequence length: 1024
     softmax_output = torch.randn(32, 16, 1024, 1024, dtype=torch.float16)

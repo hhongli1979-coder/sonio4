@@ -18,7 +18,7 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Batch size: 512 (not divisible by 16)
+    # Batch size: 512
     # Hidden dimension: 4096
     # Three tensors are concatenated along the batch dimension to get (1536, 4096)
     tensor1 = torch.randn(512, 4096, dtype=torch.float32)

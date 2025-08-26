@@ -18,7 +18,7 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Hidden dimension: 4096
     # Starting with integer tensor and converting to float
     input_tensor = torch.randint(0, 100, (1024, 4096), dtype=torch.int32)

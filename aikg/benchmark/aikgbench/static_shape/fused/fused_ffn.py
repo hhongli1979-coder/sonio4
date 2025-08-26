@@ -37,7 +37,7 @@ class Model(nn.Module):
         return output
 
 def get_inputs():
-    # Batch size: 64 (divisible by 16)
+    # Batch size: 64
     # Hidden dimension: 4096
     x = torch.randn(64, 4096, dtype=torch.float16)
     return [x]

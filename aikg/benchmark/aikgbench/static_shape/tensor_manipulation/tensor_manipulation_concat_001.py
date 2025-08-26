@@ -19,7 +19,7 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Batch size: 32 (not divisible by 16)
+    # Batch size: 32
     # Sequence length: 512
     # Hidden size: 4096
     tensor1 = torch.randn(32, 512, 4096, dtype=torch.float32)

@@ -18,7 +18,7 @@ class Model(nn.Module):
 
 
 def get_inputs():
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Hidden dimension: 4096
     # Unsqueezing adds a new dimension at position 1 to get (1024, 1, 4096)
     input_tensor = torch.randn(1024, 4096, dtype=torch.float32)

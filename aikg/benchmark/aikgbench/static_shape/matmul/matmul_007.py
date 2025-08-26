@@ -22,7 +22,7 @@ def get_inputs():
     # Using shapes that are representative of large model computations in fully connected layers
     # Shape (1024, 6144) represents batched input
     # Shape (1024, 1344) and (1344, 6144) represent weight matrices
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Hidden dimensions: 1344 and 6144 (required hidden dimensions)
     input_tensor = torch.randn(1024, 6144, dtype=torch.float32)
     mat1 = torch.randn(1024, 1344, dtype=torch.float32)

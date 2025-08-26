@@ -22,7 +22,7 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Batch size: 32 (not divisible by 16)
+    # Batch size: 32
     # Channels: 1344
     # Feature map size: 56 x 56
     input_tensor = torch.randn(32, 1344, 56, 56, dtype=torch.float32)

@@ -25,7 +25,7 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Batch size: 32 (not divisible by 16)
+    # Batch size: 32
     # Max sequence length: 1024
     # Hidden size: 4096
     # seq_lengths shape: [batch_size] = [32]

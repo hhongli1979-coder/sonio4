@@ -20,7 +20,7 @@ def get_inputs():
     # Using shapes that are representative of large model computations
     # Shape (1024, 1344) and (1344, 4096) represent typical matrix multiplication dimensions
     # in transformer models (e.g., projecting from embedding dimension to hidden dimension)
-    # Batch size: 1024 (divisible by 16)
+    # Batch size: 1024
     # Hidden dimensions: 1344 and 4096 (required hidden dimensions)
     matrix1 = torch.randn(1024, 1344, dtype=torch.float32)
     matrix2 = torch.randn(1344, 4096, dtype=torch.float32)

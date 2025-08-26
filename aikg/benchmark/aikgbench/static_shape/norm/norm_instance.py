@@ -20,7 +20,7 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Batch size: 32 (not divisible by 16)
+    # Batch size: 32
     # Feature channels: 4096
     # Spatial dimensions: 8 x 8
     input_tensor = torch.randn(32, 4096, 8, 8, dtype=torch.float32)

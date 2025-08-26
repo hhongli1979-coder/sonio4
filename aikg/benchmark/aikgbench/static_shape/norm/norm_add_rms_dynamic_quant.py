@@ -55,7 +55,7 @@ def get_inputs():
     """
     Generate random input tensors for testing with large model shapes.
     """
-    # Batch size: 32 (not divisible by 16)
+    # Batch size: 32
     # Sequence length: 1024
     # Hidden size: 4096
     batch_size, seq_len, hidden_size = 32, 1024, 4096

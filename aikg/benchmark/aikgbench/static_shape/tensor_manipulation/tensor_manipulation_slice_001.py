@@ -26,7 +26,7 @@ class Model(nn.Module):
         return result
 
 def get_inputs():
-    # Batch size: 32 (not divisible by 16)
+    # Batch size: 32
     # Height: 128
     # Width: 128
     input_tensor = torch.randn(32, 128, 128, dtype=torch.float32)
