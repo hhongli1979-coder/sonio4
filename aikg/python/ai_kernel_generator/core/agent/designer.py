@@ -120,6 +120,7 @@ class Designer(AgentBase):
             "hash": task_info.get("task_id", "Designer"),
             "task_id": "",
             "step": self.llm_step_count,
+            "workflow_name": task_info.get("workflow_name", ""),
         }
         self.context.update(to_update_context)
 

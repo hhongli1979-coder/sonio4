@@ -309,6 +309,7 @@ class Coder(AgentBase):
                 "hash": task_info.get("task_id", "Coder") + "@" + str(self.codegen_step_count),
                 "task_id": task_info.get("task_id", ""),
                 "step": self.codegen_step_count,
+                "workflow_name": task_info.get("workflow_name", ""),
             }
             self.context.update(to_update_codegen_details)
 

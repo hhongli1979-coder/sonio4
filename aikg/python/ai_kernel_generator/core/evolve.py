@@ -16,12 +16,14 @@ import os
 import logging
 import random
 import json
+import asyncio
 from functools import partial
 from typing import List, Dict, Any, Tuple
 from pathlib import Path
 from ai_kernel_generator.core.task import Task
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
+from ai_kernel_generator.core.sketch import Sketch
 from ai_kernel_generator import get_project_root
 
 
@@ -191,8 +193,12 @@ def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int =
     inspirations = []
     for impl in selected:
         profile_tuple = impl.get('profile', (float('inf'), 0.0, 0.0))
+
+        # 优先使用sketch，如果没有sketch则使用原始代码
+        impl_content = impl.get('sketch', '') or impl.get('impl_code', '')
+
         inspiration = {
-            'impl_code': impl.get('impl_code', ''),
+            'impl_code': impl_content,  # 使用sketch作为inspiration内容
             'profile': profile_tuple,  # 保持完整的三元组
             'strategy_mode': 'evolution'
         }
@@ -323,8 +329,20 @@ async def evolve(
         round_total_count = len(results)
         round_implementations = []
 
+        # 创建sketch agent（复用config）
+        sketch_agent = Sketch(
+            op_name=op_name,
+            task_desc=task_desc,
+            dsl=dsl,
+            backend=backend,
+            arch=arch,
+            config=config
+        )
+
+        # 收集成功任务信息
+        successful_impls = []
+
         for task_op_name, success, task_info in results:
-            logger.debug(f"op_name: {task_op_name}, result: {task_info}")
             total_tasks += 1
 
             if success:
@@ -340,14 +358,32 @@ async def evolve(
                     'round': round_idx,
                     'task_id': task_info.get('task_id', ''),
                     'task_info': task_info,
-                    'profile': profile_res,  # 完整三元组
+                    'profile': profile_res,
                     'impl_code': task_info.get("coder_code", ""),
                     'framework_code': task_desc,
                     'backend': backend,
                     'arch': arch,
                     'dsl': dsl,
-                    'framework': framework
+                    'framework': framework,
+                    'sketch': ''
                 }
+                successful_impls.append(impl_info)
+
+        # 使用task_pool异步执行sketch生成
+        if successful_impls:
+            for impl_info in successful_impls:
+                if impl_info['impl_code']:
+                    task_pool.create_task(partial(sketch_agent.run, impl_info['task_info']))
+
+            sketch_results = await task_pool.wait_all()
+            task_pool.tasks.clear()
+
+            # 处理sketch结果并更新impl_info
+            for i, impl_info in enumerate(successful_impls):
+                if impl_info['impl_code'] and i < len(sketch_results):
+                    sketch_content = sketch_results[i]
+                    impl_info['sketch'] = sketch_content if not isinstance(sketch_content, Exception) else ""
+
                 round_implementations.append(impl_info)
                 best_implementations.append(impl_info)
 
