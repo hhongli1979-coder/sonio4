@@ -23,8 +23,8 @@ def get_inputs():
     # Shape (32, 4096, 4096) represents:
     # - 32 batch size
     # - 4096 x 4096 matrices
-    batch1 = torch.randn(32, 4096, 4096, dtype=torch.float32)
-    batch2 = torch.randn(32, 4096, 4096, dtype=torch.float32)
+    batch1 = torch.randn(32, 4096, 4096, dtype=torch.float16)
+    batch2 = torch.randn(32, 4096, 4096, dtype=torch.float16)
     return [batch1, batch2]
 
 def get_init_inputs():

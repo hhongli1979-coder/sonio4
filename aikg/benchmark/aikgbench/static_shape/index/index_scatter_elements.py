@@ -2,9 +2,8 @@ import torch
 import torch.nn as nn
 
 class Model(nn.Module):
-    def __init__(self, mode="sum"):
+    def __init__(self):
         super(Model, self).__init__()
-        self.mode = mode
 
     def forward(self, input_tensor, index_tensor, src_tensor):
         # ScatterElements operation
@@ -29,6 +28,5 @@ def get_inputs():
     return [input_tensor, index_tensor, src_tensor]
 
 def get_init_inputs():
-    # Parameters for ScatterElements operation
-    mode = "sum"  # Scatter mode
-    return [mode]
+    # No parameters needed for this ScatterElements case
+    return []

@@ -3,35 +3,26 @@ import torch.nn as nn
 
 
 class Model(nn.Module):
-    def __init__(self, alpha=1.0, beta=0.0):
+    def __init__(self, transpose_a=True, transpose_b=True):
         super(Model, self).__init__()
-        self.alpha = alpha
-        self.beta = beta
+        self.transpose_a = transpose_a
+        self.transpose_b = transpose_b
 
-    def forward(self, input_tensor, mat1, mat2):
-        # torch.addmm(input, mat1, mat2, *, beta=1, alpha=1, out=None)
-        # Performs the matrix multiplication of the matrices mat1 and mat2,
-        # then adds the result to input multiplied by beta.
-        # This operation is commonly used in neural networks for:
-        # - Fully connected layers with bias
-        # - Combining linear transformations with bias terms
-        return torch.addmm(input_tensor, mat1, mat2, beta=self.beta, alpha=self.alpha)
+    def forward(self, A, B):
+        if self.transpose_a:
+            A = A.transpose(-2, -1)
+        if self.transpose_b:
+            B = B.transpose(-2, -1)
+        return torch.matmul(A, B)
 
 
 def get_inputs():
-    # Using shapes that are representative of large model computations in fully connected layers
-    # Shape (1000, 5120) represents batched input
-    # Shape (1000, 2688) and (2688, 5120) represent weight matrices
-    # Batch size: 1000
-    # Hidden dimensions: 2688 and 5120 (required hidden dimensions)
-    input_tensor = torch.randn(1000, 5120, dtype=torch.float16)
-    mat1 = torch.randn(1000, 2688, dtype=torch.float16)
-    mat2 = torch.randn(2688, 5120, dtype=torch.float16)
-    return [input_tensor, mat1, mat2]
+    A = torch.randn(2688, 1000, dtype=torch.float16)
+    B = torch.randn(5120, 1000, dtype=torch.float16)
+    return [A, B]
 
 
 def get_init_inputs():
-    # Parameters for addmm
-    alpha = 1.0  # Multiplier for the matrix multiplication
-    beta = 1.0   # Multiplier for the input tensor
-    return [alpha, beta]
+    transpose_a = True
+    transpose_b = True
+    return [transpose_a, transpose_b]

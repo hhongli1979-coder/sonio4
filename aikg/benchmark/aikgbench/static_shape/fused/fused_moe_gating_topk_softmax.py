@@ -5,8 +5,6 @@ class Model(nn.Module):
     def __init__(self, top_k=2):
         super(Model, self).__init__()
         self.top_k = top_k
-        # Expert weights for routing
-        self.expert_weights = nn.Parameter(torch.randn(8, 4096, dtype=torch.float32))
 
     def forward(self, gating_logits):
         # MoE Gating Top-K Softmax

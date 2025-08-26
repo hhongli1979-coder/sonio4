@@ -10,10 +10,11 @@ class Model(nn.Module):
     format is more memory-efficient than sparse gradients for certain optimization algorithms.
     """
 
-    def __init__(self):
+    def __init__(self, padding_idx=0):
         super(Model, self).__init__()
+        self.padding_idx = padding_idx
 
-    def forward(self, grad_output, indices, num_embeddings, padding_idx=-1):
+    def forward(self, grad_output, indices, num_embeddings):
         """
         Perform Embedding Dense Gradient operation.
 
@@ -37,7 +38,7 @@ class Model(nn.Module):
         # Accumulate gradients for each unique index
         for i in range(len(flat_indices)):
             idx = flat_indices[i].item()
-            if idx != padding_idx:
+            if idx != self.padding_idx:
                 dense_grad[idx] += flat_grad[i]
         
         return dense_grad
@@ -56,14 +57,18 @@ def get_inputs():
     # Generate gradient output tensor
     grad_output = torch.randn(batch_size, seq_len, embedding_dim, dtype=torch.float32)
     
-    # Generate indices tensor
-    indices = torch.randint(0, num_embeddings, (batch_size, seq_len), dtype=torch.int64)
+    # Generate indices tensor and inject padding positions
+    indices = torch.randint(1, num_embeddings, (batch_size, seq_len), dtype=torch.int64)
+    padding_ratio = 0.1
+    padding_mask = torch.rand(batch_size, seq_len) < padding_ratio
+    indices[padding_mask] = 0
 
-    return [grad_output, indices, num_embeddings, -1]
+    return [grad_output, indices, num_embeddings]
 
 
 def get_init_inputs():
     """
     Return initialization parameters for the model.
     """
-    return []
+    padding_idx = 0
+    return [padding_idx]

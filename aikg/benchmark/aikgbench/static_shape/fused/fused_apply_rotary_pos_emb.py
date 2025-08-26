@@ -6,41 +6,41 @@ class Model(nn.Module):
     def __init__(self, layout=1):
         super(Model, self).__init__()
         self.layout = layout
-
+    
     def forward(self, query, key, cos, sin):
-        # Apply rotary position embedding
-        # This operation is commonly used in neural networks for:
-        # - Implementing rotary position embeddings in transformer models (e.g., RoFormer, LLaMA)
-        # - Adding positional information to queries and keys in attention mechanisms
-        # - Enabling better extrapolation to longer sequences than seen during training
-        
-        # Apply rotary embedding to query and key
-        # This rotates pairs of elements in the last dimension using cos and sin values
-        def rotate_half(x):
-            # Rearrange the last dimension to separate even and odd indices
-            x1 = x[..., ::2]
-            x2 = x[..., 1::2]
-            # Stack them in reverse order with negation to create the rotation
-            return torch.stack((-x2, x1), dim=-1).reshape_as(x)
-        
-        # Apply the rotation
-        query_rot = (query * cos) + (rotate_half(query) * sin)
-        key_rot = (key * cos) + (rotate_half(key) * sin)
-        
-        return query_rot, key_rot
+        # Apply rotary position embedding (even/odd pairing on last dim):
+        # out_even = x_even * cos - x_odd * sin
+        # out_odd  = x_even * sin + x_odd * cos
+        # Shapes:
+        #   query/key: [B, S, H, D]
+        #   cos/sin:   [B, S, H, D/2] or broadcast-compatible
+        dim = query.shape[-1]
+        q_even = query[..., 0:dim:2]
+        q_odd  = query[..., 1:dim:2]
+        k_even = key[..., 0:dim:2]
+        k_odd  = key[..., 1:dim:2]
+        q_out_even = q_even * cos - q_odd * sin
+        q_out_odd  = q_even * sin + q_odd * cos
+        k_out_even = k_even * cos - k_odd * sin
+        k_out_odd  = k_even * sin + k_odd * cos
+        q_out = torch.empty_like(query)
+        k_out = torch.empty_like(key)
+        q_out[..., 0:dim:2] = q_out_even
+        q_out[..., 1:dim:2] = q_out_odd
+        k_out[..., 0:dim:2] = k_out_even
+        k_out[..., 1:dim:2] = k_out_odd
+        return q_out, k_out
 
 def get_inputs():
-    # Batch: 1
-    # Sequence length: 1
-    # Head: 1
-    # Head dimension: 4096
-    query = torch.randn(1, 1, 1, 4096, dtype=torch.float32)
-    key = torch.randn(1, 1, 1, 4096, dtype=torch.float32)
-    cos = torch.randn(1, 1, 1, 4096, dtype=torch.float32)
-    sin = torch.randn(1, 1, 1, 4096, dtype=torch.float32)
+    # Shapes aligned to even/odd pairing convention
+    # query/key: [B, S, H, D], cos/sin: [B, S, H, D/2]
+    B, S, H, D = 16, 10, 1, 4096
+    query = torch.randn(B, S, H, D, dtype=torch.float32)
+    key = torch.randn(B, S, H, D, dtype=torch.float32)
+    cos = torch.randn(B, S, H, D // 2, dtype=torch.float32)
+    sin = torch.randn(B, S, H, D // 2, dtype=torch.float32)
     return [query, key, cos, sin]
 
 def get_init_inputs():
-    # Parameters for apply_rotary_pos_emb
-    layout = 1  # Layout parameter
-    return [layout]
+    # No parameters needed for fused apply rotary embedding
+    return []

@@ -2,14 +2,12 @@ import torch
 import torch.nn as nn
 
 class Model(nn.Module):
-    def __init__(self, normalized_shape=4096):
+    def __init__(self, normalized_shape=4096, eps=1e-6):
         super(Model, self).__init__()
-        # For this test case, we'll use normalized_shape as the size of the last dimension
         self.normalized_shape = normalized_shape
-        self.weight = nn.Parameter(torch.ones(normalized_shape, dtype=torch.float32))
-        self.bias = nn.Parameter(torch.zeros(normalized_shape, dtype=torch.float32))
+        self.eps = eps
 
-    def forward(self, tensor1, tensor2):
+    def forward(self, tensor1, tensor2, weight, bias):
         # AddRmsNorm operation
         # This operation is commonly used in neural networks for:
         # - Combining residual connections with RMS normalization
@@ -20,20 +18,19 @@ class Model(nn.Module):
         added = tensor1 + tensor2
         
         # Apply RMS normalization
-        eps = 1e-6
-        rms = torch.sqrt(torch.mean(added ** 2, dim=-1, keepdim=True) + eps)
-        result = added / rms * self.weight + self.bias
+        rms = torch.sqrt(torch.mean(added ** 2, dim=-1, keepdim=True) + self.eps)
+        result = added / rms * weight + bias
         
         return result
 
 def get_inputs():
-    # Batch size: 32
-    # Hidden dimension: 4096
-    tensor1 = torch.randn(32, 4096, dtype=torch.float32)
-    tensor2 = torch.randn(32, 4096, dtype=torch.float32)
-    return [tensor1, tensor2]
+    tensor1 = torch.randn(2048, 4096, dtype=torch.float32)
+    tensor2 = torch.randn(2048, 4096, dtype=torch.float32)
+    weight = torch.ones(4096, dtype=torch.float32)
+    bias = torch.zeros(4096, dtype=torch.float32)
+    return [tensor1, tensor2, weight, bias]
 
 def get_init_inputs():
-    # Parameters for AddRmsNorm operation
     normalized_shape = 4096
-    return [normalized_shape]
+    eps = 1e-6
+    return [normalized_shape, eps]

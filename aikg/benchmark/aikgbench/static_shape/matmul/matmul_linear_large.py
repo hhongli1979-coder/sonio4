@@ -8,41 +8,21 @@ class Model(nn.Module):
     - Fully connected layers in neural networks
     - Projection layers in transformers
     - Used in virtually all neural network architectures
-    
-    Formula: output = input @ weight^T + bias (if has_bias=True)
+    Formula: output = input @ weight^T + bias
     """
-    def __init__(self, has_bias=False, transpose_b=False):
+    def __init__(self):
         super(Model, self).__init__()
-        self.has_bias = has_bias
-        self.transpose_b = transpose_b
 
-    def forward(self, input_tensor, weight, bias=None):
-        # Linear transformation: input_tensor @ weight^T
-        
-        # Transpose weight matrix if needed
-        weight_matrix = weight.t() if self.transpose_b else weight
-        
-        # Perform matrix multiplication
-        result = torch.matmul(input_tensor, weight_matrix)
-        
-        # Add bias if needed
-        if self.has_bias and bias is not None:
-            result = result + bias
-            
+    def forward(self, input_tensor, weight, bias):
+        result = torch.matmul(input_tensor, weight)
+        result = result + bias
         return result
 
 def get_inputs():
-    # Using large shapes for testing
-    # input_tensor shape: [batch_size, input_features] = [64, 8192]
-    # weight shape: [input_features, output_features] = [8192, 4096]
-    # bias shape: [output_features] = [4096]
-    input_tensor = torch.randn(64, 8192, dtype=torch.float32)
-    weight = torch.randn(8192, 4096, dtype=torch.float32)
-    bias = torch.randn(4096, dtype=torch.float32)
+    input_tensor = torch.randn(640, 8192, dtype=torch.float16)
+    weight = torch.randn(8192, 4096, dtype=torch.float16)
+    bias = torch.randn(4096, dtype=torch.float16)
     return [input_tensor, weight, bias]
 
 def get_init_inputs():
-    # Parameters for Linear operation
-    has_bias = False     # Whether to include bias term
-    transpose_b = False   # Whether to transpose the weight matrix
-    return [has_bias, transpose_b]
+    return []

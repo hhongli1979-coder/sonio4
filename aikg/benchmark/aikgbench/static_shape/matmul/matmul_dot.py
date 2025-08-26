@@ -20,8 +20,8 @@ class Model(nn.Module):
 def get_inputs():
     # Using a shape that is representative of large model computations
     # Shape (4096,) represents a single vector with 4096 elements
-    tensor1 = torch.randn(4096, dtype=torch.float32)
-    tensor2 = torch.randn(4096, dtype=torch.float32)
+    tensor1 = torch.randn(4096, dtype=torch.float16)
+    tensor2 = torch.randn(4096, dtype=torch.float16)
     return [tensor1, tensor2]
 
 
