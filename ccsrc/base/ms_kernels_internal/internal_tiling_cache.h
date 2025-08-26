@@ -16,9 +16,9 @@
 #ifndef MS_CUSTOM_OPS_INTERNAL_TILING_CACHE_H_
 #define MS_CUSTOM_OPS_INTERNAL_TILING_CACHE_H_
 
-#include "common/kernel.h"
-#include "include/internal.h"
-#include "ir/primitive.h"
+#include "runtime/hardware_abstract/kernel_base/kernel.h"
+#include "internal.h"
+#include "mindspore/core/include/ir/primitive.h"
 #include "tiling_mem_mgr.h"
 #include <memory>
 #include <string>

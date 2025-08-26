@@ -19,7 +19,7 @@
 // =============================================================================
 
 #include "ascendc_kernel_mod.h"
-#include "ms_extension/api.h"
+#include "mindspore/ccsrc/ms_extension/api.h"
 #include <map>
 #include <string>
 #include <vector>
