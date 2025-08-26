@@ -18,23 +18,18 @@ class Model(nn.Module):
     def forward(self, input_tensor):
         # RoPE operation using input_tensor as the main input
         
-        def rotate_half(x):
-            # Split x into two halves and rotate
-            x1 = x[..., :x.shape[-1]//2]
-            x2 = x[..., x.shape[-1]//2:]
-            return torch.cat((-x2, x1), dim=-1)
-        
         # Create frequency bands (simplified)
         seq_len = input_tensor.shape[-2]
         hidden_size = input_tensor.shape[-1]
-        position = torch.arange(seq_len, dtype=torch.float32).unsqueeze(1)
-        div_term = torch.exp(torch.arange(0, hidden_size, 2).float() * 
-                            (-torch.log(torch.tensor(10000.0)) / hidden_size))
+        position = torch.arange(seq_len, dtype=input_tensor.dtype, device=input_tensor.device).unsqueeze(1)
+        theta = torch.tensor(float(self.rotary_coeff), dtype=input_tensor.dtype, device=input_tensor.device)
+        div_term = torch.exp(torch.arange(0, hidden_size, 2, dtype=input_tensor.dtype, device=input_tensor.device) * 
+                            (-torch.log(theta) / hidden_size))
         
         # Calculate sin and cos
         pe = torch.zeros(seq_len, hidden_size, dtype=input_tensor.dtype, device=input_tensor.device)
-        pe[:, 0::2] = torch.sin(position * div_term)
-        pe[:, 1::2] = torch.cos(position * div_term)
+        pe[:, 0::2] = torch.cos(position * div_term)
+        pe[:, 1::2] = torch.sin(position * div_term)
         
         # Apply RoPE to input tensor
         # Reshape pe to match input_tensor dimensions for broadcasting
