@@ -3,29 +3,24 @@ import torch.nn as nn
 
 
 class Model(nn.Module):
-    def __init__(self, transpose_a=False, transpose_b=False):
+    def __init__(self):
         super(Model, self).__init__()
-        self.transpose_a = transpose_a
-        self.transpose_b = transpose_b
 
     def forward(self, matrix1, matrix2):
-        # Transpose matrices if needed
-        mat1 = matrix1.t() if self.transpose_a else matrix1
-        mat2 = matrix2.t() if self.transpose_b else matrix2
-        
-        # torch.matmul(input, other, *, out=None)
-        # Performs matrix multiplication of the matrices input and other.
-        return torch.matmul(mat1, mat2)
+        # Transpose second input (B) only, then perform mm
+        mat2 = matrix2.t()
+        return torch.mm(matrix1, mat2)
+
 
 def get_inputs():
     # Using shapes that are representative of large model computations
-    # Shape (1344, 1024) and (4096, 1344) represent transposed matrix multiplication dimensions
-    matrix1 = torch.randn(1344, 1024, dtype=torch.float32)  # Will be transposed
-    matrix2 = torch.randn(4096, 1344, dtype=torch.float32)  # Will be transposed
+    # Only transpose the second matrix (B)
+    # matrix1: shape (M, K), matrix2: shape (N, K) -> mm(matrix1, matrix2.t()) gives (M, N)
+    matrix1 = torch.randn(1344, 1024, dtype=torch.float16)  # Not transposed (M=1344, K=1024)
+    matrix2 = torch.randn(4096, 1024, dtype=torch.float16)  # Will be transposed to (K=1024, N=4096)
     return [matrix1, matrix2]
 
+
 def get_init_inputs():
-    # Parameters for transpose matmul
-    transpose_a = True  # Transpose first matrix
-    transpose_b = True  # Transpose second matrix
-    return [transpose_a, transpose_b]
+    # No parameters required
+    return []

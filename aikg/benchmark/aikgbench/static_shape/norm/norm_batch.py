@@ -6,15 +6,12 @@ class Model(nn.Module):
     Model that performs Batch Normalization operation.
     Batch normalization normalizes the input across the batch dimension, which helps
     stabilize training and allows for higher learning rates. This operation computes
-    running statistics during training and uses them during inference.
+    batch statistics each time for benchmarking consistency.
     """
 
-    def __init__(self, epsilon=1e-6, momentum=0.1):
+    def __init__(self, epsilon=1e-6):
         super(Model, self).__init__()
         self.epsilon = epsilon
-        self.momentum = momentum
-        self.register_buffer('running_mean', torch.zeros(1))
-        self.register_buffer('running_var', torch.ones(1))
 
     def forward(self, x, gamma, beta):
         """
@@ -28,18 +25,9 @@ class Model(nn.Module):
         Returns:
             Tuple of (output, mean, rstd) where output is the normalized tensor
         """
-        if self.training:
-            # Compute batch statistics during training
-            mean = x.mean(dim=(0, 1), keepdim=True)
-            var = x.var(dim=(0, 1), keepdim=True, unbiased=False)
-            
-            # Update running statistics
-            self.running_mean = (1 - self.momentum) * self.running_mean + self.momentum * mean
-            self.running_var = (1 - self.momentum) * self.running_var + self.momentum * var
-        else:
-            # Use running statistics during inference
-            mean = self.running_mean
-            var = self.running_var
+        # Compute batch statistics
+        mean = x.mean(dim=(0, 1), keepdim=True)
+        var = x.var(dim=(0, 1), keepdim=True, unbiased=False)
 
         # Compute reciprocal standard deviation
         rstd = 1.0 / torch.sqrt(var + self.epsilon)
@@ -51,6 +39,7 @@ class Model(nn.Module):
         output = x_normalized * gamma + beta
 
         return output, mean, rstd
+
 
 def get_inputs():
     """
@@ -70,9 +59,10 @@ def get_inputs():
 
     return [x, gamma, beta]
 
+
 def get_init_inputs():
     """
     Return initialization parameters for the model.
     """
-    # Return parameters as a list
-    return [1e-6, 0.1]  # epsilon=1e-6, momentum=0.1
+    # Only epsilon is required
+    return [1e-6]  # epsilon=1e-6

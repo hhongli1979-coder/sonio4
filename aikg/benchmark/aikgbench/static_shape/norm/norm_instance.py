@@ -2,10 +2,8 @@ import torch
 import torch.nn as nn
 
 class Model(nn.Module):
-    def __init__(self, num_features=4096):
+    def __init__(self):
         super(Model, self).__init__()
-        # For this test case, we'll use num_features as the size of the feature dimension
-        self.num_features = num_features
 
     def forward(self, input_tensor):
         # InstanceNorm operation
@@ -19,6 +17,7 @@ class Model(nn.Module):
         
         return result
 
+
 def get_inputs():
     # Batch size: 32
     # Feature channels: 4096
@@ -26,7 +25,7 @@ def get_inputs():
     input_tensor = torch.randn(32, 4096, 8, 8, dtype=torch.float32)
     return [input_tensor]
 
+
 def get_init_inputs():
-    # Parameters for InstanceNorm operation
-    num_features = 4096
-    return [num_features]
+    # No parameters required
+    return []

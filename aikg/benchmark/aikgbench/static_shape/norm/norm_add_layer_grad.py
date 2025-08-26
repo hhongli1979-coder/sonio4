@@ -42,14 +42,9 @@ class Model(nn.Module):
         # Gradient with respect to normalized input
         grad_normalized = grad_output * gamma
 
-        # Gradient with respect to x_added
-        grad_x_added = grad_normalized
+        # Gradients w.r.t. x and residual are identical to grad_normalized
+        return grad_normalized, grad_normalized, grad_gamma, grad_beta
 
-        # Gradient with respect to x and residual (both get the same gradient)
-        grad_x = grad_x_added
-        grad_residual = grad_x_added
-
-        return grad_x, grad_residual, grad_gamma, grad_beta
 
 def get_inputs():
     """
@@ -78,6 +73,7 @@ def get_inputs():
     rstd = 1.0 / torch.sqrt(var + 1e-6)
 
     return [grad_output, x, residual, gamma, beta, mean, rstd]
+
 
 def get_init_inputs():
     """

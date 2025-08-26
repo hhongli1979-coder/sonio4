@@ -17,34 +17,18 @@ class Model(nn.Module):
     def forward(self, x, residual, gamma):
         """
         Perform Add + RMS Normalization + Cast fused operation.
-
-        Args:
-            x: Input tensor of shape (batch_size, seq_len, hidden_size) with float32 dtype
-            residual: Residual tensor of shape (batch_size, seq_len, hidden_size) with float32 dtype
-            gamma: Scale parameter tensor of shape (hidden_size,) with float32 dtype
-
-        Returns:
-            Output tensor after residual addition, RMS normalization, and type casting
         """
         # Add residual connection
         x_added = x + residual
 
-        # Compute RMS (Root Mean Square) normalization
-        # Unlike LayerNorm, RmsNorm doesn't subtract the mean
-        x_squared = x_added.pow(2)
-        x_rms = torch.sqrt(x_squared.mean(dim=-1, keepdim=True) + self.epsilon)
-        x_rstd = 1.0 / x_rms
-
-        # Apply normalization
-        x_normalized = x_added * x_rstd
-
-        # Apply scale parameter
-        output = x_normalized * gamma
+        # Compute reciprocal RMS and normalize
+        rstd = torch.rsqrt(x_added.pow(2).mean(dim=-1, keepdim=True) + self.epsilon)
+        output = (x_added * rstd) * gamma
 
         # Cast to target data type
         output = output.to(self.target_dtype)
-
         return output
+
 
 def get_inputs():
     """
@@ -63,6 +47,7 @@ def get_inputs():
     gamma = torch.randn(hidden_size, dtype=torch.float32)
 
     return [x, residual, gamma]
+
 
 def get_init_inputs():
     """

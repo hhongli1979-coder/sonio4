@@ -3,34 +3,24 @@ import torch.nn as nn
 
 
 class Model(nn.Module):
-    def __init__(self, alpha=1.0, beta=1.0):
+    def __init__(self):
         super(Model, self).__init__()
-        self.alpha = alpha
-        self.beta = beta
 
-    def forward(self, input_tensor, mat1, mat2):
-        # torch.addmm(input, mat1, mat2, *, beta=1, alpha=1, out=None)
-        # Performs the matrix multiplication of the matrices mat1 and mat2,
-        # then adds the result to input multiplied by beta.
-        result = torch.addmm(input_tensor, mat1, mat2, beta=self.beta, alpha=self.alpha)
-        
-        # Apply ReLU activation
+    def forward(self, mat1, mat2):
+        # Perform mm then apply ReLU activation
+        result = torch.mm(mat1, mat2)
         result = torch.relu(result)
-            
         return result
 
 
 def get_inputs():
     # Using shapes that are representative of large model computations in fully connected layers
-    # Shape (1024, 4096) represents batched input
     # Shape (1024, 1344) and (1344, 4096) represent weight matrices
-    input_tensor = torch.randn(1024, 4096, dtype=torch.float16)
     mat1 = torch.randn(1024, 1344, dtype=torch.float16)
     mat2 = torch.randn(1344, 4096, dtype=torch.float16)
-    return [input_tensor, mat1, mat2]
+    return [mat1, mat2]
 
 
 def get_init_inputs():
-    alpha = 1.0
-    beta = 1.0
-    return [alpha, beta]
+    # No parameters required
+    return []

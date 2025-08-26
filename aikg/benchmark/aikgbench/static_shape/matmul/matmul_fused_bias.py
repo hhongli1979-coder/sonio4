@@ -9,10 +9,9 @@ class Model(nn.Module):
         self.beta = beta
 
     def forward(self, input_tensor, mat1, mat2, bias):
-        # torch.addmm(input, mat1, mat2, *, beta=1, alpha=1, out=None)
-        # Performs the matrix multiplication of the matrices mat1 and mat2,
-        # then adds the result to input multiplied by beta.
-        result = torch.addmm(input_tensor, mat1, mat2, beta=self.beta, alpha=self.alpha)
+        # Compute: alpha * (mat1 @ mat2) + beta * input_tensor using torch.mm
+        mm_result = torch.mm(mat1, mat2)
+        result = self.alpha * mm_result + self.beta * input_tensor
         result = result + bias
         
         return result

@@ -3,19 +3,13 @@ import torch.nn as nn
 
 
 class Model(nn.Module):
-    def __init__(self, dim=None):
+    def __init__(self):
         super(Model, self).__init__()
-        self.dim = dim
 
     def forward(self, input_tensor):
         # torch.sum(input, dim, keepdim=False, dtype=None)
-        # Returns the sum of each row of the input tensor in the given dimension dim.
         # This is a reduction operation along dimension 1.
-        # Reduction operations are commonly used in neural networks for:
-        # - Computing loss functions (e.g., mean squared error)
-        # - Normalizing activations across batch dimensions
-        # - Pooling operations in convolutional networks
-        return torch.sum(input_tensor, self.dim)
+        return torch.sum(input_tensor, 1)
 
 
 def get_inputs():
@@ -26,7 +20,5 @@ def get_inputs():
 
 
 def get_init_inputs():
-    # Specific dim value for reduction
-    # Reduce along second dimension (features dimension)
-    dim = 1
-    return [dim]
+    # No parameters required
+    return []

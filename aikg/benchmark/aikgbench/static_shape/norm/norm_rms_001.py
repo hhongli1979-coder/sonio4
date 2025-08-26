@@ -11,25 +11,21 @@ class Model(nn.Module):
     
     Formula: output = (x / sqrt(mean(x^2) + epsilon)) * gamma
     """
-    def __init__(self, epsilon=1e-5, rstd=True):
+    def __init__(self, epsilon=1e-5):
         super(Model, self).__init__()
         self.epsilon = epsilon
-        self.rstd = rstd
 
     def forward(self, input_tensor, gamma):
         # RMS normalization with gamma parameter
         # Calculate RMS normalization
         variance = input_tensor.pow(2).mean(dim=-1, keepdim=True)
-        if self.rstd:
-            rstd = torch.rsqrt(variance + self.epsilon)
-            result = input_tensor * rstd
-        else:
-            std = torch.sqrt(variance + self.epsilon)
-            result = input_tensor / std
-            
+        rstd = torch.rsqrt(variance + self.epsilon)
+        result = input_tensor * rstd
+        
         # Apply scale parameter (gamma)
         result = result * gamma
         return result
+
 
 def get_inputs():
     # Batch size: 32
@@ -39,8 +35,8 @@ def get_inputs():
     gamma = torch.randn(4096, dtype=torch.float32)
     return [input_tensor, gamma]
 
+
 def get_init_inputs():
     # Parameters for RMS Normalization operation
     epsilon = 1e-5
-    rstd = True
-    return [epsilon, rstd]
+    return [epsilon]

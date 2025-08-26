@@ -4,20 +4,13 @@ import torch.nn as nn
 class Model(nn.Module):
     """
     Layer Normalization operation that normalizes the input tensor along the last dimension.
-    This operation is commonly used in neural networks for:
-    - Normalizing activations in transformer models
-    - Used in most transformer-based architectures like BERT, GPT, etc.
-    - Stabilizes training and allows higher learning rates
-    
     Formula: output = (x - mean) / sqrt(variance + epsilon) * gamma + beta
     """
-    def __init__(self, normalized_shape=10, epsilon=1e-5):
+    def __init__(self, epsilon=1e-5):
         super(Model, self).__init__()
-        self.normalized_shape = normalized_shape
         self.epsilon = epsilon
 
     def forward(self, input_tensor, gamma, beta):
-        # Layer normalization 
         # Calculate mean and variance along the last dimension
         mean = input_tensor.mean(dim=-1, keepdim=True)
         variance = input_tensor.var(dim=-1, keepdim=True, unbiased=False)
@@ -29,6 +22,7 @@ class Model(nn.Module):
         result = normalized * gamma + beta
         return result
 
+
 def get_inputs():
     # Batch size: 16
     # Hidden dimension: 1344
@@ -38,8 +32,8 @@ def get_inputs():
     beta = torch.randn(1344, dtype=torch.float32)
     return [input_tensor, gamma, beta]
 
+
 def get_init_inputs():
     # Parameters for Layer Normalization operation
-    normalized_shape = 1344
     epsilon = 1e-5
-    return [normalized_shape, epsilon]
+    return [epsilon]
