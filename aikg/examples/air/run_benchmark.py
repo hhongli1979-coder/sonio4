@@ -38,7 +38,7 @@ async def main(args):
     print(f"- Backend: {BACKEND}")
     print(f"- Architecture: {ARCH}")
     print(f"- Mock模式: {USE_MOCK}")
-    print(f"- 测试类型: {args.test_type or 'default'}")
+    print(f"- 测试类型: {', '.join(args.test_type) if args.test_type else 'default'}")
     
     # 设置环境
     setup_environment()
@@ -51,8 +51,8 @@ async def main(args):
         print(f"- 使用指定索引: {benchmark_indices}")
     else:
         # 根据测试类型获取索引
-        test_type = parse_test_type(args.test_type) if args.test_type else None
-        benchmark_indices = get_benchmark_indices(test_type)
+        test_types = parse_test_type(args.test_type) if args.test_type else None
+        benchmark_indices = get_benchmark_indices(test_types)
         print(f"- Benchmark索引: {benchmark_indices}")
     
     print("=" * 80)
@@ -111,8 +111,8 @@ async def main(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Air后端Benchmark测试')
-    parser.add_argument('--test-type', type=str, 
-                       help='测试类型: activation, reduce, norm, loss, pooling, cumsum', default='examples')
+    parser.add_argument('--test-type', type=str, nargs='+',
+                       help='测试类型: activation, reduce, norm, loss, pooling, cumsum (支持多个)', default=['examples'])
     parser.add_argument('--indices', type=int, nargs='+',
                        help='指定要测试的benchmark索引')
     parser.add_argument('--html-report', action='store_true',

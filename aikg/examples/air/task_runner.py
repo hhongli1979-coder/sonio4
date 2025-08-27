@@ -98,7 +98,7 @@ class TaskRunner:
                 # 真实执行
                 result = await self.task.run()
             
-            print(f"\n任务执行结果: {result}")
+            print(f"\n任务执行结果: {result[-1]['verifier_result']}")
             print("=" * 60)
             
             # 判断是否成功

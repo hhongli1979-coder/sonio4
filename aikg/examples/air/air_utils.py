@@ -121,16 +121,18 @@ def validate_environment():
         logger.warning("未设置AIKG_DEEPSEEK_API_KEY且未启用Mock模式")
 
 
-def parse_test_type(test_type_str: str) -> Optional[str]:
+def parse_test_type(test_types: list) -> list:
     """解析测试类型参数
     
     Args:
-        test_type_str: 测试类型字符串
+        test_types: 测试类型字符串列表
         
     Returns:
-        Optional[str]: 标准化的测试类型，如果无效返回None
+        list: 标准化的测试类型列表
     """
-    return test_type_str.lower()
+    if isinstance(test_types, str):
+        test_types = [test_types]
+    return [test_type.lower() for test_type in test_types]
 
 
 class ProgressTracker:

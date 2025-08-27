@@ -35,7 +35,7 @@ def huber_loss_custom(predictions : GlobalTensor<f16>, targets : GlobalTensor<f1
             Sub(loss2_tile, abs_diff_tile, 0.5, TILE_LENGTH);
             // 使用Select根据mask选择loss;
             const loss_tile = LocalTensor(VECCALC, f16, TILE_LENGTH);
-            Select(loss_tile, mask_tile, loss1_tile, loss2_tile, "TENSOR", TILE_LENGTH);
+            Select(loss_tile, mask_tile, loss1_tile, loss2_tile, "SEL_MODE_0", TILE_LENGTH);
             // 对当前tile的loss求和;
             const tile_sum = LocalTensor(VECCALC, f16, 16);
             const workspace = LocalTensor(VECCALC, f16, 16);

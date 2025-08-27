@@ -14,7 +14,7 @@ def batch_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
     // 单个batch的元素数量 = CHANNELS * HW_SIZE;
     const CHW_SIZE : i32 = 256;
     const blockIdx = GetBlockIdx();
-    const USED_CORES : i32 = 2;
+    const USED_CORES : i32 = 1;
     // 单block处理所有数据;
     if blockIdx < USED_CORES {
         // 注意：虽然只有4个channels，但LocalTensor最小分配8个元素;
@@ -36,19 +36,11 @@ def batch_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
             }
             // 计算总和（归约到标量）;
             const total_sum = LocalTensor(VECCALC, f32, 8);
-            const work_buffer = LocalTensor(VECCALC, f32, 80);
+            const work_buffer = LocalTensor(VECCALC, f32, 8);
             ReduceSum(total_sum, sum_accum, work_buffer, HW_SIZE);
-            // 总像素数 = BATCH * HEIGHT * WIDTH = 2 * 8 * 8 = 128;
-            const mean_scalar = LocalTensor(VECCALC, f32, 8);
-            const pixels_scalar = LocalTensor(VECCALC, f32, 8);
-            // 128 = BATCH * HW_SIZE;
-            Duplicate(pixels_scalar, 128.0, 8);
-            Div(mean_scalar, total_sum, pixels_scalar, 8);
             // 保存该channel的均值;
-            channel_means[c] = mean_scalar[0];
+            channel_means[c] = total_sum[0] / 128.0;
             // 将均值广播到向量;
-            const mean_vec = LocalTensor(VECCALC, f32, HW_SIZE);
-            Duplicate(mean_vec, mean_scalar[0], HW_SIZE);
             const accum = LocalTensor(VECCALC, f32, HW_SIZE);
             Duplicate(accum, 0.0, HW_SIZE);
             for b in BATCH {
@@ -57,7 +49,7 @@ def batch_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
                 const channel_data = LocalTensor(VECIN, x, HW_SIZE, offset);
                 // 计算 (x - mean);
                 const diff = LocalTensor(VECCALC, f32, HW_SIZE);
-                Sub(diff, channel_data, mean_vec, HW_SIZE);
+                Sub(diff, channel_data, channel_means[c], HW_SIZE);
                 // 计算 (x - mean)^2;
                 const square_diff = LocalTensor(VECCALC, f32, HW_SIZE);
                 Mul(square_diff, diff, diff, HW_SIZE);
@@ -66,13 +58,10 @@ def batch_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
             }
             // 计算方差总和（归约到标量）;
             const sum = LocalTensor(VECCALC, f32, 8);
-            const work_buffer2 = LocalTensor(VECCALC, f32, 80);
+            const work_buffer2 = LocalTensor(VECCALC, f32, 8);
             ReduceSum(sum, accum, work_buffer2, HW_SIZE);
-            // 除以总像素数得到方差（标量）;
-            const scalar = LocalTensor(VECCALC, f32, 8);
-            Div(scalar, sum, pixels_scalar, 8);
             // 直接使用标量计算;
-            const variance_val : f32 = scalar[0];
+            const variance_val : f32 = sum[0] / 128.0;
             const std_val : f32 = sqrt(variance_val + 1e-05);
             // 保存该channel的标准差;
             channel_stds[c] = std_val;
@@ -82,11 +71,6 @@ def batch_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
             // 获取该channel的统计量;
             const mean_val = channel_means[c];
             const std_val = channel_stds[c];
-            // 将统计量广播到向量;
-            const mean_vec = LocalTensor(VECCALC, f32, HW_SIZE);
-            Duplicate(mean_vec, mean_val, HW_SIZE);
-            const std_vec = LocalTensor(VECCALC, f32, HW_SIZE);
-            Duplicate(std_vec, std_val, HW_SIZE);
             // 归一化所有batch的该channel;
             for b in BATCH {
                 // NCHW格式：定位到batch b 的 channel c;
@@ -95,10 +79,10 @@ def batch_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
                 const channel_data = LocalTensor(VECIN, x, HW_SIZE, offset);
                 // 计算 (x - mean);
                 const diff = LocalTensor(VECCALC, f32, HW_SIZE);
-                Sub(diff, channel_data, mean_vec, HW_SIZE);
+                Sub(diff, channel_data, mean_val, HW_SIZE);
                 // 计算 (x - mean) / std;
                 const z_data = LocalTensor(VECOUT, z, HW_SIZE, offset);
-                Div(z_data, diff, std_vec, HW_SIZE);
+                Div(z_data, diff, std_val, HW_SIZE);
             }
         }
     }

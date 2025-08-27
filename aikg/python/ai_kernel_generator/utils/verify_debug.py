@@ -57,7 +57,8 @@ def analyze_verification_failure(framework_out_flatten: np.ndarray,
     abs_diff = np.abs(framework_out_flatten - impl_out_flatten)
     
     # 安全的相对误差计算
-    rel_diff = np.zeros_like(abs_diff)
+    # 关键修复：确保数组类型为float以支持inf值
+    rel_diff = np.zeros_like(abs_diff, dtype=np.float64)
     non_zero_mask = impl_out_flatten != 0
     if np.any(non_zero_mask):
         rel_diff[non_zero_mask] = abs_diff[non_zero_mask] / np.abs(impl_out_flatten[non_zero_mask])
@@ -70,7 +71,7 @@ def analyze_verification_failure(framework_out_flatten: np.ndarray,
         # 使用绝对误差阈值
         abs_threshold = 1e-6 if data_type in ['float16', np.float16] else 1e-8
         rel_diff[zero_mask] = np.where(np.abs(framework_at_zero) > abs_threshold, 
-                                       np.inf,  # 标记为错误
+                                       np.inf,  # 现在可以正确存储inf
                                        0)       # 认为是正确的
     
     # 错误统计

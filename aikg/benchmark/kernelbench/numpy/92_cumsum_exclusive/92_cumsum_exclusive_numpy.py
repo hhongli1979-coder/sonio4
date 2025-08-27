@@ -16,7 +16,7 @@ class Model:
 
 
 batch_size = 128
-input_shape = (4000,)
+input_shape = (4096,)
 
 
 def get_inputs():

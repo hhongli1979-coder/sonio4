@@ -7,8 +7,8 @@ class Model:
 
     def __init__(self):
         pass
-    def __call__(self, x: np.ndarray, idx) -> np.ndarray:
-        return np.argmax(x, axis=2)
+    def __call__(self, x: np.ndarray) -> np.ndarray:
+        return np.argmax(x, axis=1).astype(np.uint32)
 
 
 batch_size = 16
@@ -18,8 +18,7 @@ dim2 = 256
 
 def get_inputs():
     x = np.random.randn(batch_size, dim1, dim2).astype(np.float32)
-    idx = np.broadcast_to(np.arange(dim2).astype(np.uint32), (batch_size, dim1, dim2))
-    return [x, idx]
+    return [x]
 
 
 def get_init_inputs():

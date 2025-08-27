@@ -19,7 +19,7 @@ class Model:
 batch_size = 16
 features = 4
 dim1 = 8
-dim2 = 256
+dim2 = 64
 
 
 def get_inputs():

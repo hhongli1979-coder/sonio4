@@ -104,28 +104,36 @@ DEFAULT_BENCHMARK_INDICES = [
 ]
 
 
-def get_benchmark_indices(test_type=None):
+def get_benchmark_indices(test_types=None):
     """获取测试索引
     
     Args:
-        test_type: 测试类型，可选值：'activation', 'reduce', 'more_ops', 'retry_task', 'not_support'
-                  如果为None，返回默认测试索引
+        test_types: 测试类型列表或单个测试类型字符串，可选值：'activation', 'reduce', 'norm', 'loss', 'pooling', 'cumsum'
+                   如果为None，返回默认测试索引
     
     Returns:
         list: 测试索引列表
     """
-    if test_type is None:
+    if test_types is None:
         return DEFAULT_BENCHMARK_INDICES
 
-    if test_type == 'all':
-        # 返回所有支持的测试（排除not_support）
-        all_indices = []
-        for key, indices in BENCHMARK_INDICES_MAP.items():
-            if key != 'not_support':
-                all_indices.extend(indices)
-        return list(set(all_indices))  # 去重
+    # 如果是字符串，转换为列表
+    if isinstance(test_types, str):
+        test_types = [test_types]
 
-    return BENCHMARK_INDICES_MAP.get(test_type, DEFAULT_BENCHMARK_INDICES)
+    all_indices = []
+    for test_type in test_types:
+        if test_type == 'all':
+            # 返回所有支持的测试（排除not_support）
+            for key, indices in BENCHMARK_INDICES_MAP.items():
+                if key != 'not_support':
+                    all_indices.extend(indices)
+        else:
+            # 获取特定测试类型的索引
+            indices = BENCHMARK_INDICES_MAP.get(test_type, DEFAULT_BENCHMARK_INDICES)
+            all_indices.extend(indices)
+    
+    return list(set(all_indices))  # 去重
 
 
 def setup_environment():
@@ -137,7 +145,7 @@ def setup_environment():
         os.environ['AIKG_DEEPSEEK_API_KEY'] = DEEPSEEK_API_KEY
 
     # 启用验证调试模式
-    os.environ['AIKG_DEBUG_VERIFY'] = '1'
+    os.environ['AIKG_DEBUG_VERIFY'] = '0'
 
     # 设置日志级别为DEBUG，以显示agent_base.py中的调试信息
     os.environ['AIKG_LOG_LEVEL'] = '0'  # 0表示DEBUG级别

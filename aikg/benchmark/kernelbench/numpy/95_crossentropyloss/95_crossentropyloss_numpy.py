@@ -29,7 +29,7 @@ input_shape = (num_classes, )  # Output for each class
 
 
 def get_inputs():
-    return [np.random.randn(batch_size, *input_shape).astype(np.float32), np.random.randint(0, num_classes, (batch_size,))]
+    return [np.random.randn(batch_size, *input_shape).astype(np.float32), np.random.randint(0, num_classes, (batch_size,)).astype(np.int32)]
 
 
 def get_init_inputs():
