@@ -16,6 +16,9 @@ import asyncio
 import json
 import logging
 import os
+import random
+import string
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List, Optional
@@ -42,7 +45,12 @@ class Collector:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._store = {}
-            cls._instance._session_id = f"session_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            # 生成高度随机的session_id，避免高并发或多服务器环境下的重复
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            uuid_part = str(uuid.uuid4())[:8]  # UUID的前8位
+            random_part = ''.join(random.choices(string.ascii_lowercase + string.digits, k=6))  # 6位随机字符
+            process_id = os.getpid()  # 进程ID，用于区分不同进程
+            cls._instance._session_id = f"session_{timestamp}_{uuid_part}_{random_part}_{process_id}"
             cls._instance._counter = 0
             cls._instance._config = None
             cls._instance._save_dir = None
