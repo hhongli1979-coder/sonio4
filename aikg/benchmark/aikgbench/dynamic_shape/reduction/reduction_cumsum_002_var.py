@@ -26,47 +26,23 @@ class Model(nn.Module):
 def get_inputs_dyn_list():
     # Cumulative sum along dimension 1 variation cases with both aligned and non-aligned shapes
 
-    # Case 1: Small tensor size 15x15x15 (non-aligned)
-    var1 = torch.randn(15, 15, 15, dtype=torch.float16)
+    # Case 1: Large tensor size 512x512 (aligned)
+    inputs1 = torch.randn(512, 512, dtype=torch.float32)
 
-    # Case 2: Small tensor size 31x31x31 (non-aligned)
-    var2 = torch.randn(31, 31, 31, dtype=torch.float16)
+    # Case 2: Very large tensor size 1023x1023 (non-aligned)
+    inputs2 = torch.randn(1023, 1023, dtype=torch.float32)
 
-    # Case 3: Small tensor size 32x32x32 (aligned)
-    var3 = torch.randn(32, 32, 32, dtype=torch.float16)
+    # Case 3: Very large tensor size 1024x1024 (aligned)
+    inputs3 = torch.randn(1024, 1024, dtype=torch.float32)
 
-    # Case 4: Medium tensor size 63x63x63 (non-aligned)
-    var4 = torch.randn(63, 63, 63, dtype=torch.float16)
-
-    # Case 5: Medium tensor size 64x64x64 (aligned)
-    var5 = torch.randn(64, 64, 64, dtype=torch.float16)
-
-    # Case 6: Large tensor size 127x127x127 (non-aligned)
-    var6 = torch.randn(127, 127, 127, dtype=torch.float16)
-
-    # Case 7: Large tensor size 128x128x128 (aligned)
-    var7 = torch.randn(128, 128, 128, dtype=torch.float16)
-
-    # Case 8: Very large tensor size 255x255x255 (non-aligned)
-    var8 = torch.randn(255, 255, 255, dtype=torch.float16)
-
-    # Case 9: Very large tensor size 256x256x256 (aligned)
-    var9 = torch.randn(256, 256, 256, dtype=torch.float16)
-
-    # Case 10: Extreme tensor size 511x511x511 (non-aligned)
-    var10 = torch.randn(511, 511, 511, dtype=torch.float16)
+    # Case 4: Extreme tensor size 4096x4096 (aligned)
+    inputs4 = torch.randn(4096, 4096, dtype=torch.float32)
 
     return [
-        [var1],
-        [var2],
-        [var3],
-        [var4],
-        [var5],
-        [var6],
-        [var7],
-        [var8],
-        [var9],
-        [var10],
+        [inputs1],
+        [inputs2],
+        [inputs3],
+        [inputs4],
     ]
 
 def get_init_inputs():
