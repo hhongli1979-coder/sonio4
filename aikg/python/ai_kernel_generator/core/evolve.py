@@ -16,7 +16,6 @@ import os
 import logging
 import random
 import json
-import asyncio
 from functools import partial
 from typing import List, Dict, Any, Tuple
 from pathlib import Path
@@ -60,13 +59,14 @@ def pretty_print_results(results: List[Tuple[str, bool]]):
 def load_meta_prompts(parallel_num: int) -> list[str]:
     """
     返回长度为 parallel_num 的 meta prompt 列表。
-    如果 meta prompt 数量不足，则自动拼接多个内容，保证每个字符串都不完全重复。
-
+    
     Args:
         parallel_num: 并行任务数
 
     Returns:
         list[str]: meta prompts 字符串列表
+        - 当parallel_num <= n时：随机不重复选择
+        - 当parallel_num > n时：随机重复选择，保证parallel_num条数据
     """
     try:
         from ai_kernel_generator.resources.docs.triton_docs.meta_prompts import (
@@ -79,27 +79,27 @@ def load_meta_prompts(parallel_num: int) -> list[str]:
         ), "triton_meta_prompts should be a list"
 
         n = len(triton_meta_prompts)
-        prompts_pool = triton_meta_prompts.copy()
-        random.shuffle(prompts_pool)
-        result = []
-        idx = 0
-        for i in range(parallel_num):
-            # 计算每个字符串要拼接的 meta prompt 数量，尽量均匀分配
-            base = n // parallel_num
-            extra = 1 if i < n % parallel_num else 0
-            count = base + extra
-            # 随机选择 count 个 meta prompt（可重复）
-            if idx + count > n:
-                random.shuffle(prompts_pool)
-                idx = 0
-            prompts = prompts_pool[idx: idx + count]
-            idx += count
-            result.append("\n\n".join(prompts))
-        assert len(result) == parallel_num, "Result length mismatch"
-        return result
+        
+        if parallel_num <= n:
+            # 随机不重复选择parallel_num个
+            return random.sample(triton_meta_prompts, parallel_num)
+        else:
+            # 需要重复选择，保证parallel_num条数据
+            result = []
+            while len(result) < parallel_num:
+                # 每轮随机打乱所有prompts
+                shuffled_prompts = triton_meta_prompts.copy()
+                random.shuffle(shuffled_prompts)
+                
+                # 取需要的数量
+                remaining = parallel_num - len(result)
+                result.extend(shuffled_prompts[:min(remaining, n)])
+            
+            return result
+            
     except Exception as e:
         logger.error(f"Failed to load meta prompts: {e}")
-        return ["" for _ in range(parallel_num)]
+        return [""] * parallel_num
 
 
 def save_implementation(impl_data: Dict[str, Any], storage_dir: str) -> None:
@@ -164,12 +164,13 @@ def load_best_implementations(storage_dir: str, max_count: int = 5) -> List[Dict
         return implementations
 
 
-def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int = 2) -> List[Dict[str, Any]]:
+def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int = 2, use_all: bool = False) -> List[Dict[str, Any]]:
     """从实现列表中采样inspiration格式的数据
 
     Args:
         implementations: 实现列表
-        sample_num: 采样数量
+        sample_num: 采样数量（当use_all=False时生效）
+        use_all: 是否使用所有数据，如果True则按性能排序返回所有数据
 
     Returns:
         inspiration格式的数据列表
@@ -177,18 +178,22 @@ def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int =
     if not implementations:
         return []
 
-    # 随机采样或选择最佳的几个
-    if len(implementations) <= sample_num:
-        selected = implementations
+    if use_all:
+        # 使用所有数据，按性能排序
+        selected = implementations  # implementations已经按性能排序
     else:
-        # 50%概率选择最佳的，50%概率随机选择
-        best_count = max(1, sample_num // 2)
-        random_count = sample_num - best_count
+        # 随机采样或选择最佳的几个
+        if len(implementations) <= sample_num:
+            selected = implementations
+        else:
+            # 50%概率选择最佳的，50%概率随机选择
+            best_count = max(1, sample_num // 2)
+            random_count = sample_num - best_count
 
-        selected = implementations[:best_count]  # 最佳的几个
-        if random_count > 0 and len(implementations) > best_count:
-            remaining = implementations[best_count:]
-            selected.extend(random.sample(remaining, min(random_count, len(remaining))))
+            selected = implementations[:best_count]  # 最佳的几个
+            if random_count > 0 and len(implementations) > best_count:
+                remaining = implementations[best_count:]
+                selected.extend(random.sample(remaining, min(random_count, len(remaining))))
 
     # 转换为inspiration格式
     inspirations = []
