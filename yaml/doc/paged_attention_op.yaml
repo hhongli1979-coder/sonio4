@@ -1,0 +1,45 @@
+asd_paged_attention:
+    description: |
+        Calculate attention scores based on the paged attention mechanism for KV cache pagination management.
+
+        .. warning::
+            This is an experimental API that is subject to change or deletion. This API is only supported in Atlas A2
+            training series for now.
+
+        Args:
+            x1 (Tensor): Input data of AddRmsNorm. Support data type: float16, float32, bfloat16.
+            x2 (Tensor): Input data of AddRmsNorm. Support data type: float16, float32, bfloat16.
+            gamma (Tensor): Learnable parameter :math:`\gamma` . Support data type: float16, float32, bfloat16.
+            epsilon (float, optional): A float number ranged in (0, 1] to prevent division by 0. Default value is `1e-6`.
+
+            query (Tensor):Query of PagedAttention.Supported data types:float16, bfloat16, int8.
+            key_cache (Tensor):key Cache of PagedAttention.Supported data types:float16, bfloat16, int8.
+            value_cache (Tensor): Value Cache of PagedAttention.Supported data types:float16, bfloat16, int8.
+            block_tables (Tensor): Block table of KV-Cache.Supported data types: int32
+            context_lens (Tensor): KV sequence lengths of PagedAttention.Supported data types:int32.
+            antiquant_scale (Tensor): KV Cache anti-quant scale parameter.Supported data types:None, float16, int64.Only supported in quantization scenario.
+            antiquant_offset (Tensor): KV Cache anti-quant offset parameter.Supported data types:None, float16, int32. Only supported in quantization scenario.
+            attn_mask (Tensor): mask of attention.Supported data types:float16.
+            q_seq_lens (Tensor): Each batch's corresponding seqLen is required in parallel decoding scenarios.Supported data types:int32.
+            alibi_mask (Tensor): Alibi mask.Supported data types:float16.
+            head_num (int): The head nums of Query.
+            scale_value (float): scale_value = 1/sqrt(head_dim).
+            kv_head_num (int): the head num of KV.
+            kv_cache_quant_mode (string): the quant mode of KV Cache.
+                'DEFAULT':perchannel
+                'PERTOKEN':pertoken
+            mask_mode (string):the format of mask.
+                "MASK_DEFAULT" or "TRAPEZOIDAL"
+            mla_v_dim (int):default as 0, when in MLA scenario it's value should be 512.
+
+        Returns:
+            attn_attention_out- Tensor, denotes the attention result, supported data types:float16 or bfloat16.
+
+        Supported Platforms:
+            ``Ascend``
+
+        Examples:
+            >>> import mindspore
+            >>> import numpy as np
+            >>> from mindspore import Tensor
+            >>> import ms_custom_ops
