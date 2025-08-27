@@ -1,0 +1,72 @@
+import torch
+import torch.nn as nn
+
+
+class Model(nn.Module):
+    """
+    Top-K operation that selects the top-K elements along a specified dimension.
+    This operation is commonly used in neural networks for:
+    - Selecting top predictions in classification tasks
+    - Used in beam search and other search algorithms
+    - Core component in sparse attention mechanisms
+    
+    Formula: Returns the K largest elements and their indices
+    """
+    def __init__(self, k=50):
+        super(Model, self).__init__()
+        self.k = k
+
+    def forward(self, var, var_scale, indices, updates, smooth_scales):
+        # Top-K operation using var as input
+        # var_scale, indices, updates, and smooth_scales are not used in this operation
+        
+        # Apply top-k operation
+        values, indices = torch.topk(var, self.k, dim=-1)
+        return values, indices
+
+
+def get_inputs_dyn_list():
+    # Case 1: Small/Medium shapes
+    # var (logits) shape: [batch_size, vocab_size] = [64, 10000]
+    var1 = torch.randn(64, 10000, dtype=torch.float16)
+    var_scale1 = torch.randn(64, 10000, dtype=torch.float16)
+    indices1 = torch.randint(0, 10, (64, 10), dtype=torch.int64)
+    updates1 = torch.randn(64, 10, dtype=torch.float16)
+    smooth_scales1 = torch.randn(64, 10, dtype=torch.float16)
+    
+    # Case 2: Standard large model shapes
+    # var (logits) shape: [batch_size, vocab_size] = [128, 50000]
+    var2 = torch.randn(128, 50000, dtype=torch.float16)
+    var_scale2 = torch.randn(128, 50000, dtype=torch.float16)
+    indices2 = torch.randint(0, 10, (128, 10), dtype=torch.int64)
+    updates2 = torch.randn(128, 10, dtype=torch.float16)
+    smooth_scales2 = torch.randn(128, 10, dtype=torch.float16)
+    
+    # Case 3: Large shapes
+    # var (logits) shape: [batch_size, vocab_size] = [256, 100000]
+    var3 = torch.randn(256, 100000, dtype=torch.float16)
+    var_scale3 = torch.randn(256, 100000, dtype=torch.float16)
+    indices3 = torch.randint(0, 10, (256, 10), dtype=torch.int64)
+    updates3 = torch.randn(256, 10, dtype=torch.float16)
+    smooth_scales3 = torch.randn(256, 10, dtype=torch.float16)
+    
+    # Case 4: Non-16-aligned shapes
+    # var (logits) shape: [batch_size, vocab_size] = [50, 25000]
+    var4 = torch.randn(50, 25000, dtype=torch.float16)
+    var_scale4 = torch.randn(50, 25000, dtype=torch.float16)
+    indices4 = torch.randint(0, 10, (50, 10), dtype=torch.int64)
+    updates4 = torch.randn(50, 10, dtype=torch.float16)
+    smooth_scales4 = torch.randn(50, 10, dtype=torch.float16)
+    
+    return [
+        [var1, var_scale1, indices1, updates1, smooth_scales1],  # Case 1 inputs
+        [var2, var_scale2, indices2, updates2, smooth_scales2],  # Case 2 inputs
+        [var3, var_scale3, indices3, updates3, smooth_scales3],  # Case 3 inputs
+        [var4, var_scale4, indices4, updates4, smooth_scales4]   # Case 4 inputs
+    ]
+
+
+def get_init_inputs():
+    # Parameters for Top-K operation
+    k = 50  # Number of top elements to select
+    return [k]
