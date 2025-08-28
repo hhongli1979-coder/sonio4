@@ -10,19 +10,49 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.epsilon = epsilon
 
-    def forward(self, grad_output, x, gamma, beta, mean, rstd):
+    def forward(self, grad_output, x, gamma, beta):
         """
         Perform Layer Normalization Gradient operation.
+        
+        Args:
+            grad_output: Gradient from the next layer, shape (batch_size, seq_len, hidden_size)
+            x: Input tensor from forward pass, shape (batch_size, seq_len, hidden_size)
+            gamma: Scale parameter, shape (hidden_size,)
+            beta: Shift parameter, shape (hidden_size,)
+            
+        Returns:
+            grad_x: Gradient w.r.t. input x
+            grad_gamma: Gradient w.r.t. gamma parameter
+            grad_beta: Gradient w.r.t. beta parameter
         """
-        # Normalize using saved mean and rstd
+        # Calculate forward pass statistics
+        mean = x.mean(dim=-1, keepdim=True)
+        var = x.var(dim=-1, keepdim=True, unbiased=False)
+        rstd = torch.rsqrt(var + self.epsilon)
+        
+        # Normalized input from forward pass
         x_normalized = (x - mean) * rstd
 
-        # Gradients for beta and gamma
-        grad_beta = grad_output.sum(dim=(0, 1))
+        # Gradients for gamma and beta
         grad_gamma = (grad_output * x_normalized).sum(dim=(0, 1))
+        grad_beta = grad_output.sum(dim=(0, 1))
 
-        # Gradient wrt input x (simplified)
-        grad_x = (grad_output * gamma) * rstd
+        # Complete Layer Normalization backward pass
+        N = x.shape[-1]  # Number of elements in the normalized dimension
+        
+        # Gradient w.r.t. normalized input
+        grad_x_normalized = grad_output * gamma
+        
+        # Gradient w.r.t. input x through layer normalization
+        sum_grad_x_norm = torch.sum(grad_x_normalized, dim=-1, keepdim=True)
+        sum_grad_x_norm_centered = torch.sum(grad_x_normalized * (x - mean), dim=-1, keepdim=True)
+        
+        grad_x = (1.0 / N) * rstd * (
+            N * grad_x_normalized -
+            sum_grad_x_norm -
+            (x - mean) * rstd * rstd * sum_grad_x_norm_centered
+        )
+        
         return grad_x, grad_gamma, grad_beta
 
 
@@ -35,10 +65,7 @@ def get_inputs():
     gamma = torch.randn(hidden_size, dtype=torch.float32)
     beta = torch.randn(hidden_size, dtype=torch.float32)
     grad_output = torch.randn(batch_size, seq_len, hidden_size, dtype=torch.float32)
-    mean = x.mean(dim=-1, keepdim=True)
-    var = x.var(dim=-1, keepdim=True, unbiased=False)
-    rstd = 1.0 / torch.sqrt(var + 1e-6)
-    return [grad_output, x, gamma, beta, mean, rstd]
+    return [grad_output, x, gamma, beta]
 
 
 def get_init_inputs():

@@ -13,37 +13,68 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.epsilon = epsilon
 
-    def forward(self, grad_output, x, residual, gamma, beta, mean, rstd):
+    def forward(self, grad_output, x, residual, gamma):
         """
         Perform Add + Layer Normalization Gradient operation.
+        
+        This function computes the backward pass for the fused operation:
+        1. x_added = x + residual
+        2. normalized = normalize(x_added) 
+        3. output = gamma * normalized
 
         Args:
             grad_output: Gradient of the output of shape (batch_size, seq_len, hidden_size) with float32 dtype
             x: Input tensor of shape (batch_size, seq_len, hidden_size) with float32 dtype
             residual: Residual tensor of shape (batch_size, seq_len, hidden_size) with float32 dtype
             gamma: Scale parameter tensor of shape (hidden_size,) with float32 dtype
-            beta: Shift parameter tensor of shape (hidden_size,) with float32 dtype
-            mean: Mean tensor from forward pass of shape (batch_size, seq_len, 1) with float32 dtype
-            rstd: Reciprocal standard deviation from forward pass of shape (batch_size, seq_len, 1) with float32 dtype
 
         Returns:
-            Tuple of (grad_x, grad_residual, grad_gamma, grad_beta) gradients
+            Tuple of (grad_x, grad_residual, grad_gamma) gradients
         """
-        # Compute the normalized input from forward pass
+        # Step 1: Add operation
         x_added = x + residual
+        
+        # Step 2: Layer normalization forward pass (without beta)
+        mean = torch.mean(x_added, dim=-1, keepdim=True)
+        var = torch.var(x_added, dim=-1, keepdim=True, unbiased=False)
+        rstd = torch.rsqrt(var + self.epsilon)
+        
+        # Normalized input
         x_normalized = (x_added - mean) * rstd
+        
+        # Forward pass: output = gamma * x_normalized (no bias term)
+        # output = gamma.unsqueeze(0).unsqueeze(0) * x_normalized
+        
+        # Step 3: Backward pass gradients
+        
+        # Gradient with respect to gamma: ∂L/∂γ = ∂L/∂output * ∂output/∂γ = grad_output * x_normalized
+        grad_gamma = torch.sum(grad_output * x_normalized, dim=(0, 1))
 
-        # Gradient with respect to beta
-        grad_beta = grad_output.sum(dim=(0, 1))
+        # Gradient with respect to normalized input: ∂L/∂x_norm = ∂L/∂output * ∂output/∂x_norm = grad_output * gamma
+        grad_x_normalized = grad_output * gamma.unsqueeze(0).unsqueeze(0)
+        
+        # Step 4: Gradient with respect to x_added through layer normalization
+        # This is the complex part: ∂L/∂x_added = ∂L/∂x_norm * ∂x_norm/∂x_added
+        
+        N = x_added.shape[-1]  # Number of elements in the normalized dimension (hidden_size)
+        
+        # Precompute sums for efficiency - sum over the feature dimension (dim=-1)
+        sum_grad_x_norm = torch.sum(grad_x_normalized, dim=-1, keepdim=True)  # Shape: (batch_size, seq_len, 1)
+        sum_grad_x_norm_centered = torch.sum(grad_x_normalized * (x_added - mean), dim=-1, keepdim=True)  # Shape: (batch_size, seq_len, 1)
+        
+        # Complete layer norm backward formula
+        grad_x_added = (1.0 / N) * rstd * (
+            N * grad_x_normalized - 
+            sum_grad_x_norm - 
+            (x_added - mean) * rstd * rstd * sum_grad_x_norm_centered
+        )
 
-        # Gradient with respect to gamma
-        grad_gamma = (grad_output * x_normalized).sum(dim=(0, 1))
-
-        # Gradient with respect to normalized input
-        grad_normalized = grad_output * gamma
-
-        # Gradients w.r.t. x and residual are identical to grad_normalized
-        return grad_normalized, grad_normalized, grad_gamma, grad_beta
+        # Step 5: Gradient with respect to x and residual
+        # Since x_added = x + residual, gradients w.r.t. x and residual are identical
+        grad_x = grad_x_added
+        grad_residual = grad_x_added
+        
+        return grad_x, grad_residual, grad_gamma
 
 
 def get_inputs():
@@ -59,20 +90,13 @@ def get_inputs():
     x = torch.randn(batch_size, seq_len, hidden_size, dtype=torch.float32)
     residual = torch.randn(batch_size, seq_len, hidden_size, dtype=torch.float32)
 
-    # Generate scale and shift parameters
+    # Generate scale parameter (no bias parameter needed)
     gamma = torch.randn(hidden_size, dtype=torch.float32)
-    beta = torch.randn(hidden_size, dtype=torch.float32)
 
     # Generate gradient output
     grad_output = torch.randn(batch_size, seq_len, hidden_size, dtype=torch.float32)
 
-    # Generate mean and rstd from forward pass
-    x_added = x + residual
-    mean = x_added.mean(dim=-1, keepdim=True)
-    var = x_added.var(dim=-1, keepdim=True, unbiased=False)
-    rstd = 1.0 / torch.sqrt(var + 1e-6)
-
-    return [grad_output, x, residual, gamma, beta, mean, rstd]
+    return [grad_output, x, residual, gamma]
 
 
 def get_init_inputs():

@@ -10,10 +10,23 @@ class Model(nn.Module):
         super(Model, self).__init__()
         self.epsilon = epsilon
 
-    def forward(self, grad_output, x, gamma, rstd):
+    def forward(self, grad_output, x, gamma):
         """
         Perform RMS Normalization Gradient operation.
+        
+        Args:
+            grad_output: Gradient from the next layer, shape (batch_size, seq_len, hidden_size)
+            x: Input tensor from forward pass, shape (batch_size, seq_len, hidden_size)
+            gamma: Scale parameter, shape (hidden_size,)
+            
+        Returns:
+            grad_x: Gradient w.r.t. input x
+            grad_gamma: Gradient w.r.t. gamma parameter
         """
+        # Calculate reciprocal standard deviation (rstd) for RMS normalization
+        variance = x.pow(2).mean(dim=-1, keepdim=True)
+        rstd = torch.rsqrt(variance + self.epsilon)
+        
         # Normalized input from forward pass
         x_normalized = x * rstd
 
@@ -31,8 +44,7 @@ def get_inputs():
     x = torch.randn(batch_size, seq_len, hidden_size, dtype=torch.float32)
     gamma = torch.randn(hidden_size, dtype=torch.float32)
     grad_output = torch.randn(batch_size, seq_len, hidden_size, dtype=torch.float32)
-    rstd = torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + 1e-6)
-    return [grad_output, x, gamma, rstd]
+    return [grad_output, x, gamma]
 
 
 def get_init_inputs():

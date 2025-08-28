@@ -11,9 +11,20 @@ class Model(nn.Module):
         self.num_groups = num_groups
         self.epsilon = epsilon
 
-    def forward(self, grad_output, x, gamma, beta, mean, rstd):
+    def forward(self, grad_output, x, gamma, beta):
         """
         Perform Group Normalization Gradient operation.
+        
+        Args:
+            grad_output: Gradient from the next layer, shape (batch_size, seq_len, hidden_size)
+            x: Input tensor from forward pass, shape (batch_size, seq_len, hidden_size)
+            gamma: Scale parameter, shape (hidden_size,)
+            beta: Shift parameter, shape (hidden_size,)
+            
+        Returns:
+            grad_x: Gradient w.r.t. input x
+            grad_gamma: Gradient w.r.t. gamma parameter
+            grad_beta: Gradient w.r.t. beta parameter
         """
         batch_size, seq_len, hidden_size = x.shape
         groups = self.num_groups
@@ -21,17 +32,36 @@ class Model(nn.Module):
 
         # Reshape for group normalization computation
         x_reshaped = x.view(batch_size, seq_len, groups, channels_per_group)
+        
+        # Calculate group statistics
+        mean = x_reshaped.mean(dim=-1, keepdim=True)
+        var = x_reshaped.var(dim=-1, keepdim=True, unbiased=False)
+        rstd = torch.rsqrt(var + self.epsilon)
 
         # Normalized input from forward pass
         x_normalized = (x_reshaped - mean) * rstd
 
-        # Gradients for beta and gamma
+        # Gradients for gamma and beta
         grad_beta = grad_output.sum(dim=(0, 1))
         grad_gamma = (grad_output * x_normalized.view(batch_size, seq_len, hidden_size)).sum(dim=(0, 1))
 
-        # Gradient wrt input x (simplified)
-        grad_x = (grad_output * gamma).view(batch_size, seq_len, groups, channels_per_group) * rstd
-        grad_x = grad_x.view(batch_size, seq_len, hidden_size)
+        # Complete Group Normalization backward pass
+        N = channels_per_group  # Number of elements per group
+        
+        # Gradient w.r.t. normalized input
+        grad_x_normalized = (grad_output * gamma).view(batch_size, seq_len, groups, channels_per_group)
+        
+        # Gradient w.r.t. input x through group normalization
+        sum_grad_x_norm = torch.sum(grad_x_normalized, dim=-1, keepdim=True)
+        sum_grad_x_norm_centered = torch.sum(grad_x_normalized * (x_reshaped - mean), dim=-1, keepdim=True)
+        
+        grad_x_reshaped = (1.0 / N) * rstd * (
+            N * grad_x_normalized -
+            sum_grad_x_norm -
+            (x_reshaped - mean) * rstd * rstd * sum_grad_x_norm_centered
+        )
+        
+        grad_x = grad_x_reshaped.view(batch_size, seq_len, hidden_size)
         return grad_x, grad_gamma, grad_beta
 
 
@@ -40,17 +70,11 @@ def get_inputs():
     Generate random input tensors for testing with large model shapes.
     """
     batch_size, seq_len, hidden_size = 32, 1024, 4096
-    num_groups = 32
     x = torch.randn(batch_size, seq_len, hidden_size, dtype=torch.float32)
     gamma = torch.randn(hidden_size, dtype=torch.float32)
     beta = torch.randn(hidden_size, dtype=torch.float32)
     grad_output = torch.randn(batch_size, seq_len, hidden_size, dtype=torch.float32)
-
-    x_reshaped = x.view(batch_size, seq_len, num_groups, hidden_size // num_groups)
-    mean = x_reshaped.mean(dim=-1, keepdim=True)
-    var = x_reshaped.var(dim=-1, keepdim=True, unbiased=False)
-    rstd = 1.0 / torch.sqrt(var + 1e-6)
-    return [grad_output, x, gamma, beta, mean, rstd]
+    return [grad_output, x, gamma, beta]
 
 
 def get_init_inputs():

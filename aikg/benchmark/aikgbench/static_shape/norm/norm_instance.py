@@ -2,18 +2,27 @@ import torch
 import torch.nn as nn
 
 class Model(nn.Module):
-    def __init__(self):
+    """
+    Model that performs Instance Normalization operation.
+    Instance normalization normalizes across spatial dimensions (H, W) 
+    for each sample and each channel independently.
+    """
+    def __init__(self, epsilon=1e-5):
         super(Model, self).__init__()
+        self.epsilon = epsilon
 
     def forward(self, input_tensor):
-        # InstanceNorm operation
-        # This operation is commonly used in neural networks for:
-        # - Normalizing activations across spatial dimensions
-        # - Used in style transfer and image generation models
-        # - Providing instance-specific normalization
+        """
+        Perform Instance Normalization operation.
         
+        Args:
+            input_tensor: Input tensor of shape (batch_size, channels, height, width)
+            
+        Returns:
+            Instance normalized output tensor
+        """
         # Apply instance normalization
-        result = torch.nn.functional.instance_norm(input_tensor)
+        result = torch.nn.functional.instance_norm(input_tensor, eps=self.epsilon)
         
         return result
 
@@ -27,5 +36,8 @@ def get_inputs():
 
 
 def get_init_inputs():
-    # No parameters required
-    return []
+    """
+    Return initialization parameters for the model.
+    """
+    epsilon = 1e-5
+    return [epsilon]
