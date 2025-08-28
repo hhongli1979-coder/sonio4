@@ -265,7 +265,7 @@ class Coder(AgentBase):
                 to_update_api_details = {
                     "agent_name": "api",
                     "hash": task_info.get("task_id", "Api") + "@" + str(self.api_step_count),
-                    "task_id": task_info.get("task_id", ""),
+                    "task_id": "",
                     "step": self.api_step_count,
                 }
                 self.context.update(to_update_api_details)
