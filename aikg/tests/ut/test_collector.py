@@ -151,17 +151,19 @@ async def test_filename_generation():
     """测试文件名生成"""
     collector = await get_collector()
 
-    # 格式测试
-    name = collector._generate_filename("a/b", "c\\d", {"x": "y"})
-    assert name.startswith("a_b_c_d_")
+    # 格式测试: {sequence_id}_{agent_name}_{hash}_{_session_id}.json
+    current_counter = collector._counter
+    name = collector._generate_filename("a/b", "c\\d")
+    assert "_a_b_c_d_" in name  # 检查格式包含预期的agent_name和hash
     assert name.endswith(".json")
     assert "/" not in name and "\\" not in name
+    assert name.startswith(f"{current_counter}_")  # 检查以当前counter开头
+    assert "session_" in name  # 检查包含session_id
 
-    # 唯一性测试
-    name1 = collector._generate_filename("agent", "hash", {})
-    time.sleep(0.01)
-    name2 = collector._generate_filename("agent", "hash", {})
-    assert name1 != name2
+    # 唯一性测试 - 每次调用counter会递增，所以文件名应该不同
+    name1 = collector._generate_filename("agent", "hash")
+    name2 = collector._generate_filename("agent", "hash")
+    assert name1 != name2  # 因为counter递增，所以文件名不同
 
 
 @pytest.mark.level0
