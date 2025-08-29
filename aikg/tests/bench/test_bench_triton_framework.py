@@ -3,10 +3,7 @@ import pytest
 from ai_kernel_generator.core.task import Task
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
-from ..utils import (
-    get_kernelbench_op_name, get_kernelbench_task_desc, add_op_prefix,
-    generate_beautiful_test_report
-)
+from ..utils import generate_beautiful_test_report
 from ai_kernel_generator.config.config_validator import load_config
 from ai_kernel_generator.utils.environment_check import check_env_for_task
 
@@ -20,7 +17,7 @@ def get_task_desc():
 
 async def test_bench_triton_framework_cuda():
     """测试triton作为framework的支持"""
-    framework = "triton"  # 使用triton作为framework
+    framework = "inductor_triton"  # 使用inductor_triton作为framework
     dsl = "triton"        # 生成triton代码
     backend = "cuda"
     arch = "a100"
@@ -53,7 +50,7 @@ async def test_bench_triton_framework_cuda():
         results, config, framework, dsl, backend, arch
     )
 
-    print(f"\n🎯 Triton Framework 测试结果:")
+    print(f"\n🎯 Inductor Triton Framework 测试结果:")
     print(f"   Framework: {framework}")
     print(f"   DSL: {dsl}")
     print(f"   Backend: {backend}")

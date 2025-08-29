@@ -23,20 +23,20 @@ device_id = os.getenv("DEVICE_ID", 1)
 
 
 @pytest.mark.level0
-@pytest.mark.triton_framework
+@pytest.mark.inductor_triton_framework
 @pytest.mark.triton
 @pytest.mark.ascend
 @pytest.mark.ascend910b4
 @pytest.mark.parametrize("op_name", ["relu"])
-def test_triton_framework_verifier_ascend910b4(op_name):
-    """测试triton framework在ascend910b4上的验证功能"""
-    framework = "triton"  # 使用triton作为framework
+def test_inductor_triton_framework_verifier_ascend910b4(op_name):
+    """测试inductor_triton framework在ascend910b4上的验证功能"""
+    framework = "inductor_triton"  # 使用inductor_triton作为framework
     dsl = "triton"        # 生成triton代码
     backend = "ascend"
     arch = "ascend910b4"
     config = load_config(dsl)  # unused
     
-    # 读取triton framework实现代码（基准实现）
+    # 读取inductor_triton framework实现代码（基准实现）
     framework_code_file = "./triton_task.py"
     with open(framework_code_file, "r", encoding="utf-8") as f:
         framework_code_str = textwrap.dedent(f.read())
@@ -107,20 +107,20 @@ def relu_triton_triton(*inputs):
 
 
 @pytest.mark.level0  
-@pytest.mark.triton_framework
+@pytest.mark.inductor_triton_framework
 @pytest.mark.triton
 @pytest.mark.cuda
 @pytest.mark.a100
 @pytest.mark.parametrize("op_name", ["relu"])
-def test_triton_framework_verifier_a100(op_name):
-    """测试triton framework在a100上的验证功能"""
-    framework = "triton"  # 使用triton作为framework
+def test_inductor_triton_framework_verifier_a100(op_name):
+    """测试inductor_triton framework在a100上的验证功能"""
+    framework = "inductor_triton"  # 使用inductor_triton作为framework
     dsl = "triton"        # 生成triton代码
     backend = "cuda"
     arch = "a100"
     config = load_config(dsl)  # unused
     
-    # 读取triton framework实现代码（基准实现）
+    # 读取inductor_triton framework实现代码（基准实现）
     framework_code_file = "./triton_task.py"
     with open(framework_code_file, "r", encoding="utf-8") as f:
         framework_code_str = textwrap.dedent(f.read())
@@ -191,21 +191,21 @@ def relu_triton_triton(*inputs):
 
 
 @pytest.mark.level0
-@pytest.mark.triton_framework
+@pytest.mark.inductor_triton_framework
 @pytest.mark.triton
 @pytest.mark.ascend
 @pytest.mark.ascend910b4
 @pytest.mark.profiling
 @pytest.mark.parametrize("op_name", ["relu"])
-def test_triton_framework_profiling_ascend910b4(op_name):
-    """测试triton framework在ascend910b4上的性能分析功能"""
-    framework = "triton"  # 使用triton作为framework
+def test_inductor_triton_framework_profiling_ascend910b4(op_name):
+    """测试inductor_triton framework在ascend910b4上的性能分析功能"""
+    framework = "inductor_triton"  # 使用inductor_triton作为framework
     dsl = "triton"        # 生成triton代码
     backend = "ascend"
     arch = "ascend910b4"
     config = load_config(dsl)  # unused
     
-    # 读取triton framework实现代码（基准实现）
+    # 读取inductor_triton framework实现代码（基准实现）
     framework_code_file = "./triton_task.py"
     with open(framework_code_file, "r", encoding="utf-8") as f:
         framework_code_str = textwrap.dedent(f.read())
@@ -283,30 +283,30 @@ def relu_triton_triton(*inputs):
     gen_time, base_time, speedup = verifier.run_profile(
         current_step=0, device_id=device_id, profile_settings=profile_settings)
 
-    print(f"Triton framework baseline performance: {base_time:.2f} us")
+    print(f"Inductor Triton framework baseline performance: {base_time:.2f} us")
     print(f"Generated triton kernel performance: {gen_time:.2f} us")
     print(f"Speedup: {speedup:.2f}x")
     
-    # triton framework的性能比较是triton vs triton，期望接近1.0x
+    # inductor_triton framework的性能比较是triton vs triton，期望接近1.0x
     assert speedup > 0.5, f"性能差异过大: {speedup}x"
 
 
 @pytest.mark.level0
-@pytest.mark.triton_framework  
+@pytest.mark.inductor_triton_framework  
 @pytest.mark.triton
 @pytest.mark.cuda
 @pytest.mark.a100
 @pytest.mark.profiling
 @pytest.mark.parametrize("op_name", ["relu"])
-def test_triton_framework_profiling_a100(op_name):
-    """测试triton framework在a100上的性能分析功能"""
-    framework = "triton"  # 使用triton作为framework
+def test_inductor_triton_framework_profiling_a100(op_name):
+    """测试inductor_triton framework在a100上的性能分析功能"""
+    framework = "inductor_triton"  # 使用inductor_triton作为framework
     dsl = "triton"        # 生成triton代码
     backend = "cuda"
     arch = "a100"
     config = load_config(dsl)  # unused
     
-    # 读取triton framework实现代码（基准实现）
+    # 读取inductor_triton framework实现代码（基准实现）
     framework_code_file = "./triton_task.py"
     with open(framework_code_file, "r", encoding="utf-8") as f:
         framework_code_str = textwrap.dedent(f.read())

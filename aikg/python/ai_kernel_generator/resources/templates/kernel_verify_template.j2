@@ -28,11 +28,11 @@ MS_TO_NP_DTYPE_MAP = {
     ms.uint64: np.uint64,
     ms.bool_: np.bool_,
 }
-{% elif framework == "triton" %}
+{% elif framework == "inductor_triton" %}
 import torch
 import triton
 import triton.language as tl
-from {{ op_name }}_triton import Model as FrameworkModel, get_inputs, get_init_inputs
+from {{ op_name }}_inductor_triton import Model as FrameworkModel, get_inputs, get_init_inputs
 TensorType = torch.Tensor
 {% endif %}
 
@@ -56,16 +56,16 @@ def load_tensor(bin_path: str, expect_tensor: TensorType) -> TensorType:
         data = f.read()
         uint8_tensor = torch.frombuffer(data, dtype=torch.uint8)
         return uint8_tensor.view(expect_tensor.dtype).reshape(expect_tensor.shape)
-{% elif framework == "triton" %}
+{% elif framework == "inductor_triton" %}
 def save_tensor(tensor: TensorType, bin_path: str):
-    """将PyTorch张量（triton framework使用）保存为二进制文件"""
+    """将PyTorch张量（inductor_triton framework使用）保存为二进制文件"""
     tensor_contiguous = tensor.contiguous().cpu()
     uint8_view = tensor_contiguous.view(torch.uint8)
     with open(bin_path, 'wb') as f:
         f.write(uint8_view.numpy().tobytes())
 
 def load_tensor(bin_path: str, expect_tensor: TensorType) -> TensorType:
-    """从二进制文件加载PyTorch张量（triton framework使用）"""
+    """从二进制文件加载PyTorch张量（inductor_triton framework使用）"""
     with open(bin_path, 'rb') as f:
         data = f.read()
         uint8_tensor = torch.frombuffer(data, dtype=torch.uint8)
@@ -187,7 +187,7 @@ def get_limit(data_type):
         return 0.01
     else:
         return 0.004
-{% elif framework == "triton" %}
+{% elif framework == "inductor_triton" %}
 def get_limit(data_type):
     import torch
     if data_type == torch.float32:
@@ -276,9 +276,9 @@ def verify_implementations():
         device = torch.device("cpu")
     else:
         raise ValueError(f"不支持的后端: {backend}")
-    {% elif framework == "triton" %}
+    {% elif framework == "inductor_triton" %}
     torch.manual_seed(0)
-    # Triton框架设备设置（使用PyTorch张量进行内存管理）
+    # Inductor Triton框架设备设置（使用PyTorch张量进行内存管理）
     if backend == "cuda":
         os.environ['CUDA_VISIBLE_DEVICES'] = str({{ device_id }})
         device = torch.device("cuda")
@@ -347,8 +347,8 @@ def verify_implementations():
             except (AttributeError, TypeError):
                 return x
     inputs = [process_input(x) for x in inputs]
-    {% elif framework == "triton" %}
-    # Triton框架模型处理（基于triton内核）
+    {% elif framework == "inductor_triton" %}
+    # Inductor Triton框架模型处理（基于triton内核）
     # 处理输入数据
     inputs = get_inputs()
     def process_input(x):
@@ -405,7 +405,7 @@ def verify_implementations():
         impl_out_flatten = impl_out.flatten()
         if isinstance(impl_out_flatten, torch.Tensor):
             impl_out_flatten = impl_out_flatten.detach().cpu().numpy()
-        {% elif framework == "triton" %}
+        {% elif framework == "inductor_triton" %}
         framework_out_flatten = fw_out.flatten().detach().cpu().numpy()
         impl_out_flatten = impl_out.flatten()
         if isinstance(impl_out_flatten, torch.Tensor):

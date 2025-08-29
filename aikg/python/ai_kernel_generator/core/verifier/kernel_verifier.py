@@ -34,7 +34,7 @@ PROFILE_GENERATION_TEMPLATE_PATH = os.path.join(
     get_project_root(), "resources", "templates", "prof_generation_template.j2")
 
 # 类型定义
-FrameworkType = Literal["torch", "mindspore", "numpy"]
+FrameworkType = Literal["torch", "mindspore", "numpy", "inductor_triton"]
 ImplType = Literal["triton", "triton-russia", "swft"]
 BackendType = Literal["cuda", "ascend"]
 ArchType = Literal["a100", "v100", "ascend910b4", "ascend310p3"]
@@ -122,6 +122,12 @@ class KernelVerifier:
             elif self.framework == "numpy":
                 import_lines = [
                     "import numpy as np",
+                    "import triton",
+                    "import triton.language as tl"
+                ]
+            elif self.framework == "inductor_triton":
+                import_lines = [
+                    "import torch",
                     "import triton",
                     "import triton.language as tl"
                 ]

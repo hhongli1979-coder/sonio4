@@ -73,7 +73,7 @@ VALID_CONFIGS = {
             "ascend310p3": ["swft"]
         },
     },
-    "triton": {
+    "inductor_triton": {
         "cuda": {
             "a100": ["triton"],
         },
