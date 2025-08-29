@@ -72,6 +72,14 @@ VALID_CONFIGS = {
         "ascend": {
             "ascend310p3": ["swft"]
         },
+    },
+    "triton": {
+        "cuda": {
+            "a100": ["triton"],
+        },
+        "ascend": {
+            "ascend910b4": ["triton", "triton-russia"],
+        },
     }
 }
 
