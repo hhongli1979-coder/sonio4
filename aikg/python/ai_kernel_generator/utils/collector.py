@@ -85,7 +85,7 @@ class Collector:
 
     def _generate_filename(self, agent_name: str, hash_value: str, sequence_id: Optional[int] = None) -> str:
         """
-        生成文件名，格式为 {sequence_id}_{agent_name}_{hash}_{_session_id}.json
+        生成文件名，格式为 {_session_id}_{sequence_id}_{agent_name}_{hash}.json
 
         Args:
             agent_name: 代理名称
@@ -104,7 +104,7 @@ class Collector:
             sequence_id = self._counter
             self._counter += 1
 
-        return f"{sequence_id}_{safe_agent_name}_{safe_hash}_{safe_session_id}.json"
+        return f"{safe_session_id}_{sequence_id}_{safe_agent_name}_{safe_hash}.json"
 
     def _save_json_file(self, data: dict, filename: str) -> bool:
         """
