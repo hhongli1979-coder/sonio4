@@ -1,6 +1,7 @@
 import torch
 import triton
 import triton.language as tl
+import torch.nn as nn
 
 @triton.jit
 def relu_kernel(
@@ -17,12 +18,12 @@ def relu_kernel(
     output = tl.where(x > 0, x, 0.0)
     tl.store(output_ptr + offsets, output, mask=mask)
 
-class Model:
+class Model(nn.Module):
     """
     Triton model that performs a ReLU activation using custom triton kernel.
     """
     def __init__(self):
-        pass
+        super(Model, self).__init__()
     
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """

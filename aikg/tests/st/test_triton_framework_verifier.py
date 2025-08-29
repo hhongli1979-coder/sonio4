@@ -69,7 +69,7 @@ def relu_triton_triton(
     # 存储结果
     tl.store(output_ptr + offsets, output, mask=mask)
 
-def relu_triton_triton(*inputs):
+def relu_triton_inductor_triton(*inputs):
     """
     Generated triton function wrapper
     """
@@ -153,7 +153,7 @@ def relu_triton_triton(
     # 存储结果
     tl.store(output_ptr + offsets, output, mask=mask)
 
-def relu_triton_triton(*inputs):
+def relu_triton_inductor_triton(*inputs):
     """
     Generated triton function wrapper for CUDA
     """
@@ -237,7 +237,7 @@ def relu_triton_triton(
     # 向量化存储
     tl.store(output_ptr + offsets, output, mask=mask)
 
-def relu_triton_triton(*inputs):
+def relu_triton_inductor_triton(*inputs):
     """
     Optimized triton function wrapper
     """
@@ -337,7 +337,7 @@ def relu_triton_triton(
     output = tl.where(x > 0, x, 0.0)
     tl.store(output_ptr + offsets, output, mask=mask)
 
-def relu_triton_triton(*inputs):
+def relu_triton_inductor_triton(*inputs):
     """
     Optimized triton function wrapper for CUDA
     """
