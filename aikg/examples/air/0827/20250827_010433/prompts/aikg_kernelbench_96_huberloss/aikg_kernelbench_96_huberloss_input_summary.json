@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_96_huberloss",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, predictions, targets) -> np.ndarray:\n        beta = 1.0\n        diff = predictions - targets\n        abs_diff = np.abs(diff)\n        loss = np.where(abs_diff < beta, 0.5 * (diff ** 2) / beta, abs_diff - 0.5 * beta)\n        return np.mean(loss)\n\n\nbatch_size = 1\ninput_shape = (4096, )\ndim = 1\n\n\ndef get_inputs():\n    return [np.random.rand(batch_size, *input_shape).astype(np.float16), np.random.rand(batch_size, *input_shape).astype(np.float16)]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 35523,
+  "api_docs_length": 4465,
+  "dsl_examples_count": 11,
+  "generated_at": "2025-08-27T01:14:54.517819"
+}

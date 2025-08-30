@@ -1,0 +1,40 @@
+{
+  "summary": {
+    "total_errors": 1,
+    "error_stages": {
+      "AIR_TO_CPP": 1
+    },
+    "error_types": {
+      "AirToCppError": 1
+    },
+    "error_locations": {
+      "pyair/compile.py": 1
+    }
+  },
+  "grouped_errors": {
+    "Air到C++编译错误": {
+      "stage_code": "AIR_TO_CPP",
+      "count": 1,
+      "tasks": [
+        "aikg_kernelbench_41_max_pooling_1d"
+      ],
+      "common_patterns": [
+        "常见关键词: Invalid, empty, output"
+      ]
+    }
+  },
+  "detailed_errors": [
+    {
+      "task_name": "aikg_kernelbench_41_max_pooling_1d",
+      "error_type": "AirToCppError",
+      "stage": "AIR_TO_CPP",
+      "message": "Invalid or empty C++ output from air-tool",
+      "location": "pyair/compile.py:405",
+      "details": {
+        "stderr_snippet": "/home/zwx/air-dev/air_compile_runs/air_compile_20250827_011052_444715/kernel.air:20.31-35: syntax error, unexpected index, expecting identifier",
+        "error_line": 210
+      },
+      "timestamp": "2025-08-27T01:22:26.761125"
+    }
+  ]
+}

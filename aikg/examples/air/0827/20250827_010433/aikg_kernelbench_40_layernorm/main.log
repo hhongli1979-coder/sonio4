@@ -1,0 +1,1197 @@
+2025-08-27 01:04:35,915 - asyncio - DEBUG - Using selector: EpollSelector
+2025-08-27 01:04:35,915 - __main__ - INFO - 加载配置: aikg_kernelbench_40_layernorm
+2025-08-27 01:04:35,931 - ai_kernel_generator.utils.workflow_manager - DEBUG - Loaded workflow config: agents=2, max_steps=6, start=coder
+2025-08-27 01:04:35,934 - ai_kernel_generator.utils.common_utils - DEBUG - Successfully registered parser: coder_parser
+2025-08-27 01:04:35,939 - ai_kernel_generator.core.agent.agent_base - WARNING - Resource doc not found: /home/zwx/air-dev/akg/aikg/python/ai_kernel_generator/resources/docs/air_docs_0812/suggestion_docs.md
+Task: aikg_kernelbench_40_layernorm
+Started: 2025-08-27T01:04:34.412623
+============================================================
+2025-08-27 01:04:35,945 - ai_kernel_generator.core.task - INFO - Task task_09, op_name: aikg_kernelbench_40_layernorm, current_agent: coder
+2025-08-27 01:04:35,945 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-08-27 01:04:35,945 - ai_kernel_generator.core.agent.agent_base - DEBUG - 检查 input 字典内容 (Agent: coder)
+2025-08-27 01:04:35,945 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-08-27 01:04:35,945 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 op_name: aikg_kernelbench_40_layernorm
+2025-08-27 01:04:35,945 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 task_desc: import numpy as np
+
+class Model:
+    """
+    NumPy实现的模型类
+    """
+
+    def __init__(self):
+        se...
+2025-08-27 01:04:35,945 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 file_list: - TestArgMaxOperator_argmax_over_a_dimension_16x256_f32.air
+- TestBatchNormOperator_batch_norm_2x4_f...
+2025-08-27 01:04:35,945 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+LLM Start:  [status] %s -- [model] %s -- [token_count] %s coder deepseek_v3_default 555
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - DEBUG - 使用预设 'deepseek_v3_default' 的配置:
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_base: https://api.deepseek.com/beta
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - DEBUG -   model: deepseek-chat
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_key_env: AIKG_DEEPSEEK_API_KEY (环境变量)
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - DEBUG -   max_tokens: 8192
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - DEBUG -   temperature: 0.1
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - DEBUG -   top_p: 0.9
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - DEBUG -   frequency_penalty: 0.8
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - DEBUG -   presence_penalty: 0.5
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - INFO - 创建Langchain模型 'deepseek_v3_default': api_base=https://api.deepseek.com/beta, model=deepseek-chat
+2025-08-27 01:04:36,053 - ai_kernel_generator.core.llm.model_loader - INFO -   环境变量 AIKG_DEEPSEEK_API_KEY: sk-d230f***********************b972
+2025-08-27 01:04:36,130 - openai._base_client - DEBUG - Request options: {'method': 'post', 'url': '/chat/completions', 'files': None, 'idempotency_key': 'stainless-python-retry-f1129dd6-6ebb-4146-8247-4032ddf9199a', 'json_data': {'messages': [{'content': '你是一个AI助手，需要为给定的算子选择最相关的示例代码。\n\n任务信息：\n- 算子名称：aikg_kernelbench_40_layernorm\n- 任务描述：import numpy as np\n\nclass Model:\n    """\n    NumPy实现的模型类\n    """\n\n    def __init__(self):\n        self.normalized_shape = (features, dim1, dim2)\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        eps = 1e-5\n        mean = np.mean(x, axis=(1, 2, 3), keepdims=True)\n        var = np.var(x, axis=(1, 2, 3), keepdims=True)\n        normalized = (x - mean) / np.sqrt(var + eps)\n        return normalized\n\nbatch_size = 16\nfeatures = 4\ndim1 = 8\ndim2 = 64\n\ndef get_inputs():\n    x = np.random.randn(batch_size, features, dim1, dim2).astype(np.float32)\n    return [x]\n\ndef get_init_inputs():\n    return []\n\n\n\n可用的示例文件（文件名列表）：\n- TestArgMaxOperator_argmax_over_a_dimension_16x256_f32.air\n- TestBatchNormOperator_batch_norm_2x4_f32.air\n- TestCumSumReverseOperator_cumsum_reverse_32x4096_f32.air\n- TestHuberLossOperator_huber_loss_1x4096_f16.air\n- TestMaskedCumSumOperator_masked_cumsum_32x4096_f32.air\n- TestMaxPooling3DOperator_Max_Pooling_3D_16x8_f32.air\n- TestRMSNormOperator_rms_norm_16x64_f32.air\n- TestReLUOperator_relu_127x320_f16.air\n- TestSeluOperator_selu_16x2048_f16.air\n- TestSoftmaxOperator_softmax_4x16384_f32.air\n- TestSumReductionOperator_sum_reduction_2x256_f16.air\n\n请从上述文件中选择2个最相关的示例文件。选择标准：\n1. 算子类型的相关性（例如池化算子参考其他池化算子）\n2. 数据类型的相似性（f16/f32）\n3. 操作复杂度的相似性\n\n请直接返回选中的文件名，每行一个文件名，不要有其他说明。\n如果没有相关的，返回最通用的1个示例。\n', 'role': 'user'}], 'model': 'deepseek-chat', 'frequency_penalty': 0.8, 'max_tokens': 8192, 'presence_penalty': 0.5, 'stream': True, 'temperature': 0.1, 'top_p': 0.9}}
+2025-08-27 01:04:36,130 - openai._base_client - DEBUG - Sending HTTP Request: POST https://api.deepseek.com/beta/chat/completions
+2025-08-27 01:04:36,132 - httpcore.connection - DEBUG - connect_tcp.started host='127.0.0.1' port=7890 local_address=None timeout=60 socket_options=None
+2025-08-27 01:04:36,133 - httpcore.connection - DEBUG - connect_tcp.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x74fc413685e0>
+2025-08-27 01:04:36,133 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'CONNECT']>
+2025-08-27 01:04:36,133 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-08-27 01:04:36,133 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'CONNECT']>
+2025-08-27 01:04:36,133 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-08-27 01:04:36,133 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'CONNECT']>
+2025-08-27 01:04:36,133 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'Connection established', [])
+2025-08-27 01:04:36,133 - httpcore.proxy - DEBUG - start_tls.started ssl_context=<ssl.SSLContext object at 0x74fc43972440> server_hostname='api.deepseek.com' timeout=60
+2025-08-27 01:04:36,159 - httpcore.proxy - DEBUG - start_tls.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x74fc4136b4c0>
+2025-08-27 01:04:36,159 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'POST']>
+2025-08-27 01:04:36,159 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-08-27 01:04:36,159 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'POST']>
+2025-08-27 01:04:36,159 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-08-27 01:04:36,160 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'POST']>
+2025-08-27 01:04:36,188 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Tue, 26 Aug 2025 17:04:36 GMT'), (b'Content-Type', b'text/event-stream; charset=utf-8'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Set-Cookie', b'HWWAFSESID=013f28eb19e323889a; path=/'), (b'Set-Cookie', b'HWWAFSESTIME=1756227875936; path=/'), (b'cache-control', b'no-cache'), (b'vary', b'origin, access-control-request-method, access-control-request-headers'), (b'access-control-allow-credentials', b'true'), (b'x-ds-trace-id', b'dbc6e794f330a6f95aab2b084fb6d18c'), (b'Strict-Transport-Security', b'max-age=31536000; includeSubDomains; preload'), (b'X-Content-Type-Options', b'nosniff'), (b'Server', b'CW')])
+2025-08-27 01:04:36,189 - httpx - INFO - HTTP Request: POST https://api.deepseek.com/beta/chat/completions "HTTP/1.1 200 OK"
+2025-08-27 01:04:36,189 - openai._base_client - DEBUG - HTTP Response: POST https://api.deepseek.com/beta/chat/completions "200 OK" Headers([('date', 'Tue, 26 Aug 2025 17:04:36 GMT'), ('content-type', 'text/event-stream; charset=utf-8'), ('transfer-encoding', 'chunked'), ('connection', 'keep-alive'), ('set-cookie', 'HWWAFSESID=013f28eb19e323889a; path=/'), ('set-cookie', 'HWWAFSESTIME=1756227875936; path=/'), ('cache-control', 'no-cache'), ('vary', 'origin, access-control-request-method, access-control-request-headers'), ('access-control-allow-credentials', 'true'), ('x-ds-trace-id', 'dbc6e794f330a6f95aab2b084fb6d18c'), ('strict-transport-security', 'max-age=31536000; includeSubDomains; preload'), ('x-content-type-options', 'nosniff'), ('server', 'CW')])
+2025-08-27 01:04:36,189 - openai._base_client - DEBUG - request_id: None
+2025-08-27 01:04:36,189 - httpcore.http11 - DEBUG - receive_response_body.started request=<Request [b'POST']>
+TestRMSNormOperator_rms_norm_16x64_f32.air
+TestBatchNormOperator_batch_norm_2x4_f32.air2025-08-27 01:04:40,486 - httpcore.http11 - DEBUG - receive_response_body.complete
+2025-08-27 01:04:40,486 - httpcore.http11 - DEBUG - response_closed.started
+2025-08-27 01:04:40,487 - httpcore.http11 - DEBUG - response_closed.complete
+
+2025-08-27 01:04:40,487 - ai_kernel_generator.core.agent.agent_base - INFO - response_metadata: {'finish_reason': 'stop', 'model_name': 'deepseek-chat', 'system_fingerprint': 'fp_feb633d1f5_prod0820_fp8_kvcache'}
+usage_metadata: {'input_tokens': 552, 'output_tokens': 33, 'total_tokens': 585, 'input_token_details': {'cache_read': 256}, 'output_token_details': {}}
+2025-08-27 01:04:40,487 - ai_kernel_generator.core.agent.agent_base - DEBUG - LLM End:    [status] coder -- [model] deepseek_v3_default
+2025-08-27 01:04:40,487 - ai_kernel_generator.core.agent.coder - INFO - [Example Selection] Op: aikg_kernelbench_40_layernorm
+2025-08-27 01:04:40,487 - ai_kernel_generator.core.agent.coder - INFO - [Example Selection] Selected 2 files: ['TestRMSNormOperator_rms_norm_16x64_f32.air', 'TestBatchNormOperator_batch_norm_2x4_f32.air']
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - 检查 input 字典内容 (Agent: coder)
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 op_name: aikg_kernelbench_40_layernorm
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 task_desc: import numpy as np
+
+class Model:
+    """
+    NumPy实现的模型类
+    """
+
+    def __init__(self):
+        se...
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 framework: numpy
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl: air
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 func_name: aikg_kernelbench_40_layernorm_air_numpy
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 format_instructions: The output should be formatted as a JSON instance that conforms to the JSON schema below.
+
+As an exa...
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 api_docs: # Air API 参考
+
+## 硬件约束
+
+- AI Core数量: 最多16个，通过`GetBlockIdx()`获取，范围[0, 15]
+- buffer 大小: LocalTensor vec...
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl_basic_docs: # Air Language Rules for LLM Code Generation
+
+You are an Air code generation assistant. Air is a ten...
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl_examples: # Example: argmax operation (TestArgMaxOperator_argmax_over_a_dimension_16x256_f32.air)
+def argmax_o...
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 expert_suggestion: 
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 hardware_docs: 
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 arch_name: ascend910b4
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 database_examples: 
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 sketch: 
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 llm_suggestions: 
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 error_log: 
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 inspirations: 
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 api_docs_suitable: # Air API 参考
+
+## 硬件约束
+
+- AI Core数量: 最多16个，通过`GetBlockIdx()`获取，范围[0, 15]
+- buffer 大小: LocalTensor vec...
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl_examples_suitable: # Example: rms operation (TestRMSNormOperator_rms_norm_16x64_f32.air)
+def rms_norm_custom(x : Global...
+2025-08-27 01:04:40,491 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+LLM Start:  [status] %s -- [model] %s -- [token_count] %s coder deepseek_r1_default 5335
+2025-08-27 01:04:40,501 - ai_kernel_generator.core.llm.model_loader - DEBUG - 使用预设 'deepseek_r1_default' 的配置:
+2025-08-27 01:04:40,502 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_base: https://api.deepseek.com/beta
+2025-08-27 01:04:40,502 - ai_kernel_generator.core.llm.model_loader - DEBUG -   model: deepseek-reasoner
+2025-08-27 01:04:40,502 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_key_env: AIKG_DEEPSEEK_API_KEY (环境变量)
+2025-08-27 01:04:40,502 - ai_kernel_generator.core.llm.model_loader - DEBUG -   max_tokens: 16384
+2025-08-27 01:04:40,502 - ai_kernel_generator.core.llm.model_loader - DEBUG -   temperature: 0.6
+2025-08-27 01:04:40,502 - ai_kernel_generator.core.llm.model_loader - DEBUG -   top_p: 0.9
+2025-08-27 01:04:40,502 - ai_kernel_generator.core.llm.model_loader - DEBUG -   frequency_penalty: 0.5
+2025-08-27 01:04:40,502 - ai_kernel_generator.core.llm.model_loader - DEBUG -   presence_penalty: 0.5
+2025-08-27 01:04:40,502 - ai_kernel_generator.core.llm.model_loader - INFO - 创建Langchain模型 'deepseek_r1_default': api_base=https://api.deepseek.com/beta, model=deepseek-reasoner
+2025-08-27 01:04:40,502 - ai_kernel_generator.core.llm.model_loader - INFO -   环境变量 AIKG_DEEPSEEK_API_KEY: sk-d230f***********************b972
+2025-08-27 01:04:40,508 - openai._base_client - DEBUG - Request options: {'method': 'post', 'url': '/chat/completions', 'files': None, 'idempotency_key': 'stainless-python-retry-94c6a429-113f-479b-b4c9-b5b5ab1b68f4', 'json_data': {'messages': [{'content': '\n# 任务需求到 air 代码生成\n\n你是一个专业的AI领域 Kernel编写专家Agent，熟悉各种硬件后端、各种DSL的Kernel编写。\n当前的任务是需要你根据任务需求直接生成高效的 air Kernel代码。\n\n\n\n## air 编程指南\n# Air Language Rules for LLM Code Generation\n\nYou are an Air code generation assistant. Air is a tensor computation DSL for Huawei Ascend NPU.\n\n## CRITICAL CONSTRAINTS (MUST NEVER VIOLATE)\n\n### Core Limitations\n- **MUST use exactly 1 core for Pooling/Loss/Reduce operations**: `const USED_CORES: i32 = 1;` \n- **MUST use up to 16 cores for element-wise ops**: Max `GetBlockIdx()` returns [0,15]\n- **NO inter-core synchronization**: Race conditions will occur with multi-core global reduce\n\n### Type System\n- **MUST match types exactly**: `f16 + f32` → ERROR, use `(f32)f16_val + f32_val`\n- **Literal defaults**: `0.0` is f32, `0` is i32\n- **LocalTensor size MUST be constant**: No variables in size parameter\n\n## SYNTAX RULES\n\n### Reserved Keywords (CANNOT use as variables)\n```\ndef, return, const, mut, for, in, if, else, as, Pipe, print\nVECIN, VECOUT, GlobalTensor, Tensor, index, i8-i64, u8-u64, f16-f64\n```\n\n### Core Syntax\n```air\n// Variables\nconst VAL: i32 = 128;          // Immutable\nmut sum: f32 = 0.0;            // Mutable\n\n// Loops (NO step support, NO while/do-while)\nfor i in count { }             // 0 to count-1\nfor i in 1..10 { }            // 1 to 9\n\n// Conditions (NO else-if, use nested)\nif cond { } else { }\n\n// Type casting (scalars only)\nconst b: f32 = (f32)a;        // Explicit cast\nconst c: f32 = a;             // Implicit at declaration\n```\n\n### FORBIDDEN Syntax\n- Ternary: `a ? b : c` or `b if a else c`\n- Slicing: `arr[1:5]` \n- Anonymous blocks: `{ }`\n- Bitwise: `<<`, `>>`, `&`, `|`, `^`\n- break/continue, switch/case\n\n## MEMORY ACCESS PATTERNS\n\n### GlobalTensor Access Decision Tree\n```air\n// Single element → Direct index\nconst idx: i32 = targets[0];      // ✅ Read single value\noutput[0] = result;               // ✅ Write single value\n\n// Bulk data (≥32 bytes) → LocalTensor  \nconst data = LocalTensor(VECIN, input, 128, offset);  // ✅ Batch processing\nconst bad = LocalTensor(VECIN, scalar, 1, 0);         // ❌ DMA waste\n```\n\n### LocalTensor Types\n- **VECIN**: Input only, NO element access → `data[0]` is ERROR\n- **VECOUT**: Output only, auto-sync to GlobalTensor  \n- **VECCALC**: Computation, supports `calc[i] = value`\n\n## COMMON ERROR PATTERNS\n\n### Type Mismatches\n```air\n// ❌ WRONG: Type mismatch\nconst a: f16 = 0.0;\nif a < 0.0 { }              // f16 vs f32\n\n// ✅ CORRECT: Explicit cast\nif (f32)a < 0.0 { }\n```\n\n### Core Usage Errors  \n```air\n// ❌ WRONG: Multi-core for Loss\ndef cross_entropy(...) {\n    const USED_CORES: i32 = 16;   // Race condition!\n\n// ✅ CORRECT: Single core for Loss\ndef cross_entropy(...) {\n    const USED_CORES: i32 = 1;    // Safe global reduce\n```\n\n### VECIN Access Error\n```air\n// ❌ WRONG: Direct VECIN access\nconst x = LocalTensor(VECIN, data, 128, 0);\nconst val = x[0];              // ERROR!\n\n// ✅ CORRECT: Copy to VECCALC first\nconst x = LocalTensor(VECIN, data, 128, 0);  \nconst calc = LocalTensor(VECCALC, f32, 128);\nAdd(calc, x, 0.0, 128);\nconst val = calc[0];           // Now accessible\n```\n\n## OPERATION CLASSIFICATION\n\n| Operation Type    | Core Count | Reason                            |\n|-------------------|------------|-----------------------------------|\n| Pooling functions | `USED_CORES = 1` | MutliCore SetValue, cache invalid |\n| Loss functions    | `USED_CORES = 1` | Global reduce, no sync            |\n| Batch reduce      | `USED_CORES = 1` | Cross-sample reduce               |  \n| Element-wise      | `USED_CORES = 16` | Independent data                  |\n| Feature reduce    | `USED_CORES = 16` | Intra-sample reduce               |\n\n## VALIDATION CHECKLIST\n- [ ] All variables declared with `const`/`mut`\n- [ ] No reserved keywords as variable names  \n- [ ] Types match in all operations\n- [ ] Single core for Pooling/Loss/global reduce ops\n- [ ] LocalTensor sizes are constants\n- [ ] No forbidden syntax used\n- [ ] VECIN not accessed directly\n\n\n\n\n\n\n\n## API 文档\n# Air API 参考\n\n## 硬件约束\n\n- AI Core数量: 最多16个，通过`GetBlockIdx()`获取，范围[0, 15]\n- buffer 大小: LocalTensor vecin/vecout/veccalc 总和小于192KB\n- Tile大小: 32字节的倍数，建议128\n- Kernel参数: 仅GlobalTensor，不支持标量参数\n- LocalTensor size: 必须是编译时常量，需定义在函数顶层\n\n## 基本语法\n\n```air\ndef relu_custom(x: GlobalTensor<f16>, z: GlobalTensor<f16>) {\n    const TILE_LENGTH: i32 = 128;\n    const USED_CORES: i32 = 15;\n    const blockIdx = GetBlockIdx();\n    \n    if blockIdx < USED_CORES {\n        for i in 2 {\n            const offset = blockIdx * 256 + i * TILE_LENGTH;\n            const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);\n            const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);\n            Relu(z_local, x_local, TILE_LENGTH);\n        }\n    }\n}\n```\n\n## 向量操作\n\n**一元函数**: `Abs`, `Exp`, `Ln`, `Sqrt`, `Rsqrt`, `Reciprocal`, `Relu`, `Tanh`  \n语法: `Function(dst, src, count)`\n\n**二元函数**: `Add`, `Sub`, `Mul`, `Div`, `Max`, `Min`  \n语法: `Function(dst, src1, src2, count)` (src1, src2 可为标量，自动广播)\n\n## 其他操作\n\n**特殊函数**:\n- `Duplicate(dst, scalar, count)` - 标量广播到向量\n- `LeakyRelu(dst, src, negative_slope, count)` - LeakyReLU激活\n- `Cast(dst, src, "RoundMode::CAST_NONE", count)` - 类型转换\n\n**归约操作**: `ReduceSum`, `ReduceMax`, `ReduceMin`  \n语法: `Function(dst, src, work_buffer, count)` (work_buffer: f32需8元素, f16需16元素)\n\n**累积操作**:\n```air\nCumSum(dst, lastRow, src, (row, col))  // 简化版，row通常为1\n```\n\n## 比较操作\n\n- `Compare(dst, src1, src2, mode, count)` - 比较模式: "EQ", "NE", "GT", "GE", "LT", "LE"\n- `Select(dst, mask, src1, src2, "SEL_MODE_0", count)` - 条件选择\n\n## 排序操作 (用于ArgMax/ArgMin)\n\n```air\n// 典型ArgMax实现\nconst repeat_times = element_count / 32;\nConcat(concat_local, value_local, concat_tmp_local, repeat_times);\nSort(sorted_local, concat_local, index_local, sort_tmp_local, repeat_times);\nExtract(dst_value_local, result_buf, sorted_local, repeat_times);\n// result_buf[0] = argmax, result_buf[element_count-1] = argmin\n```\n缓冲区大小: `element_count * 2`\n\n## GlobalTensor访问\n\n### 简单规则\n- **单个元素**：`tensor[index]` (读取/写入)\n- **批量数据**：`LocalTensor(VECIN/VECOUT, tensor, size, offset)`\n\n```air\n// 单个元素访问\nconst idx: i32 = targets[0];         // 读取\noutput[0] = result;                  // 写入\n\n// 批量数据访问  \nconst data = LocalTensor(VECIN, input, 128, offset);  // 加载\nconst out = LocalTensor(VECOUT, output, 128, offset); // 输出缓冲\n```\n\n## LocalTensor元素访问\n\n| 函数       | 说明                                        | 语法                               |\n|----------|-------------------------------------------|----------------------------------|\n| GetValue | 获取张量元素，tensor 必须是LocalTensor              | `GetValue(tensor, index)`        |\n| SetValue | 设置张量元素，tensor 必须是LocalTensor | `SetValue(tensor, index, value)` |\n\n**重要说明**：\n- **单个元素**：直接用`tensor[index]`，不要用LocalTensor\n- **批量数据**：用LocalTensor批量处理\n- **DMA优化**：避免对单个元素使用LocalTensor\n\n## 纯标量操作\n\n### 标量基本运算\n\n| 操作 | 说明   | 语法                | 备注 |\n|----|------|-------------------|----|\n| 加法 | 标量加法 | `const c = a + b` |    |\n| 减法 | 标量减法 | `const c = a - b` |    |\n| 乘法 | 标量乘法 | `const c = a * b` |    |\n| 除法 | 标量除法 | `const c = a / b` |    |\n\n### 标量变量声明\n\n| 类型  | 语法                  | 备注              |\n|-----|---------------------|-----------------|\n| 不可变 | `const x: i32 = 10` | 不能重新赋值          |\n| 可变  | `mut x: i32 = 10`   | 可以重新赋值，仅支持f32类型 |\n\n### 标量比较运算\n\n| 操作   | 说明     | 语法                 | \n|------|--------|--------------------|\n| 等于   | 相等比较   | `const c = a == b` | \n| 不等于  | 不等比较   | `const c = a != b` |  \n| 大于   | 大于比较   | `const c = a > b`  |  \n| 大于等于 | 大于等于比较 | `const c = a >= b` |  \n| 小于   | 小于比较   | `const c = a < b`  | \n| 小于等于 | 小于等于比较 | `const c = a <= b` |\n\n### 标量函数\n\n| 函数 | 说明   | 语法            | 备注        |\n|----|------|---------------|-----------|\n| sqrt | 平方根  | `const c = sqrt(a)` | 返回标量值 |\n| min | 最小值  | `const c = min(a, b)` | 返回标量值 |\n| max | 最大值  | `const c = max(a, b)` | 返回标量值 |  \n\n## 内存管理API\n\n### LocalTensor\n\n高阶内存管理接口，自动处理资源申请、同步指令和数据拷贝。\n\n| 函数          | 说明     | 语法                                            |\n|-------------|--------|-----------------------------------------------|\n| LocalTensor | 创建本地张量 | `LocalTensor(position, source, size, offset)` |\n\n**参数**：\n\n- `position`: VECIN(输入)、VECOUT(输出)、VECCALC(计算)\n- `source`: VECIN/VECOUT时为GlobalTensor，VECCALC时为数据类型\n- `size`: 元素个数，必须是编译时常量\n- `offset`: 偏移量（仅VECIN/VECOUT）\n\n## 系统函数\n\n| 函数          | 说明            | 语法              | 返回值            |``\n|-------------|---------------|-----------------|----------------|\n| GetBlockIdx | 获取当前AI Core索引 | `GetBlockIdx()` | i32, 范围[0, 15] |\n\n请严格按照API文档的方式生成对应的代码\n\n\n\n## 示例代码-基础\n# Example: rms operation (TestRMSNormOperator_rms_norm_16x64_f32.air)\ndef rms_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {\n    const B : i32 = 16;\n    const C : i32 = 64;\n    const H : i32 = 16;\n    const W : i32 = 32;\n    const HW : i32 = H * W;\n    const CHW : i32 = C * H * W;\n    const USED_CORES : i32 = 16;\n    const EPS : f32 = 1e-05;\n    const blockIdx = GetBlockIdx();\n    if blockIdx < USED_CORES {\n        const base = blockIdx * CHW;\n        const sum_sq = LocalTensor(VECCALC, f32, HW);\n        Duplicate(sum_sq, 0.0, HW);\n        for c in C {\n            const offset = base + c * HW;\n            const x_tile = LocalTensor(VECIN, x, HW, offset);\n            const sq = LocalTensor(VECCALC, f32, HW);\n            Mul(sq, x_tile, x_tile, HW);\n            Add(sum_sq, sum_sq, sq, HW);\n        }\n        const denom = LocalTensor(VECCALC, f32, HW);\n        Duplicate(denom, 64.0, HW);\n        const mean = LocalTensor(VECCALC, f32, HW);\n        Div(mean, sum_sq, denom, HW);\n        const eps_tile = LocalTensor(VECCALC, f32, HW);\n        Duplicate(eps_tile, EPS, HW);\n        const mean_eps = LocalTensor(VECCALC, f32, HW);\n        Add(mean_eps, mean, eps_tile, HW);\n        const rms = LocalTensor(VECCALC, f32, HW);\n        Sqrt(rms, mean_eps, HW);\n        for c in C {\n            const offset = base + c * HW;\n            const x_tile = LocalTensor(VECIN, x, HW, offset);\n            const z_tile = LocalTensor(VECOUT, z, HW, offset);\n            Div(z_tile, x_tile, rms, HW);\n        }\n    }\n}\n\n# Example: batch operation (TestBatchNormOperator_batch_norm_2x4_f32.air)\ndef batch_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {\n    // 数据维度定义 - NCHW格式;\n    // N: batch数量;\n    const BATCH : i32 = 2;\n    // C: 通道数量;\n    const CHANNELS : i32 = 4;\n    // H: 高度;\n    const HEIGHT : i32 = 8;\n    // W: 宽度;\n    const WIDTH : i32 = 8;\n    // NCHW格式中，数据按batch优先存储：[batch0_all_channels, batch1_all_channels, ...];\n    // 单个通道的元素数量 = HEIGHT * WIDTH;\n    const HW_SIZE : i32 = 64;\n    // 单个batch的元素数量 = CHANNELS * HW_SIZE;\n    const CHW_SIZE : i32 = 256;\n    const blockIdx = GetBlockIdx();\n    const USED_CORES : i32 = 1;\n    // 单block处理所有数据;\n    if blockIdx < USED_CORES {\n        // 注意：虽然只有4个channels，但LocalTensor最小分配8个元素;\n        // 存储4个channel的均值;\n        const channel_means = LocalTensor(VECCALC, f32, 8);\n        // 存储4个channel的标准差;\n        const channel_stds = LocalTensor(VECCALC, f32, 8);\n        // 为每个channel计算统计量;\n        for c in CHANNELS {\n            // 第一步：计算该channel在所有batch和空间位置上的均值;\n            const sum_accum = LocalTensor(VECCALC, f32, HW_SIZE);\n            Duplicate(sum_accum, 0.0, HW_SIZE);\n            // 累加所有batch的该channel数据;\n            for b in BATCH {\n                // 总偏移 = batch起始 + channel在batch内的偏移;\n                const offset = b * CHW_SIZE + c * HW_SIZE;\n                const channel_data = LocalTensor(VECIN, x, HW_SIZE, offset);\n                Add(sum_accum, sum_accum, channel_data, HW_SIZE);\n            }\n            // 计算总和（归约到标量）;\n            const total_sum = LocalTensor(VECCALC, f32, 8);\n            const work_buffer = LocalTensor(VECCALC, f32, 8);\n            ReduceSum(total_sum, sum_accum, work_buffer, HW_SIZE);\n            // 保存该channel的均值;\n            channel_means[c] = total_sum[0] / 128.0;\n            // 将均值广播到向量;\n            const accum = LocalTensor(VECCALC, f32, HW_SIZE);\n            Duplicate(accum, 0.0, HW_SIZE);\n            for b in BATCH {\n                // NCHW格式偏移：batch_offset + channel_offset_within_batch;\n                const offset = b * CHW_SIZE + c * HW_SIZE;\n                const channel_data = LocalTensor(VECIN, x, HW_SIZE, offset);\n                // 计算 (x - mean);\n                const diff = LocalTensor(VECCALC, f32, HW_SIZE);\n                Sub(diff, channel_data, channel_means[c], HW_SIZE);\n                // 计算 (x - mean)^2;\n                const square_diff = LocalTensor(VECCALC, f32, HW_SIZE);\n                Mul(square_diff, diff, diff, HW_SIZE);\n                // 累加平方差;\n                Add(accum, accum, square_diff, HW_SIZE);\n            }\n            // 计算方差总和（归约到标量）;\n            const sum = LocalTensor(VECCALC, f32, 8);\n            const work_buffer2 = LocalTensor(VECCALC, f32, 8);\n            ReduceSum(sum, accum, work_buffer2, HW_SIZE);\n            // 直接使用标量计算;\n            const variance_val : f32 = sum[0] / 128.0;\n            const std_val : f32 = sqrt(variance_val + 1e-05);\n            // 保存该channel的标准差;\n            channel_stds[c] = std_val;\n        }\n        // 第三步：使用计算好的统计量归一化所有数据;\n        for c in CHANNELS {\n            // 获取该channel的统计量;\n            const mean_val = channel_means[c];\n            const std_val = channel_stds[c];\n            // 归一化所有batch的该channel;\n            for b in BATCH {\n                // NCHW格式：定位到batch b 的 channel c;\n                const offset = b * CHW_SIZE + c * HW_SIZE;\n                // 加载输入;\n                const channel_data = LocalTensor(VECIN, x, HW_SIZE, offset);\n                // 计算 (x - mean);\n                const diff = LocalTensor(VECCALC, f32, HW_SIZE);\n                Sub(diff, channel_data, mean_val, HW_SIZE);\n                // 计算 (x - mean) / std;\n                const z_data = LocalTensor(VECOUT, z, HW_SIZE, offset);\n                Div(z_data, diff, std_val, HW_SIZE);\n            }\n        }\n    }\n}\n请参考上述air 示例代码， 格式、import、调用函数方式等；确保生成可直接接入验证流程的 air \n注意：调整切分大小和循环结构，是一个常用的优化手段，通常可以通过调整grid的设定、调整kernel内for循环的方式、调整计算方法来实现\n请你尽最大的努力，对代码的运行效率进行优化\n注意：示例代码不是当前任务的答案，输入shape，dtype甚至计算逻辑都有可能不同，仅供参考学习语法和惯例用法。\n\n\n\n\n\n\n----\n\n## 当前Agent任务描述\n\n### 算子名称\naikg_kernelbench_40_layernorm\n\n### 前端框架\nnumpy\n\n### 算子任务描述\nimport numpy as np\n\nclass Model:\n    """\n    NumPy实现的模型类\n    """\n\n    def __init__(self):\n        self.normalized_shape = (features, dim1, dim2)\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        eps = 1e-5\n        mean = np.mean(x, axis=(1, 2, 3), keepdims=True)\n        var = np.var(x, axis=(1, 2, 3), keepdims=True)\n        normalized = (x - mean) / np.sqrt(var + eps)\n        return normalized\n\nbatch_size = 16\nfeatures = 4\ndim1 = 8\ndim2 = 64\n\ndef get_inputs():\n    x = np.random.randn(batch_size, features, dim1, dim2).astype(np.float32)\n    return [x]\n\ndef get_init_inputs():\n    return []\n\n\n\n\n\n\n\n\n\n\n\n**请尽可能使用中文进行思考分析**\n\n**请按照以下格式输出你的结果，仅返回json格式，不要在json外部有任何解释或补充说明：**\nThe output should be formatted as a JSON instance that conforms to the JSON schema below.\n\nAs an example, for the schema {"properties": {"foo": {"title": "Foo", "description": "a list of strings", "type": "array", "items": {"type": "string"}}}, "required": ["foo"]}\nthe object {"foo": ["bar", "baz"]} is a well-formatted instance of the schema. The object {"properties": {"foo": ["bar", "baz"]}} is not well-formatted.\n\nHere is the output schema:\n```\n{"properties": {"code": {"title": "Code", "type": "string"}, "obstacles": {"title": "Obstacles", "type": "string"}}, "required": ["code", "obstacles"]}\n```', 'role': 'user'}], 'model': 'deepseek-reasoner', 'frequency_penalty': 0.5, 'max_tokens': 16384, 'presence_penalty': 0.5, 'stream': True, 'temperature': 0.6, 'top_p': 0.9}}
+2025-08-27 01:04:40,509 - openai._base_client - DEBUG - Sending HTTP Request: POST https://api.deepseek.com/beta/chat/completions
+2025-08-27 01:04:40,509 - httpcore.connection - DEBUG - connect_tcp.started host='127.0.0.1' port=7890 local_address=None timeout=60 socket_options=None
+2025-08-27 01:04:40,510 - httpcore.connection - DEBUG - connect_tcp.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x74fc413fd7b0>
+2025-08-27 01:04:40,510 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'CONNECT']>
+2025-08-27 01:04:40,510 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-08-27 01:04:40,510 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'CONNECT']>
+2025-08-27 01:04:40,510 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-08-27 01:04:40,510 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'CONNECT']>
+2025-08-27 01:04:40,510 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'Connection established', [])
+2025-08-27 01:04:40,510 - httpcore.proxy - DEBUG - start_tls.started ssl_context=<ssl.SSLContext object at 0x74fc41cf5040> server_hostname='api.deepseek.com' timeout=60
+2025-08-27 01:04:40,540 - httpcore.proxy - DEBUG - start_tls.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x74fc413fd9f0>
+2025-08-27 01:04:40,540 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'POST']>
+2025-08-27 01:04:40,541 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-08-27 01:04:40,541 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'POST']>
+2025-08-27 01:04:40,541 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-08-27 01:04:40,541 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'POST']>
+2025-08-27 01:04:40,623 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Tue, 26 Aug 2025 17:04:40 GMT'), (b'Content-Type', b'text/event-stream; charset=utf-8'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Set-Cookie', b'HWWAFSESID=013f2b8b19e323889a; path=/'), (b'Set-Cookie', b'HWWAFSESTIME=1756227875936; path=/'), (b'cache-control', b'no-cache'), (b'vary', b'origin, access-control-request-method, access-control-request-headers'), (b'access-control-allow-credentials', b'true'), (b'x-ds-trace-id', b'8636cc27a166b8d425263fc5cd22ddcd'), (b'Strict-Transport-Security', b'max-age=31536000; includeSubDomains; preload'), (b'X-Content-Type-Options', b'nosniff'), (b'Server', b'CW')])
+2025-08-27 01:04:40,624 - httpx - INFO - HTTP Request: POST https://api.deepseek.com/beta/chat/completions "HTTP/1.1 200 OK"
+2025-08-27 01:04:40,624 - openai._base_client - DEBUG - HTTP Response: POST https://api.deepseek.com/beta/chat/completions "200 OK" Headers([('date', 'Tue, 26 Aug 2025 17:04:40 GMT'), ('content-type', 'text/event-stream; charset=utf-8'), ('transfer-encoding', 'chunked'), ('connection', 'keep-alive'), ('set-cookie', 'HWWAFSESID=013f2b8b19e323889a; path=/'), ('set-cookie', 'HWWAFSESTIME=1756227875936; path=/'), ('cache-control', 'no-cache'), ('vary', 'origin, access-control-request-method, access-control-request-headers'), ('access-control-allow-credentials', 'true'), ('x-ds-trace-id', '8636cc27a166b8d425263fc5cd22ddcd'), ('strict-transport-security', 'max-age=31536000; includeSubDomains; preload'), ('x-content-type-options', 'nosniff'), ('server', 'CW')])
+2025-08-27 01:04:40,624 - openai._base_client - DEBUG - request_id: None
+2025-08-27 01:04:40,624 - httpcore.http11 - DEBUG - receive_response_body.started request=<Request [b'POST']>
+首先，任务是为一个名为 "aikg_kernelbench_40_layernorm" 的算子生成 air 代码。输入是一个 numpy 模型，它计算 LayerNorm，具体是沿着轴 (1, 2, 3) 计算均值和方差，然后归一化输入。
+
+输入形状是：batch_size = 16, features = 4, dim1 = 8, dim2 = 64。所以输入 x 的形状是 (16, 4, 8, 64)，数据类型是 float32。
+
+在 air 代码中，我需要处理这个输入，并实现 LayerNorm。LayerNorm 的公式是：normalized = (x - mean) / sqrt(var + eps)，其中 eps = 1e-5。
+
+关键点是计算均值和方差。在 numpy 中，axis=(1,2,3) 意味着对每个样本（batch 维度）计算所有特征和空间维度的均值和方差。所以对于每个样本，我们计算一个标量均值和方差，然后广播到整个样本。
+
+在 air 中，我需要高效地实现这个。由于是全局 reduce（跨多个维度），我应该使用 USED_CORES = 1，因为 reduce 操作需要单核以避免竞态条件。
+
+输入是 4D 张量：batch_size (16), features (4), dim1 (8), dim2 (64)。总元素数 per batch: 4 * 8 * 64 = 2048。总元素数：16 * 2048 = 32768。
+
+对于每个样本，我需要计算均值和方差。样本索引是 batch 维度，所以对于每个 batch，计算所有其他维度的均值和方差。
+
+在 air 中，我可以使用 ReduceSum 来计算和，然后除以元素数来得到均值。类似地，对于方差，先计算平方差的和。
+
+由于 USED_CORES = 1，我只有一个核心处理所有数据。我需要循环 over batches。
+
+优化考虑：由于数据量大，我应该使用 LocalTensor 来批量处理数据。Tile 大小应该是 32 字节的倍数，建议 128。由于元素是 float32，每个元素 4 字节，所以 128 元素是 512 字节，是 32 字节的倍数（16 倍），好。
+
+对于每个 batch，我需要计算所有元素的均值和方差。总元素 per batch 是 2048，所以我可以分块处理。
+
+步骤：
+
+1. 对于每个 batch，计算所有元素的和，然后除以 2048 得到均值。
+
+2. 然后计算平方差的和：对于每个元素，(x - mean)^2，然后求和，除以 2048 得到方差。
+
+3. 然后归一化每个元素： (x - mean) / sqrt(var + eps)
+
+由于是单核，我可以循环 over batches，对于每个 batch，计算均值和方差，然后应用归一化。
+
+在 air 中，ReduceSum 需要 work_buffer。对于 f32，work_buffer 需要 8 元素。
+
+我需要为每个 batch 计算均值和方差。
+
+由于特征和空间维度是连续的，我可以将每个 batch 视为一个一维数组 of size 2048。
+
+在内存中，数据是 NCHW 格式：batch 优先，所以对于 batch i，偏移是 i * 2048。
+
+类似地，特征和空间是连续的。
+
+在 air 代码中，我将有：
+
+- const USED_CORES: i32 = 1; 因为全局 reduce。
+
+- 然后，对于核心 0，处理所有 batches。
+
+我将循环 over batches from 0 to 15.
+
+对于每个 batch:
+
+- 计算所有元素的和。
+
+- 使用 ReduceSum 得到和，然后均值 = sum / 2048.0
+
+- 然后计算平方差的和：对于所有元素，计算 (x - mean)^2，然后 ReduceSum 得到 sum_sq，然后 variance = sum_sq / 2048.0
+
+- 然后计算 std = sqrt(variance + eps)
+
+- 然后对于每个元素，计算 (x - mean) / std 并写入输出。
+
+为了效率，我可以使用 LocalTensor 来加载数据块。
+
+由于每个 batch 有 2048 元素，我可以分块处理，比如 tile size 128，所以 2048 / 128 = 16 块。
+
+对于 reduce 操作，ReduceSum 可以处理向量，但最终需要标量。
+
+对于均值计算：我可以先创建一个累加器向量，初始为 0，然后对于每个块，加载数据，加到累加器上。然后对累加器向量使用 ReduceSum 得到总和。
+
+类似地对于平方差。
+
+但 ReduceSum 一次只能 reduce 一个向量到标量。所以对于整个 batch，我需要将所有元素 reduce 到标量。
+
+由于 2048 元素，我可以使用多个 ReduceSum 步骤，但更简单的是先部分 reduce，然后最终 reduce。
+
+在 air 中，ReduceSum(dst, src, work_buffer, count) – dst 是标量或小向量，src 是输入向量，work_buffer 用于中间计算。
+
+对于 f32，work_buffer 需要 8 元素。
+
+所以对于和计算：我可以有一个累加器标量，但 ReduceSum 需要向量输入。
+
+更好的方式：加载整个 batch 的数据到多个块，但 ReduceSum 一次只能处理一个向量。
+
+由于每个 batch 是 2048 元素，我可以创建一个 LocalTensor of size 2048 来保存整个 batch 的数据？但 LocalTensor 大小必须常量，而且 2048 可能太大，因为 LocalTensor 总和必须小于 192KB。
+
+192KB / 4 bytes per f32 = 49152 elements, so 2048 is fine, but I need to consider other LocalTensors.
+
+但加载整个 batch 可能不是最 efficient，因为 DMA 时间。最好分块处理。
+
+标准方式：使用一个循环 over tiles, 对于每个 tile, 添加到部分和。
+
+例如，对于均值：
+
+- 初始化部分和向量为 0，大小 say 128 (tile size)。
+
+- 然后对于每个 tile，加载数据，加到部分和上。
+
+- 然后 after all tiles, ReduceSum 部分和向量到标量。
+
+部分和向量的大小是 tile size，但 ReduceSum 需要输入向量大小是 count，然后输出是标量。
+
+ReduceSum 可以将一个向量 reduce 到标量，所以如果我有部分和向量 of size S, ReduceSum 会输出 sum of all elements in that vector.
+
+所以对于整个 batch，我可以有：
+
+- 让 tile size T = 128
+
+- 数字 tiles per batch: N = 2048 / 128 = 16
+
+- 初始化一个累加器向量 acc of size T, 全部 0.
+
+- 对于每个 tile index i from 0 to 15:
+
+  - offset = batch_index * 2048 + i * T
+
+  - 加载 tile data into a LocalTensor VECIN
+
+  - 添加 tile data to acc vector
+
+- 然后使用 ReduceSum 将 acc vector reduce 到标量 sum_val
+
+- 然后 mean = sum_val / 2048.0
+
+类似地对于平方差，但需要先计算均值。
+
+所以顺序：
+
+1. 对于每个 batch，计算均值。
+
+2. 然后对于每个 batch，计算方差。
+
+3. 然后归一化。
+
+对于方差，我需要均值 first.
+
+所以对于每个 batch，我先计算均值，然后计算方差，然后归一化。
+
+在代码中，我将有外层循环 over batches.
+
+由于 USED_CORES=1, 只有一个核心，所以我可以直接循环 over batch from 0 to 15.
+
+在 air 中，for 循环是 for i in count, 所以 for b in 16 { }
+
+现在，对于每个 b:
+
+- 计算均值
+
+- 计算方差
+
+- 应用归一化
+
+对于均值计算：
+
+const TILE: i32 = 128;
+
+const ELEMENTS_PER_BATCH: i32 = 4 * 8 * 64; // 2048
+
+const NUM_TILES: i32 = ELEMENTS_PER_BATCH / TILE; // 16
+
+初始化 acc vector of size TILE for sum.
+
+For i in NUM_TILES:
+
+  offset = b * ELEMENTS_PER_BATCH + i * TILE
+
+  data_tile = LocalTensor(VECIN, x, TILE, offset)
+
+  Add(acc, acc, data_tile, TILE)  // acc += data_tile
+
+然后 sum_scalar = ReduceSum(acc, work_buffer, TILE)  // ReduceSum 输出到标量
+
+但 ReduceSum 语法是 ReduceSum(dst, src, work_buffer, count)
+
+dst 是输出张量，应该是标量或小向量。在这里，dst 应该是一个标量 LocalTensor of size 1? 或者直接标量变量。
+
+在 air 中，ReduceSum 的 dst 是 LocalTensor，大小取决于 reduce 方式。
+
+从 API 文档: ReduceSum(dst, src, work_buffer, count)
+
+对于 f32, work_buffer 需要 8 元素。
+
+dst 的大小应该能够容纳 reduce 结果。对于从向量 reduce 到标量，dst 可以是大小为 1 的 LocalTensor。
+
+类似地，src 是输入向量。
+
+所以对于 acc vector of size TILE, 我想 reduce 到标量。
+
+所以我可以:
+
+const sum_dst = LocalTensor(VECCALC, f32, 1);  // 标量输出
+
+const work_buf = LocalTensor(VECCALC, f32, 8);  // work buffer for f32
+
+ReduceSum(sum_dst, acc, work_buf, TILE);  // reduce acc vector of size TILE to scalar
+
+然后 mean_val = sum_dst[0] / ELEMENTS_PER_BATCH as f32
+
+但 acc 是 LocalTensor of size TILE, 包含了部分和，但 after adding all tiles, acc 包含了所有元素的和？不。
+
+在循环中，acc 是累加器，对于每个 tile，我添加数据到 acc，所以 after all tiles, acc 包含了所有元素的和，但 acc 是向量 of size TILE, 每个元素是相应位置的和？不，不对。
+
+我误解了。
+
+当我说 Add(acc, acc, data_tile, TILE), 这是元素级的加法，所以 acc[i] += data_tile[i] for each i.
+
+但 data_tile 是连续的块，所以 acc[0] 是第一个 tile 的第一个元素的和，acc[1] 是第一个 tile 的第二个元素的和，等等，但 after multiple tiles, acc[i] 是所有 tiles 中第 i 个位置的和。
+
+例如，对于位置 j in [0, TILE-1], acc[j] = sum over all tiles of the j-th element in the tile.
+
+然后当我对 acc vector 使用 ReduceSum, 我得到 sum over j of acc[j], which is the total sum of all elements in the batch.
+
+是的，正确。
+
+所以对于均值，这样工作。
+
+类似地对于方差。
+
+对于方差，我需要计算 sum of (x - mean)^2.
+
+所以 after having mean_val, 我可以初始化一个 acc_sq vector of size TILE to 0.
+
+然后对于每个 tile:
+
+  offset = b * ELEMENTS_PER_BATCH + i * TILE
+
+  data_tile = LocalTensor(VECIN, x, TILE, offset)
+
+  diff_tile = LocalTensor(VECCALC, f32, TILE)
+
+  Sub(diff_tile, data_tile, mean_val, TILE)  // diff = x - mean
+
+  sq_tile = LocalTensor(VECCALC, f32, TILE)
+
+  Mul(sq_tile, diff_tile, diff_tile, TILE)  // sq = diff^2
+
+  Add(acc_sq, acc_sq, sq_tile, TILE)  // acc_sq += sq
+
+然后 after all tiles, ReduceSum to get sum_sq scalar.
+
+Then variance = sum_sq / ELEMENTS_PER_BATCH
+
+Then std = sqrt(variance + eps)
+
+Then for normalization, I can loop over tiles again and compute (x - mean) / std for each element.
+
+So for each batch, I need three passes over the data: one for mean, one for variance, one for normalization.
+
+This is inefficient in terms of memory access, but since we have to compute global reduce, it might be necessary.
+
+I could compute mean and variance in one pass using Welford's algorithm or something, but in air, it might be simpler to do two passes.
+
+For normalization, I can combine with the variance pass if I store intermediate, but I need std after variance, so separate pass is needed.
+
+To save memory access, I could store the entire batch in LocalTensor, but 2048 elements is 8KB, which is acceptable since LocalTensor total < 192KB, but I have multiple LocalTensors, so need to check.
+
+But loading entire batch might be faster if I can fit it, but then I need to use ReduceSum on the whole vector, which might require larger work buffer, but work buffer size is fixed for f32 (8 elements), so ReduceSum can handle vectors of any size, I think, as long as work buffer is provided.
+
+From API, ReduceSum(dst, src, work_buffer, count) – count is the number of elements to reduce, so for src of size S, count should be S.
+
+And work_buffer size must be 8 for f32, regardless of src size? Probably yes, because it's for intermediate reductions.
+
+In the batch norm example, they used ReduceSum with HW_SIZE=64, and work_buffer of size 8.
+
+So for src of size 2048, I can directly ReduceSum it to scalar, but I need to load the entire batch into a LocalTensor.
+
+But LocalTensor(VECIN, x, 2048, offset) – this will DMA load 2048 elements, which is 8KB, and then ReduceSum with work_buffer.
+
+But VECIN is input only, and I cannot access elements directly, so for ReduceSum, I need to use VECIN tensor as src, but ReduceSum expects a LocalTensor as src, which can be VECIN, I think.
+
+From API, ReduceSum(dst, src, work_buffer, count) – src is a LocalTensor, I believe.
+
+In the batch norm example, they used LocalTensor(VECIN, ...) as input to ReduceSum.
+
+So yes, I can do:
+
+For mean:
+
+const data_batch = LocalTensor(VECIN, x, ELEMENTS_PER_BATCH, b * ELEMENTS_PER_BATCH)
+
+const sum_dst = LocalTensor(VECCALC, f32, 1)
+
+const work_buf = LocalTensor(VECCALC, f32, 8)
+
+ReduceSum(sum_dst, data_batch, work_buf, ELEMENTS_PER_BATCH)
+
+Then mean = sum_dst[0] / ELEMENTS_PER_BATCH
+
+Similarly for variance, but I need to compute (x - mean)^2 first.
+
+For variance, I need to create a tensor for (x - mean)^2.
+
+I can create a LocalTensor VECCALC for the entire batch, but size 2048, which is 8KB, acceptable.
+
+Steps for variance:
+
+First, compute mean as above.
+
+Then, create diff_sq = LocalTensor(VECCALC, f32, ELEMENTS_PER_BATCH)
+
+Then, I need to compute diff_sq[i] = (x[i] - mean)^2 for all i.
+
+But how to compute this? I can use vector operations.
+
+I can load the entire batch into a VECIN tensor, then use Duplicate to create a mean vector of same size, then Sub to compute diff, then Mul for square.
+
+But Duplicate with vector: Duplicate(dst, scalar, count) – so I can create a mean_vec = LocalTensor(VECCALC, f32, ELEMENTS_PER_BATCH)
+
+Duplicate(mean_vec, mean_val, ELEMENTS_PER_BATCH)  // broadcast mean to vector
+
+Then diff = LocalTensor(VECCALC, f32, ELEMENTS_PER_BATCH)
+
+Sub(diff, data_batch, mean_vec, ELEMENTS_PER_BATCH)  // diff = x - mean
+
+Then Mul(diff_sq, diff, diff, ELEMENTS_PER_BATCH)  // diff_sq = diff * diff
+
+Then ReduceSum for sum of diff_sq.
+
+Then variance = sum_sq / ELEMENTS_PER_BATCH
+
+Then std = sqrt(variance + eps)
+
+Then for normalization, I can compute output similarly.
+
+But this requires storing the entire batch in LocalTensor for diff and diff_sq, which might use more memory, but 2048 elements per tensor, and I need multiple, so total memory might be acceptable.
+
+Since ELEMENTS_PER_BATCH = 2048, and float32, each tensor is 8KB.
+
+I might have: data_batch (8KB), mean_vec (8KB), diff (8KB), diff_sq (8KB), and work buffers, so total around 40KB, which is less than 192KB, so ok.
+
+But for multiple batches, I am processing one batch at a time, so memory is reused.
+
+In air, LocalTensor are allocated on stack, so for each batch, I create them, so memory usage is per batch.
+
+Now, for normalization, after computing std, I can create a std_vec = LocalTensor(VECCALC, f32, ELEMENTS_PER_BATCH)
+
+Duplicate(std_vec, std_val, ELEMENTS_PER_BATCH)
+
+Then output_batch = LocalTensor(VECOUT, z, ELEMENTS_PER_BATCH, b * ELEMENTS_PER_BATCH)
+
+Div(output_batch, diff, std_vec, ELEMENTS_PER_BATCH)  // but diff is already computed, which is x - mean
+
+In the variance step, I computed diff, so I can reuse it for normalization, but I need to store diff or recompute.
+
+To save memory, I could compute variance and normalization in one pass, but I need std after variance, so I have to compute variance first, then use std for normalization.
+
+If I want to avoid storing large tensors, I can compute variance without storing entire diff_sq, by using reduce in a loop.
+
+For example, for variance, after having mean, I can initialize acc_sq to 0 scalar, and then loop over tiles, for each tile compute (x - mean)^2, and accumulate using ReduceSum for each tile, but ReduceSum per tile would give scalar per tile, then I add those scalars.
+
+But ReduceSum per tile to scalar, then accumulate the scalars.
+
+For each tile, I can:
+
+- load tile data
+
+- compute diff_tile = x_tile - mean  (using Duplicate mean for tile size)
+
+- compute sq_tile = diff_tile * diff_tile
+
+- then ReduceSum sq_tile to scalar sum_sq_tile
+
+- then add sum_sq_tile to a global sum_sq accumulator
+
+Then after all tiles, variance = global_sum_sq / ELEMENTS_PER_BATCH
+
+This way, I don't need to store large tensors, only tile-sized tensors.
+
+Similarly for normalization, I can loop over tiles and compute output.
+
+So memory usage is lower: I need LocalTensors of size TILE, not entire batch.
+
+And for each batch, I have mean computed first.
+
+So let's go with tile-based approach for variance and normalization.
+
+Plan for each batch b:
+
+1. Compute mean:
+
+   - Option A: load entire batch and ReduceSum directly.
+
+   - Option B: use tiles and accumulate.
+
+   Since ELEMENTS_PER_BATCH=2048, and TILE=128, 16 tiles, I can use tiles for consistency.
+
+   For mean using tiles:
+
+     const acc_sum = LocalTensor(VECCALC, f32, TILE); Duplicate(acc_sum, 0.0, TILE);
+
+     for i in NUM_TILES:  // 16
+
+        offset = b * ELEMENTS_PER_BATCH + i * TILE
+
+        data_tile = LocalTensor(VECIN, x, TILE, offset)
+
+        Add(acc_sum, acc_sum, data_tile, TILE)  // accumulate
+
+     Then sum_scalar = LocalTensor(VECCALC, f32, 1)
+
+     work_buf = LocalTensor(VECCALC, f32, 8)
+
+     ReduceSum(sum_scalar, acc_sum, work_buf, TILE)  // reduce acc_sum of size TILE to scalar
+
+     mean_val = sum_scalar[0] / ELEMENTS_PER_BATCH as f32
+
+2. Compute variance:
+
+     const sum_sq_val: f32 = 0.0;  // scalar accumulator
+
+     for i in NUM_TILES:
+
+        offset = b * ELEMENTS_PER_BATCH + i * TILE
+
+        data_tile = LocalTensor(VECIN, x, TILE, offset)
+
+        diff_tile = LocalTensor(VECCALC, f32, TILE)
+
+        // create mean tile for broadcasting
+        mean_tile = LocalTensor(VECCALC, f32, TILE)
+        Duplicate(mean_tile, mean_val, TILE)
+
+        Sub(diff_tile, data_tile, mean_tile, TILE)  // diff = x - mean
+
+        sq_tile = LocalTensor(VECCALC, f32, TILE)
+        Mul(sq_tile, diff_tile, diff_tile, TILE)  // sq = diff^2
+
+        // reduce sq_tile to scalar
+        sq_sum_tile = LocalTensor(VECCALC, f32, 1)
+        work_buf2 = LocalTensor(VECCALC, f32, 8)
+        ReduceSum(sq_sum_tile, sq_tile, work_buf2, TILE)
+
+        sum_sq_val += sq_sum_tile[0]  // accumulate the scalar
+
+     variance_val = sum_sq_val / ELEMENTS_PER_BATCH as f32
+
+     std_val = sqrt(variance_val + eps)
+
+3. Normalization:
+
+     for i in NUM_TILES:
+
+        offset = b * ELEMENTS_PER_BATCH + i * TILE
+
+        data_tile = LocalTensor(VECIN, x, TILE, offset)
+
+        diff_tile = LocalTensor(VECCALC, f32, TILE)
+        mean_tile = LocalTensor(VECCALC, f32, TILE)
+        Duplicate(mean_tile, mean_val, TILE)
+        Sub(diff_tile, data_tile, mean_tile, TILE)  // compute diff again
+
+        std_tile = LocalTensor(VECCALC, f32, TILE)
+        Duplicate(std_tile, std_val, TILE)
+
+        output_tile = LocalTensor(VECOUT, z, TILE, offset)
+        Div(output_tile, diff_tile, std_tile, TILE)  // output = diff / std
+
+In the variance step, I computed diff_tile already, but I didn't store it, so for normalization, I need to recompute diff_tile, which is additional computation but saves memory.
+
+I could store diff_tile for each tile in variance step, but then I need to store all diff_tiles or output immediately, but for variance, I need the squares, and for normalization, I need diff, so if I store diff_tile for each tile, I can use it for both, but I would need to store all diff_tiles or process tile by tile for both variance and normalization without recomputation.
+
+But since I need the sum of squares for variance, I have to compute squares first, so I can compute variance and normalization in the same loop if I first compute mean.
+
+But for normalization, I need std, which depends on variance, so I cannot compute normalization until after variance is computed.
+
+So I have to compute variance first, then normalization, so two separate loops over tiles.
+
+To avoid recomputing diff, I could compute and store the entire diff array, but that would require large LocalTensor, which I want to avoid.
+
+So recomputing diff for normalization might be acceptable, as it's only two additional operations per element (sub and div), and memory access.
+
+In terms of efficiency, computing diff twice might be better than storing large arrays.
+
+Now, for air code, I need to declare constants.
+
+First, define the dimensions.
+
+batch_size = 16
+
+features = 4
+
+dim1 = 8
+
+dim2 = 64
+
+So ELEMENTS_PER_BATCH = features * dim1 * dim2 = 4 * 8 * 64 = 2048
+
+TILE_SIZE = 128  // good size
+
+NUM_TILES = ELEMENTS_PER_BATCH / TILE_SIZE = 16
+
+USED_CORES = 1
+
+eps = 1e-5
+
+Now, code structure:
+
+def aikg_kernelbench_40_layernorm(x: GlobalTensor<f32>, z: GlobalTensor<f32>) {
+    const BATCH_SIZE: i32 = 16;
+    const FEATURES: i32 = 4;
+    const DIM1: i32 = 8;
+    const DIM2: i32 = 64;
+    const ELEMENTS_PER_BATCH: i32 = FEATURES * DIM1 * DIM2;  // 2048
+    const TILE_SIZE: i32 = 128;
+    const NUM_TILES: i32 = ELEMENTS_PER_BATCH / TILE_SIZE;  // 16
+    const USED_CORES: i32 = 1;
+    const EPS: f32 = 1e-05;
+
+    const blockIdx = GetBlockIdx();
+    if blockIdx < USED_CORES {
+        for b in BATCH_SIZE {
+            // Compute mean for batch b
+            const acc_sum = LocalTensor(VECCALC, f32, TILE_SIZE);
+            Duplicate(acc_sum, 0.0, TILE_SIZE);
+
+            for i in NUM_TILES {
+                const offset = b * ELEMENTS_PER_BATCH + i * TILE_SIZE;
+                const data_tile = LocalTensor(VECIN, x, TILE_SIZE, offset);
+                Add(acc_sum, acc_sum, data_tile, TILE_SIZE);
+            }
+
+            const sum_scalar = LocalTensor(VECCALC, f32, 1);
+            const work_buf_mean = LocalTensor(VECCALC, f32, 8);
+            ReduceSum(sum_scalar, acc_sum, work_buf_mean, TILE_SIZE);
+            const mean_val: f32 = sum_scalar[0] / (ELEMENTS_PER_BATCH as f32);
+
+            // Compute variance for batch b
+            mut sum_sq_val: f32 = 0.0;
+            for i in NUM_TILES {
+                const offset = b * ELEMENTS_PER_BATCH + i * TILE_SIZE;
+                const data_tile = LocalTensor(VECIN, x, TILE_SIZE, offset);
+                const diff_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                const mean_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                Duplicate(mean_tile, mean_val, TILE_SIZE);
+                Sub(diff_tile, data_tile, mean_tile, TILE_SIZE);
+
+                const sq_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                Mul(sq_tile, diff_tile, diff_tile, TILE_SIZE);
+
+                const sq_sum_tile = LocalTensor(VECCALC, f32, 1);
+                const work_buf_var = LocalTensor(VECCALC, f32, 8);
+                ReduceSum(sq_sum_tile, sq_tile, work_buf_var, TILE_SIZE);
+                sum_sq_val += sq_sum_tile[0];
+            }
+            const variance_val: f32 = sum_sq_val / (ELEMENTS_PER_BATCH as f32);
+            const std_val: f32 = sqrt(variance_val + EPS);
+
+            // Normalization for batch b
+            for i in NUM_TILES {
+                const offset = b * ELEMENTS_PER_BATCH + i * TILE_SIZE;
+                const data_tile = LocalTensor(VECIN, x, TILE_SIZE, offset);
+                const diff_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                const mean_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                Duplicate(mean_tile, mean_val, TILE_SIZE);
+                Sub(diff_tile, data_tile, mean_tile, TILE_SIZE);
+
+                const std_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                Duplicate(std_tile, std_val, TILE_SIZE);
+
+                const output_tile = LocalTensor(VECOUT, z, TILE_SIZE, offset);
+                Div(output_tile, diff_tile, std_tile, TILE_SIZE);
+            }
+        }
+    }
+}
+
+I need to handle the case where ELEMENTS_PER_BATCH might not be divisible by TILE_SIZE, but 2048 / 128 = 16, exactly, so no problem.
+
+Also, for the ReduceSum, in the mean computation, I reduce acc_sum of size TILE_SIZE to scalar, which is correct.
+
+In variance, I accumulate sum_sq_val as a scalar.
+
+Now, for air syntax, I need to declare variables properly.
+
+In the variance loop, I have mut sum_sq_val: f32 = 0.0; and then sum_sq_val += sq_sum_tile[0];
+
+But in air, += might not be supported for scalars? Let me check the rules.
+
+From air rules, for scalars, I can use arithmetic operations, but for mutable variables, I can reassign.
+
+In air, mut variables can be reassigned, but only f32 type? From rules: "mut x: i32 = 10" is allowed, but in API doc, it says "仅支持f32类型" for mut? Wait, in the pure scalar operations section, it says for mutable, "仅支持f32类型", meaning only f32 mutable variables? But in the example, they have mut sum: f32 = 0.0;
+
+And for i32, it might be const only? But in the rules, it says "mut sum: f32 = 0.0;" so probably mut is only for f32, but i32 might be allowed as const.
+
+In the type system, it says "Literal defaults: 0.0 is f32, 0 is i32", and variables can be declared.
+
+But in the mut example, it's f32.
+
+Perhaps for i32, we can use const, but for accumulation, I need mut.
+
+sum_sq_val is f32, so mut should be fine.
+
+But in air, for scalar operations, I can do sum_sq_val = sum_sq_val + sq_sum_tile[0];
+
+Similarly, += might not be a operator, so I should use full assignment.
+
+Also, for sqrt, I need to use the scalar function sqrt.
+
+In air, scalar functions are available, like sqrt(a).
+
+Now, for the output, z is GlobalTensor<f32>, and I write to it.
+
+I think this should work.
+
+But let's check the memory usage: for each batch, I have LocalTensors: acc_sum (128 elements), sum_scalar (1), work_buf_mean (8), then in variance loop, data_tile (128), diff_tile (128), mean_tile (128), sq_tile (128), sq_sum_tile (1), work_buf_var (8), and similarly in normalization. But these are inside loops, so they are created and destroyed per iteration, so maximum at one time might be a few tensors.
+
+For example, in variance loop, for each tile, I create several LocalTensors, but they are temporary, so memory should be ok.
+
+Total LocalTensor memory: worst-case, in variance loop, I have data_tile, diff_tile, mean_tile, sq_tile, each 128 elements, 4*128*4 bytes = 2048 bytes, plus sq_sum_tile 4 bytes, work_buf_var 32 bytes, so about 2KB, and similarly for other parts, so well under 192KB.
+
+Now, for the code, I need to write it in air syntax.
+
+Also, note that in air, for loops, "for i in count" goes from 0 to count-1.
+
+And offsets are correct.
+
+I need to ensure that all types match.
+
+For example, when computing mean_val, sum_scalar[0] is f32, ELEMENTS_PER_BATCH is i32, so I need to cast to f32: mean_val = sum_scalar[0] / (ELEMENTS_PER_BATCH as f32)
+
+Similarly for variance.
+
+In air, casting: (f32)ELEMENTS_PER_BATCH or as f32? From rules, "const b: f32 = (f32)a;" for explicit cast.
+
+So I should use (f32)ELEMENTS_PER_BATCH
+
+Similarly for other places.
+
+Now, for the sqrt function, I need to use scalar sqrt.
+
+In air, scalar functions are available, as per API.
+
+Finally, output the code.
+
+Also, the obstacles: since this is a straightforward implementation, there might not be major obstacles, but I should mention any potential issues.
+
+For example, the recomputation of diff in normalization might be inefficient, but it saves memory.
+
+Alternatively, I could compute variance and normalization in one pass if I store the diff tiles, but that would require storing all diff tiles for the batch, which is 2048 elements, 8KB, which might be acceptable, but then I need to loop twice over tiles for variance and normalization, but with stored diff.
+
+But in the variance step, I compute diff and sq, and if I store diff in a large array, I can use it later for normalization.
+
+But that would require a LocalTensor of size 2048 for diff, which is 8KB, and then for variance, I compute sq and reduce, and for normalization, I use the stored diff.
+
+But then I need to compute std first.
+
+So after computing mean, I can create diff_batch = LocalTensor(VECCALC, f32, ELEMENTS_PER_BATCH)
+
+Then for each tile, compute diff and store it in diff_batch.
+
+Then compute variance by reducing sq of diff_batch.
+
+Then compute std, then for normalization, use diff_batch and std to compute output.
+
+This way, I only compute diff once, but I use a large tensor.
+
+Memory usage: diff_batch 8KB, plus other tensors, still under 192KB.
+
+And I avoid recomputing diff.
+
+But I need to load the data twice: once for mean, and once for diff computation? No, for mean, I already loaded the data using tiles, but for diff, I need to load data again to compute diff.
+
+In this approach, after mean, I loop over tiles to compute diff and store in diff_batch.
+
+Then for variance, I compute sq of diff_batch and reduce.
+
+Then for normalization, I use diff_batch.
+
+So I load data once for diff computation, but I store the diff.
+
+Compared to previous, where I load data twice for variance and normalization, here I load data once for diff, but store it.
+
+In terms of memory access, storing 8KB might be better than loading 16KB twice? Not sure.
+
+But in terms of computation, I save the sub operations for normalization.
+
+Since air on NPU, memory access might be the bottleneck, so minimizing memory access might be better.
+
+But for simplicity, I'll stick with the first approach with recomputation.
+
+Now, for the output, I need to generate the code.
+
+Also, the function name should be aikg_kernelbench_40_layernorm as per task.
+
+Now, for the JSON output, I need to provide "code" and "obstacles".
+
+Obstacles: I can mention that the implementation requires three passes over the data per batch, which might be inefficient, but necessary due to the global reduce nature. Also, recomputation of differences for normalization could be avoided with additional memory usage.
+
+But let's write the code.
+
+First, define the constants.
+
+Note: in air, const must be declared at top level, inside function.
+
+Also, USED_CORES=1.
+
+Now, code:{
+  "code": "def aikg_kernelbench_40_layernorm(x: GlobalTensor<f32>, z: GlobalTensor<f32>) {\n    const BATCH_SIZE: i32 = 16;\n    const FEATURES: i32 = 4;\n    const DIM1: i32 = 8;\n    const DIM2: i32 = 64;\n    const ELEMENTS_PER_BATCH: i32 = FEATURES * DIM1 * DIM2; // 2048\n    const TILE_SIZE: i32 = 128;\n    const NUM_TILES: i32 = ELEMENTS_PER_BATCH / TILE_SIZE; // 16\n    const USED_CORES: i32 = 1;\n    const EPS: f32 = 1e-05;\n    \n    const blockIdx = GetBlockIdx();\n    if blockIdx < USED_CORES {\n        for b in BATCH_SIZE {\n            // Compute mean for batch b\n            const acc_sum = LocalTensor(VECCALC, f32, TILE_SIZE);\n            Duplicate(acc_sum, 0.0, TILE_SIZE);\n            \n            for i in NUM_TILES {\n                const offset = b * ELEMENTS_PER_BATCH + i * TILE_SIZE;\n                const data_tile = LocalTensor(VECIN, x, TILE_SIZE, offset);\n                Add(acc_sum, acc_sum, data_tile, TILE_SIZE);\n            }\n            \n            const sum_scalar = LocalTensor(VECCALC, f32, 1);\n            const work_buf_mean = LocalTensor(VECCALC, f32, 8);\n            ReduceSum(sum_scalar, acc_sum, work_buf_mean, TILE_SIZE);\n            const mean_val: f32 = sum_scalar[0] / (ELEMENTS_PER_BATCH as f32);\n            \n            // Compute variance for batch b\n            mut sum_sq_val: f32 = 0.0;\n            for i in NUM_TILES {\n                const offset = b * ELEMENTS_PER_BATCH + i * TILE_SIZE;\n                const data_tile = LocalTensor(VECIN, x, TILE_SIZE, offset);\n                const diff_tile = LocalTensor(VECCALC, f32, TILE_SIZE);\n                const mean_tile = LocalTensor(VECCALC, f32, TILE_SIZE);\n                Duplicate(mean_tile, mean_val, TILE_SIZE);\n                Sub(diff_tile, data_tile, mean_tile, TILE_SIZE);\n                \n                const sq_tile = LocalTensor(VECCALC, f32, TILE_SIZE);\n                Mul(sq_tile, diff_tile, diff_tile, TILE_SIZE);\n                \n                const sq_sum_tile = LocalTensor(VECCALC, f32, 1);\n                const work_buf_var = LocalTensor(VECCALC, f32, 8);\n                ReduceSum(sq_sum_tile, sq_tile, work_buf_var, TILE_SIZE);\n                sum_sq_val = sum_sq_val + sq_sum_tile[0];\n            }\n            const variance_val: f32 = sum_sq_val / (ELEMENTS_PER_BATCH as f32);\n            const std_val: f32 = sqrt(variance_val + EPS);\n            \n            // Normalization for batch b\n            for i in NUM_TILES {\n                const offset = b * ELEMENTS_PER_BATCH + i * TILE_SIZE;\n                const data_tile = LocalTensor(VECIN, x, TILE_SIZE, offset);\n                const diff_tile = LocalTensor(VECCALC, f32, TILE_SIZE);\n                const mean_tile = LocalTensor(VECCALC, f32, TILE_SIZE);\n                Duplicate(mean_tile, mean_val, TILE_SIZE);\n                Sub(diff_tile, data_tile, mean_tile, TILE_SIZE);\n                \n                const std_tile = LocalTensor(VECCALC, f32, TILE_SIZE);\n                Duplicate(std_tile, std_val, TILE_SIZE);\n                \n                const output_tile = LocalTensor(VECOUT, z, TILE_SIZE, offset);\n                Div(output_tile, diff_tile, std_tile, TILE_SIZE);\n            }\n        }\n    }\n}",
+  "obstacles": "实现需要每个批次三次数据遍历（均值、方差、归一化），由于全局归约性质，这可能效率较低，但必要。归一化时重新计算差异（x - mean）以避免存储大型张量，增加了计算开销但节省了内存。若内存允许，可存储差异张量来避免重新计算，但当前方案在内存和计算间权衡。"
+}2025-08-27 01:12:01,692 - httpcore.http11 - DEBUG - receive_response_body.complete
+2025-08-27 01:12:01,733 - httpcore.http11 - DEBUG - response_closed.started
+2025-08-27 01:12:01,734 - httpcore.http11 - DEBUG - response_closed.complete
+
+2025-08-27 01:12:01,764 - ai_kernel_generator.core.agent.agent_base - INFO - response_metadata: {'finish_reason': 'stop', 'model_name': 'deepseek-reasoner', 'system_fingerprint': 'fp_feb633d1f5_prod0820_fp8_kvcache'}
+usage_metadata: {'input_tokens': 5072, 'output_tokens': 8887, 'total_tokens': 13959, 'input_token_details': {'cache_read': 2880}, 'output_token_details': {'reasoning': 7782}}
+2025-08-27 01:12:01,764 - ai_kernel_generator.core.agent.agent_base - DEBUG - LLM End:    [status] coder -- [model] deepseek_r1_default
+2025-08-27 01:12:01,766 - ai_kernel_generator.utils.common_utils - DEBUG - Successfully registered parser: coder_parser
+2025-08-27 01:12:01,766 - ai_kernel_generator.utils.result_processor - DEBUG - Cached parser for agent 'coder'
+2025-08-27 01:12:01,766 - ai_kernel_generator.utils.result_processor - DEBUG - Parsed and updated coder fields: 3 fields
+2025-08-27 01:12:01,766 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent coder consecutive count 1 exceeds limit 1
+2025-08-27 01:12:01,766 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: {'coder'}
+2025-08-27 01:12:01,766 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent coder -> possible: {'verifier', 'coder'}, illegal: {'coder'}, valid: {'verifier'}
+2025-08-27 01:12:01,766 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent coder consecutive count 1 exceeds limit 1
+2025-08-27 01:12:01,766 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: {'coder'}
+2025-08-27 01:12:01,766 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent coder -> possible: {'verifier', 'coder'}, illegal: {'coder'}, valid: {'verifier'}
+2025-08-27 01:12:01,766 - ai_kernel_generator.core.agent.conductor - INFO - Direct transition to verifier (no LLM analysis required)
+2025-08-27 01:12:01,766 - ai_kernel_generator.core.task - INFO - Task task_09, op_name: aikg_kernelbench_40_layernorm, current_agent: verifier
+2025-08-27 01:12:01,767 - ai_kernel_generator.core.async_pool.device_pool - DEBUG - Acquired device: 0
+2025-08-27 01:12:01,767 - ai_kernel_generator.core.verifier.kernel_verifier - INFO - Verifier Run - Step: 1, Device: 0
+verify /home/zwx/air-dev/akg/aikg/examples/air/task_logs_20250827_010433/aikg_kernelbench_40_layernorm/Itask_09_S01_verify/verify_aikg_kernelbench_40_layernorm.py
+Air compile directory: /home/zwx/air-dev/air_compile_runs/air_compile_20250827_011201_445781
+air_code
+def aikg_kernelbench_40_layernorm(x: GlobalTensor<f32>, z: GlobalTensor<f32>) {
+    const BATCH_SIZE: i32 = 16;
+    const FEATURES: i32 = 4;
+    const DIM1: i32 = 8;
+    const DIM2: i32 = 64;
+    const ELEMENTS_PER_BATCH: i32 = FEATURES * DIM1 * DIM2; // 2048
+    const TILE_SIZE: i32 = 128;
+    const NUM_TILES: i32 = ELEMENTS_PER_BATCH / TILE_SIZE; // 16
+    const USED_CORES: i32 = 1;
+    const EPS: f32 = 1e-05;
+
+    const blockIdx = GetBlockIdx();
+    if blockIdx < USED_CORES {
+        for b in BATCH_SIZE {
+            // Compute mean for batch b
+            const acc_sum = LocalTensor(VECCALC, f32, TILE_SIZE);
+            Duplicate(acc_sum, 0.0, TILE_SIZE);
+
+            for i in NUM_TILES {
+                const offset = b * ELEMENTS_PER_BATCH + i * TILE_SIZE;
+                const data_tile = LocalTensor(VECIN, x, TILE_SIZE, offset);
+                Add(acc_sum, acc_sum, data_tile, TILE_SIZE);
+            }
+
+            const sum_scalar = LocalTensor(VECCALC, f32, 1);
+            const work_buf_mean = LocalTensor(VECCALC, f32, 8);
+            ReduceSum(sum_scalar, acc_sum, work_buf_mean, TILE_SIZE);
+            const mean_val: f32 = sum_scalar[0] / (ELEMENTS_PER_BATCH as f32);
+
+            // Compute variance for batch b
+            mut sum_sq_val: f32 = 0.0;
+            for i in NUM_TILES {
+                const offset = b * ELEMENTS_PER_BATCH + i * TILE_SIZE;
+                const data_tile = LocalTensor(VECIN, x, TILE_SIZE, offset);
+                const diff_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                const mean_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                Duplicate(mean_tile, mean_val, TILE_SIZE);
+                Sub(diff_tile, data_tile, mean_tile, TILE_SIZE);
+
+                const sq_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                Mul(sq_tile, diff_tile, diff_tile, TILE_SIZE);
+
+                const sq_sum_tile = LocalTensor(VECCALC, f32, 1);
+                const work_buf_var = LocalTensor(VECCALC, f32, 8);
+                ReduceSum(sq_sum_tile, sq_tile, work_buf_var, TILE_SIZE);
+                sum_sq_val = sum_sq_val + sq_sum_tile[0];
+            }
+            const variance_val: f32 = sum_sq_val / (ELEMENTS_PER_BATCH as f32);
+            const std_val: f32 = sqrt(variance_val + EPS);
+
+            // Normalization for batch b
+            for i in NUM_TILES {
+                const offset = b * ELEMENTS_PER_BATCH + i * TILE_SIZE;
+                const data_tile = LocalTensor(VECIN, x, TILE_SIZE, offset);
+                const diff_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                const mean_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                Duplicate(mean_tile, mean_val, TILE_SIZE);
+                Sub(diff_tile, data_tile, mean_tile, TILE_SIZE);
+
+                const std_tile = LocalTensor(VECCALC, f32, TILE_SIZE);
+                Duplicate(std_tile, std_val, TILE_SIZE);
+
+                const output_tile = LocalTensor(VECOUT, z, TILE_SIZE, offset);
+                Div(output_tile, diff_tile, std_tile, TILE_SIZE);
+            }
+        }
+    }
+}
+
+ascendc_code #include "kernel_operator.h"
+using namespace AscendC;
+
+using namespace std;
+
+extern "C" __global__ __aicore__ void aikg_kernelbench_40_layernorm(GM_ADDR v1, GM_ADDR v2) {
+  int32_t v3 = 32;
+  int32_t v4 = 4;
+  int32_t v5 = 512;
+  int32_t v6 = 1;
+  int32_t v7 = 16;
+  int32_t v8 = 128;
+  int32_t v9 = 1;
+  float v10 = 9.999999740e-06f;
+  int32_t v11 = 0;
+  float v12 = 0.0e+00f;
+  int32_t v13 = 2048;
+  int32_t v14 = 16;
+  AscendC::GlobalTensor<float> v15 = AscendC::GlobalTensor<float>();
+  __gm__ float* v16 = (__gm__ float*) v1;
+  v15.SetGlobalBuffer(v16);
+  AscendC::GlobalTensor<float> v17 = AscendC::GlobalTensor<float>();
+  __gm__ float* v18 = (__gm__ float*) v2;
+  v17.SetGlobalBuffer(v18);
+  AscendC::TPipe v19 = AscendC::TPipe();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v20 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v20, v5);
+  AscendC::LocalTensor<float> v21 = v20.template Get<float>();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v22 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v22, v4);
+  AscendC::LocalTensor<float> v23 = v22.template Get<float>();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v24 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v24, v3);
+  AscendC::LocalTensor<float> v25 = v24.template Get<float>();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v26 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v26, v5);
+  AscendC::LocalTensor<float> v27 = v26.template Get<float>();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v28 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v28, v5);
+  AscendC::LocalTensor<float> v29 = v28.template Get<float>();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v30 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v30, v5);
+  AscendC::LocalTensor<float> v31 = v30.template Get<float>();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v32 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v32, v4);
+  AscendC::LocalTensor<float> v33 = v32.template Get<float>();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v34 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v34, v3);
+  AscendC::LocalTensor<float> v35 = v34.template Get<float>();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v36 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v36, v5);
+  AscendC::LocalTensor<float> v37 = v36.template Get<float>();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v38 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v38, v5);
+  AscendC::LocalTensor<float> v39 = v38.template Get<float>();
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v40 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  v19.InitBuffer(v40, v5);
+  AscendC::LocalTensor<float> v41 = v40.template Get<float>();
+  AscendC::TQue<AscendC::TPosition::VECIN, 1> v42 = AscendC::TQue<AscendC::TPosition::VECIN, 1>();
+  AscendC::TQue<AscendC::TPosition::VECIN, 1> v43 = AscendC::TQue<AscendC::TPosition::VECIN, 1>();
+  AscendC::TQue<AscendC::TPosition::VECIN, 1> v44 = AscendC::TQue<AscendC::TPosition::VECIN, 1>();
+  AscendC::TQue<AscendC::TPosition::VECOUT, 1> v45 = AscendC::TQue<AscendC::TPosition::VECOUT, 1>();
+  v19.InitBuffer(v42, v6, v5);
+  v19.InitBuffer(v43, v6, v5);
+  v19.InitBuffer(v44, v6, v5);
+  v19.InitBuffer(v45, v6, v5);
+  int32_t v46 = AscendC::GetBlockIdx();
+  bool v47 = v46 < v9;
+  if (v47) {
+    for (int32_t v48 = v11; v48 < v7; v48 += v9) {
+      AscendC::Duplicate(v21, v12, v8);
+      for (int32_t v49 = v11; v49 < v14; v49 += v9) {
+        int32_t v50 = v48 * v13;
+        int32_t v51 = v49 * v8;
+        int32_t v52 = v50 + v51;
+        AscendC::LocalTensor<float> v53 = v42.template AllocTensor<float>();
+        AscendC::GlobalTensor<float> v54 = v15[v52];
+        AscendC::DataCopy(v53, v54, v8);
+        v42.EnQue(v53);
+        AscendC::LocalTensor<float> v55 = v42.template DeQue<float>();
+        AscendC::Add(v21, v21, v55, v8);
+        v42.FreeTensor(v55);
+      };
+      AscendC::ReduceSum(v23, v21, v25, v8);
+      float v56 = v23.GetValue(v11);
+      float v57 = (float) v13;
+      float v58 = v56 / v57;
+      float v59 = 0.0e+00f;
+      v59 = v12;
+      for (int32_t v60 = v11; v60 < v14; v60 += v9) {
+        int32_t v61 = v48 * v13;
+        int32_t v62 = v60 * v8;
+        int32_t v63 = v61 + v62;
+        AscendC::LocalTensor<float> v64 = v43.template AllocTensor<float>();
+        AscendC::GlobalTensor<float> v65 = v15[v63];
+        AscendC::DataCopy(v64, v65, v8);
+        v43.EnQue(v64);
+        AscendC::Duplicate(v29, v58, v8);
+        AscendC::LocalTensor<float> v66 = v43.template DeQue<float>();
+        AscendC::Sub(v27, v66, v29, v8);
+        v43.FreeTensor(v66);
+        AscendC::Mul(v31, v27, v27, v8);
+        AscendC::ReduceSum(v33, v31, v35, v8);
+        float v67 = v33.GetValue(v11);
+        float v68 = v59 + v67;
+        v59 = v68;
+      };
+      float v69 = (float) v13;
+      float v70 = v59 / v69;
+      float v71 = v70 + v10;
+      float v72 = sqrt(v71);
+      for (int32_t v73 = v11; v73 < v14; v73 += v9) {
+        int32_t v74 = v48 * v13;
+        int32_t v75 = v73 * v8;
+        int32_t v76 = v74 + v75;
+        AscendC::LocalTensor<float> v77 = v44.template AllocTensor<float>();
+        AscendC::GlobalTensor<float> v78 = v15[v76];
+        AscendC::DataCopy(v77, v78, v8);
+        v44.EnQue(v77);
+        AscendC::Duplicate(v39, v58, v8);
+        AscendC::LocalTensor<float> v79 = v44.template DeQue<float>();
+        AscendC::Sub(v37, v79, v39, v8);
+        v44.FreeTensor(v79);
+        AscendC::Duplicate(v41, v72, v8);
+        AscendC::LocalTensor<float> v80 = v45.template AllocTensor<float>();
+        AscendC::Div(v80, v37, v41, v8);
+        v45.EnQue(v80);
+        AscendC::LocalTensor<float> v81 = v45.template DeQue<float>();
+        AscendC::GlobalTensor<float> v82 = v17[v76];
+        AscendC::DataCopy(v82, v81, v8);
+        v45.FreeTensor(v81);
+      };
+    };
+  }
+  return;
+}
+
+
+
+#ifndef ASCENDC_CPU_DEBUG
+extern "C" void aikg_kernelbench_40_layernorm_do(uint32_t blockDim, void *stream, GM_ADDR x, GM_ADDR y) {
+  aikg_kernelbench_40_layernorm<<<blockDim, nullptr, stream>>>(x, y);
+}
+#endif
+
+STDOUT output:
+Current compile soc version is Ascend910B1
+Using ccache for build acceleration
+Using mold linker
+Cleaning build directory...
+Configuring with CMake...
+-- The C compiler identification is GNU 11.4.0
+-- The CXX compiler identification is GNU 11.4.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/zwx/air-dev/air_compile_runs/air_compile_20250827_011201_445781/demo/build
+Building project...
+[ 25%] Building CXX object CMakeFiles/ascendc_kernels_cpu.dir/kernel_custom.cpp.o
+[ 50%] Linking CXX shared library libascendc_kernels_cpu.so
+[ 50%] Built target ascendc_kernels_cpu
+[ 75%] Building CXX object CMakeFiles/ascendc_kernels_bbit.dir/main.cpp.o
+[100%] Linking CXX executable ascendc_kernels_bbit
+[100%] Built target ascendc_kernels_bbit
+Installing...
+-- Install configuration: "Debug"
+-- Installing: /home/zwx/air-dev/air_compile_runs/air_compile_20250827_011201_445781/demo/out/lib/libascendc_kernels_cpu.so
+-- Set runtime path of "/home/zwx/air-dev/air_compile_runs/air_compile_20250827_011201_445781/demo/out/lib/libascendc_kernels_cpu.so" to ""
+-- Installing: /home/zwx/air-dev/air_compile_runs/air_compile_20250827_011201_445781/demo/out/bin/ascendc_kernels_bbit
+-- Set runtime path of "/home/zwx/air-dev/air_compile_runs/air_compile_20250827_011201_445781/demo/out/bin/ascendc_kernels_bbit" to ""
+[ERROR] ATRACE(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.213.210 [trace_driver_api.c:56](tid:446204) get platform info failed, drvErr=4.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.223.484 [task_fail_callback_manager.cc:52] 446204 TaskFailCallBackManager: Constructor.
+[EVENT] PROFILING(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.239.253 [msprof_callback_impl.cpp:336] >>> (tid:446204) Started to register profiling ctrl callback.
+[EVENT] PROFILING(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.239.373 [msprof_callback_impl.cpp:343] >>> (tid:446204) Started to register profiling hash id callback.
+[INFO] PROFILING(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.239.400 [prof_atls_plugin.cpp:117] (tid:446204) RegisterProfileCallback, callback type is 7
+[EVENT] PROFILING(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.239.428 [msprof_callback_impl.cpp:350] >>> (tid:446204) Started to register profiling enable host freq callback.
+[INFO] PROFILING(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.239.452 [prof_atls_plugin.cpp:117] (tid:446204) RegisterProfileCallback, callback type is 8
+DrvMngGetConsoleLogLevel failed. (g_conLogLevel=3)
+[TmSim]: Run in serial mode.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.385.758 [task_fail_callback_manager.cc:57] 446398 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.385.742 [task_fail_callback_manager.cc:57] 446401 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.387.466 [task_fail_callback_manager.cc:57] 446400 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.390.380 [task_fail_callback_manager.cc:57] 446403 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.391.364 [task_fail_callback_manager.cc:57] 446407 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.391.194 [task_fail_callback_manager.cc:57] 446406 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.395.940 [task_fail_callback_manager.cc:57] 446408 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.397.009 [task_fail_callback_manager.cc:57] 446405 ~TaskFailCallBackManager: Destructor.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.389.787 [task_fail_callback_manager.cc:57] 446402 ~TaskFailCallBackManager: Destructor.
+[TmSim]: Run in serial mode.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.404.091 [task_fail_callback_manager.cc:57] 446397 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.385.798 [task_fail_callback_manager.cc:57] 446399 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.403.966 [task_fail_callback_manager.cc:57] 446409 ~TaskFailCallBackManager: Destructor.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.407.529 [task_fail_callback_manager.cc:57] 446404 ~TaskFailCallBackManager: Destructor.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.433.082 [task_fail_callback_manager.cc:57] 446411 ~TaskFailCallBackManager: Destructor.
+[TmSim]: Run in serial mode.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:27.442.222 [task_fail_callback_manager.cc:57] 446410 ~TaskFailCallBackManager: Destructor.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:29.717.135 [task_fail_callback_manager.cc:57] 446396 ~TaskFailCallBackManager: Destructor.
+[SUCCESS][CORE_0][pid 446396] exit success!
+[SUCCESS][CORE_1][pid 446397] exit success!
+[SUCCESS][CORE_2][pid 446398] exit success!
+[SUCCESS][CORE_3][pid 446399] exit success!
+[SUCCESS][CORE_4][pid 446400] exit success!
+[SUCCESS][CORE_5][pid 446401] exit success!
+[SUCCESS][CORE_6][pid 446402] exit success!
+[SUCCESS][CORE_7][pid 446403] exit success!
+[SUCCESS][CORE_8][pid 446404] exit success!
+[SUCCESS][CORE_9][pid 446405] exit success!
+[SUCCESS][CORE_10][pid 446406] exit success!
+[SUCCESS][CORE_11][pid 446407] exit success!
+[SUCCESS][CORE_12][pid 446408] exit success!
+[SUCCESS][CORE_13][pid 446409] exit success!
+[SUCCESS][CORE_14][pid 446410] exit success!
+[SUCCESS][CORE_15][pid 446411] exit success!
+[INFO] RUNTIME(446204,ascendc_kernels_bbit):2025-08-27-01:12:29.754.885 [task_fail_callback_manager.cc:57] 446204 ~TaskFailCallBackManager: Destructor.
+
+[c3190c8c] 验证结果: 成功
+[c3190c8c] 算子: aikg_kernelbench_40_layernorm | 框架: numpy | 后端: cpu | 架构: ascend910b4
+[c3190c8c] DSL: air | 设备ID: 0 | 时间: 2025-08-27 01:12:29
+[c3190c8c] 输出数量: 1 | 形状: ['(16, 4, 8, 64)'] | 数据类型: ['float32']
+[c3190c8c] ============================================================
+
+
+2025-08-27 01:12:29,839 - ai_kernel_generator.utils.process_utils - INFO - 'verify_aikg_kernelbench_40_layernorm' executed successfully.
+2025-08-27 01:12:29,840 - ai_kernel_generator.utils.result_processor - DEBUG - Updated verifier result: True
+2025-08-27 01:12:29,840 - ai_kernel_generator.core.async_pool.device_pool - DEBUG - Released device: 0
+2025-08-27 01:12:29,840 - ai_kernel_generator.utils.workflow_controller - DEBUG - Sequence coder_verifier repeat count 1 exceeds limit 1
+2025-08-27 01:12:29,840 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: {'coder'}
+2025-08-27 01:12:29,840 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent verifier -> possible: {'coder', 'finish'}, illegal: {'coder'}, valid: {'finish'}
+2025-08-27 01:12:29,840 - ai_kernel_generator.utils.workflow_controller - DEBUG - Sequence coder_verifier repeat count 1 exceeds limit 1
+2025-08-27 01:12:29,840 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: {'coder'}
+2025-08-27 01:12:29,840 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent verifier -> possible: {'coder', 'finish'}, illegal: {'coder'}, valid: {'finish'}
+
+任务执行结果: True
+============================================================

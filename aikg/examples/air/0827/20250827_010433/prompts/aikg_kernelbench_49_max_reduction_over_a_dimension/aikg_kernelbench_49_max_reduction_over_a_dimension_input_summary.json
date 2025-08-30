@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_49_max_reduction_over_a_dimension",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self, dim: int):\n        self.dim = dim\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        return np.max(x, axis=1)\n\n\nbatch_size = 16\ndim1 = 256\ndim2 = 256\n\n\ndef get_inputs():\n    x = np.random.randn(batch_size, dim1, dim2).astype(np.float32)\n    return [x]\n\n\ndef get_init_inputs():\n    return [1]  # Example, change to desired dimension\n\n",
+  "dsl": "air",
+  "prompt_length": 35364,
+  "api_docs_length": 4465,
+  "dsl_examples_count": 11,
+  "generated_at": "2025-08-27T01:10:07.258375"
+}

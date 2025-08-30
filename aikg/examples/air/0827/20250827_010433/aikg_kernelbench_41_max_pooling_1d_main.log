@@ -1,0 +1,536 @@
+2025-08-27 01:07:38,136 - asyncio - DEBUG - Using selector: EpollSelector
+2025-08-27 01:07:38,136 - __main__ - INFO - 加载配置: aikg_kernelbench_41_max_pooling_1d
+2025-08-27 01:07:38,150 - ai_kernel_generator.utils.workflow_manager - DEBUG - Loaded workflow config: agents=2, max_steps=6, start=coder
+2025-08-27 01:07:38,152 - ai_kernel_generator.utils.common_utils - DEBUG - Successfully registered parser: coder_parser
+2025-08-27 01:07:38,157 - ai_kernel_generator.core.agent.agent_base - WARNING - Resource doc not found: /home/zwx/air-dev/akg/aikg/python/ai_kernel_generator/resources/docs/air_docs_0812/suggestion_docs.md
+Task: aikg_kernelbench_41_max_pooling_1d
+Started: 2025-08-27T01:07:37.266602
+============================================================
+2025-08-27 01:07:38,162 - ai_kernel_generator.core.task - INFO - Task task_10, op_name: aikg_kernelbench_41_max_pooling_1d, current_agent: coder
+2025-08-27 01:07:38,162 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-08-27 01:07:38,162 - ai_kernel_generator.core.agent.agent_base - DEBUG - 检查 input 字典内容 (Agent: coder)
+2025-08-27 01:07:38,162 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-08-27 01:07:38,163 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 op_name: aikg_kernelbench_41_max_pooling_1d
+2025-08-27 01:07:38,163 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 task_desc: import numpy as np
+
+class Model:
+    """
+    NumPy实现的模型类
+    """
+
+    def __init__(self, kernel_size...
+2025-08-27 01:07:38,163 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 file_list: - TestArgMaxOperator_argmax_over_a_dimension_16x256_f32.air
+- TestBatchNormOperator_batch_norm_2x4_f...
+2025-08-27 01:07:38,163 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+LLM Start:  [status] %s -- [model] %s -- [token_count] %s coder deepseek_v3_default 796
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - DEBUG - 使用预设 'deepseek_v3_default' 的配置:
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_base: https://api.deepseek.com/beta
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - DEBUG -   model: deepseek-chat
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_key_env: AIKG_DEEPSEEK_API_KEY (环境变量)
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - DEBUG -   max_tokens: 8192
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - DEBUG -   temperature: 0.1
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - DEBUG -   top_p: 0.9
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - DEBUG -   frequency_penalty: 0.8
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - DEBUG -   presence_penalty: 0.5
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - INFO - 创建Langchain模型 'deepseek_v3_default': api_base=https://api.deepseek.com/beta, model=deepseek-chat
+2025-08-27 01:07:38,259 - ai_kernel_generator.core.llm.model_loader - INFO -   环境变量 AIKG_DEEPSEEK_API_KEY: sk-d230f***********************b972
+2025-08-27 01:07:38,335 - openai._base_client - DEBUG - Request options: {'method': 'post', 'url': '/chat/completions', 'files': None, 'idempotency_key': 'stainless-python-retry-e15b00f7-cee9-4eb1-981e-1da9038acef8', 'json_data': {'messages': [{'content': '你是一个AI助手，需要为给定的算子选择最相关的示例代码。\n\n任务信息：\n- 算子名称：aikg_kernelbench_41_max_pooling_1d\n- 任务描述：import numpy as np\n\nclass Model:\n    """\n    NumPy实现的模型类\n    """\n\n    def __init__(self, kernel_size: int, stride: int = None, padding: int = 0,\n                     dilation: int = 1, return_indices: bool = False):\n        self.kernel_size = kernel_size\n        self.stride = stride\n        self.padding = padding\n        self.dilation = dilation\n        self.return_indices = return_indices\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        batch_size, features, seq_length = x.shape\n        # Calculate output sequence length\n        output_length = ((seq_length + 2*self.padding - self.dilation*(self.kernel_size-1) - 1) // self.stride) + 1\n        # Apply self.padding\n        padded_input = np.pad(x, ((0, 0), (0, 0), (self.padding, self.padding)), mode=\'constant\', constant_values=-np.inf)\n        # Initialize output\n        output = np.zeros((batch_size, features, output_length), dtype=np.float32)\n        # Perform max pooling\n        for b in range(batch_size):\n            for f in range(features):\n                for i in range(output_length):\n                    start = i * self.stride\n                    # Generate window indices with self.dilation\n                    indices = [start + j*self.dilation for j in range(self.kernel_size)]\n                    # Get window values\n                    window = padded_input[b, f, indices]\n                    # Store maximum value\n                    output[b, f, i] = np.max(window)\n        return output\n\nbatch_size = 16\nfeatures = 64\nsequence_length = 128\nkernel_size = 4\nstride = 2\npadding = 2\ndilation = 3\nreturn_indices = False\n\ndef get_inputs():\n    x = np.random.rand(batch_size, features, sequence_length).astype(np.float32)\n    return [x]\n\ndef get_init_inputs():\n    return [kernel_size, stride, padding, dilation, return_indices]\n\n\n\n可用的示例文件（文件名列表）：\n- TestArgMaxOperator_argmax_over_a_dimension_16x256_f32.air\n- TestBatchNormOperator_batch_norm_2x4_f32.air\n- TestCumSumReverseOperator_cumsum_reverse_32x4096_f32.air\n- TestHuberLossOperator_huber_loss_1x4096_f16.air\n- TestMaskedCumSumOperator_masked_cumsum_32x4096_f32.air\n- TestMaxPooling3DOperator_Max_Pooling_3D_16x8_f32.air\n- TestRMSNormOperator_rms_norm_16x64_f32.air\n- TestReLUOperator_relu_127x320_f16.air\n- TestSeluOperator_selu_16x2048_f16.air\n- TestSoftmaxOperator_softmax_4x16384_f32.air\n- TestSumReductionOperator_sum_reduction_2x256_f16.air\n\n请从上述文件中选择2个最相关的示例文件。选择标准：\n1. 算子类型的相关性（例如池化算子参考其他池化算子）\n2. 数据类型的相似性（f16/f32）\n3. 操作复杂度的相似性\n\n请直接返回选中的文件名，每行一个文件名，不要有其他说明。\n如果没有相关的，返回最通用的1个示例。\n', 'role': 'user'}], 'model': 'deepseek-chat', 'frequency_penalty': 0.8, 'max_tokens': 8192, 'presence_penalty': 0.5, 'stream': True, 'temperature': 0.1, 'top_p': 0.9}}
+2025-08-27 01:07:38,336 - openai._base_client - DEBUG - Sending HTTP Request: POST https://api.deepseek.com/beta/chat/completions
+2025-08-27 01:07:38,338 - httpcore.connection - DEBUG - connect_tcp.started host='127.0.0.1' port=7890 local_address=None timeout=60 socket_options=None
+2025-08-27 01:07:38,338 - httpcore.connection - DEBUG - connect_tcp.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x734cae7e45b0>
+2025-08-27 01:07:38,338 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'CONNECT']>
+2025-08-27 01:07:38,338 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-08-27 01:07:38,338 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'CONNECT']>
+2025-08-27 01:07:38,338 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-08-27 01:07:38,338 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'CONNECT']>
+2025-08-27 01:07:38,339 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'Connection established', [])
+2025-08-27 01:07:38,339 - httpcore.proxy - DEBUG - start_tls.started ssl_context=<ssl.SSLContext object at 0x734cb0dd6740> server_hostname='api.deepseek.com' timeout=60
+2025-08-27 01:07:38,374 - httpcore.proxy - DEBUG - start_tls.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x734cae7e7490>
+2025-08-27 01:07:38,375 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'POST']>
+2025-08-27 01:07:38,375 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-08-27 01:07:38,375 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'POST']>
+2025-08-27 01:07:38,375 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-08-27 01:07:38,375 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'POST']>
+2025-08-27 01:07:38,407 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Tue, 26 Aug 2025 17:07:38 GMT'), (b'Content-Type', b'text/event-stream; charset=utf-8'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Set-Cookie', b'HWWAFSESID=488a77613461382e20; path=/'), (b'Set-Cookie', b'HWWAFSESTIME=1756228058009; path=/'), (b'cache-control', b'no-cache'), (b'vary', b'origin, access-control-request-method, access-control-request-headers'), (b'access-control-allow-credentials', b'true'), (b'x-ds-trace-id', b'8f6bcf56af61038bcbd5bfe4ee89e88a'), (b'Strict-Transport-Security', b'max-age=31536000; includeSubDomains; preload'), (b'X-Content-Type-Options', b'nosniff'), (b'Server', b'CW')])
+2025-08-27 01:07:38,408 - httpx - INFO - HTTP Request: POST https://api.deepseek.com/beta/chat/completions "HTTP/1.1 200 OK"
+2025-08-27 01:07:38,408 - openai._base_client - DEBUG - HTTP Response: POST https://api.deepseek.com/beta/chat/completions "200 OK" Headers([('date', 'Tue, 26 Aug 2025 17:07:38 GMT'), ('content-type', 'text/event-stream; charset=utf-8'), ('transfer-encoding', 'chunked'), ('connection', 'keep-alive'), ('set-cookie', 'HWWAFSESID=488a77613461382e20; path=/'), ('set-cookie', 'HWWAFSESTIME=1756228058009; path=/'), ('cache-control', 'no-cache'), ('vary', 'origin, access-control-request-method, access-control-request-headers'), ('access-control-allow-credentials', 'true'), ('x-ds-trace-id', '8f6bcf56af61038bcbd5bfe4ee89e88a'), ('strict-transport-security', 'max-age=31536000; includeSubDomains; preload'), ('x-content-type-options', 'nosniff'), ('server', 'CW')])
+2025-08-27 01:07:38,408 - openai._base_client - DEBUG - request_id: None
+2025-08-27 01:07:38,408 - httpcore.http11 - DEBUG - receive_response_body.started request=<Request [b'POST']>
+TestMaxPooling3DOperator_Max_Pooling_3D_16x8_f32.air
+TestSumReductionOperator_sum_reduction_2x256_f16.air2025-08-27 01:07:43,041 - httpcore.http11 - DEBUG - receive_response_body.complete
+2025-08-27 01:07:43,041 - httpcore.http11 - DEBUG - response_closed.started
+2025-08-27 01:07:43,041 - httpcore.http11 - DEBUG - response_closed.complete
+
+2025-08-27 01:07:43,041 - ai_kernel_generator.core.agent.agent_base - INFO - response_metadata: {'finish_reason': 'stop', 'model_name': 'deepseek-chat', 'system_fingerprint': 'fp_feb633d1f5_prod0820_fp8_kvcache'}
+usage_metadata: {'input_tokens': 813, 'output_tokens': 41, 'total_tokens': 854, 'input_token_details': {'cache_read': 768}, 'output_token_details': {}}
+2025-08-27 01:07:43,041 - ai_kernel_generator.core.agent.agent_base - DEBUG - LLM End:    [status] coder -- [model] deepseek_v3_default
+2025-08-27 01:07:43,041 - ai_kernel_generator.core.agent.coder - INFO - [Example Selection] Op: aikg_kernelbench_41_max_pooling_1d
+2025-08-27 01:07:43,041 - ai_kernel_generator.core.agent.coder - INFO - [Example Selection] Selected 2 files: ['TestMaxPooling3DOperator_Max_Pooling_3D_16x8_f32.air', 'TestSumReductionOperator_sum_reduction_2x256_f16.air']
+2025-08-27 01:07:43,045 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-08-27 01:07:43,045 - ai_kernel_generator.core.agent.agent_base - DEBUG - 检查 input 字典内容 (Agent: coder)
+2025-08-27 01:07:43,045 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-08-27 01:07:43,045 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 op_name: aikg_kernelbench_41_max_pooling_1d
+2025-08-27 01:07:43,045 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 task_desc: import numpy as np
+
+class Model:
+    """
+    NumPy实现的模型类
+    """
+
+    def __init__(self, kernel_size...
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 framework: numpy
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl: air
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 func_name: aikg_kernelbench_41_max_pooling_1d_air_numpy
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 format_instructions: The output should be formatted as a JSON instance that conforms to the JSON schema below.
+
+As an exa...
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 api_docs: # Air API 参考
+
+## 硬件约束
+
+- AI Core数量: 最多16个，通过`GetBlockIdx()`获取，范围[0, 15]
+- buffer 大小: LocalTensor vec...
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl_basic_docs: # Air Language Rules for LLM Code Generation
+
+You are an Air code generation assistant. Air is a ten...
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl_examples: # Example: argmax operation (TestArgMaxOperator_argmax_over_a_dimension_16x256_f32.air)
+def argmax_o...
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 expert_suggestion: 
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 hardware_docs: 
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 arch_name: ascend910b4
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 database_examples: 
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 sketch: 
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 llm_suggestions: 
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 error_log: 
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 inspirations: 
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 api_docs_suitable: # Air API 参考
+
+## 硬件约束
+
+- AI Core数量: 最多16个，通过`GetBlockIdx()`获取，范围[0, 15]
+- buffer 大小: LocalTensor vec...
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl_examples_suitable: # Example: Max operation (TestMaxPooling3DOperator_Max_Pooling_3D_16x8_f32.air)
+def Max_Pooling_3D_c...
+2025-08-27 01:07:43,046 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+LLM Start:  [status] %s -- [model] %s -- [token_count] %s coder deepseek_r1_default 5008
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - DEBUG - 使用预设 'deepseek_r1_default' 的配置:
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_base: https://api.deepseek.com/beta
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - DEBUG -   model: deepseek-reasoner
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_key_env: AIKG_DEEPSEEK_API_KEY (环境变量)
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - DEBUG -   max_tokens: 16384
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - DEBUG -   temperature: 0.6
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - DEBUG -   top_p: 0.9
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - DEBUG -   frequency_penalty: 0.5
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - DEBUG -   presence_penalty: 0.5
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - INFO - 创建Langchain模型 'deepseek_r1_default': api_base=https://api.deepseek.com/beta, model=deepseek-reasoner
+2025-08-27 01:07:43,057 - ai_kernel_generator.core.llm.model_loader - INFO -   环境变量 AIKG_DEEPSEEK_API_KEY: sk-d230f***********************b972
+2025-08-27 01:07:43,064 - openai._base_client - DEBUG - Request options: {'method': 'post', 'url': '/chat/completions', 'files': None, 'idempotency_key': 'stainless-python-retry-33b63a82-6ea4-43d3-b6e4-c4727c7bc7e0', 'json_data': {'messages': [{'content': '\n# 任务需求到 air 代码生成\n\n你是一个专业的AI领域 Kernel编写专家Agent，熟悉各种硬件后端、各种DSL的Kernel编写。\n当前的任务是需要你根据任务需求直接生成高效的 air Kernel代码。\n\n\n\n## air 编程指南\n# Air Language Rules for LLM Code Generation\n\nYou are an Air code generation assistant. Air is a tensor computation DSL for Huawei Ascend NPU.\n\n## CRITICAL CONSTRAINTS (MUST NEVER VIOLATE)\n\n### Core Limitations\n- **MUST use exactly 1 core for Pooling/Loss/Reduce operations**: `const USED_CORES: i32 = 1;` \n- **MUST use up to 16 cores for element-wise ops**: Max `GetBlockIdx()` returns [0,15]\n- **NO inter-core synchronization**: Race conditions will occur with multi-core global reduce\n\n### Type System\n- **MUST match types exactly**: `f16 + f32` → ERROR, use `(f32)f16_val + f32_val`\n- **Literal defaults**: `0.0` is f32, `0` is i32\n- **LocalTensor size MUST be constant**: No variables in size parameter\n\n## SYNTAX RULES\n\n### Reserved Keywords (CANNOT use as variables)\n```\ndef, return, const, mut, for, in, if, else, as, Pipe, print\nVECIN, VECOUT, GlobalTensor, Tensor, index, i8-i64, u8-u64, f16-f64\n```\n\n### Core Syntax\n```air\n// Variables\nconst VAL: i32 = 128;          // Immutable\nmut sum: f32 = 0.0;            // Mutable\n\n// Loops (NO step support, NO while/do-while)\nfor i in count { }             // 0 to count-1\nfor i in 1..10 { }            // 1 to 9\n\n// Conditions (NO else-if, use nested)\nif cond { } else { }\n\n// Type casting (scalars only)\nconst b: f32 = (f32)a;        // Explicit cast\nconst c: f32 = a;             // Implicit at declaration\n```\n\n### FORBIDDEN Syntax\n- Ternary: `a ? b : c` or `b if a else c`\n- Slicing: `arr[1:5]` \n- Anonymous blocks: `{ }`\n- Bitwise: `<<`, `>>`, `&`, `|`, `^`\n- break/continue, switch/case\n\n## MEMORY ACCESS PATTERNS\n\n### GlobalTensor Access Decision Tree\n```air\n// Single element → Direct index\nconst idx: i32 = targets[0];      // ✅ Read single value\noutput[0] = result;               // ✅ Write single value\n\n// Bulk data (≥32 bytes) → LocalTensor  \nconst data = LocalTensor(VECIN, input, 128, offset);  // ✅ Batch processing\nconst bad = LocalTensor(VECIN, scalar, 1, 0);         // ❌ DMA waste\n```\n\n### LocalTensor Types\n- **VECIN**: Input only, NO element access → `data[0]` is ERROR\n- **VECOUT**: Output only, auto-sync to GlobalTensor  \n- **VECCALC**: Computation, supports `calc[i] = value`\n\n## COMMON ERROR PATTERNS\n\n### Type Mismatches\n```air\n// ❌ WRONG: Type mismatch\nconst a: f16 = 0.0;\nif a < 0.0 { }              // f16 vs f32\n\n// ✅ CORRECT: Explicit cast\nif (f32)a < 0.0 { }\n```\n\n### Core Usage Errors  \n```air\n// ❌ WRONG: Multi-core for Loss\ndef cross_entropy(...) {\n    const USED_CORES: i32 = 16;   // Race condition!\n\n// ✅ CORRECT: Single core for Loss\ndef cross_entropy(...) {\n    const USED_CORES: i32 = 1;    // Safe global reduce\n```\n\n### VECIN Access Error\n```air\n// ❌ WRONG: Direct VECIN access\nconst x = LocalTensor(VECIN, data, 128, 0);\nconst val = x[0];              // ERROR!\n\n// ✅ CORRECT: Copy to VECCALC first\nconst x = LocalTensor(VECIN, data, 128, 0);  \nconst calc = LocalTensor(VECCALC, f32, 128);\nAdd(calc, x, 0.0, 128);\nconst val = calc[0];           // Now accessible\n```\n\n## OPERATION CLASSIFICATION\n\n| Operation Type    | Core Count | Reason                            |\n|-------------------|------------|-----------------------------------|\n| Pooling functions | `USED_CORES = 1` | MutliCore SetValue, cache invalid |\n| Loss functions    | `USED_CORES = 1` | Global reduce, no sync            |\n| Batch reduce      | `USED_CORES = 1` | Cross-sample reduce               |  \n| Element-wise      | `USED_CORES = 16` | Independent data                  |\n| Feature reduce    | `USED_CORES = 16` | Intra-sample reduce               |\n\n## VALIDATION CHECKLIST\n- [ ] All variables declared with `const`/`mut`\n- [ ] No reserved keywords as variable names  \n- [ ] Types match in all operations\n- [ ] Single core for Pooling/Loss/global reduce ops\n- [ ] LocalTensor sizes are constants\n- [ ] No forbidden syntax used\n- [ ] VECIN not accessed directly\n\n\n\n\n\n\n\n## API 文档\n# Air API 参考\n\n## 硬件约束\n\n- AI Core数量: 最多16个，通过`GetBlockIdx()`获取，范围[0, 15]\n- buffer 大小: LocalTensor vecin/vecout/veccalc 总和小于192KB\n- Tile大小: 32字节的倍数，建议128\n- Kernel参数: 仅GlobalTensor，不支持标量参数\n- LocalTensor size: 必须是编译时常量，需定义在函数顶层\n\n## 基本语法\n\n```air\ndef relu_custom(x: GlobalTensor<f16>, z: GlobalTensor<f16>) {\n    const TILE_LENGTH: i32 = 128;\n    const USED_CORES: i32 = 15;\n    const blockIdx = GetBlockIdx();\n    \n    if blockIdx < USED_CORES {\n        for i in 2 {\n            const offset = blockIdx * 256 + i * TILE_LENGTH;\n            const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);\n            const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);\n            Relu(z_local, x_local, TILE_LENGTH);\n        }\n    }\n}\n```\n\n## 向量操作\n\n**一元函数**: `Abs`, `Exp`, `Ln`, `Sqrt`, `Rsqrt`, `Reciprocal`, `Relu`, `Tanh`  \n语法: `Function(dst, src, count)`\n\n**二元函数**: `Add`, `Sub`, `Mul`, `Div`, `Max`, `Min`  \n语法: `Function(dst, src1, src2, count)` (src1, src2 可为标量，自动广播)\n\n## 其他操作\n\n**特殊函数**:\n- `Duplicate(dst, scalar, count)` - 标量广播到向量\n- `LeakyRelu(dst, src, negative_slope, count)` - LeakyReLU激活\n- `Cast(dst, src, "RoundMode::CAST_NONE", count)` - 类型转换\n\n**归约操作**: `ReduceSum`, `ReduceMax`, `ReduceMin`  \n语法: `Function(dst, src, work_buffer, count)` (work_buffer: f32需8元素, f16需16元素)\n\n**累积操作**:\n```air\nCumSum(dst, lastRow, src, (row, col))  // 简化版，row通常为1\n```\n\n## 比较操作\n\n- `Compare(dst, src1, src2, mode, count)` - 比较模式: "EQ", "NE", "GT", "GE", "LT", "LE"\n- `Select(dst, mask, src1, src2, "SEL_MODE_0", count)` - 条件选择\n\n## 排序操作 (用于ArgMax/ArgMin)\n\n```air\n// 典型ArgMax实现\nconst repeat_times = element_count / 32;\nConcat(concat_local, value_local, concat_tmp_local, repeat_times);\nSort(sorted_local, concat_local, index_local, sort_tmp_local, repeat_times);\nExtract(dst_value_local, result_buf, sorted_local, repeat_times);\n// result_buf[0] = argmax, result_buf[element_count-1] = argmin\n```\n缓冲区大小: `element_count * 2`\n\n## GlobalTensor访问\n\n### 简单规则\n- **单个元素**：`tensor[index]` (读取/写入)\n- **批量数据**：`LocalTensor(VECIN/VECOUT, tensor, size, offset)`\n\n```air\n// 单个元素访问\nconst idx: i32 = targets[0];         // 读取\noutput[0] = result;                  // 写入\n\n// 批量数据访问  \nconst data = LocalTensor(VECIN, input, 128, offset);  // 加载\nconst out = LocalTensor(VECOUT, output, 128, offset); // 输出缓冲\n```\n\n## LocalTensor元素访问\n\n| 函数       | 说明                                        | 语法                               |\n|----------|-------------------------------------------|----------------------------------|\n| GetValue | 获取张量元素，tensor 必须是LocalTensor              | `GetValue(tensor, index)`        |\n| SetValue | 设置张量元素，tensor 必须是LocalTensor | `SetValue(tensor, index, value)` |\n\n**重要说明**：\n- **单个元素**：直接用`tensor[index]`，不要用LocalTensor\n- **批量数据**：用LocalTensor批量处理\n- **DMA优化**：避免对单个元素使用LocalTensor\n\n## 纯标量操作\n\n### 标量基本运算\n\n| 操作 | 说明   | 语法                | 备注 |\n|----|------|-------------------|----|\n| 加法 | 标量加法 | `const c = a + b` |    |\n| 减法 | 标量减法 | `const c = a - b` |    |\n| 乘法 | 标量乘法 | `const c = a * b` |    |\n| 除法 | 标量除法 | `const c = a / b` |    |\n\n### 标量变量声明\n\n| 类型  | 语法                  | 备注              |\n|-----|---------------------|-----------------|\n| 不可变 | `const x: i32 = 10` | 不能重新赋值          |\n| 可变  | `mut x: i32 = 10`   | 可以重新赋值，仅支持f32类型 |\n\n### 标量比较运算\n\n| 操作   | 说明     | 语法                 | \n|------|--------|--------------------|\n| 等于   | 相等比较   | `const c = a == b` | \n| 不等于  | 不等比较   | `const c = a != b` |  \n| 大于   | 大于比较   | `const c = a > b`  |  \n| 大于等于 | 大于等于比较 | `const c = a >= b` |  \n| 小于   | 小于比较   | `const c = a < b`  | \n| 小于等于 | 小于等于比较 | `const c = a <= b` |\n\n### 标量函数\n\n| 函数 | 说明   | 语法            | 备注        |\n|----|------|---------------|-----------|\n| sqrt | 平方根  | `const c = sqrt(a)` | 返回标量值 |\n| min | 最小值  | `const c = min(a, b)` | 返回标量值 |\n| max | 最大值  | `const c = max(a, b)` | 返回标量值 |  \n\n## 内存管理API\n\n### LocalTensor\n\n高阶内存管理接口，自动处理资源申请、同步指令和数据拷贝。\n\n| 函数          | 说明     | 语法                                            |\n|-------------|--------|-----------------------------------------------|\n| LocalTensor | 创建本地张量 | `LocalTensor(position, source, size, offset)` |\n\n**参数**：\n\n- `position`: VECIN(输入)、VECOUT(输出)、VECCALC(计算)\n- `source`: VECIN/VECOUT时为GlobalTensor，VECCALC时为数据类型\n- `size`: 元素个数，必须是编译时常量\n- `offset`: 偏移量（仅VECIN/VECOUT）\n\n## 系统函数\n\n| 函数          | 说明            | 语法              | 返回值            |``\n|-------------|---------------|-----------------|----------------|\n| GetBlockIdx | 获取当前AI Core索引 | `GetBlockIdx()` | i32, 范围[0, 15] |\n\n请严格按照API文档的方式生成对应的代码\n\n\n\n## 示例代码-基础\n# Example: Max operation (TestMaxPooling3DOperator_Max_Pooling_3D_16x8_f32.air)\ndef Max_Pooling_3D_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {\n    const blockIdx = GetBlockIdx();\n    // 常量定义 - 扩展支持padding=1, dilation=3;\n    const n : i32 = 16;\n    const c : i32 = 8;\n    const d : i32 = 8;\n    const h : i32 = 8;\n    const w : i32 = 8;\n    const kernel_size : i32 = 3;\n    const stride : i32 = 2;\n    const padding : i32 = 1;\n    const dilation : i32 = 3;\n    // 计算输出尺寸;\n    const output_d : i32 = (d + 2 * padding - dilation * (kernel_size - 1) - 1) / stride + 1;\n    const output_h : i32 = (h + 2 * padding - dilation * (kernel_size - 1) - 1) / stride + 1;\n    const output_w : i32 = (w + 2 * padding - dilation * (kernel_size - 1) - 1) / stride + 1;\n    const USED_CORES : i32 = 1;\n    // 单核处理：只有 block 0 工作;\n    if blockIdx < USED_CORES {\n        // 处理所有batch、通道和输出位置;\n        for batch_idx in n {\n            for ch_idx in c {\n                // 对每个输出位置;\n                for out_d in output_d {\n                    for out_h in output_h {\n                        for out_w in output_w {\n                            // 初始化为负无穷;\n                            mut max_val : f32 = -10000000000.0;\n                            // 对3x3x3窗口的每个位置;\n                            for kd in kernel_size {\n                                for kh in kernel_size {\n                                    for kw in kernel_size {\n                                        // 计算padded空间中的位置;\n                                        const padded_d_pos = out_d * stride + kd * dilation;\n                                        const padded_h_pos = out_h * stride + kh * dilation;\n                                        const padded_w_pos = out_w * stride + kw * dilation;\n                                        // 转换回原始输入空间的位置;\n                                        const in_d = padded_d_pos - padding;\n                                        const in_h = padded_h_pos - padding;\n                                        const in_w = padded_w_pos - padding;\n                                        // 边界检查：是否在有效范围内;\n                                        if in_d >= 0 && in_d < d && in_h >= 0 && in_h < h && in_w >= 0 && in_w < w {\n                                            // 计算输入偏移（NCDHW布局）;\n                                            const input_offset = batch_idx * c * d * h * w + ch_idx * d * h * w + in_d * h * w + in_h * w + in_w;\n                                            // 直接读取单个元素;\n                                            const val : f32 = x[input_offset];\n                                            // 更新最大值;\n                                            max_val = max(max_val, val);\n                                        }\n                                    }\n                                }\n                            }\n                            // 计算输出偏移（NCDHW布局）;\n                            const output_offset = batch_idx * c * output_d * output_h * output_w + ch_idx * output_d * output_h * output_w + out_d * output_h * output_w + out_h * output_w + out_w;\n                            // 直接写入结果;\n                            z[output_offset] = max_val;\n                        }\n                    }\n                }\n            }\n        }\n    }\n}\n\n# Example: sum operation (TestSumReductionOperator_sum_reduction_2x256_f16.air)\ndef sum_reduction_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {\n    const blockIdx = GetBlockIdx();\n    const USED_CORES : i32 = 1;\n    if blockIdx < USED_CORES {\n        const batch_size : i32 = 2;\n        const dim1 : i32 = 256;\n        const dim2 : i32 = 256;\n        for batch in batch_size {\n            // 使用f16累加器;\n            const accumulator = LocalTensor(VECCALC, f16, dim2);\n            Duplicate(accumulator, 0.0, dim2);\n            for row in dim1 {\n                const offset = batch * dim1 * dim2 + row * dim2;\n                const x_row = LocalTensor(VECIN, x, dim2, offset);\n                // 直接在f16精度下累加;\n                Add(accumulator, accumulator, x_row, dim2);\n            }\n            // 输出f16结果;\n            const output_offset = batch * dim2;\n            const z_out = LocalTensor(VECOUT, z, dim2, output_offset);\n            Add(z_out, accumulator, 0.0, dim2);\n        }\n    }\n}\n请参考上述air 示例代码， 格式、import、调用函数方式等；确保生成可直接接入验证流程的 air \n注意：调整切分大小和循环结构，是一个常用的优化手段，通常可以通过调整grid的设定、调整kernel内for循环的方式、调整计算方法来实现\n请你尽最大的努力，对代码的运行效率进行优化\n注意：示例代码不是当前任务的答案，输入shape，dtype甚至计算逻辑都有可能不同，仅供参考学习语法和惯例用法。\n\n\n\n\n\n\n----\n\n## 当前Agent任务描述\n\n### 算子名称\naikg_kernelbench_41_max_pooling_1d\n\n### 前端框架\nnumpy\n\n### 算子任务描述\nimport numpy as np\n\nclass Model:\n    """\n    NumPy实现的模型类\n    """\n\n    def __init__(self, kernel_size: int, stride: int = None, padding: int = 0,\n                     dilation: int = 1, return_indices: bool = False):\n        self.kernel_size = kernel_size\n        self.stride = stride\n        self.padding = padding\n        self.dilation = dilation\n        self.return_indices = return_indices\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        batch_size, features, seq_length = x.shape\n        # Calculate output sequence length\n        output_length = ((seq_length + 2*self.padding - self.dilation*(self.kernel_size-1) - 1) // self.stride) + 1\n        # Apply self.padding\n        padded_input = np.pad(x, ((0, 0), (0, 0), (self.padding, self.padding)), mode=\'constant\', constant_values=-np.inf)\n        # Initialize output\n        output = np.zeros((batch_size, features, output_length), dtype=np.float32)\n        # Perform max pooling\n        for b in range(batch_size):\n            for f in range(features):\n                for i in range(output_length):\n                    start = i * self.stride\n                    # Generate window indices with self.dilation\n                    indices = [start + j*self.dilation for j in range(self.kernel_size)]\n                    # Get window values\n                    window = padded_input[b, f, indices]\n                    # Store maximum value\n                    output[b, f, i] = np.max(window)\n        return output\n\nbatch_size = 16\nfeatures = 64\nsequence_length = 128\nkernel_size = 4\nstride = 2\npadding = 2\ndilation = 3\nreturn_indices = False\n\ndef get_inputs():\n    x = np.random.rand(batch_size, features, sequence_length).astype(np.float32)\n    return [x]\n\ndef get_init_inputs():\n    return [kernel_size, stride, padding, dilation, return_indices]\n\n\n\n\n\n\n\n\n\n\n\n**请尽可能使用中文进行思考分析**\n\n**请按照以下格式输出你的结果，仅返回json格式，不要在json外部有任何解释或补充说明：**\nThe output should be formatted as a JSON instance that conforms to the JSON schema below.\n\nAs an example, for the schema {"properties": {"foo": {"title": "Foo", "description": "a list of strings", "type": "array", "items": {"type": "string"}}}, "required": ["foo"]}\nthe object {"foo": ["bar", "baz"]} is a well-formatted instance of the schema. The object {"properties": {"foo": ["bar", "baz"]}} is not well-formatted.\n\nHere is the output schema:\n```\n{"properties": {"code": {"title": "Code", "type": "string"}, "obstacles": {"title": "Obstacles", "type": "string"}}, "required": ["code", "obstacles"]}\n```', 'role': 'user'}], 'model': 'deepseek-reasoner', 'frequency_penalty': 0.5, 'max_tokens': 16384, 'presence_penalty': 0.5, 'stream': True, 'temperature': 0.6, 'top_p': 0.9}}
+2025-08-27 01:07:43,064 - openai._base_client - DEBUG - Sending HTTP Request: POST https://api.deepseek.com/beta/chat/completions
+2025-08-27 01:07:43,064 - httpcore.connection - DEBUG - connect_tcp.started host='127.0.0.1' port=7890 local_address=None timeout=60 socket_options=None
+2025-08-27 01:07:43,065 - httpcore.connection - DEBUG - connect_tcp.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x734cae87d810>
+2025-08-27 01:07:43,065 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'CONNECT']>
+2025-08-27 01:07:43,065 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-08-27 01:07:43,065 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'CONNECT']>
+2025-08-27 01:07:43,065 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-08-27 01:07:43,065 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'CONNECT']>
+2025-08-27 01:07:43,065 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'Connection established', [])
+2025-08-27 01:07:43,065 - httpcore.proxy - DEBUG - start_tls.started ssl_context=<ssl.SSLContext object at 0x734caf1654c0> server_hostname='api.deepseek.com' timeout=60
+2025-08-27 01:07:43,089 - httpcore.proxy - DEBUG - start_tls.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x734cae87d930>
+2025-08-27 01:07:43,090 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'POST']>
+2025-08-27 01:07:43,090 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-08-27 01:07:43,090 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'POST']>
+2025-08-27 01:07:43,090 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-08-27 01:07:43,090 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'POST']>
+2025-08-27 01:07:43,183 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Tue, 26 Aug 2025 17:07:43 GMT'), (b'Content-Type', b'text/event-stream; charset=utf-8'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Set-Cookie', b'HWWAFSESID=d5e3773c9c00b6e37a; path=/'), (b'Set-Cookie', b'HWWAFSESTIME=1756228063104; path=/'), (b'cache-control', b'no-cache'), (b'vary', b'origin, access-control-request-method, access-control-request-headers'), (b'access-control-allow-credentials', b'true'), (b'x-ds-trace-id', b'a661b43b151be485a9d6d87a24d57c69'), (b'Strict-Transport-Security', b'max-age=31536000; includeSubDomains; preload'), (b'X-Content-Type-Options', b'nosniff'), (b'Server', b'CW')])
+2025-08-27 01:07:43,183 - httpx - INFO - HTTP Request: POST https://api.deepseek.com/beta/chat/completions "HTTP/1.1 200 OK"
+2025-08-27 01:07:43,183 - openai._base_client - DEBUG - HTTP Response: POST https://api.deepseek.com/beta/chat/completions "200 OK" Headers([('date', 'Tue, 26 Aug 2025 17:07:43 GMT'), ('content-type', 'text/event-stream; charset=utf-8'), ('transfer-encoding', 'chunked'), ('connection', 'keep-alive'), ('set-cookie', 'HWWAFSESID=d5e3773c9c00b6e37a; path=/'), ('set-cookie', 'HWWAFSESTIME=1756228063104; path=/'), ('cache-control', 'no-cache'), ('vary', 'origin, access-control-request-method, access-control-request-headers'), ('access-control-allow-credentials', 'true'), ('x-ds-trace-id', 'a661b43b151be485a9d6d87a24d57c69'), ('strict-transport-security', 'max-age=31536000; includeSubDomains; preload'), ('x-content-type-options', 'nosniff'), ('server', 'CW')])
+2025-08-27 01:07:43,183 - openai._base_client - DEBUG - request_id: None
+2025-08-27 01:07:43,183 - httpcore.http11 - DEBUG - receive_response_body.started request=<Request [b'POST']>
+首先，任务是生成一个高效的 air Kernel代码，用于一维最大池化操作。输入是一个三维张量，形状为(batch_size, features, sequence_length)，其中batch_size=16, features=64, sequence_length=128。参数是kernel_size=4, stride=2, padding=2, dilation=3, return_indices=False。
+
+从NumPy实现中，我看到输出形状是通过公式计算的：output_length = ((seq_length + 2*padding - dilation*(kernel_size-1) - 1) // stride) + 1。代入值：seq_length=128, padding=2, dilation=3, kernel_size=4, stride=2。
+
+计算：output_length = (128 + 2*2 - 3*(4-1) - 1) // 2 + 1 = (128 + 4 - 3*3 - 1) // 2 + 1 = (128 + 4 - 9 - 1) // 2 + 1 = (122) // 2 + 1 = 61 + 1 = 62？等一下，122除以2是61，然后加1是62。但NumPy代码中使用了整数除法，所以应该是61？不，NumPy代码是：((seq_length + 2*self.padding - self.dilation*(self.kernel_size-1) - 1) // self.stride) + 1。所以是(128 + 4 - 9 - 1) = 122，然后122 // 2 = 61，然后61 + 1 = 62。是的，output_length=62。
+
+在air代码中，我需要处理这个计算。
+
+关键点：
+- 输入x是GlobalTensor<f32>，因为NumPy中是float32。
+- 输出z也是GlobalTensor<f32>。
+- 由于是池化操作，根据编程指南，必须使用单核：USED_CORES = 1。
+- 我需要遍历batch、features和输出序列位置。
+- 对于每个输出位置，计算输入窗口，考虑dilation和padding，然后取最大值。
+
+NumPy实现中，使用了padded_input，pad with -inf，然后取窗口的最大值。
+
+在air中，我不能直接使用np.pad，所以需要在代码中处理边界检查。
+
+类似示例代码中的Max_Pooling_3D，但这里是1D，所以简化。
+
+结构：
+- 定义常量：batch_size=16, features=64, seq_length=128, kernel_size=4, stride=2, padding=2, dilation=3。
+- 计算output_length。
+- USED_CORES = 1。
+- 只有blockIdx=0工作。
+- 然后嵌套循环：for batch in batch_size, for feature in features, for out_i in output_length。
+- 对于每个out_i，计算窗口的起始位置：start = out_i * stride。
+- 然后遍历kernel_size：for k in kernel_size，位置是start + k * dilation，但需要调整减去padding，因为输入有padding。
+- 在NumPy中，padding是 applied to the input, so the effective input length is seq_length + 2*padding.
+- 但在air中，我没有padded tensor，所以需要直接访问原始输入，但考虑padding。
+
+在NumPy代码中：
+padded_input = np.pad(x, ((0,0), (0,0), (padding, padding)), mode='constant', constant_values=-np.inf)
+然后索引是indices = [start + j*dilation for j in range(kernel_size)]，其中start = i * stride。
+
+但start是基于padded输入的，所以索引从0到seq_length + 2*padding - 1。
+
+在air中，x是原始输入，没有padding，所以我需要模拟padding by checking bounds.
+
+类似Max_Pooling_3D示例中，他们计算in_d, in_h, in_w，并检查是否在[0, d), [0, h), [0, w)内。
+
+这里类似，对于1D，输入索引是：pos = out_i * stride + k * dilation - padding
+
+然后检查pos是否在[0, seq_length)内。
+
+如果pos < 0 or pos >= seq_length，则值视为-inf，否则取x[batch, feature, pos]。
+
+但NumPy中pad with -inf，所以对于越界，我们使用-inf。
+
+在air中，我可以设置初始max_val为负无穷，然后只对有效位置更新。
+
+所以，对于每个输出位置，初始化max_val = -10000000000.0 或类似负大数。
+
+然后遍历k in kernel_size:
+    index = out_i * stride + k * dilation - padding
+    if index >= 0 and index < seq_length:
+        val = x[offset] where offset = batch * features * seq_length + feature * seq_length + index
+        max_val = max(max_val, val)
+
+然后设置输出。
+
+输出偏移：batch * features * output_length + feature * output_length + out_i
+
+现在，关于内存访问：由于是逐个元素访问，我应该直接使用GlobalTensor索引，而不是LocalTensor，因为每个元素是单独访问的，没有批量数据。类似于Max_Pooling_3D示例中，他们直接使用x[input_offset]和z[output_offset]。
+
+在Max_Pooling_3D示例中，他们使用了直接索引，没有LocalTensor for bulk，因为访问模式是随机的，不是连续的。
+
+这里类似，对于每个输出位置，我访问kernel_size个输入点，这些点可能不连续，所以直接索引是合适的。
+
+但注意，输入x是三维，所以偏移计算需要正确。
+
+输入x形状(batch_size, features, seq_length) = (16, 64, 128)
+
+所以对于一个元素，偏移是: batch * (features * seq_length) + feature * seq_length + index
+
+类似输出z形状(batch_size, features, output_length) = (16, 64, 62)
+
+输出偏移: batch * (features * output_length) + feature * output_length + out_i
+
+在air中，GlobalTensor是线性化的，所以是的。
+
+现在，代码结构：
+
+def aikg_kernelbench_41_max_pooling_1d(x: GlobalTensor<f32>, z: GlobalTensor<f32>) {
+    const blockIdx = GetBlockIdx();
+    const USED_CORES: i32 = 1;
+    if blockIdx < USED_CORES {
+        const batch_size: i32 = 16;
+        const features: i32 = 64;
+        const seq_length: i32 = 128;
+        const kernel_size: i32 = 4;
+        const stride: i32 = 2;
+        const padding: i32 = 2;
+        const dilation: i32 = 3;
+        const output_length: i32 = ((seq_length + 2 * padding - dilation * (kernel_size - 1) - 1) / stride) + 1;
+        // 计算output_length，注意整数除法
+        // 在air中，除法是整数除法吗？从示例看，他们使用/，但可能需要注意类型。
+        // 在Max_Pooling_3D示例中，他们直接计算，没有显式类型转换。
+
+        计算：seq_length + 2*padding = 128 + 4 = 132
+        dilation*(kernel_size-1) = 3*3 = 9
+        132 - 9 = 123
+        123 - 1 = 122
+        122 / 2 = 61
+        61 + 1 = 62
+
+        所以output_length = 62。
+
+        在代码中，我可以直接计算：const output_length: i32 = (seq_length + 2 * padding - dilation * (kernel_size - 1) - 1) / stride + 1;
+
+        但确保所有是整数，所以应该没问题。
+
+        现在循环：
+
+        for batch in batch_size {
+            for feature in features {
+                for out_i in output_length {
+                    mut max_val: f32 = -10000000000.0; // 负无穷大近似
+                    for k in kernel_size {
+                        const index: i32 = out_i * stride + k * dilation - padding;
+                        if index >= 0 && index < seq_length {
+                            const input_offset: i32 = batch * features * seq_length + feature * seq_length + index;
+                            const val: f32 = x[input_offset];
+                            max_val = max(max_val, val);
+                        }
+                    }
+                    const output_offset: i32 = batch * features * output_length + feature * output_length + out_i;
+                    z[output_offset] = max_val;
+                }
+            }
+        }
+    }
+}
+
+但注意，在NumPy实现中，padding是 applied with -inf, so for out-of-bound, we skip, which is equivalent to having -inf, and since max_val starts with -inf, it will remain -inf if no valid index, which is correct.
+
+在边界情况下，如果窗口完全在外部，输出将是-inf，但NumPy中pad with -inf，所以一致。
+
+现在，关于效率：这个代码使用单核，并且有多个嵌套循环。batch_size=16, features=64, output_length=62, kernel_size=4，所以总循环次数16*64*62*4 = 16*64=1024, 1024*62=63488, 63488*4=253952，大约25万次迭代，每个迭代有一次条件检查和可能的内存访问。在NPU上，这可能可接受，但或许可以优化。
+
+但根据编程指南，对于池化操作，必须使用单核，所以只能这样。
+
+我也可以考虑使用LocalTensor来批量处理某个维度，但这里访问模式是随机的，不适合批量DMA。
+
+例如，对于每个feature和batch，输出序列是连续的，但输入访问由于dilation和stride，可能不连续。
+
+所以直接索引可能是最好的。
+
+在Max_Pooling_3D示例中，他们也是直接索引。
+
+所以我认为这个方法是合适的。
+
+现在，编写代码。
+
+首先，定义函数。
+
+注意：在air中，变量声明需要类型。
+
+Also, for the max function, I need to use the built-in max for scalars? In the example, they used max(max_val, val), so it should be fine for scalars.
+
+在Max_Pooling_3D示例中，他们使用了max(max_val, val)，所以标量max是支持的。
+
+在API文档中，有标量函数max。
+
+所以好。
+
+现在，代码中，output_length计算：由于是整数除法，我需要确保表达式是整数。
+
+所有值都是整数，所以应该没问题。
+
+计算output_length: (128 + 2*2 - 3*(4-1) - 1) / 2 + 1 = (128+4-9-1)/2 +1 = 122/2 +1 = 61+1=62。
+
+在代码中，我可以写为：
+
+const output_length: i32 = (seq_length + 2 * padding - dilation * (kernel_size - 1) - 1) / stride + 1;
+
+但为了清晰，我可以分步或直接使用62，但最好计算，以便通用。
+
+任务中参数是固定的，但代码应该通用。
+
+在NumPy代码中，参数是通过__init__传递的，但在air函数中，参数只有x和z，其他是常量。
+
+在air中，kernel参数只能是GlobalTensor，所以其他参数必须作为常量硬编码或通过其他方式，但这里任务中给出了具体值，所以我可以在代码中定义常量。
+
+在示例代码中，他们定义了常量如n、c、d等。
+
+所以这里我也定义batch_size、features等作为常量。
+
+现在，关于obstacles：在输出中，需要提供obstacles字符串。可能是一些挑战或注意事项。
+
+例如，这里可能包括：使用单核可能导致性能不是最优，但由于池化需要全局减少，必须单核。或者访问模式随机，可能缓存不友好等。
+
+但既然任务要求高效，我尽量优化。
+
+一个优化是：对于每个batch和feature，输出序列是连续的，我可以尝试用LocalTensor加载输入的一块，但由于dilation=3，stride=2，访问模式可能不连续，所以可能不节省。
+
+例如，kernel_size=4, dilation=3, 所以窗口点间隔3，stride=2，所以对于输出序列，输入访问可能跳跃。
+
+所以可能直接索引更好。
+
+另一个想法：由于features=64，或许可以使用多核处理不同的feature或batch，但根据指南，池化必须单核，所以不能。
+
+指南说："MUST use exactly 1 core for Pooling/Loss/Reduce operations"
+
+所以USED_CORES=1。
+
+因此，代码只能单核。
+
+现在，编写代码。
+
+注意语法：for循环，是for i in count { }，其中count是整数，循环从0到count-1。
+
+在示例中，for i in n { }  where n is 16, so i from 0 to 15.
+
+同样 here.
+
+在偏移计算中，索引从0开始。
+
+例如，batch from 0 to 15, feature from 0 to 63, out_i from 0 to 61.
+
+输入索引：index = out_i * stride + k * dilation - padding
+
+k from 0 to 3 (kernel_size=4, so k in 0..4)
+
+在循环中，for k in kernel_size { }  means k from 0 to kernel_size-1, which is 0 to 3.
+
+是的。
+
+现在，代码。
+
+首先，定义所有常量。
+
+然后输出长度计算。
+
+然后循环。
+
+在air中，mut变量需要声明为mut。
+
+max_val是mut。
+
+另外，条件if index >= 0 && index < seq_length
+
+在air中，&&可能不支持？从编程指南，条件支持，但可能没有else-if，但这里简单if。
+
+在示例中，他们使用了if cond { }。
+
+所以应该没问题。
+
+现在，写代码。
+
+注意：在输出JSON中，code是字符串，所以需要将air代码作为字符串。
+
+obstacles是描述挑战的字符串。
+
+对于obstacles，我可以写：由于池化操作需要全局减少，必须使用单核，这可能导致性能瓶颈。此外，随机访问模式可能减少缓存效率。
+
+但或许有更好的方式。
+
+另一个点：在NumPy实现中，return_indices=False，所以我们不需要返回索引，只返回值。
+
+所以代码只输出最大值。
+
+现在，完整代码。{
+  "code": "def aikg_kernelbench_41_max_pooling_1d(x: GlobalTensor<f32>, z: GlobalTensor<f32>) {\n    const blockIdx = GetBlockIdx();\n    const USED_CORES: i32 = 1;\n    if blockIdx < USED_CORES {\n        const batch_size: i32 = 16;\n        const features: i32 = 64;\n        const seq_length: i32 = 128;\n        const kernel_size: i32 = 4;\n        const stride: i32 = 2;\n        const padding: i32 = 2;\n        const dilation: i32 = 3;\n        const output_length: i32 = (seq_length + 2 * padding - dilation * (kernel_size - 1) - 1) / stride + 1;\n        \n        for batch in batch_size {\n            for feature in features {\n                for out_i in output_length {\n                    mut max_val: f32 = -10000000000.0;\n                    for k in kernel_size {\n                        const index: i32 = out_i * stride + k * dilation - padding;\n                        if index >= 0 && index < seq_length {\n                            const input_offset: i32 = batch * features * seq_length + feature * seq_length + index;\n                            const val: f32 = x[input_offset];\n                            max_val = max(max_val, val);\n                        }\n                    }\n                    const output_offset: i32 = batch * features * output_length + feature * output_length + out_i;\n                    z[output_offset] = max_val;\n                }\n            }\n        }\n    }\n}",
+  "obstacles": "必须使用单核（USED_CORES=1）处理池化操作，这可能限制性能。访问模式随机且非连续，由于dilation=3和stride=2，导致缓存效率低。嵌套循环较多（约25万次迭代），每个迭代有条件检查，可能增加开销。无法使用批量DMA优化，因为输入访问不连续。"
+}2025-08-27 01:10:52,171 - httpcore.http11 - DEBUG - receive_response_body.complete
+2025-08-27 01:10:52,171 - httpcore.http11 - DEBUG - response_closed.started
+2025-08-27 01:10:52,171 - httpcore.http11 - DEBUG - response_closed.complete
+
+2025-08-27 01:10:52,179 - ai_kernel_generator.core.agent.agent_base - INFO - response_metadata: {'finish_reason': 'stop', 'model_name': 'deepseek-reasoner', 'system_fingerprint': 'fp_feb633d1f5_prod0820_fp8_kvcache'}
+usage_metadata: {'input_tokens': 4762, 'output_tokens': 3539, 'total_tokens': 8301, 'input_token_details': {'cache_read': 4736}, 'output_token_details': {'reasoning': 3073}}
+2025-08-27 01:10:52,180 - ai_kernel_generator.core.agent.agent_base - DEBUG - LLM End:    [status] coder -- [model] deepseek_r1_default
+2025-08-27 01:10:52,182 - ai_kernel_generator.utils.common_utils - DEBUG - Successfully registered parser: coder_parser
+2025-08-27 01:10:52,182 - ai_kernel_generator.utils.result_processor - DEBUG - Cached parser for agent 'coder'
+2025-08-27 01:10:52,182 - ai_kernel_generator.utils.result_processor - DEBUG - Parsed and updated coder fields: 3 fields
+2025-08-27 01:10:52,182 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent coder consecutive count 1 exceeds limit 1
+2025-08-27 01:10:52,182 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: {'coder'}
+2025-08-27 01:10:52,182 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent coder -> possible: {'coder', 'verifier'}, illegal: {'coder'}, valid: {'verifier'}
+2025-08-27 01:10:52,182 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent coder consecutive count 1 exceeds limit 1
+2025-08-27 01:10:52,182 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: {'coder'}
+2025-08-27 01:10:52,182 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent coder -> possible: {'coder', 'verifier'}, illegal: {'coder'}, valid: {'verifier'}
+2025-08-27 01:10:52,182 - ai_kernel_generator.core.agent.conductor - INFO - Direct transition to verifier (no LLM analysis required)
+2025-08-27 01:10:52,182 - ai_kernel_generator.core.task - INFO - Task task_10, op_name: aikg_kernelbench_41_max_pooling_1d, current_agent: verifier
+2025-08-27 01:10:52,182 - ai_kernel_generator.core.async_pool.device_pool - DEBUG - Acquired device: 0
+2025-08-27 01:10:52,183 - ai_kernel_generator.core.verifier.kernel_verifier - INFO - Verifier Run - Step: 1, Device: 0
+verify /home/zwx/air-dev/akg/aikg/examples/air/task_logs_20250827_010433/aikg_kernelbench_41_max_pooling_1d/Itask_10_S01_verify/verify_aikg_kernelbench_41_max_pooling_1d.py
+Air compile directory: /home/zwx/air-dev/air_compile_runs/air_compile_20250827_011052_444715
+air_code
+def aikg_kernelbench_41_max_pooling_1d(x: GlobalTensor<f32>, z: GlobalTensor<f32>) {
+    const blockIdx = GetBlockIdx();
+    const USED_CORES: i32 = 1;
+    if blockIdx < USED_CORES {
+        const batch_size: i32 = 16;
+        const features: i32 = 64;
+        const seq_length: i32 = 128;
+        const kernel_size: i32 = 4;
+        const stride: i32 = 2;
+        const padding: i32 = 2;
+        const dilation: i32 = 3;
+        const output_length: i32 = (seq_length + 2 * padding - dilation * (kernel_size - 1) - 1) / stride + 1;
+
+        for batch in batch_size {
+            for feature in features {
+                for out_i in output_length {
+                    mut max_val: f32 = -10000000000.0;
+                    for k in kernel_size {
+                        const index: i32 = out_i * stride + k * dilation - padding;
+                        if index >= 0 && index < seq_length {
+                            const input_offset: i32 = batch * features * seq_length + feature * seq_length + index;
+                            const val: f32 = x[input_offset];
+                            max_val = max(max_val, val);
+                        }
+                    }
+                    const output_offset: i32 = batch * features * output_length + feature * output_length + out_i;
+                    z[output_offset] = max_val;
+                }
+            }
+        }
+    }
+}
+
+Traceback (most recent call last):
+  File "/home/zwx/air-dev/akg/aikg/examples/air/task_logs_20250827_010433/aikg_kernelbench_41_max_pooling_1d/Itask_10_S01_verify/verify_aikg_kernelbench_41_max_pooling_1d.py", line 210, in <module>
+    verify_implementations()
+  File "/home/zwx/air-dev/akg/aikg/examples/air/task_logs_20250827_010433/aikg_kernelbench_41_max_pooling_1d/Itask_10_S01_verify/verify_aikg_kernelbench_41_max_pooling_1d.py", line 147, in verify_implementations
+    impl_output = compile_air_and_run(air_code, framework_output.shape, framework_output.dtype, *inputs)
+  File "/home/zwx/air-dev/python/pyair/compile.py", line 405, in compile_air_and_run
+    raise AirToCppError(
+pyair.compile.AirToCppError: [AIR_TO_CPP] Invalid or empty C++ output from air-tool
+
+STDOUT: (empty)
+
+STDERR:
+/home/zwx/air-dev/air_compile_runs/air_compile_20250827_011052_444715/kernel.air:20.31-35: syntax error, unexpected index, expecting identifier
+
+--- Source Context ---
+  17 |                 for out_i in output_length {
+  18 |                     mut max_val: f32 = -10000000000.0;
+  19 |                     for k in kernel_size {
+  20 |                         const index: i32 = out_i * stride + k * dilation - padding;
+     |                               ^~~~ here
+  21 |                         if index >= 0 && index < seq_length {
+  22 |                             const input_offset: i32 = batch * features * seq_length + feature * seq_length + index;
+  23 |                             const val: f32 = x[input_offset];
+----------------------
+
+
+Debug directory: /home/zwx/air-dev/air_compile_runs/air_compile_20250827_011052_444715
+2025-08-27 01:10:52,473 - ai_kernel_generator.utils.process_utils - ERROR - 'verify_aikg_kernelbench_41_max_pooling_1d' failed with return code 1.
+2025-08-27 01:10:52,474 - ai_kernel_generator.utils.process_utils - ERROR - Error output: Traceback (most recent call last):
+  File "/home/zwx/air-dev/akg/aikg/examples/air/task_logs_20250827_010433/aikg_kernelbench_41_max_pooling_1d/Itask_10_S01_verify/verify_aikg_kernelbench_41_max_pooling_1d.py", line 210, in <module>
+    verify_implementations()
+  File "/home/zwx/air-dev/akg/aikg/examples/air/task_logs_20250827_010433/aikg_kernelbench_41_max_pooling_1d/Itask_10_S01_verify/verify_aikg_kernelbench_41_max_pooling_1d.py", line 147, in verify_implementations
+    impl_output = compile_air_and_run(air_code, framework_output.shape, framework_output.dtype, *inputs)
+  File "/home/zwx/air-dev/python/pyair/compile.py", line 405, in compile_air_and_run
+    raise AirToCppError(
+pyair.compile.AirToCppError: [AIR_TO_CPP] Invalid or empty C++ output from air-tool
+
+STDOUT: (empty)
+
+STDERR:
+/home/zwx/air-dev/air_compile_runs/air_compile_20250827_011052_444715/kernel.air:20.31-35: syntax error, unexpected index, expecting identifier
+
+--- Source Context ---
+  17 |                 for out_i in output_length {
+  18 |                     mut max_val: f32 = -10000000000.0;
+  19 |                     for k in kernel_size {
+  20 |                         const index: i32 = out_i * stride + k * dilation - padding;
+     |                               ^~~~ here
+  21 |                         if index >= 0 && index < seq_length {
+  22 |                             const input_offset: i32 = batch * features * seq_length + feature * seq_length + index;
+  23 |                             const val: f32 = x[input_offset];
+----------------------
+
+
+Debug directory: /home/zwx/air-dev/air_compile_runs/air_compile_20250827_011052_444715
+2025-08-27 01:10:52,474 - ai_kernel_generator.utils.result_processor - DEBUG - Updated verifier result: False
+2025-08-27 01:10:52,474 - ai_kernel_generator.core.async_pool.device_pool - DEBUG - Released device: 0
+2025-08-27 01:10:52,474 - ai_kernel_generator.utils.workflow_controller - DEBUG - Sequence coder_verifier repeat count 1 exceeds limit 1
+2025-08-27 01:10:52,474 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: {'coder'}
+2025-08-27 01:10:52,474 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent verifier -> possible: {'finish', 'coder'}, illegal: {'coder'}, valid: {'finish'}
+2025-08-27 01:10:52,474 - ai_kernel_generator.utils.workflow_controller - DEBUG - Sequence coder_verifier repeat count 1 exceeds limit 1
+2025-08-27 01:10:52,474 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: {'coder'}
+2025-08-27 01:10:52,474 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent verifier -> possible: {'finish', 'coder'}, illegal: {'coder'}, valid: {'finish'}
+
+任务执行结果: False
+============================================================
