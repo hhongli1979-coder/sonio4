@@ -332,21 +332,24 @@ async def evolve(
                 round_success_count += 1
 
                 # 获取完整的profile三元组
-                profile_res = task_info.get("profile_res", (float('inf'), 0.0, 0.0))
+                profile_res = task_info.get(
+                    "profile_res",
+                    {"gen_time": float("inf"), "base_time": 0.0, "speedup": 0.0},
+                )
 
                 # 收集成功的实现信息
                 impl_info = {
-                    'op_name': task_op_name,
-                    'round': round_idx,
-                    'task_id': task_info.get('task_id', ''),
-                    'task_info': task_info,
-                    'profile': profile_res,  # 完整三元组
-                    'impl_code': task_info.get("coder_code", ""),
-                    'framework_code': task_desc,
-                    'backend': backend,
-                    'arch': arch,
-                    'dsl': dsl,
-                    'framework': framework
+                    "op_name": task_op_name,
+                    "round": round_idx,
+                    "task_id": task_info.get("task_id", ""),
+                    "task_info": task_info,
+                    "profile": profile_res,  # dict, easy to extend
+                    "impl_code": task_info.get("coder_code", ""),
+                    "framework_code": task_desc,
+                    "backend": backend,
+                    "arch": arch,
+                    "dsl": dsl,
+                    "framework": framework,
                 }
                 round_implementations.append(impl_info)
                 best_implementations.append(impl_info)
@@ -375,8 +378,11 @@ async def evolve(
                              [(f"failed_task_{i}", False) for i in range(round_total_count - round_success_count)])
 
     # 按性能排序最佳实现（gen_time越小越好）
-    best_implementations.sort(key=lambda x: x['profile'][0] if isinstance(
-        x['profile'], (list, tuple)) else x['profile'])
+    best_implementations.sort(
+        key=lambda x: (
+            x["profile"]["gen_time"] if isinstance(x["profile"], dict) else x["profile"]
+        )
+    )
 
     # 计算最终成功率
     final_success_rate = total_successful_tasks / total_tasks if total_tasks > 0 else 0.0

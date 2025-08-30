@@ -138,8 +138,12 @@ async def run_evolve_example():
             profile_data = impl.get('profile', float('inf'))
 
             # 处理profile信息，支持三元组格式
-            if isinstance(profile_data, (list, tuple)) and len(profile_data) >= 3:
-                gen_time, base_time, speedup = profile_data[0], profile_data[1], profile_data[2]
+            if isinstance(profile_data, dict) and len(profile_data) >= 3:
+                gen_time, base_time, speedup = (
+                    profile_data["gen_time"],
+                    profile_data["base_time"],
+                    profile_data["speedup"],
+                )
                 profile_str = f"生成代码: {gen_time:.4f}s, 基准代码: {base_time:.4f}s, 加速比: {speedup:.2f}x"
             elif isinstance(profile_data, (list, tuple)) and len(profile_data) >= 1:
                 profile_str = f"执行时间: {profile_data[0]:.4f}s"

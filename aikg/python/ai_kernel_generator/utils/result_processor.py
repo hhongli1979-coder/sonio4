@@ -111,7 +111,9 @@ class ResultProcessor:
             return False
 
     @staticmethod
-    def update_verifier_result(result: str, error_log: str, task_info: Dict[str, Any], profile_res: Optional[str] = None) -> None:
+    def update_verifier_result(
+        result: str, error_log: str, task_info: Dict[str, Any], profile_res: dict = {}
+    ) -> None:
         """
         更新verifier结果
 
