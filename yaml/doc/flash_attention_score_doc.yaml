@@ -1,0 +1,39 @@
+flash_attention_score:
+  description: |
+    FlashAttentionScore.
+
+    This operator computes attention in multiple input layouts (BSH, BNSD, SBH, BSND, TH, TND) and supports
+    optional sparse masks and variable sequence lengths through actual_seq_qlen and actual_seq_kvlen.
+
+    Args:
+      head_num (int): The head num of query.
+      keep_prob (float): The keep probability of dropout. Default: 1.0.
+      scale_value (float): The scale factor of score, usually 1.0 / sqrt(D). Default: 1.0.
+      pre_tokens (int): Parameter for sparse computation. Default: 2147483647.
+      next_tokens (int): Parameter for sparse computation. Default: 2147483647.
+      inner_precise (int): Reserved. Default: 0.
+      input_layout (str): "BSH", "BNSD", "SBH", "BSND", "TH" or "TND". Default: "BSH".
+      sparse_mode (int): Sparse mode selector. Default: 0.
+
+    Inputs:
+      - query (Tensor[float16, bfloat16])
+      - key (Tensor[float16, bfloat16])
+      - value (Tensor[float16, bfloat16])
+      - real_shift (Tensor[float16, bfloat16], optional)
+      - drop_mask (Tensor[uint8], optional)
+      - padding_mask (None)
+      - attn_mask (Tensor[uint8, bool, float16, bfloat16], optional)
+      - prefix (Tuple[int], optional)
+      - actual_seq_qlen (Tuple[int], optional)
+      - actual_seq_kvlen (Tuple[int], optional)
+
+    Returns:
+      - softmax_max (Tensor[float32])
+      - softmax_sum (Tensor[float32])
+      - softmax_out (Tensor[float16, bfloat16])
+      - attention_out (Tensor[float16, bfloat16])
+
+    Supported Platforms:
+      ``Ascend``
+
+
