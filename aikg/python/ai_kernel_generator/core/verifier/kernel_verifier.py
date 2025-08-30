@@ -161,7 +161,7 @@ class KernelVerifier:
             file_name = f"{self.op_name}_triton.py"
         else:
             file_name = f"{self.op_name}_{self.dsl}.py"
-        if 'air' in self.dsl:
+        if 'air' in self.dsl and 'air_code' not in impl_code:
             impl_code = f"""
 air_code='''
 {impl_code}
