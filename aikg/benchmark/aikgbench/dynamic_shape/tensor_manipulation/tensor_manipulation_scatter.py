@@ -20,22 +20,22 @@ class Model(nn.Module):
 def get_inputs_dyn_list():
     # Small shape case
     input1 = torch.randn((128, 1024), dtype=torch.float32)
-    index1 = torch.randint(0, 128, (12, 1024), dtype=torch.long)  # 128//10≈12
+    index1 = torch.randint(0, 128, (12, 1024), dtype=torch.int64)  # 128//10≈12
     src1 = torch.randn((12, 1024), dtype=torch.float32)
 
     # Middle shape case
     input2 = torch.randn((512, 2048), dtype=torch.float32)
-    index2 = torch.randint(0, 512, (51, 2048), dtype=torch.long)  # 512//10≈51
+    index2 = torch.randint(0, 512, (51, 2048), dtype=torch.int64)  # 512//10≈51
     src2 = torch.randn((51, 2048), dtype=torch.float32)
 
     # Large shape case
     input3 = torch.randn((1024, 4096), dtype=torch.float32)
-    index3 = torch.randint(0, 1024, (102, 4096), dtype=torch.long)  # 1024//10=102
+    index3 = torch.randint(0, 1024, (102, 4096), dtype=torch.int64)  # 1024//10=102
     src3 = torch.randn((102, 4096), dtype=torch.float32)
 
     # Noaligned shape case
     input4 = torch.randn((513, 3000), dtype=torch.float32)
-    index4 = torch.randint(0, 513, (51, 3000), dtype=torch.long)  # 513//10=51
+    index4 = torch.randint(0, 513, (51, 3000), dtype=torch.int64)  # 513//10=51
     src4 = torch.randn((51, 3000), dtype=torch.float32)
 
     return [

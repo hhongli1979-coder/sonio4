@@ -22,19 +22,19 @@ class Model(nn.Module):
 def get_inputs_dyn_list():
     # Small shape case
     input1 = torch.randn(128, 1024, dtype=torch.float32)
-    index1 = torch.randint(0, 1024, (128, 50), dtype=torch.long)  # 选择50个元素
+    index1 = torch.randint(0, 1024, (128, 50), dtype=torch.int64)  # 选择50个元素
 
     # Middle shape case
     input2 = torch.randn(512, 2048, dtype=torch.float32)
-    index2 = torch.randint(0, 2048, (512, 100), dtype=torch.long)  # 选择100个元素
+    index2 = torch.randint(0, 2048, (512, 100), dtype=torch.int64)  # 选择100个元素
 
     # Large shape case
     input3 = torch.randn(1024, 4096, dtype=torch.float32)
-    index3 = torch.randint(0, 4096, (1024, 100), dtype=torch.long)  # 选择100个元素
+    index3 = torch.randint(0, 4096, (1024, 100), dtype=torch.int64)  # 选择100个元素
 
     # Noaligned shape case
     input4 = torch.randn(513, 3000, dtype=torch.float32)
-    index4 = torch.randint(0, 3000, (513, 75), dtype=torch.long)  # 选择75个元素
+    index4 = torch.randint(0, 3000, (513, 75), dtype=torch.int64)  # 选择75个元素
 
     return [
         [input1, index1],

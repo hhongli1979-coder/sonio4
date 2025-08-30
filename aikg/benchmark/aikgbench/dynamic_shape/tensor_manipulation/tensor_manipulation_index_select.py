@@ -20,19 +20,19 @@ class Model(nn.Module):
 def get_inputs_dyn_list():
     # Small shape case
     input1 = torch.randn((128, 1024), dtype=torch.float32)
-    index1 = torch.randint(0, 128, [128 // 10], dtype=torch.long)
+    index1 = torch.randint(0, 128, [128 // 10], dtype=torch.int64)
 
     # Middle shape case
     input2 = torch.randn((512, 2048), dtype=torch.float32)
-    index2 = torch.randint(0, 512, [512 // 10], dtype=torch.long)
+    index2 = torch.randint(0, 512, [512 // 10], dtype=torch.int64)
 
     # Large shape case
     input3 = torch.randn((1024, 4096), dtype=torch.float32)
-    index3 = torch.randint(0, 1024, [1024 // 10], dtype=torch.long)
+    index3 = torch.randint(0, 1024, [1024 // 10], dtype=torch.int64)
 
     # Noaligned shape case
     input4 = torch.randn((513, 3000), dtype=torch.float32)
-    index4 = torch.randint(0, 513, [513 // 10], dtype=torch.long)
+    index4 = torch.randint(0, 513, [513 // 10], dtype=torch.int64)
 
     return [
         [input1, index1],
