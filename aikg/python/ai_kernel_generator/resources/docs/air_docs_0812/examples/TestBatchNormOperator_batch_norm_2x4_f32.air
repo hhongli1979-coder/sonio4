@@ -1,89 +1,75 @@
+def compute_channel_mean(x : GlobalTensor<f32>, c : i32, batch : i32, chw_size : i32, hw_size : i32) -> f32 {
+    const sum_accum = LocalTensor(VECCALC, f32, hw_size);
+    Duplicate(sum_accum, 0.0, hw_size);
+    const x_tile = LocalTensor(VECIN, x, hw_size, 0);
+    for b in batch {
+        const offset = b * chw_size + c * hw_size;
+        DataCopy(x_tile, x[offset], hw_size);
+        Add(sum_accum, sum_accum, x_tile, hw_size);
+    }
+    const total_sum = LocalTensor(VECCALC, f32, 8);
+    const work_buffer = LocalTensor(VECCALC, f32, 80);
+    ReduceSum(total_sum, sum_accum, work_buffer, hw_size);
+    // 总像素数 = batch * height * width = 2 * 8 * 8 = 128;
+    return total_sum[[0]] / 128.0;
+}
+
+def compute_channel_variance(x : GlobalTensor<f32>, c : i32, mean_val : f32, batch : i32, chw_size : i32, hw_size : i32) -> f32 {
+    const accum = LocalTensor(VECCALC, f32, hw_size);
+    Duplicate(accum, 0.0, hw_size);
+    const x_tile = LocalTensor(VECIN, x, hw_size, 0);
+    for b in batch {
+        const offset = b * chw_size + c * hw_size;
+        DataCopy(x_tile, x[offset], hw_size);
+        const diff = LocalTensor(VECCALC, f32, hw_size);
+        Sub(diff, x_tile, mean_val, hw_size);
+        const square_diff = LocalTensor(VECCALC, f32, hw_size);
+        Mul(square_diff, diff, diff, hw_size);
+        Add(accum, accum, square_diff, hw_size);
+    }
+    const variance_sum = LocalTensor(VECCALC, f32, 8);
+    const work_buffer = LocalTensor(VECCALC, f32, 80);
+    ReduceSum(variance_sum, accum, work_buffer, hw_size);
+    const variance_val = variance_sum[[0]] / 128.0;
+    return sqrt(variance_val + 1e-05);
+}
+
+def normalize_channel(x : GlobalTensor<f32>, z : GlobalTensor<f32>, c : i32, mean_val : f32, std_val : f32, batch : i32, chw_size : i32, hw_size : i32) {
+    const x_tile = LocalTensor(VECIN, x, hw_size, 0);
+    const z_tile = LocalTensor(VECOUT, z, hw_size, 0);
+    for b in batch {
+        const offset = b * chw_size + c * hw_size;
+        DataCopy(x_tile, x[offset], hw_size);
+        const diff = LocalTensor(VECCALC, f32, hw_size);
+        Sub(diff, x_tile, mean_val, hw_size);
+        Div(z_tile, diff, std_val, hw_size);
+        DataCopy(z[offset], z_tile, hw_size);
+    }
+}
+
+def batch_norm_core(x : GlobalTensor<f32>, z : GlobalTensor<f32>, batch : i32, channels : i32, chw_size : i32, hw_size : i32) {
+    // 存储每个channel的统计量;
+    const channel_means = LocalTensor(VECCALC, f32, 8);
+    const channel_stds = LocalTensor(VECCALC, f32, 8);
+    // 计算每个channel的统计量;
+    for c in channels {
+        const mean_val = compute_channel_mean(x, c, batch, chw_size, hw_size);
+        channel_means[[c]] = mean_val;
+        const std_val = compute_channel_variance(x, c, mean_val, batch, chw_size, hw_size);
+        channel_stds[[c]] = std_val;
+    }
+    // 归一化每个channel;
+    for c in channels {
+        const mean_val = channel_means[[c]];
+        const std_val = channel_stds[[c]];
+        normalize_channel(x, z, c, mean_val, std_val, batch, chw_size, hw_size);
+    }
+}
+
 def batch_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
-    // 数据维度定义 - NCHW格式;
-    // N: batch数量;
-    const BATCH : i32 = 2;
-    // C: 通道数量;
-    const CHANNELS : i32 = 4;
-    // H: 高度;
-    const HEIGHT : i32 = 8;
-    // W: 宽度;
-    const WIDTH : i32 = 8;
-    // NCHW格式中，数据按batch优先存储：[batch0_all_channels, batch1_all_channels, ...];
-    // 单个通道的元素数量 = HEIGHT * WIDTH;
-    const HW_SIZE : i32 = 64;
-    // 单个batch的元素数量 = CHANNELS * HW_SIZE;
-    const CHW_SIZE : i32 = 256;
     const blockIdx = GetBlockIdx();
     const USED_CORES : i32 = 1;
-    // 单block处理所有数据;
     if blockIdx < USED_CORES {
-        // 注意：虽然只有4个channels，但LocalTensor最小分配8个元素;
-        // 存储4个channel的均值;
-        const channel_means = LocalTensor(VECCALC, f32, 8);
-        // 存储4个channel的标准差;
-        const channel_stds = LocalTensor(VECCALC, f32, 8);
-        // 为每个channel计算统计量;
-        for c in CHANNELS {
-            // 第一步：计算该channel在所有batch和空间位置上的均值;
-            const sum_accum = LocalTensor(VECCALC, f32, HW_SIZE);
-            Duplicate(sum_accum, 0.0, HW_SIZE);
-            // 累加所有batch的该channel数据;
-            for b in BATCH {
-                // 总偏移 = batch起始 + channel在batch内的偏移;
-                const offset = b * CHW_SIZE + c * HW_SIZE;
-                const channel_data = LocalTensor(VECIN, x, HW_SIZE, offset);
-                Add(sum_accum, sum_accum, channel_data, HW_SIZE);
-            }
-            // 计算总和（归约到标量）;
-            const total_sum = LocalTensor(VECCALC, f32, 8);
-            const work_buffer = LocalTensor(VECCALC, f32, 8);
-            ReduceSum(total_sum, sum_accum, work_buffer, HW_SIZE);
-            // 保存该channel的均值;
-            channel_means[c] = total_sum[0] / 128.0;
-            // 将均值广播到向量;
-            const accum = LocalTensor(VECCALC, f32, HW_SIZE);
-            Duplicate(accum, 0.0, HW_SIZE);
-            for b in BATCH {
-                // NCHW格式偏移：batch_offset + channel_offset_within_batch;
-                const offset = b * CHW_SIZE + c * HW_SIZE;
-                const channel_data = LocalTensor(VECIN, x, HW_SIZE, offset);
-                // 计算 (x - mean);
-                const diff = LocalTensor(VECCALC, f32, HW_SIZE);
-                Sub(diff, channel_data, channel_means[c], HW_SIZE);
-                // 计算 (x - mean)^2;
-                const square_diff = LocalTensor(VECCALC, f32, HW_SIZE);
-                Mul(square_diff, diff, diff, HW_SIZE);
-                // 累加平方差;
-                Add(accum, accum, square_diff, HW_SIZE);
-            }
-            // 计算方差总和（归约到标量）;
-            const sum = LocalTensor(VECCALC, f32, 8);
-            const work_buffer2 = LocalTensor(VECCALC, f32, 8);
-            ReduceSum(sum, accum, work_buffer2, HW_SIZE);
-            // 直接使用标量计算;
-            const variance_val : f32 = sum[0] / 128.0;
-            const std_val : f32 = sqrt(variance_val + 1e-05);
-            // 保存该channel的标准差;
-            channel_stds[c] = std_val;
-        }
-        // 第三步：使用计算好的统计量归一化所有数据;
-        for c in CHANNELS {
-            // 获取该channel的统计量;
-            const mean_val = channel_means[c];
-            const std_val = channel_stds[c];
-            // 归一化所有batch的该channel;
-            for b in BATCH {
-                // NCHW格式：定位到batch b 的 channel c;
-                const offset = b * CHW_SIZE + c * HW_SIZE;
-                // 加载输入;
-                const channel_data = LocalTensor(VECIN, x, HW_SIZE, offset);
-                // 计算 (x - mean);
-                const diff = LocalTensor(VECCALC, f32, HW_SIZE);
-                Sub(diff, channel_data, mean_val, HW_SIZE);
-                // 计算 (x - mean) / std;
-                const z_data = LocalTensor(VECOUT, z, HW_SIZE, offset);
-                Div(z_data, diff, std_val, HW_SIZE);
-            }
-        }
+        batch_norm_core(x, z, 2, 4, 256, 64);
     }
 }

@@ -4,10 +4,11 @@ def selu_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {
     const blockIdx = GetBlockIdx();
     const USED_CORES : i32 = 16;
     if blockIdx < USED_CORES {
+        const x_local = LocalTensor(VECIN, x, TILE_LENGTH, 0);
+        const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, 0);
         for i in 16 {
             const offset = blockIdx * BLOCK_LENGTH + i * TILE_LENGTH;
-            const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);
-            const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
+            DataCopy(x_local, x[offset], TILE_LENGTH);
             // 临时变量;
             const mask = LocalTensor(VECCALC, u8, TILE_LENGTH);
             // 比较结果mask (uint8类型);
@@ -26,6 +27,7 @@ def selu_custom(x : GlobalTensor<f16>, z : GlobalTensor<f16>) {
             Select(selected, mask, x_local, alpha_exp, "SEL_MODE_0", TILE_LENGTH);
             // 乘以scale;
             Mul(z_local, selected, 1.0507, TILE_LENGTH);
+            DataCopy(z[offset], z_local, TILE_LENGTH);
         }
     }
 }

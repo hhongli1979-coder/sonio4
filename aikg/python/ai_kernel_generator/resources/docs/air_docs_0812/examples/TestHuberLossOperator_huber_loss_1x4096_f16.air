@@ -1,5 +1,5 @@
 def huber_loss_custom(predictions : GlobalTensor<f16>, targets : GlobalTensor<f16>, z : GlobalTensor<f16>) {
-    const blockIdx = GetBlockIdx();
+    const blockIdx : i32 = GetBlockIdx();
     const BLOCK_LENGTH : i32 = 4096;
     const TILE_LENGTH : i32 = 128;
     // 4096 / 128 = 32;
@@ -11,11 +11,13 @@ def huber_loss_custom(predictions : GlobalTensor<f16>, targets : GlobalTensor<f1
         // 初始化累加变量 (mut只支持f32);
         mut total_sum : f32 = 0.0;
         // 循环处理每个tile;
+        const pred_tile = LocalTensor(VECIN, predictions, TILE_LENGTH, 0);
+        const target_tile = LocalTensor(VECIN, targets, TILE_LENGTH, 0);
         for i in rep {
             const offset = blockIdx * BLOCK_LENGTH + i * TILE_LENGTH;
             // 加载输入数据;
-            const pred_tile = LocalTensor(VECIN, predictions, TILE_LENGTH, offset);
-            const target_tile = LocalTensor(VECIN, targets, TILE_LENGTH, offset);
+            DataCopy(pred_tile, predictions[offset], TILE_LENGTH);
+            DataCopy(target_tile, targets[offset], TILE_LENGTH);
             // 计算diff = predictions - targets;
             const diff_tile = LocalTensor(VECCALC, f16, TILE_LENGTH);
             Sub(diff_tile, pred_tile, target_tile, TILE_LENGTH);
@@ -41,13 +43,13 @@ def huber_loss_custom(predictions : GlobalTensor<f16>, targets : GlobalTensor<f1
             const workspace = LocalTensor(VECCALC, f16, 16);
             ReduceSum(tile_sum, loss_tile, workspace, TILE_LENGTH);
             // 累加到总和 (转换为f32进行累加);
-            const tile_sum_val : f32 = tile_sum[0];
+            const tile_sum_val : f32 = tile_sum[[0]];
             total_sum = total_sum + tile_sum_val;
         }
         // 计算平均loss (转换回f16);
         const mean_loss_f32 : f32 = total_sum / 4096.0;
         const mean_loss : f16 = mean_loss_f32;
         // 写入最终结果;
-        z[0] = mean_loss;
+        z[[0]] = mean_loss;
     }
 }

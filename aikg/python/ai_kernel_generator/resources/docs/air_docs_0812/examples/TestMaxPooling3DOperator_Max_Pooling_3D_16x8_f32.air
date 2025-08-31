@@ -43,7 +43,7 @@ def Max_Pooling_3D_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
                                             // 计算输入偏移（NCDHW布局）;
                                             const input_offset = batch_idx * c * d * h * w + ch_idx * d * h * w + in_d * h * w + in_h * w + in_w;
                                             // 直接读取单个元素;
-                                            const val : f32 = x[input_offset];
+                                            const val : f32 = x[[input_offset]];
                                             // 更新最大值;
                                             max_val = max(max_val, val);
                                         }
@@ -53,7 +53,7 @@ def Max_Pooling_3D_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
                             // 计算输出偏移（NCDHW布局）;
                             const output_offset = batch_idx * c * output_d * output_h * output_w + ch_idx * output_d * output_h * output_w + out_d * output_h * output_w + out_h * output_w + out_w;
                             // 直接写入结果;
-                            z[output_offset] = max_val;
+                            z[[output_offset]] = max_val;
                         }
                     }
                 }
