@@ -277,22 +277,15 @@ def run_generation_implementations():
     framework_output = framework_model(*inputs)
     os.environ['AIR_REPEAT_COUNT'] = "{{ total_count }}"
     
-    import subprocess
-    import pickle
+    import multiprocessing
     
     # 在子进程中执行compile_air_and_run
-    def run_in_subprocess():
-        try:
-            result = compile_air_and_run(air_code, framework_output.shape, framework_output.dtype, *inputs)
-            return result
-        except Exception as e:
-            raise e
+    def run_in_subprocess(air_code, shape, dtype, *inputs):
+        compile_air_and_run(air_code, shape, dtype, *inputs)
     
-    # 使用multiprocessing启动子进程
-    import multiprocessing
-    with multiprocessing.Pool(1) as pool:
-        result = pool.apply(run_in_subprocess)
-        impl_output = result
+    process = multiprocessing.Process(target=run_in_subprocess, args=(air_code, framework_output.shape, framework_output.dtype, *inputs))
+    process.start()
+    process.join()
     {% endif %}
 
 if __name__ == "__main__":
