@@ -34,6 +34,9 @@ MS_TO_NP_DTYPE_MAP = {
 from {{ op_name }}_triton import {{ impl_func_name }}
 import triton
 import triton.testing
+{% elif "air" in dsl %}
+from pyair import compile_air_and_run
+from {{ op_name }}_air import air_code
 {% elif dsl == "swft" %}
 from {{ op_name }}_swft import {{ impl_func_name }}
 {% endif %}
@@ -270,6 +273,13 @@ def run_generation_implementations():
     
     # 加载SWFT输出
     impl_output = load_binary_data(data_dir, framework_output)
+    {% elif dsl == "air" %}
+    framework_output = framework_model(*inputs)
+    data_dir = os.path.dirname(__file__)
+    gen_binary_data(inputs, framework_output, data_dir)
+    for i in range({{ total_count }}):
+        print(f"execute {i}")
+        impl_output = compile_air_and_run(air_code, framework_output.shape, framework_output.dtype, *inputs)
     {% endif %}
 
 if __name__ == "__main__":

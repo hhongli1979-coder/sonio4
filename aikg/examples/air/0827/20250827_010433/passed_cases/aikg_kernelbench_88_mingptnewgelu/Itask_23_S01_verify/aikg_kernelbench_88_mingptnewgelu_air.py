@@ -17,10 +17,10 @@ def aikg_kernelbench_88_mingptnewgelu(x: GlobalTensor<f32>, z: GlobalTensor<f32>
     const blockIdx = GetBlockIdx();
     if blockIdx < USED_CORES {
         for i in LOOP_COUNT {
+            const x_local = LocalTensor(VECIN, x, TILE_LENGTH, 0);
+            const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, 0);
             const offset = blockIdx * ELEMENTS_PER_CORE + i * TILE_LENGTH;
-            const x_local = LocalTensor(VECIN, x, TILE_LENGTH, offset);
-            const z_local = LocalTensor(VECOUT, z, TILE_LENGTH, offset);
-            
+            DataCopy(x_local, x[offset], TILE_LENGTH);
             // Copy input to VECCALC
             const a = LocalTensor(VECCALC, f32, TILE_LENGTH);
             Add(a, x_local, ZERO, TILE_LENGTH);  // a = x
@@ -55,6 +55,7 @@ def aikg_kernelbench_88_mingptnewgelu(x: GlobalTensor<f32>, z: GlobalTensor<f32>
             
             // Scale by 0.5 to output
             Mul(z_local, b, HALF, TILE_LENGTH);  // z = 0.5 * b
+            DataCopy(z[offset], z_local, TILE_LENGTH);
         }
     }
 }

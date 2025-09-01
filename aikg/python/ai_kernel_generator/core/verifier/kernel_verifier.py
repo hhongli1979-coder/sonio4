@@ -251,8 +251,28 @@ air_code='''
     def run_msprof(self, script_path: str) -> Tuple[bool, str, Optional[str]]:
         """运行msprof性能分析"""
         try:
+
+            # 动态检测是否有 msprof 工具可用
+            msprof_available = False
+            try:
+                msprof_check = subprocess.run(
+                    ["which", "msprof"], 
+                    capture_output=True, 
+                    text=True, 
+                    timeout=10
+                )
+                msprof_available = msprof_check.returncode == 0
+            except:
+                msprof_available = False
+            
+            # 根据 msprof 可用性选择执行命令
+            if msprof_available:
+                command = f'msprof --application="python {script_path}"'
+            else:
+                command = f"python {script_path}"
+                
             process = subprocess.run(
-                f'msprof --application="python {script_path}"',
+                command,
                 shell=True, capture_output=True, text=True, timeout=600
             )
 
