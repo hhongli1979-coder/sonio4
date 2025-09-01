@@ -248,7 +248,7 @@ air_code='''
         with open(profile_file, "w", encoding="utf-8") as f:
             f.write(rendered_code)
 
-    def run_msprof(self, script_path: str) -> Tuple[bool, str, Optional[str]]:
+    def run_msprof(self, script_path: str, use_msprof=True) -> Tuple[bool, str, Optional[str]]:
         """运行msprof性能分析"""
         try:
 
@@ -266,7 +266,7 @@ air_code='''
                 msprof_available = False
             
             # 根据 msprof 可用性选择执行命令
-            if msprof_available:
+            if use_msprof and msprof_available:
                 command = f'msprof --application="python {script_path}"'
             else:
                 command = f"python {script_path}"
@@ -469,7 +469,7 @@ air_code='''
             if "triton" in self.dsl:
                 base_time, gen_time = self.run_triton_do_bench_profile(verify_dir)
             elif self.backend == "ascend":
-                _, _, base_prof_path = self.run_msprof(os.path.join(verify_dir, f"profile_{self.op_name}_base.py"))
+                _, _, base_prof_path = self.run_msprof(os.path.join(verify_dir, f"profile_{self.op_name}_base.py"), use_msprof=False)
                 _, _, gen_prof_path = self.run_msprof(os.path.join(
                     verify_dir, f"profile_{self.op_name}_generation.py"))
                 _, _, base_time = self.analyze_prof_data(base_prof_path, warmup_times, run_times)
