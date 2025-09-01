@@ -201,6 +201,7 @@ def run_generation_implementations():
         device = "CPU"
     else:
         raise ValueError(f"MindSpore不支持的后端: {backend}")
+    ms.set_device(device_target='CPU')
     {% endif %}
 
     # 获取初始化参数和输入数据
@@ -274,7 +275,6 @@ def run_generation_implementations():
     # 加载SWFT输出
     impl_output = load_binary_data(data_dir, framework_output)
     {% elif dsl == "air" %}
-    ms.set_device(device_target='CPU')
     framework_output = framework_model(*inputs)
     framework_output = framework_output.asnumpy()
     os.environ['AIR_REPEAT_COUNT'] = "{{ total_count }}"
