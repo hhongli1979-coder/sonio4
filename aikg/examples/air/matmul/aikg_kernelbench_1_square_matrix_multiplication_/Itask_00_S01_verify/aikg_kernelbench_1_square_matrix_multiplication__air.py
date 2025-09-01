@@ -83,6 +83,7 @@ def gemm(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, ma
 }
 
 def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>) {
+    KERNEL_TASK_TYPE_DEFAULT();
     const blockIdx = GetBlockIdx();
     const USED_CORES : i32 = 1;
     if blockIdx < USED_CORES {
