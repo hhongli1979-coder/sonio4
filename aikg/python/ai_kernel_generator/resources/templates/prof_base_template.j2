@@ -153,21 +153,8 @@ def run_base_implementations():
     {% else %}
     # 非triton实现，使用传统循环计时
     # 运行框架实现
-    {% if framework == "mindspore" %}
-    from mindspore import Profiler
-    
-    profiler = Profiler(start_profile=False, output_path="./")
-    profiler.start()
-    
     for _ in range({{ total_count }}):
         framework_output = framework_model(*inputs)
-    
-    profiler.stop()
-    profiler.analyse()
-    {% else %}
-    for _ in range({{ total_count }}):
-        framework_output = framework_model(*inputs)
-    {% endif %}
         {% if backend == "cuda" %}
         torch.cuda.synchronize()
         {% endif %}
