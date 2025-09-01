@@ -271,9 +271,42 @@ air_code='''
             else:
                 command = f"python {script_path}"
                 
-            process = subprocess.run(
-                command,
-                shell=True, capture_output=True, text=True, timeout=600
+            import shlex
+            # 使用 Popen 实现实时输出
+            process = subprocess.Popen(
+                shlex.split(command) if not any(c in command for c in ['|', '>', '<', '&']) else command,
+                shell=bool(any(c in command for c in ['|', '>', '<', '&'])),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                universal_newlines=True
+            )
+            
+            stdout_lines = []
+            # 实时输出并收集结果
+            while True:
+                output = process.stdout.readline()
+                if output == '' and process.poll() is not None:
+                    break
+                if output:
+                    print(output.strip())  # 实时输出
+                    stdout_lines.append(output)
+            
+            # 等待进程完成
+            return_code = process.wait()
+            
+            # 模拟原来的 subprocess.run 返回格式
+            class ProcessResult:
+                def __init__(self, stdout, stderr, returncode):
+                    self.stdout = stdout
+                    self.stderr = stderr  
+                    self.returncode = returncode
+            
+            process = ProcessResult(
+                stdout=''.join(stdout_lines),
+                stderr='',  # stderr 已重定向到 stdout
+                returncode=return_code
             )
 
             for line in process.stdout.split('\n'):

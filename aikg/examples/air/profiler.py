@@ -1,5 +1,5 @@
 import textwrap
-
+from ai_kernel_generator import get_project_root
 from ai_kernel_generator.config.config_validator import load_config
 from ai_kernel_generator.core.verifier.kernel_verifier import KernelVerifier
 from ai_kernel_generator.utils.common_utils import create_log_dir
@@ -11,12 +11,12 @@ backend = "ascend"
 arch = "ascend910b4"
 config = load_config(dsl)  # unused
 # 读取框架实现代码
-op_task_file = f"/home/zwx/air-dev/akg/aikg/benchmark/kernelbench/numpy/88_mingptnewgelu/88_mingptnewgelu_numpy.py"
+op_task_file = f"{get_project_root()}/../../benchmark/kernelbench/numpy/88_mingptnewgelu/88_mingptnewgelu_numpy.py"
 with open(op_task_file, "r", encoding="utf-8") as f:
     op_task_str = textwrap.dedent(f.read())
 
 # 读取实现代码
-kernel_path = f"/home/zwx/air-dev/akg/aikg/examples/air/0827/20250827_010433/passed_cases/aikg_kernelbench_88_mingptnewgelu/Itask_23_S01_verify/aikg_kernelbench_88_mingptnewgelu_air.py"
+kernel_path = f"{get_project_root()}/../../examples/air/0827/20250827_010433/passed_cases/aikg_kernelbench_88_mingptnewgelu/Itask_23_S01_verify/aikg_kernelbench_88_mingptnewgelu_air.py"
 with open(kernel_path, "r", encoding="utf-8") as f:
     kernel_code = f.read()
 
@@ -42,7 +42,7 @@ assert result, f"验证失败: {error_log}"
 
 # 进行性能分析
 profile_settings = {
-    "run_times": 50,
+    "run_times": 5,
     "warmup_times": 5
 }
 gen_time, base_time, speedup = verifier.run_profile(
