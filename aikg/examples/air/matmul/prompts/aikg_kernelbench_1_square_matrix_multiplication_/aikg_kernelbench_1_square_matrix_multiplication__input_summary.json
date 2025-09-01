@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_1_square_matrix_multiplication_",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, A: np.ndarray, B: np.ndarray) -> np.ndarray:\n        return np.matmul(A, B).astype(np.float32)\n\n\nN = 128\n\n\ndef get_inputs():\n    A = np.random.rand(N, N).astype(np.float16)\n    B = np.random.rand(N, N).astype(np.float16)\n    return [A, B]\n\n\ndef get_init_inputs():\n    return []  # No special initialization inputs needed\n\n",
+  "dsl": "air",
+  "prompt_length": 32168,
+  "api_docs_length": 4465,
+  "dsl_examples_count": 18,
+  "generated_at": "2025-09-01T16:59:02.700915"
+}

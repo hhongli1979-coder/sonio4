@@ -1,0 +1,14 @@
+{
+  "task_name": "aikg_kernelbench_1_square_matrix_multiplication_",
+  "task_id": "task_00",
+  "step": 1,
+  "verify_dir": "/home/zwx/air-dev/akg/aikg/examples/air/task_logs_20250901_165902/aikg_kernelbench_1_square_matrix_multiplication_/Itask_00_S01_verify",
+  "passed": true,
+  "error_log": "",
+  "timestamp": "2025-09-01T16:59:30.781105",
+  "framework": "numpy",
+  "dsl": "air",
+  "backend": "cpu",
+  "arch": "ascend910b4"
+}
+
