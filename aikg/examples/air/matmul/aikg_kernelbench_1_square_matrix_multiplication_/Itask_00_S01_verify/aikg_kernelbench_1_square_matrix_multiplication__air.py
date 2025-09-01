@@ -82,12 +82,54 @@ def gemm(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, ma
     }
 }
 
+def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, matrix_m : i32, matrix_k : i32, matrix_n : i32, start_block_i : i32, end_block_i : i32, start_block_j : i32, end_block_j : i32) {
+    const block_size : i32 = 32;
+    const cube_block : i32 = 16;
+    const cube_block_size : i32 = 256;
+    const m : i32 = block_size;
+    const k : i32 = block_size;
+    const n : i32 = block_size;
+    const num_blocks_k = matrix_k / block_size;
+    for block_i in start_block_i..end_block_i {
+        for block_j in start_block_j..end_block_j {
+            const cLocal = LocalTensor(CO1, c, m * n, 0);
+            for block_k in num_blocks_k {
+                const a1Local = LocalTensor(A1, a, m * k, 0);
+                const b1Local = LocalTensor(B1, b, m * k, 0);
+                const a2Local = LocalTensor(A2, a, k * n, 0);
+                const b2Local = LocalTensor(B2, b, k * n, 0);
+                DataCopy(a1Local, a[block_i * block_size * matrix_k + block_k * block_size], create_nd2nz_params(m, k, matrix_k, cube_block));
+                DataCopy(b1Local, b[block_k * block_size * matrix_n + block_j * block_size], create_nd2nz_params(k, n, matrix_n, cube_block));
+                for i in ceil_div(m, cube_block) {
+                    LoadData(a2Local[i * ceil_div(m, cube_block) * cube_block_size], a1Local[i * cube_block_size], create_loaddata2d_params(ceil_div(k, cube_block), ceil_div(m, cube_block), false));
+                }
+                for j in ceil_div(k, cube_block) {
+                    LoadData(b2Local[j * ceil_div(n, cube_block) * cube_block_size], b1Local[j * cube_block_size], create_loaddata2d_params(ceil_div(n, cube_block), ceil_div(k, cube_block), true));
+                }
+                Mmad(cLocal, a2Local, b2Local, create_mmad_params(m, n, k, block_k > 0));
+            }
+            Fixpipe(c[block_i * block_size * matrix_n + block_j * block_size], cLocal, create_fixpipe_params(n, m, m, matrix_n));
+        }
+    }
+}
+
 def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>) {
     KERNEL_TASK_TYPE_DEFAULT();
-    const blockIdx = GetBlockIdx();
-    const USED_CORES : i32 = 1;
+    const blockIdx : i32 = GetBlockIdx();
+    const USED_CORES : i32 = 16;
     if blockIdx < USED_CORES {
-        gemm(a, b, c, 128, 128, 128);
+        const block_size : i32 = 32;
+        const cores_per_row : i32 = 4;
+        const cores_per_col : i32 = 4;
+        const core_row = blockIdx / cores_per_row;
+        const core_col = blockIdx % cores_per_row;
+        const blocks_per_core_row = 128 / block_size / cores_per_row;
+        const blocks_per_core_col = 128 / block_size / cores_per_col;
+        const start_block_i = core_row * blocks_per_core_row;
+        const end_block_i = start_block_i + blocks_per_core_row;
+        const start_block_j = core_col * blocks_per_core_col;
+        const end_block_j = start_block_j + blocks_per_core_col;
+        gemm_partial(a, b, c, 128, 128, 128, start_block_i, end_block_i, start_block_j, end_block_j);
     }
 }
 '''
