@@ -356,7 +356,10 @@ class Coder(AgentBase):
                 api_docs_suitable = self.base_doc["api_docs"]
 
             # 获取dsl示例代码 - 使用LLM选择相关示例
-            dsl_examples_suitable = await self._select_relevant_examples(self.op_name, self.task_desc)
+            if os.environ['AIKG_USE_MOCK'] == '1':
+                dsl_examples_suitable = ''
+            else:
+                dsl_examples_suitable = await self._select_relevant_examples(self.op_name, self.task_desc)
 
             # 用于测试的早期退出机制
             if os.environ.get('AIKG_TEST_EXAMPLE_SELECTION', '0') == '1':

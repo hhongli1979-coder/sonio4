@@ -7,7 +7,7 @@ DSL = "air"
 BACKEND = "cpu"
 ARCH = "ascend910b4"
 
-os.environ['AIKG_USE_MOCK'] = '0'
+os.environ['AIKG_USE_MOCK'] = '1'
 # Mock模式配置
 USE_MOCK = os.environ['AIKG_USE_MOCK'] == '1'
 # DEEPSEEK_API_KEY = os.environ.get('AIKG_DEEPSEEK_API_KEY', 'sk-924faed8ca804f2aa5443d2ac1a7f8f3')

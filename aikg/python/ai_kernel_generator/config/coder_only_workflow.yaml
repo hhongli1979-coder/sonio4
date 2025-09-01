@@ -12,10 +12,10 @@ agent_info:
             field_type: str
             mandatory: true
             field_description: "完整的代码实现"
-          obstacles:
-            field_type: str
-            mandatory: true
-            field_description: "向我反馈的你的疑惑和困难，而不是你的功绩"
+#          obstacles:
+#            field_type: str
+#            mandatory: true
+#            field_description: "向我反馈的你的疑惑和困难，而不是你的功绩"
 
   verifier:
     possible_next_agent: [finish, coder]

@@ -56,7 +56,7 @@ async def mock_run_llm(self, prompt, input_data, model_config):
     await asyncio.sleep(0.5)  # 模拟LLM延迟
     
     # 根据agent类型返回不同的响应
-    if "Coder" in self.agent_name and "air" in self.agent_name:
+    if "Coder" == self.__class__.__name__:
         # 根据任务名选择不同的 mock 文件来测试不同的错误类型
         op_name = getattr(self, 'op_name', '')
         
@@ -77,7 +77,7 @@ async def mock_run_llm(self, prompt, input_data, model_config):
         mock_response = load_mock_air_code(mock_file)
         print(f"[Mock] Using {mock_file} for {op_name}")
         return mock_response, "mock_response", "mock_model"
-    elif "Conductor" in self.agent_name:
+    if "Conductor" == self.__class__.__name__:
         return MOCK_CONDUCTOR_RESPONSE, "mock_response", "mock_model"
     else:
         # 其他agent也使用mock.air文件
