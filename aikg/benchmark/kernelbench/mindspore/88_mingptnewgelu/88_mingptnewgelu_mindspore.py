@@ -26,8 +26,8 @@ class Model(nn.Cell):
         return 0.5 * x * (1.0 + ms.ops.tanh(math.sqrt(2.0 / math.pi) * (x + 0.044715 * ms.ops.pow(x, 3.0))))
 
 
-batch_size = 2000
-dim = 2000
+batch_size = 16
+dim = 2048
 
 
 def get_inputs():

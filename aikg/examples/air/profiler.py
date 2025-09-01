@@ -5,13 +5,19 @@ from ai_kernel_generator.core.verifier.kernel_verifier import KernelVerifier
 from ai_kernel_generator.utils.common_utils import create_log_dir
 device_id = 0
 op_name = "mingptnewgelu"
-framework = "numpy"
+
+# framework = "numpy"
+framework = "mindspore"
+
 dsl = "air"
 backend = "ascend"
 arch = "ascend910b4"
 config = load_config(dsl)  # unused
 # 读取框架实现代码
-op_task_file = f"{get_project_root()}/../../benchmark/kernelbench/numpy/88_mingptnewgelu/88_mingptnewgelu_numpy.py"
+if framework == "mindspore":
+    op_task_file = f"{get_project_root()}/../../benchmark/kernelbench/mindspore/88_mingptnewgelu/88_mingptnewgelu_mindspore.py"
+elif framework == "numpy":
+    op_task_file = f"{get_project_root()}/../../benchmark/kernelbench/numpy/88_mingptnewgelu/88_mingptnewgelu_numpy.py"
 with open(op_task_file, "r", encoding="utf-8") as f:
     op_task_str = textwrap.dedent(f.read())
 
