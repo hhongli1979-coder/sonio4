@@ -274,11 +274,25 @@ def run_generation_implementations():
     # 加载SWFT输出
     impl_output = load_binary_data(data_dir, framework_output)
     {% elif dsl == "air" %}
-{#    framework_output = framework_model(*inputs)#}
-{#    data_dir = os.path.dirname(__file__)#}
-{#    gen_binary_data(inputs, framework_output, data_dir)#}
+    framework_output = framework_model(*inputs)
     os.environ['AIR_REPEAT_COUNT'] = "{{ total_count }}"
-    impl_output = compile_air_and_run(air_code, inputs[0].shape, inputs[0].dtype, *inputs)
+    
+    import subprocess
+    import pickle
+    
+    # 在子进程中执行compile_air_and_run
+    def run_in_subprocess():
+        try:
+            result = compile_air_and_run(air_code, framework_output.shape, framework_output.dtype, *inputs)
+            return result
+        except Exception as e:
+            raise e
+    
+    # 使用multiprocessing启动子进程
+    import multiprocessing
+    with multiprocessing.Pool(1) as pool:
+        result = pool.apply(run_in_subprocess)
+        impl_output = result
     {% endif %}
 
 if __name__ == "__main__":
