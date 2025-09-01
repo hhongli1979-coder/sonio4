@@ -29,7 +29,7 @@ class Model(nn.Cell):
         return ms.ops.matmul(A, B).astype(ms.float32)
 
 
-N = 128
+N = 2048
 
 
 def get_inputs():
