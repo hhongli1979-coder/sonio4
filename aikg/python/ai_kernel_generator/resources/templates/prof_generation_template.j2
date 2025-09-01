@@ -275,6 +275,7 @@ def run_generation_implementations():
     impl_output = load_binary_data(data_dir, framework_output)
     {% elif dsl == "air" %}
     framework_output = framework_model(*inputs)
+    framework_output = framework_output.asnumpy()
     os.environ['AIR_REPEAT_COUNT'] = "{{ total_count }}"
     
     import multiprocessing
