@@ -275,8 +275,8 @@ def run_generation_implementations():
     impl_output = load_binary_data(data_dir, framework_output)
     {% elif dsl == "air" %}
 {#    framework_output = framework_model(*inputs)#}
-    data_dir = os.path.dirname(__file__)
-    gen_binary_data(inputs, framework_output, data_dir)
+{#    data_dir = os.path.dirname(__file__)#}
+{#    gen_binary_data(inputs, framework_output, data_dir)#}
     os.environ['AIR_REPEAT_COUNT'] = "{{ total_count }}"
     impl_output = compile_air_and_run(air_code, inputs[0].shape, inputs[0].dtype, *inputs)
     {% endif %}
