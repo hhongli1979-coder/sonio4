@@ -4,7 +4,8 @@ from ai_kernel_generator.config.config_validator import load_config
 from ai_kernel_generator.core.verifier.kernel_verifier import KernelVerifier
 from ai_kernel_generator.utils.common_utils import create_log_dir
 device_id = 0
-op_name = "mingptnewgelu"
+# op_name = "mingptnewgelu"
+op_name = "relu"
 
 # framework = "numpy"
 framework = "mindspore"
@@ -13,16 +14,17 @@ dsl = "air"
 backend = "ascend"
 arch = "ascend910b4"
 config = load_config(dsl)  # unused
-# 读取框架实现代码
 if framework == "mindspore":
-    op_task_file = f"{get_project_root()}/../../benchmark/kernelbench/mindspore/88_mingptnewgelu/88_mingptnewgelu_mindspore.py"
+    # op_task_file = f"{get_project_root()}/../../benchmark/kernelbench/mindspore/88_mingptnewgelu/88_mingptnewgelu_mindspore.py"
+    op_task_file = f"{get_project_root()}/../../benchmark/kernelbench/mindspore/19_relu/19_relu_mindspore.py"
 elif framework == "numpy":
     op_task_file = f"{get_project_root()}/../../benchmark/kernelbench/numpy/88_mingptnewgelu/88_mingptnewgelu_numpy.py"
 with open(op_task_file, "r", encoding="utf-8") as f:
     op_task_str = textwrap.dedent(f.read())
 
 # 读取实现代码
-kernel_path = f"{get_project_root()}/../../examples/air/0827/20250827_010433/passed_cases/aikg_kernelbench_88_mingptnewgelu/Itask_23_S01_verify/aikg_kernelbench_88_mingptnewgelu_air.py"
+kernel_path = f"{get_project_root()}/../../examples/air/0827/20250827_010433/passed_cases/aikg_kernelbench_88_mingptnewgelu/Itask_23_S01_verify/aikg_kernelbench_88_relu_air.py"
+# kernel_path = f"{get_project_root()}/../../examples/air/0827/20250827_010433/passed_cases/aikg_kernelbench_88_mingptnewgelu/Itask_23_S01_verify/aikg_kernelbench_88_mingptnewgelu_air.py"
 with open(kernel_path, "r", encoding="utf-8") as f:
     kernel_code = f.read()
 
