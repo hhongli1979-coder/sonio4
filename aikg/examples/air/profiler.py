@@ -48,7 +48,7 @@ assert result, f"验证失败: {error_log}"
 
 # 进行性能分析
 profile_settings = {
-    "run_times": 5,
+    "run_times": 50,
     "warmup_times": 5
 }
 gen_time, base_time, speedup = verifier.run_profile(
