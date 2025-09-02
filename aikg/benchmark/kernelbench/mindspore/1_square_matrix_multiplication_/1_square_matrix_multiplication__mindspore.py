@@ -17,21 +17,24 @@ from mindspore import nn
 
 class Model(nn.Cell):
     """方阵乘法模型"""
-    
+
     def __init__(self):
         super().__init__()
         ms.set_seed(0)  # 添加随机种子
 
     def construct(self, A: ms.Tensor, B: ms.Tensor) -> ms.Tensor:
         """前向计算"""
+        if A.shape != B.shape or A.shape[0] != A.shape[1]:
+            raise ValueError("Inputs must be square matrices of same size")
         return ms.ops.matmul(A, B).astype(ms.float32)
 
 
+N = 2048
 
 
 def get_inputs():
-    A = ms.ops.randn(128, 256, dtype=ms.float16)
-    B = ms.ops.randn(256, 256, dtype=ms.float16)
+    A = ms.ops.randn(N, N, dtype=ms.float16)
+    B = ms.ops.randn(N, N, dtype=ms.float16)
     return [A, B]
 
 
