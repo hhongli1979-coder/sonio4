@@ -47,39 +47,6 @@ def create_fixpipe_params(n_size : i32, m_size : i32, src_stride : i32, dst_stri
     return params;
 }
 
-def gemm(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, matrix_m : i32, matrix_k : i32, matrix_n : i32) {
-    const block_size : i32 = 128;
-    const cube_block : i32 = 16;
-    const cube_block_size : i32 = 256;
-    const m : i32 = block_size;
-    const k : i32 = block_size;
-    const n : i32 = block_size;
-    const num_blocks_i = matrix_m / block_size;
-    const num_blocks_j = matrix_n / block_size;
-    const num_blocks_k = matrix_k / block_size;
-    for block_i in num_blocks_i {
-        for block_j in num_blocks_j {
-            const cLocal = LocalTensor(CO1, c, m * n, 0);
-            for block_k in num_blocks_k {
-                const a1Local = LocalTensor(A1, a, m * k, 0);
-                const b1Local = LocalTensor(B1, b, m * k, 0);
-                const a2Local = LocalTensor(A2, a, k * n, 0);
-                const b2Local = LocalTensor(B2, b, k * n, 0);
-                DataCopy(a1Local, a[block_i * block_size * matrix_k + block_k * block_size], create_nd2nz_params(m, k, matrix_k, cube_block));
-                DataCopy(b1Local, b[block_k * block_size * matrix_n + block_j * block_size], create_nd2nz_params(k, n, matrix_n, cube_block));
-                for i in ceil_div(m, cube_block) {
-                    LoadData(a2Local[i * ceil_div(m, cube_block) * cube_block_size], a1Local[i * cube_block_size], create_loaddata2d_params(ceil_div(k, cube_block), ceil_div(m, cube_block), false));
-                }
-                for j in ceil_div(k, cube_block) {
-                    LoadData(b2Local[j * ceil_div(n, cube_block) * cube_block_size], b1Local[j * cube_block_size], create_loaddata2d_params(ceil_div(n, cube_block), ceil_div(k, cube_block), true));
-                }
-                Mmad(cLocal, a2Local, b2Local, create_mmad_params(m, n, k, block_k > 0));
-            }
-            Fixpipe(c[block_i * block_size * matrix_n + block_j * block_size], cLocal, create_fixpipe_params(n, m, m, matrix_n));
-        }
-    }
-}
-
 def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, matrix_m : i32, matrix_k : i32, matrix_n : i32, start_block_i : i32, end_block_i : i32, start_block_j : i32, end_block_j : i32) {
     const block_size : i32 = 128;
     const cube_block : i32 = 16;
@@ -88,25 +55,46 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const k : i32 = block_size;
     const n : i32 = block_size;
     const num_blocks_k = matrix_k / block_size;
+    // Hoisted invariants;
+    const tiles_m = ceil_div(m, cube_block);
+    const tiles_k = ceil_div(k, cube_block);
+    const tiles_n = ceil_div(n, cube_block);
+    const a_nd2nz = create_nd2nz_params(m, k, matrix_k, cube_block);
+    const b_nd2nz = create_nd2nz_params(k, n, matrix_n, cube_block);
+    const a_ld_params = create_loaddata2d_params(tiles_k, tiles_m, false);
+    const b_ld_params = create_loaddata2d_params(tiles_n, tiles_k, true);
+    const a2_stride = tiles_m * cube_block_size;
+    const b2_stride = tiles_n * cube_block_size;
+    const mmad_params_false = create_mmad_params(m, n, k, false);
+    const mmad_params_true = create_mmad_params(m, n, k, true);
+    const fix_params = create_fixpipe_params(n, m, m, matrix_n);
+    const block_row_stride = block_size * matrix_k;
+    const block_col_stride = block_size * matrix_n;
     for block_i in start_block_i..end_block_i {
+        const a_row_base = block_i * block_row_stride;
         for block_j in start_block_j..end_block_j {
             const cLocal = LocalTensor(CO1, c, m * n, 0);
+            const b_col_base = block_j * block_size;
             for block_k in num_blocks_k {
                 const a1Local = LocalTensor(A1, a, m * k, 0);
                 const b1Local = LocalTensor(B1, b, m * k, 0);
                 const a2Local = LocalTensor(A2, a, k * n, 0);
                 const b2Local = LocalTensor(B2, b, k * n, 0);
-                DataCopy(a1Local, a[block_i * block_size * matrix_k + block_k * block_size], create_nd2nz_params(m, k, matrix_k, cube_block));
-                DataCopy(b1Local, b[block_k * block_size * matrix_n + block_j * block_size], create_nd2nz_params(k, n, matrix_n, cube_block));
-                for i in ceil_div(m, cube_block) {
-                    LoadData(a2Local[i * ceil_div(m, cube_block) * cube_block_size], a1Local[i * cube_block_size], create_loaddata2d_params(ceil_div(k, cube_block), ceil_div(m, cube_block), false));
+                DataCopy(a1Local, a[a_row_base + block_k * block_size], a_nd2nz);
+                DataCopy(b1Local, b[block_k * block_col_stride + b_col_base], b_nd2nz);
+                for i in tiles_m {
+                    LoadData(a2Local[i * a2_stride], a1Local[i * cube_block_size], a_ld_params);
                 }
-                for j in ceil_div(k, cube_block) {
-                    LoadData(b2Local[j * ceil_div(n, cube_block) * cube_block_size], b1Local[j * cube_block_size], create_loaddata2d_params(ceil_div(n, cube_block), ceil_div(k, cube_block), true));
+                for j in tiles_k {
+                    LoadData(b2Local[j * b2_stride], b1Local[j * cube_block_size], b_ld_params);
                 }
-                Mmad(cLocal, a2Local, b2Local, create_mmad_params(m, n, k, block_k > 0));
+                if block_k > 0 {
+                    Mmad(cLocal, a2Local, b2Local, mmad_params_true);
+                } else {
+                    Mmad(cLocal, a2Local, b2Local, mmad_params_false);
+                }
             }
-            Fixpipe(c[block_i * block_size * matrix_n + block_j * block_size], cLocal, create_fixpipe_params(n, m, m, matrix_n));
+            Fixpipe(c[block_i * block_size * matrix_n + block_j * block_size], cLocal, fix_params);
         }
     }
 }
