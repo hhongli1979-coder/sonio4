@@ -1,5 +1,3 @@
-import numpy as np
-
 
 air_code='''
 def ceil_div(x : i32, y : i32) -> i32 {
@@ -50,7 +48,7 @@ def create_fixpipe_params(n_size : i32, m_size : i32, src_stride : i32, dst_stri
 }
 
 def gemm(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, matrix_m : i32, matrix_k : i32, matrix_n : i32) {
-    const block_size : i32 = 32;
+    const block_size : i32 = 128;
     const cube_block : i32 = 16;
     const cube_block_size : i32 = 256;
     const m : i32 = block_size;
@@ -83,7 +81,7 @@ def gemm(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, ma
 }
 
 def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, matrix_m : i32, matrix_k : i32, matrix_n : i32, start_block_i : i32, end_block_i : i32, start_block_j : i32, end_block_j : i32) {
-    const block_size : i32 = 32;
+    const block_size : i32 = 128;
     const cube_block : i32 = 16;
     const cube_block_size : i32 = 256;
     const m : i32 = block_size;
@@ -118,7 +116,7 @@ def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<
     const blockIdx : i32 = GetBlockIdx();
     const USED_CORES : i32 = 16;
     if blockIdx < USED_CORES {
-        const block_size : i32 = 32;
+        const block_size : i32 = 128;
         const cores_per_row : i32 = 4;
         const cores_per_col : i32 = 4;
         const core_row = blockIdx / cores_per_row;
