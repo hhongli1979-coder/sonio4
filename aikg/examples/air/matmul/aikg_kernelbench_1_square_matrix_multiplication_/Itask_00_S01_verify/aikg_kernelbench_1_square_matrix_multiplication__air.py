@@ -51,20 +51,27 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const block_size : i32 = 128;
     const cube_block : i32 = 16;
     const cube_block_size : i32 = 256;
-    const m : i32 = block_size;
-    const k : i32 = block_size;
-    const n : i32 = block_size;
+    const m : i32 = 128;
+    const k : i32 = 256;
+    const n : i32 = 256;
+    // A2/B2 tensor dimensions (constrained by 64KB);
+    const m2a : i32 = 64;
+    const n2b : i32 = 64;
     const num_blocks_k = matrix_k / block_size;
     // Hoisted invariants;
     const tiles_m = ceil_div(m, cube_block);
     const tiles_k = ceil_div(k, cube_block);
     const tiles_n = ceil_div(n, cube_block);
+    // A2/B2 specific tiles (different from A1/B1);
+    const tiles_m2a = ceil_div(m2a, cube_block);
+    const tiles_n2b = ceil_div(n2b, cube_block);
     const a_nd2nz = create_nd2nz_params(m, k, matrix_k, cube_block);
     const b_nd2nz = create_nd2nz_params(k, n, matrix_n, cube_block);
     const a_ld_params = create_loaddata2d_params(tiles_k, tiles_m, false);
     const b_ld_params = create_loaddata2d_params(tiles_n, tiles_k, true);
-    const a2_stride = tiles_m * cube_block_size;
-    const b2_stride = tiles_n * cube_block_size;
+    // A2/B2 have different strides due to different dimensions;
+    const a2_stride = tiles_m2a * cube_block_size;
+    const b2_stride = tiles_n2b * cube_block_size;
     const mmad_params_false = create_mmad_params(m, n, k, false);
     const mmad_params_true = create_mmad_params(m, n, k, true);
     const fix_params = create_fixpipe_params(n, m, m, matrix_n);
@@ -77,12 +84,12 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
             const b_col_base = block_j * block_size;
             for block_k in num_blocks_k {
                 const a1Local = LocalTensor(A1, a, m * k, 0);
-                const b1Local = LocalTensor(B1, b, m * k, 0);
-                const a2Local = LocalTensor(A2, a, k * n, 0);
-                const b2Local = LocalTensor(B2, b, k * n, 0);
+                const b1Local = LocalTensor(B1, b, k * n, 0);
+                const a2Local = LocalTensor(A2, a, m2a * k, 0);
+                const b2Local = LocalTensor(B2, b, k * n2b, 0);
                 DataCopy(a1Local, a[a_row_base + block_k * block_size], a_nd2nz);
                 DataCopy(b1Local, b[block_k * block_col_stride + b_col_base], b_nd2nz);
-                for i in tiles_m {
+                for i in tiles_m2a {
                     LoadData(a2Local[i * a2_stride], a1Local[i * cube_block_size], a_ld_params);
                 }
                 for j in tiles_k {
