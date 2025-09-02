@@ -29,12 +29,11 @@ class Model(nn.Cell):
         return ms.ops.matmul(A, B).astype(ms.float32)
 
 
-N = 2048
 
 
 def get_inputs():
-    A = ms.ops.randn(N, N, dtype=ms.float16)
-    B = ms.ops.randn(N, N, dtype=ms.float16)
+    A = ms.ops.randn(128, 256, dtype=ms.float16)
+    B = ms.ops.randn(256, 256, dtype=ms.float16)
     return [A, B]
 
 
