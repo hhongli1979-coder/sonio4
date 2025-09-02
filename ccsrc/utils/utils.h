@@ -68,6 +68,42 @@ T GetValueFromTensor(const ms::Tensor &tensor, const std::string &op_name, const
   MS_LOG(EXCEPTION) << "Not implemented. op_name: " << op_name << ", tensor_name: " << tensor_name
                     << ", type: " << typeid(T).name();
 }
+
+// TransData format conversion types
+enum class TransDataFormat : int32_t {
+  FRACTAL_NZ_TO_ND = 0,
+  ND_TO_FRACTAL_NZ = 1,
+};
+
+// Calculate output shape for TransData format conversion operations
+inline std::vector<int64_t> CalculateTransDataOutputShape(const std::vector<int64_t> &input_shape,
+                                                          int32_t transdata_type, const mindspore::TypeId &data_type) {
+  if (transdata_type == static_cast<int32_t>(TransDataFormat::FRACTAL_NZ_TO_ND)) {
+    return input_shape;
+  } else if (transdata_type == static_cast<int32_t>(TransDataFormat::ND_TO_FRACTAL_NZ)) {
+    auto output_shape = input_shape;
+
+    // Alignment based on data type: int8 uses 32-byte, fp16/bf16 use 16-byte
+    int64_t nz_align = 16;  // Default for fp16/bf16
+    if (data_type == mindspore::kNumberTypeInt8 || data_type == mindspore::kNumberTypeUInt8) {
+      nz_align = 32;  // int8 requires 32-byte alignment
+    }
+    const int64_t default_align = 16;  // Height dimension alignment
+
+    if (output_shape.size() >= 2) {
+      // Pad height dimension to alignment boundary
+      output_shape[1] = ((output_shape[1] + default_align - 1) / default_align) * default_align;
+    }
+    if (output_shape.size() >= 3) {
+      // Pad width dimension to alignment boundary
+      output_shape[2] = ((output_shape[2] + nz_align - 1) / nz_align) * nz_align;
+    }
+
+    return output_shape;
+  } else {
+    return input_shape;
+  }
+}
 }  // namespace ms_custom_ops
 
 #endif  // __MS_CUSTOM_OPS_CCSRC_UTILS_UTILS_H__

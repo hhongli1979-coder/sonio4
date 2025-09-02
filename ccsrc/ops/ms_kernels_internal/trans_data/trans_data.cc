@@ -26,33 +26,29 @@
 // =============================================================================
 
 namespace ms_custom_ops {
-enum class TransdataType : int32_t {
-  FRACTAL_NZ_TO_ND = 0,
-  ND_TO_FRACTAL_NZ = 1,
-};
 
 enum class InputIndex : size_t {
   kInputIndex = 0,
-  kTransdataTypeIndex = 1,
+  kTransDataFormatIndex = 1,
 };
 
 enum class OutputIndex : size_t { kOutputIndex = 0 };
 
 inline internal::InternalOpPtr CreateTransDataOpWithParam(const internal::InputsImmutableInfoList &inputs,
-                                                         const internal::OutputsImmutableInfoList &outputs,
-                                                         int32_t transdata_type) {
+                                                          const internal::OutputsImmutableInfoList &outputs,
+                                                          int32_t transdata_type) {
   internal::TransDataParam param;
-  
+
   // Map transdata_type to internal enum and set appropriate input format
   auto inputs_clone = inputs;
   auto outputs_clone = outputs;
 
-  if (transdata_type == static_cast<int32_t>(TransdataType::FRACTAL_NZ_TO_ND)) {
+  if (transdata_type == static_cast<int32_t>(TransDataFormat::FRACTAL_NZ_TO_ND)) {
     param.transdataType = internal::TransDataParam::FRACTAL_NZ_TO_ND;
     // For FRACTAL_NZ_TO_ND: input should be FRACTAL_NZ format
     inputs_clone[0].SetFormat(internal::kFormatFRACTAL_NZ);
     outputs_clone[0].SetFormat(internal::kFormatND);
-  } else if (transdata_type == static_cast<int32_t>(TransdataType::ND_TO_FRACTAL_NZ)) {
+  } else if (transdata_type == static_cast<int32_t>(TransDataFormat::ND_TO_FRACTAL_NZ)) {
     param.transdataType = internal::TransDataParam::ND_TO_FRACTAL_NZ;
     // For ND_TO_FRACTAL_NZ: input should be ND format
     inputs_clone[0].SetFormat(internal::kFormatND);
@@ -65,7 +61,7 @@ inline internal::InternalOpPtr CreateTransDataOpWithParam(const internal::Inputs
   // Note: outCrops are handled internally by the ms_kernels_internal layer
   // Users do not need to specify outCrops - they are auto-calculated
   param.specialTransdata = internal::TransDataParam::NORMAL;
-  
+
   return internal::CreateTransDataOp(inputs_clone, outputs_clone, param, internal::kInternalTransDataOpName);
 }
 
@@ -131,7 +127,7 @@ class CustomTransData : public InternalKernelMod {
                                        const internal::OutputsImmutableInfoList &outputs,
                                        const std::vector<KernelTensor *> &ms_inputs,
                                        const std::vector<KernelTensor *> &ms_outputs) override {
-    auto transdata_type = ms_inputs.at(static_cast<size_t>(InputIndex::kTransdataTypeIndex));
+    auto transdata_type = ms_inputs.at(static_cast<size_t>(InputIndex::kTransDataFormatIndex));
     int32_t transdata_type_val = 0;
     if (transdata_type->dtype_id() == TypeId::kNumberTypeInt64) {
       transdata_type_val = static_cast<int32_t>(transdata_type->GetValue<int64_t>().value());
@@ -139,7 +135,7 @@ class CustomTransData : public InternalKernelMod {
       MS_LOG(EXCEPTION) << "TransData [transdata_type]'s dtype wrong, expect int64, but got: "
                         << transdata_type->dtype_id();
     }
-    
+
     return CreateTransDataOpWithParam(inputs, outputs, transdata_type_val);
   }
 
@@ -161,7 +157,7 @@ class TransDataRunner : public InternalPyboostRunner {
  public:
   using InternalPyboostRunner::InternalPyboostRunner;
 
-  void SetTransdataType(const int32_t &transdata_type) { this->transdata_type_ = transdata_type; }
+  void SetTransDataFormat(const int32_t &transdata_type) { this->transdata_type_ = transdata_type; }
 
  protected:
   internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
@@ -173,22 +169,25 @@ class TransDataRunner : public InternalPyboostRunner {
   int32_t transdata_type_{0};
 };
 
+
 ms::Tensor npu_trans_data(const ms::Tensor &input, std::optional<int64_t> transdata_type) {
   auto op_name = "TransData";
   auto runner = std::make_shared<ms_custom_ops::TransDataRunner>(op_name);
   MS_EXCEPTION_IF_NULL(runner);
 
+  int32_t trans_type = 0;  // Default to FRACTAL_NZ_TO_ND
   if (transdata_type.has_value()) {
-    runner->SetTransdataType(static_cast<int32_t>(transdata_type.value()));
+    trans_type = static_cast<int32_t>(transdata_type.value());
+    runner->SetTransDataFormat(trans_type);
   }
 
   // Setup the runner with all parameters (including hash calculation)
   runner->Setup(op_name, input, transdata_type);
 
-  // Create output tensor with same shape and type as input
-  // Note: The actual output shape may be different due to format conversion
-  // but the kernel will handle the correct output allocation
-  auto output = ms::Tensor(input.data_type(), input.shape());
+  // Calculate correct output shape based on transdata type and data type
+  // This is critical for pynative mode to handle ND->NZ padding correctly
+  auto output_shape = CalculateTransDataOutputShape(input.shape(), trans_type, input.data_type());
+  auto output = ms::Tensor(input.data_type(), output_shape);
 
   // Create input and output tensors
   std::vector<ms::Tensor> inputs = {input};
