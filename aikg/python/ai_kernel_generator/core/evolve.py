@@ -127,7 +127,7 @@ def save_implementation(impl_data: Dict[str, Any], storage_dir: str) -> None:
         logger.error(f"Failed to save implementation: {e}")
 
 
-def load_best_implementations(storage_dir: str, max_count: int = 5) -> List[Dict[str, Any]]:
+def load_best_implementations(storage_dir: str) -> List[Dict[str, Any]]:
     """从本地文件加载最佳实现
 
     Args:
@@ -157,7 +157,7 @@ def load_best_implementations(storage_dir: str, max_count: int = 5) -> List[Dict
         implementations.sort(key=lambda x: x.get('profile', (float('inf'), 0.0, 0.0))[0])
 
         logger.info(f"Loaded {len(implementations)} implementations from {storage_dir}")
-        return implementations[:max_count]
+        return implementations
 
     except Exception as e:
         logger.error(f"Failed to load implementations from {storage_dir}: {e}")
@@ -201,10 +201,12 @@ def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int =
         profile_tuple = impl.get('profile', (float('inf'), 0.0, 0.0))
 
         # 优先使用sketch，如果没有sketch则使用原始代码
-        impl_content = impl.get('sketch', '') or impl.get('impl_code', '')
+        sketch = impl.get('sketch', '')
+        impl_code = impl.get('impl_code', '')
 
         inspiration = {
-            'impl_code': impl_content,  # 使用sketch作为inspiration内容
+            'sketch': sketch,  # 使用sketch作为inspiration内容
+            'impl_code': impl_code,  # 使用原始代码作为inspiration内容
             'profile': profile_tuple,  # 保持完整的三元组
             'strategy_mode': 'evolution'
         }
@@ -305,7 +307,6 @@ async def evolve(
             meta_prompts = load_meta_prompts(parallel_num) if meta_prompt_path.exists() else []
 
         # 创建并行任务
-        round_tasks = []
         for pid in range(parallel_num):
             task_id = f"{round_idx}_{pid}"
 
