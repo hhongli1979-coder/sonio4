@@ -51,68 +51,47 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const block_size : i32 = 128;
     const cube_block : i32 = 16;
     const cube_block_size : i32 = 256;
-    const m : i32 = 128;
-    const k : i32 = 256;
-    const n : i32 = 256;
-    // A2/B2 tensor dimensions (constrained by 64KB);
-    const m2a : i32 = 64;
-    const n2b : i32 = 64;
+    const m : i32 = block_size;
+    const k : i32 = block_size;
+    const n : i32 = block_size;
     const num_blocks_k = matrix_k / block_size;
     // Hoisted invariants;
     const tiles_m = ceil_div(m, cube_block);
     const tiles_k = ceil_div(k, cube_block);
     const tiles_n = ceil_div(n, cube_block);
-    // A2/B2 specific tiles (different from A1/B1);
-    const tiles_m2a = ceil_div(m2a, cube_block);
-    const tiles_n2b = ceil_div(n2b, cube_block);
     const a_nd2nz = create_nd2nz_params(m, k, matrix_k, cube_block);
     const b_nd2nz = create_nd2nz_params(k, n, matrix_n, cube_block);
     const a_ld_params = create_loaddata2d_params(tiles_k, tiles_m, false);
     const b_ld_params = create_loaddata2d_params(tiles_n, tiles_k, true);
-    // A2/B2 have different strides due to different dimensions;
-    const a2_stride = tiles_m2a * cube_block_size;
-    const b2_stride = tiles_n2b * cube_block_size;
-    const mmad_params_false = create_mmad_params(m2a, n2b, k, false);
-    const mmad_params_true = create_mmad_params(m2a, n2b, k, true);
+    const a2_stride = tiles_m * cube_block_size;
+    const b2_stride = tiles_n * cube_block_size;
+    const mmad_params_false = create_mmad_params(m, n, k, false);
+    const mmad_params_true = create_mmad_params(m, n, k, true);
     const fix_params = create_fixpipe_params(n, m, m, matrix_n);
     const block_row_stride = block_size * matrix_k;
     const block_col_stride = block_size * matrix_n;
-    // Calculate batching parameters;
-    // 128 / 64 = 2;
-    const m_batches : i32 = m / m2a;
-    // 256 / 64 = 4;
-    const n_batches : i32 = n / n2b;
     for block_i in start_block_i..end_block_i {
         const a_row_base = block_i * block_row_stride;
         for block_j in start_block_j..end_block_j {
-            const b_col_base = block_j * block_size;
             const cLocal = LocalTensor(CO1, c, m * n, 0);
+            const b_col_base = block_j * block_size;
             for block_k in num_blocks_k {
                 const a1Local = LocalTensor(A1, a, m * k, 0);
-                const b1Local = LocalTensor(B1, b, k * n, 0);
+                const b1Local = LocalTensor(B1, b, m * k, 0);
+                const a2Local = LocalTensor(A2, a, k * n, 0);
+                const b2Local = LocalTensor(B2, b, k * n, 0);
                 DataCopy(a1Local, a[a_row_base + block_k * block_size], a_nd2nz);
                 DataCopy(b1Local, b[block_k * block_col_stride + b_col_base], b_nd2nz);
-                // Process in batches due to A2/B2 size constraints;
-                for m_batch in m_batches {
-                    for n_batch in n_batches {
-                        const a2Local = LocalTensor(A2, a, m2a * k, 0);
-                        const b2Local = LocalTensor(B2, b, k * n2b, 0);
-                        // Load A1 -> A2 for current m_batch;
-                        const a_m_offset = m_batch * m2a;
-                        for i in tiles_m2a {
-                            LoadData(a2Local[i * a2_stride], a1Local[(a_m_offset + i) * cube_block_size], a_ld_params);
-                        }
-                        // Load B1 -> B2 for current n_batch;
-                        const b_n_offset = n_batch * n2b;
-                        for j in tiles_n2b {
-                            LoadData(b2Local[j * b2_stride], b1Local[(b_n_offset + j) * cube_block_size], b_ld_params);
-                        }
-                        if block_k > 0 {
-                            Mmad(cLocal[m_batch * m2a * n + n_batch * n2b], a2Local, b2Local, mmad_params_true);
-                        } else {
-                            Mmad(cLocal[m_batch * m2a * n + n_batch * n2b], a2Local, b2Local, mmad_params_false);
-                        }
-                    }
+                for i in tiles_m {
+                    LoadData(a2Local[i * a2_stride], a1Local[i * cube_block_size], a_ld_params);
+                }
+                for j in tiles_k {
+                    LoadData(b2Local[j * b2_stride], b1Local[j * cube_block_size], b_ld_params);
+                }
+                if block_k > 0 {
+                    Mmad(cLocal, a2Local, b2Local, mmad_params_true);
+                } else {
+                    Mmad(cLocal, a2Local, b2Local, mmad_params_false);
                 }
             }
             Fixpipe(c[block_i * block_size * matrix_n + block_j * block_size], cLocal, fix_params);
