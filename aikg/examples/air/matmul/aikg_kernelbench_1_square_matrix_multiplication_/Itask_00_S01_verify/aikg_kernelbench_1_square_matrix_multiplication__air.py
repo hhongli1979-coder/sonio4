@@ -47,6 +47,66 @@ def create_fixpipe_params(n_size : i32, m_size : i32, src_stride : i32, dst_stri
     return params;
 }
 
+def get_swizzled_m_idx(loop_idx : i32, m_loop : i32, n_loop : i32, swizzl_direction : i32, swizzl_count : i32) -> i32 {
+    const in_batch_idx = loop_idx % (m_loop * n_loop);
+    mut result : i32 = 0;
+    mut tile_block_loop : i32 = 0;
+    mut tile_block_idx : i32 = 0;
+    mut in_tile_block_idx : i32 = 0;
+    mut n_row : i32 = 0;
+    mut n_col : i32 = 0;
+    if swizzl_direction == 0 {
+        tile_block_loop = (m_loop + swizzl_count - 1) / swizzl_count;
+        tile_block_idx = in_batch_idx / (swizzl_count * n_loop);
+        in_tile_block_idx = in_batch_idx % (swizzl_count * n_loop);
+        n_row = swizzl_count;
+        if tile_block_idx == tile_block_loop - 1 {
+            n_row = m_loop - swizzl_count * tile_block_idx;
+        }
+        result = tile_block_idx * swizzl_count + in_tile_block_idx / n_loop;
+    } else {
+        tile_block_loop = (n_loop + swizzl_count - 1) / swizzl_count;
+        tile_block_idx = in_batch_idx / (swizzl_count * m_loop);
+        in_tile_block_idx = in_batch_idx % (swizzl_count * m_loop);
+        n_col = swizzl_count;
+        if tile_block_idx == tile_block_loop - 1 {
+            n_col = n_loop - swizzl_count * tile_block_idx;
+        }
+        result = in_tile_block_idx % m_loop;
+    }
+    return result;
+}
+
+def get_swizzled_n_idx(loop_idx : i32, m_loop : i32, n_loop : i32, swizzl_direction : i32, swizzl_count : i32) -> i32 {
+    const in_batch_idx = loop_idx % (m_loop * n_loop);
+    mut result : i32 = 0;
+    mut tile_block_loop : i32 = 0;
+    mut tile_block_idx : i32 = 0;
+    mut in_tile_block_idx : i32 = 0;
+    mut n_row : i32 = 0;
+    mut n_col : i32 = 0;
+    if swizzl_direction == 0 {
+        tile_block_loop = (m_loop + swizzl_count - 1) / swizzl_count;
+        tile_block_idx = in_batch_idx / (swizzl_count * n_loop);
+        in_tile_block_idx = in_batch_idx % (swizzl_count * n_loop);
+        n_row = swizzl_count;
+        if tile_block_idx == tile_block_loop - 1 {
+            n_row = m_loop - swizzl_count * tile_block_idx;
+        }
+        result = in_tile_block_idx % n_loop;
+    } else {
+        tile_block_loop = (n_loop + swizzl_count - 1) / swizzl_count;
+        tile_block_idx = in_batch_idx / (swizzl_count * m_loop);
+        in_tile_block_idx = in_batch_idx % (swizzl_count * m_loop);
+        n_col = swizzl_count;
+        if tile_block_idx == tile_block_loop - 1 {
+            n_col = n_loop - swizzl_count * tile_block_idx;
+        }
+        result = tile_block_idx * swizzl_count + in_tile_block_idx / m_loop;
+    }
+    return result;
+}
+
 def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, matrix_m : i32, matrix_k : i32, matrix_n : i32, start_block_i : i32, end_block_i : i32, start_block_j : i32, end_block_j : i32) {
     const cube_block : i32 = 16;
     const cube_block_size : i32 = 256;
@@ -64,31 +124,38 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const b_nd2nz = create_nd2nz_params(k, n, matrix_n, cube_block);
     const mmad_params_false = create_mmad_params(m, n, baseK, false);
     const mmad_params_true = create_mmad_params(m, n, baseK, true);
-    for block_i in start_block_i..end_block_i {
-        for block_j in start_block_j..end_block_j {
-            for block_k in num_blocks_k {
-                const cLocal = LocalTensor(CO1, c, m * n, 0);
-                const a1Local = LocalTensor(A1, a, m * k, 0);
-                const b1Local = LocalTensor(B1, b, k * n, 0);
-                DataCopy(a1Local, a[block_i * 128 * matrix_k + block_k * 256], a_nd2nz);
-                DataCopy(b1Local, b[block_k * 256 * matrix_n + block_j * 256], b_nd2nz);
-                for k_batch in k / baseK {
-                    const a2Local = LocalTensor(A2, a, m * baseK, 0);
-                    for i in tiles_m {
-                        LoadData(a2Local[i * tiles_k0 * cube_block_size], a1Local[i * cube_block_size + k_batch * baseK * tiles_m * cube_block], create_loaddata2d_params(tiles_k0, tiles_m, false));
-                    }
-                    const b2Local = LocalTensor(B2, b, baseK * n, 0);
-                    for j in tiles_k0 {
-                        LoadData(b2Local[j * tiles_n * cube_block_size], b1Local[j * cube_block_size + k_batch * baseK * cube_block], create_loaddata2d_params(tiles_n, tiles_k, true));
-                    }
-                    if block_k == 0 && k_batch == 0 {
-                        Mmad(cLocal, a2Local, b2Local, mmad_params_false);
-                    } else {
-                        Mmad(cLocal, a2Local, b2Local, mmad_params_true);
-                    }
-                    if block_k == num_blocks_k - 1 && k_batch == 4 - 1 {
-                        Fixpipe(c[block_i * 128 * matrix_n + block_j * 256], cLocal, create_fixpipe_params(n, m, m, matrix_n));
-                    }
+    const total_blocks_per_core = (end_block_i - start_block_i) * (end_block_j - start_block_j);
+    const m_loop = end_block_i - start_block_i;
+    const n_loop = end_block_j - start_block_j;
+    const swizzl_direction : i32 = 0;
+    const swizzl_count : i32 = 2;
+    for loop_idx in total_blocks_per_core {
+        const swizzl_m_idx = get_swizzled_m_idx(loop_idx, m_loop, n_loop, swizzl_direction, swizzl_count);
+        const swizzl_n_idx = get_swizzled_n_idx(loop_idx, m_loop, n_loop, swizzl_direction, swizzl_count);
+        const block_i = start_block_i + swizzl_m_idx;
+        const block_j = start_block_j + swizzl_n_idx;
+        for block_k in num_blocks_k {
+            const cLocal = LocalTensor(CO1, c, m * n, 0);
+            const a1Local = LocalTensor(A1, a, m * k, 0);
+            const b1Local = LocalTensor(B1, b, k * n, 0);
+            DataCopy(a1Local, a[block_i * 128 * matrix_k + block_k * 256], a_nd2nz);
+            DataCopy(b1Local, b[block_k * 256 * matrix_n + block_j * 256], b_nd2nz);
+            for k_batch in k / baseK {
+                const a2Local = LocalTensor(A2, a, m * baseK, 0);
+                for i in tiles_m {
+                    LoadData(a2Local[i * tiles_k0 * cube_block_size], a1Local[i * cube_block_size + k_batch * baseK * tiles_m * cube_block], create_loaddata2d_params(tiles_k0, tiles_m, false));
+                }
+                const b2Local = LocalTensor(B2, b, baseK * n, 0);
+                for j in tiles_k0 {
+                    LoadData(b2Local[j * tiles_n * cube_block_size], b1Local[j * cube_block_size + k_batch * baseK * cube_block], create_loaddata2d_params(tiles_n, tiles_k, true));
+                }
+                if block_k == 0 && k_batch == 0 {
+                    Mmad(cLocal, a2Local, b2Local, mmad_params_false);
+                } else {
+                    Mmad(cLocal, a2Local, b2Local, mmad_params_true);
+                }
+                if block_k == num_blocks_k - 1 && k_batch == 4 - 1 {
+                    Fixpipe(c[block_i * 128 * matrix_n + block_j * 256], cLocal, create_fixpipe_params(n, m, m, matrix_n));
                 }
             }
         }
@@ -98,10 +165,10 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
 def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>) {
     KERNEL_TASK_TYPE_DEFAULT();
     const blockIdx : i32 = GetBlockIdx();
-    const USED_CORES : i32 = 4 * 5;
+    const USED_CORES : i32 = 4 * 4;
     if blockIdx < USED_CORES {
         const cores_per_row : i32 = 4;
-        const cores_per_col : i32 = 5;
+        const cores_per_col : i32 = 4;
         const core_row = blockIdx / cores_per_col;
         const core_col = blockIdx % cores_per_col;
         const blocks_per_core_row = 2048 / 128 / cores_per_row;
