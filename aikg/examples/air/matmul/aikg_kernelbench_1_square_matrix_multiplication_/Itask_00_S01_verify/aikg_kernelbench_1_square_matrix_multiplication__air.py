@@ -165,10 +165,10 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
 def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>) {
     KERNEL_TASK_TYPE_DEFAULT();
     const blockIdx : i32 = GetBlockIdx();
-    const USED_CORES : i32 = 4 * 4;
+    const USED_CORES : i32 = 4 * 5;
     if blockIdx < USED_CORES {
         const cores_per_row : i32 = 4;
-        const cores_per_col : i32 = 4;
+        const cores_per_col : i32 = 5;
         const core_row = blockIdx / cores_per_col;
         const core_col = blockIdx % cores_per_col;
         const blocks_per_core_row = 2048 / 128 / cores_per_row;
