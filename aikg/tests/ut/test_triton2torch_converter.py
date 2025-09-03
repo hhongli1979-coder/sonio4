@@ -40,11 +40,11 @@ async def test_triton2torch_converter():
     convertor_content, _, _ = await convertor.run()
     parsed_content = convertor.converter_parser.parse(convertor_content)
     torch_code = parsed_content.torch_code
-    
+
     # verifier = KernelVerifier(
-    #     op_name=op_name, 
-    #     framework_code=torch_code, 
-    #     framework=framework, 
+    #     op_name=op_name,
+    #     framework_code=torch_code,
+    #     framework=framework,
     #     dsl=dsl,
     #     backend=backend,
     #     arch=arch,

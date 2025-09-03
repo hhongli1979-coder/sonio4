@@ -227,7 +227,7 @@ class ParserFactory:
                 }
             )
         return cls._feature_parser
-    
+
     @classmethod
     def get_converter_parser(cls):
         """获取转换的的解析器"""

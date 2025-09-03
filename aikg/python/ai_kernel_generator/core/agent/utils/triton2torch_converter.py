@@ -19,11 +19,12 @@ from ai_kernel_generator.core.agent.agent_base import AgentBase
 
 logger = logging.getLogger(__name__)
 
+
 class Triton2TorchConverter(AgentBase):
     def __init__(self, triton_code: str, model_config: dict):
         """
         将Triton代码转换为Torch代码
-        
+
         Args:
             triton_code (str): Triton代码字符串
             model_config (dict): 模型配置字典
@@ -41,19 +42,19 @@ class Triton2TorchConverter(AgentBase):
 
         # 初始化转换模板
         self.converter_prompt = self.load_template("utils/triton2torch_converter_template.j2")
-        
+
         # 构建输入数据
         self.converter_input = {
             "triton_code": self.triton_code,
             "format_instructions": self.format_instructions,
         }
-    
+
     async def run(self) -> Tuple[str, str, str]:
         """执行Triton代码到Torch代码的转换
-        
+
         Args:
             task_info: 任务信息字典，包含当前所有代码和状态
-        
+
         Returns:
             Tuple[str, str, str]: 转换后的Torch代码、提示信息和推理过程
         """
@@ -64,7 +65,7 @@ class Triton2TorchConverter(AgentBase):
                 "hash": get_md5_hash(triton_code=self.triton_code)
             }
             self.context.update(to_update_details)
-            
+
             # 执行LLM生成
             return await self.run_llm(self.converter_prompt, self.converter_input, self.model_config.get("triton2torch_converter", "default"))
         except Exception as e:

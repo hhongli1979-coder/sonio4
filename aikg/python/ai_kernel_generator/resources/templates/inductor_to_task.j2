@@ -21,8 +21,8 @@ class Model(nn.Module):
         del async_compile
     
     def forward(self, {{ input_tensors | join(', ') }}):
-        {% for out in output_tensors %}
-        {{ out }} = torch.empty({{ output_shapes[loop.index0] }}, dtype={{ output_dtypes[loop.index0] }})
+        {% for out in only_output_tensors %}
+        {{ out }} = torch.empty({{ output_shapes[loop.index0] }}, dtype={{ output_dtypes[loop.index0] }}, device="{{ device }}")
         {% endfor %}
         stream0 = get_raw_stream(0)
         self.triton_kernel.run(
@@ -31,14 +31,14 @@ class Model(nn.Module):
             stream=stream0
         )
         
-        return {{ output_tensors | join(', ') }}
+        return ({{ output_tensors | join(', ') }},)
 
 def get_inputs():
     {% for input in input_tensors %}
         {% if 'int' in input_dtypes[loop.index0] %}
-    {{ input }} = torch.randint(0, 10, {{ input_shapes[loop.index0] }}, dtype={{ input_dtypes[loop.index0] }})
+    {{ input }} = torch.randint(low=1, high=5, size=({{ input_shapes[loop.index0] | join(', ') }},), dtype={{ input_dtypes[loop.index0] }})
         {% else %}
-    {{ input }} = torch.rand({{ input_shapes[loop.index0] }}, dtype={{ input_dtypes[loop.index0] }})
+    {{ input }} = torch.rand({{ input_shapes[loop.index0] | join(', ') }}, dtype={{ input_dtypes[loop.index0] }})
         {% endif %}
     {% endfor %}
     return [{{ input_tensors | join(', ') }}]

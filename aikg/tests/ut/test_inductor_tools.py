@@ -13,12 +13,23 @@
 # limitations under the License.
 
 import pytest
-from ai_kernel_generator.utils.inductor_tools.tensor_dump import TensorDump
+from ai_kernel_generator.utils.inductor_tools.tensor_dumper import TensorDumper
+from ai_kernel_generator.utils.inductor_tools.code_splitter import CodeSplitter
+
 
 @pytest.mark.level0
 def test_tensor_dump():
     # 创建转储器并运行
     target_file = "path/to/output_code.py"
     output_dir = "path/to/output_dir"
-    dumper = TensorDump(target_file, output_dir)
+    dumper = TensorDumper(target_file, output_dir)
     dumper.run()
+
+
+@pytest.mark.level0
+def test_code_splitter():
+    # 创建转储器并运行
+    target_file = "path/to/output_code.py"
+    output_dir = "path/to/output_dir"
+    code_splitter = CodeSplitter(target_file, output_dir)
+    code_splitter.run()

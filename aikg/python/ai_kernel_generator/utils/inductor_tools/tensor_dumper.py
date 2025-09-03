@@ -27,7 +27,8 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-class TensorDump:
+
+class TensorDumper:
     def __init__(self, target_file: str, output_dir: str, save_bin: bool = False):
         self.target_file = target_file
         self.output_dir = output_dir
@@ -36,7 +37,7 @@ class TensorDump:
         self.original_run_methods = {}
         self.kernel_call_counters = defaultdict(int)
         self.module = None
-    
+
         self.initialize(target_file)
 
     def initialize(self, target_file):
@@ -48,7 +49,7 @@ class TensorDump:
         self.prepare_output_directory()
         # 导入模块
         logger.info(f"Importing: {target_file}")
-        module_name = os.path.splitext(os.path.basename(target_file))[0] 
+        module_name = os.path.splitext(os.path.basename(target_file))[0]
         self.module = self.import_module_from_path(module_name, target_file)
         if self.module is None:
             raise ImportError(f"Failed to import: {target_file}")
@@ -90,10 +91,10 @@ class TensorDump:
                     metadata = json.load(f)
             except json.JSONDecodeError:
                 logger.warning(f"Failed to parse metadata file: {metadata_path}")
-        
+
         # 获取变量名列表
         var_names = self.variable_names[kernel_name][call_index]
-        
+
         # 保存张量数据
         tensor_count = 0
         for i, value in enumerate(variables):
@@ -134,7 +135,7 @@ class TensorDump:
         for name, obj in self.module.__dict__.items():
             if name.startswith("triton_") and hasattr(obj, "run"):
                 self.original_run_methods[name] = obj.run
-        
+
         # 创建替换方法
         def make_wrapper(kernel_name, original_run):
             def wrapper(*args, **kwargs):
@@ -145,7 +146,7 @@ class TensorDump:
                 # 2. 确保设备同步
                 if torch.npu.is_available():
                     torch.npu.synchronize()
-                
+
                 # TODO
                 # 既是输入又是输出的tensor在run执行前也应保存数据
 
@@ -161,8 +162,8 @@ class TensorDump:
 
                 return result
             return wrapper
-        
-        #替换run方法
+
+        # 替换run方法
         for name, original_run in self.original_run_methods.items():
             self.module.__dict__[name].run = make_wrapper(name, original_run)
 
@@ -187,17 +188,17 @@ class TensorDump:
         except Exception as e:
             raise ImportError(f"Failed to import module: {module_path}") from e
         return module
-    
+
     def extract_variable_names_from_code(self):
         """从call函数中提取kernel调用和张量变量名"""
         with open(self.target_file, "r") as f:
             source_code = f.read()
-        
+
         try:
             tree = ast.parse(source_code)
         except SyntaxError as e:
             raise SyntaxError(f"Syntax error in source code: {e}")
-        
+
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name == "call":
                 for stmt in node.body:
@@ -205,7 +206,7 @@ class TensorDump:
                         call = stmt.value
                         if isinstance(call.func, ast.Attribute) and call.func.attr == "run" and isinstance(call.func.value, ast.Name):
                             kernel_name = call.func.value.id
-                            
+
                             # 提取张量变量名
                             names = []
                             for arg in call.args:
@@ -220,10 +221,10 @@ class TensorDump:
                                     if isinstance(current_arg, ast.Name):
                                         attr_chain.append(current_arg.id)
                                     names.append(".".join(reversed(attr_chain)))
-                            
+
                             # 注册到dumper
                             self.variable_names[kernel_name].append(names)
-    
+
     def run(self):
         """执行模块并转储张量"""
         logger.info("Executing module with tensor dump...")
@@ -238,9 +239,9 @@ class TensorDump:
                     self.module.benchmark_compiled_module(times=1, repeat=1)
         except Exception as e:
             raise RuntimeError("Execution failed") from e
-        
+
         # 最终同步确保所有操作完成
         if torch.npu.is_available():
             torch.npu.synchronize()
-        
+
         logger.info(f"Execution completed! All kernel tensors saved to {self.output_dir}/")
