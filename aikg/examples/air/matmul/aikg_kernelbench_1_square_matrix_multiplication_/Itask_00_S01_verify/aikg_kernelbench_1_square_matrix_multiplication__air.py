@@ -98,19 +98,19 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
 def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>) {
     KERNEL_TASK_TYPE_DEFAULT();
     const blockIdx : i32 = GetBlockIdx();
-    const USED_CORES : i32 = 16;
+    const USED_CORES : i32 = 4 * 5;
     if blockIdx < USED_CORES {
         const cores_per_row : i32 = 4;
-        const cores_per_col : i32 = 4;
-        const core_row = blockIdx / cores_per_row;
-        const core_col = blockIdx % cores_per_row;
+        const cores_per_col : i32 = 5;
+        const core_row = blockIdx / cores_per_col;
+        const core_col = blockIdx % cores_per_col;
         const blocks_per_core_row = 2048 / 128 / cores_per_row;
-        const blocks_per_core_col = 2048 / 256 / cores_per_col;
+        const blocks_per_core_col = 2560 / 256 / cores_per_col;
         const start_block_i = core_row * blocks_per_core_row;
         const end_block_i = start_block_i + blocks_per_core_row;
         const start_block_j = core_col * blocks_per_core_col;
         const end_block_j = start_block_j + blocks_per_core_col;
-        gemm_partial(a, b, c, 2048, 2048, 2048, start_block_i, end_block_i, start_block_j, end_block_j);
+        gemm_partial(a, b, c, 2048, 2048, 2560, start_block_i, end_block_i, start_block_j, end_block_j);
     }
 }
 '''
