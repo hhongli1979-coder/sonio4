@@ -50,11 +50,11 @@ def create_fixpipe_params(n_size : i32, m_size : i32, src_stride : i32, dst_stri
 def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, matrix_m : i32, matrix_k : i32, matrix_n : i32, start_block_i : i32, end_block_i : i32, start_block_j : i32, end_block_j : i32) {
     const cube_block : i32 = 16;
     const cube_block_size : i32 = 256;
-    const m : i32 = 64;
-    const k : i32 = 256;
-    const n : i32 = 64;
+    const m : i32 = 128;
+    const k : i32 = 128;
+    const n : i32 = 128;
     const baseN : i32 = n / 1;
-    const num_blocks_k = matrix_k / 256;
+    const num_blocks_k = matrix_k / 128;
     // Hoisted invariants;
     const tiles_m = ceil_div(m, cube_block);
     const tiles_k = ceil_div(k, cube_block);
@@ -75,8 +75,8 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
                 const a1Local = LocalTensor(A1, a, m * k, 0);
                 const b1Local = LocalTensor(B1, b, k * n, 0);
                 const a2Local = LocalTensor(A2, a, m * k, 0);
-                DataCopy(a1Local, a[block_i * 64 * matrix_k + block_k * 256], a_nd2nz);
-                DataCopy(b1Local, b[block_k * 256 * matrix_n + block_j * 64], b_nd2nz);
+                DataCopy(a1Local, a[block_i * 128 * matrix_k + block_k * 128], a_nd2nz);
+                DataCopy(b1Local, b[block_k * 128 * matrix_n + block_j * 128], b_nd2nz);
                 for i in tiles_m {
                     LoadData(a2Local[i * a2_stride], a1Local[i * cube_block_size], a_ld_params);
                 }
@@ -92,7 +92,7 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
                     }
                 }
             }
-            Fixpipe(c[block_i * 64 * matrix_n + block_j * 64], cLocal, fix_params);
+            Fixpipe(c[block_i * 128 * matrix_n + block_j * 128], cLocal, fix_params);
         }
     }
 }
@@ -106,8 +106,8 @@ def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<
         const cores_per_col : i32 = 4;
         const core_row = blockIdx / cores_per_row;
         const core_col = blockIdx % cores_per_row;
-        const blocks_per_core_row = 2048 / 64 / cores_per_row;
-        const blocks_per_core_col = 2048 / 64 / cores_per_col;
+        const blocks_per_core_row = 2048 / 128 / cores_per_row;
+        const blocks_per_core_col = 2048 / 128 / cores_per_col;
         const start_block_i = core_row * blocks_per_core_row;
         const end_block_i = start_block_i + blocks_per_core_row;
         const start_block_j = core_col * blocks_per_core_col;
