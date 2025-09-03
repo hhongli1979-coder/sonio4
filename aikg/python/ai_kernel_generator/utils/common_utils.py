@@ -106,6 +106,7 @@ class ParserFactory:
     }
     _feature_parser = None
     _api_parser = None
+    _converter_parser = None
     _sketch_parser = None
     _conductor_parser = None
 
@@ -226,6 +227,18 @@ class ParserFactory:
                 }
             )
         return cls._feature_parser
+    
+    @classmethod
+    def get_converter_parser(cls):
+        """获取转换的的解析器"""
+        if cls._converter_parser is None:
+            cls._converter_parser = cls.create_output_parser(
+                "ConverterBlock",
+                {
+                    "torch_code": (str, ...)
+                }
+            )
+        return cls._converter_parser
 
     @classmethod
     def get_sketch_parser(cls):
