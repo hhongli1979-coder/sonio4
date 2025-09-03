@@ -51,48 +51,46 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const cube_block : i32 = 16;
     const cube_block_size : i32 = 256;
     const m : i32 = 128;
-    const k : i32 = 128;
+    const k : i32 = 256;
     const n : i32 = 256;
-    const baseN : i32 = n / 2;
-    const num_blocks_k = matrix_k / 128;
+    const baseK : i32 = k / 4;
+    const num_blocks_k = matrix_k / 256;
     // Hoisted invariants;
     const tiles_m = ceil_div(m, cube_block);
+    const tiles_k0 = ceil_div(baseK, cube_block);
     const tiles_k = ceil_div(k, cube_block);
-    const tiles_n = ceil_div(baseN, cube_block);
+    const tiles_n = ceil_div(n, cube_block);
     const a_nd2nz = create_nd2nz_params(m, k, matrix_k, cube_block);
     const b_nd2nz = create_nd2nz_params(k, n, matrix_n, cube_block);
-    const a_ld_params = create_loaddata2d_params(tiles_k, tiles_m, false);
-    const b_ld_params = create_loaddata2d_params(tiles_n, tiles_k, true);
-    const a2_stride = tiles_k * cube_block_size;
-    const b2_stride = tiles_n * cube_block_size;
-    const mmad_params_false = create_mmad_params(m, baseN, k, false);
-    const mmad_params_true = create_mmad_params(m, baseN, k, true);
-    const fix_params = create_fixpipe_params(n, m, m, matrix_n);
+    const mmad_params_false = create_mmad_params(m, n, baseK, false);
+    const mmad_params_true = create_mmad_params(m, n, baseK, true);
     for block_i in start_block_i..end_block_i {
         for block_j in start_block_j..end_block_j {
-            const cLocal = LocalTensor(CO1, c, m * n, 0);
             for block_k in num_blocks_k {
+                const cLocal = LocalTensor(CO1, c, m * n, 0);
                 const a1Local = LocalTensor(A1, a, m * k, 0);
                 const b1Local = LocalTensor(B1, b, k * n, 0);
-                const a2Local = LocalTensor(A2, a, m * k, 0);
-                DataCopy(a1Local, a[block_i * 128 * matrix_k + block_k * 128], a_nd2nz);
-                DataCopy(b1Local, b[block_k * 128 * matrix_n + block_j * 256], b_nd2nz);
-                for i in tiles_m {
-                    LoadData(a2Local[i * a2_stride], a1Local[i * cube_block_size], a_ld_params);
-                }
-                for n_batch in n / baseN {
-                    const b2Local = LocalTensor(B2, b, k * baseN, 0);
-                    for j in tiles_k {
-                        LoadData(b2Local[j * b2_stride], b1Local[j * cube_block_size + n_batch * baseN * k], b_ld_params);
+                DataCopy(a1Local, a[block_i * 128 * matrix_k + block_k * 256], a_nd2nz);
+                DataCopy(b1Local, b[block_k * 256 * matrix_n + block_j * 256], b_nd2nz);
+                for k_batch in k / baseK {
+                    const a2Local = LocalTensor(A2, a, m * baseK, 0);
+                    for i in tiles_m {
+                        LoadData(a2Local[i * tiles_k0 * cube_block_size], a1Local[i * cube_block_size + k_batch * baseK * tiles_m * cube_block], create_loaddata2d_params(tiles_k0, tiles_m, false));
                     }
-                    if block_k > 0 {
-                        Mmad(cLocal[m * n_batch * baseN], a2Local, b2Local, mmad_params_true);
+                    const b2Local = LocalTensor(B2, b, baseK * n, 0);
+                    for j in tiles_k0 {
+                        LoadData(b2Local[j * tiles_n * cube_block_size], b1Local[j * cube_block_size + k_batch * baseK * cube_block], create_loaddata2d_params(tiles_n, tiles_k, true));
+                    }
+                    if block_k == 0 && k_batch == 0 {
+                        Mmad(cLocal, a2Local, b2Local, mmad_params_false);
                     } else {
-                        Mmad(cLocal[m * n_batch * baseN], a2Local, b2Local, mmad_params_false);
+                        Mmad(cLocal, a2Local, b2Local, mmad_params_true);
+                    }
+                    if block_k == num_blocks_k - 1 && k_batch == 4 - 1 {
+                        Fixpipe(c[block_i * 128 * matrix_n + block_j * 256], cLocal, create_fixpipe_params(n, m, m, matrix_n));
                     }
                 }
             }
-            Fixpipe(c[block_i * 128 * matrix_n + block_j * 256], cLocal, fix_params);
         }
     }
 }
