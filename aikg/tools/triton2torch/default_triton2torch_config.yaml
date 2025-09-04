@@ -1,0 +1,9 @@
+# Model preset configuration
+agent_model_config:
+  triton2torch_converter: vllm_deepseek_v31_default
+
+# Log configuration
+log_dir: "~/inductor_logs"
+
+# Verification configuration
+verify_timeout: 300  # Timeout for verification in seconds (default 5 minutes)
