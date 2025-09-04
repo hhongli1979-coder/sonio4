@@ -1,0 +1,48 @@
+import torch
+import torch.nn as nn
+from torch._inductor.async_compile import AsyncCompile
+from torch_npu._inductor.npu_triton_heuristics import grid
+from torch_npu._inductor import get_current_raw_stream as get_raw_stream
+
+triton_kernel_str = r'''
+{{ code }}
+'''
+
+class Model(nn.Module):
+    def __init__(self):
+        super(Model, self).__init__()
+        async_compile = AsyncCompile()
+        self.triton_kernel = async_compile.triton(
+            "{{ name }}", 
+            triton_kernel_str, 
+            device_str="{{ device }}"
+        )
+        async_compile.wait(globals())
+        del async_compile
+    
+    def forward(self, {{ input_tensors | join(', ') }}):
+        {% for out in only_output_tensors %}
+        {{ out }} = torch.empty({{ output_shapes[loop.index0] }}, dtype={{ output_dtypes[loop.index0] }}, device="{{ device }}")
+        {% endfor %}
+        stream0 = get_raw_stream(0)
+        self.triton_kernel.run(
+            {{ param | join(', ')}},
+            grid=grid({{ grid }}), 
+            stream=stream0
+        )
+        
+        return ({{ output_tensors | join(', ') }},)
+
+def get_inputs():
+    {% for input in input_tensors %}
+        {% if 'int' in input_dtypes[loop.index0] %}
+    {{ input }} = torch.randint(low=1, high=5, size=({{ input_shapes[loop.index0] | join(', ') }},), dtype={{ input_dtypes[loop.index0] }})
+        {% else %}
+    {{ input }} = torch.rand({{ input_shapes[loop.index0] | join(', ') }}, dtype={{ input_dtypes[loop.index0] }})
+        {% endif %}
+    {% endfor %}
+    return [{{ input_tensors | join(', ') }}]
+
+
+def get_init_inputs():
+    return []  # No special initialization inputs needed
