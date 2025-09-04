@@ -96,7 +96,7 @@ def get_swizzled_n_idx(linear_idx : i32, swizzl_count : i32) -> i32 {
     return result_col;
 }
 
-def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, matrix_m : i32, matrix_k : i32, matrix_n : i32, start_block_i : i32, end_block_i : i32, start_block_j : i32, end_block_j : i32) {
+def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, matrix_m : i32, matrix_k : i32, matrix_n : i32) {
     const cube_block : i32 = 16;
     const cube_block_size : i32 = 256;
     const m : i32 = 128;
@@ -111,23 +111,22 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const tiles_n = ceil_div(n, cube_block);
     const a_nd2nz = create_nd2nz_params(m, k, matrix_k, cube_block);
     const b_nd2nz = create_nd2nz_params(k, n, matrix_n, cube_block);
-    const mmad_params_false = create_mmad_params(m, n, baseK, false);
-    const mmad_params_true = create_mmad_params(m, n, baseK, true);
+    const mmad_params = create_mmad_params(m, n, baseK, false);
     const total_blocks_m = matrix_m / 128;
     const total_blocks_n = matrix_n / 256;
     const total_blocks = total_blocks_m * total_blocks_n;
-    const swizzl_direction : i32 = 1;
     const swizzl_count : i32 = 3;
     const current_core : i32 = GetBlockIdx();
-    for global_block_idx in 160 {
+    for global_block_idx in total_blocks {
         const swizzl_m_idx = get_swizzled_m_idx(global_block_idx, swizzl_count);
         const swizzl_n_idx = get_swizzled_n_idx(global_block_idx, swizzl_count);
         const assigned_core = global_block_idx % 20;
         if assigned_core == current_core {
             const block_i = swizzl_m_idx;
             const block_j = swizzl_n_idx;
+            // print(f'{current_core} CORE 处理矩阵块({block_i},{block_j}), 大矩阵位置 M[{block_i*blockM}:{(block_i+1)*blockM}] × N[{block_j*blockN}:{(block_j+1)*blockN}]');
+            const cLocal = LocalTensor(CO1, c, m * n, 0);
             for block_k in num_blocks_k {
-                const cLocal = LocalTensor(CO1, c, m * n, 0);
                 const a1Local = LocalTensor(A1, a, m * k, 0);
                 const b1Local = LocalTensor(B1, b, k * n, 0);
                 DataCopy(a1Local, a[block_i * 128 * matrix_k + block_k * 256], a_nd2nz);
@@ -141,16 +140,11 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
                     for j in tiles_k0 {
                         LoadData(b2Local[j * tiles_n * cube_block_size], b1Local[j * cube_block_size + k_batch * baseK * cube_block], create_loaddata2d_params(tiles_n, tiles_k, true));
                     }
-                    if block_k == 0 && k_batch == 0 {
-                        Mmad(cLocal, a2Local, b2Local, mmad_params_false);
-                    } else {
-                        Mmad(cLocal, a2Local, b2Local, mmad_params_true);
-                    }
-                    if block_k == num_blocks_k - 1 && k_batch == 4 - 1 {
-                        Fixpipe(c[block_i * 128 * matrix_n + block_j * 256], cLocal, create_fixpipe_params(n, m, m, matrix_n));
-                    }
+                    mmad_params.isBias = block_k != 0 || k_batch != 0;
+                    Mmad(cLocal, a2Local, b2Local, mmad_params);
                 }
             }
+            Fixpipe(c[block_i * 128 * matrix_n + block_j * 256], cLocal, create_fixpipe_params(n, m, m, matrix_n));
         }
     }
 }
@@ -160,17 +154,7 @@ def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<
     const blockIdx : i32 = GetBlockIdx();
     const USED_CORES : i32 = 4 * 5;
     if blockIdx < USED_CORES {
-        const cores_per_row : i32 = 4;
-        const cores_per_col : i32 = 5;
-        const core_row = blockIdx / cores_per_col;
-        const core_col = blockIdx % cores_per_col;
-        const blocks_per_core_row = 2048 / 128 / cores_per_row;
-        const blocks_per_core_col = 2560 / 256 / cores_per_col;
-        const start_block_i = core_row * blocks_per_core_row;
-        const end_block_i = start_block_i + blocks_per_core_row;
-        const start_block_j = core_col * blocks_per_core_col;
-        const end_block_j = start_block_j + blocks_per_core_col;
-        gemm_partial(a, b, c, 2048, 2048, 2560, start_block_i, end_block_i, start_block_j, end_block_j);
+        gemm_partial(a, b, c, 2048, 2048, 2560);
     }
 }
 '''
