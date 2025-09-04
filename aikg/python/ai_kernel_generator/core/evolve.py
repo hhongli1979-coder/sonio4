@@ -59,7 +59,7 @@ def pretty_print_results(results: List[Tuple[str, bool]]):
 def load_meta_prompts(parallel_num: int) -> list[str]:
     """
     返回长度为 parallel_num 的 meta prompt 列表。
-    
+
     Args:
         parallel_num: 并行任务数
 
@@ -79,7 +79,7 @@ def load_meta_prompts(parallel_num: int) -> list[str]:
         ), "triton_meta_prompts should be a list"
 
         n = len(triton_meta_prompts)
-        
+
         if parallel_num <= n:
             # 随机不重复选择parallel_num个
             return random.sample(triton_meta_prompts, parallel_num)
@@ -90,13 +90,13 @@ def load_meta_prompts(parallel_num: int) -> list[str]:
                 # 每轮随机打乱所有prompts
                 shuffled_prompts = triton_meta_prompts.copy()
                 random.shuffle(shuffled_prompts)
-                
+
                 # 取需要的数量
                 remaining = parallel_num - len(result)
                 result.extend(shuffled_prompts[:min(remaining, n)])
-            
+
             return result
-            
+
     except Exception as e:
         logger.error(f"Failed to load meta prompts: {e}")
         return [""] * parallel_num
@@ -166,44 +166,44 @@ def load_best_implementations(storage_dir: str) -> List[Dict[str, Any]]:
 
 def classify_implementations_by_performance(implementations: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
     """按性能将实现分为三层：差、中等、好
-    
+
     Args:
         implementations: 实现列表（已按性能排序，gen_time越小越好）
-    
+
     Returns:
         分层后的实现字典，包含'good', 'medium', 'poor'三个层级
     """
     if not implementations:
         return {'good': [], 'medium': [], 'poor': []}
-    
+
     # 过滤出有效的加速比数据
     valid_impls = []
     for impl in implementations:
         profile = impl.get('profile', (float('inf'), 0.0, 0.0))
         if len(profile) >= 3 and profile[2] != float('inf') and profile[2] > 0:
             valid_impls.append(impl)
-    
+
     if not valid_impls:
         return {'good': [], 'medium': [], 'poor': []}
-    
+
     total_count = len(valid_impls)
-    
+
     # 按加速比排序（从高到低）
     valid_impls.sort(key=lambda x: x['profile'][2], reverse=True)
-    
+
     # 分层策略：前30%为好，中间40%为中等，后30%为差
     good_count = max(1, int(total_count * 0.3))
     medium_count = max(1, int(total_count * 0.4))
-    
+
     classified = {
         'good': valid_impls[:good_count],
         'medium': valid_impls[good_count:good_count + medium_count],
         'poor': valid_impls[good_count + medium_count:]
     }
-    
+
     logger.info(f"Performance classification: good={len(classified['good'])}, "
-               f"medium={len(classified['medium'])}, poor={len(classified['poor'])}")
-    
+                f"medium={len(classified['medium'])}, poor={len(classified['poor'])}")
+
     return classified
 
 
@@ -230,13 +230,13 @@ def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int =
         if use_tiered_sampling and len(implementations) >= 6:  # 至少需要6个实现才进行分层
             # 分层采样：从好、中等、差三个层级各选一个
             classified = classify_implementations_by_performance(implementations)
-            
+
             selected = []
             # 从每个层级选择一个最佳的
             for tier in ['good', 'medium', 'poor']:
                 if classified[tier]:
                     selected.append(classified[tier][0])  # 选择该层级最佳的
-            
+
             # 如果需要更多样本，从最佳层级补充
             while len(selected) < sample_num and classified['good']:
                 remaining_good = [impl for impl in classified['good'] if impl not in selected]
@@ -244,7 +244,7 @@ def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int =
                     selected.append(remaining_good[0])
                 else:
                     break
-                    
+
             logger.info(f"Tiered sampling selected {len(selected)} inspirations from different performance tiers")
         else:
             # 传统采样策略
@@ -339,7 +339,7 @@ async def evolve(
     best_implementations = []
     total_tasks = 0
     total_successful_tasks = 0
-    
+
     # 新增：跟踪每轮和全局最佳加速比
     round_best_speedups = []  # 每轮最佳加速比
     global_best_speedup = 0.0  # 全局最佳加速比
@@ -481,18 +481,18 @@ async def evolve(
                 profile = impl.get('profile', (float('inf'), 0.0, 0.0))
                 if len(profile) >= 3 and profile[2] != float('inf') and profile[2] > 0:
                     round_speedups.append(profile[2])
-            
+
             if round_speedups:
                 round_best_speedup = max(round_speedups)
                 # 更新全局最佳加速比
                 if round_best_speedup > global_best_speedup:
                     global_best_speedup = round_best_speedup
-        
+
         round_best_speedups.append(round_best_speedup)
         global_best_speedup_history.append(global_best_speedup)
-        
+
         logger.info(f"Round {round_idx} best speedup: {round_best_speedup:.2f}x, "
-                   f"Global best so far: {global_best_speedup:.2f}x")
+                    f"Global best so far: {global_best_speedup:.2f}x")
 
         # 记录轮次结果
         round_result = {

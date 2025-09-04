@@ -165,7 +165,7 @@ async def run_evolve_example():
             total = round_result.get('total_tasks', 0)
             round_best_speedup = round_result.get('round_best_speedup', 0.0)
             global_best_speedup = round_result.get('global_best_speedup', 0.0)
-            
+
             print(f"  轮次 {round_num}: {successful}/{total} 成功 ({success_rate:.2%}), "
                   f"本轮最佳: {round_best_speedup:.2f}x, 全局最佳: {global_best_speedup:.2f}x")
 
@@ -173,13 +173,13 @@ async def run_evolve_example():
     round_best_speedups = evolution_result.get('round_best_speedups', [])
     global_best_speedup_history = evolution_result.get('global_best_speedup_history', [])
     final_best_speedup = evolution_result.get('final_best_speedup', 0.0)
-    
+
     if round_best_speedups:
         print(f"\n🚀 加速比统计汇总:")
         print(f"  每轮最佳加速比: {[f'{x:.2f}x' for x in round_best_speedups]}")
         print(f"  截至每轮全局最佳: {[f'{x:.2f}x' for x in global_best_speedup_history]}")
         print(f"  最终全局最佳加速比: {final_best_speedup:.2f}x")
-        
+
         # 计算加速比改进趋势
         if len(round_best_speedups) > 1:
             improvements = []
