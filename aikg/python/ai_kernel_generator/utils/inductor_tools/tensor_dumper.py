@@ -230,13 +230,12 @@ class TensorDumper:
         logger.info("Executing module with tensor dump...")
         try:
             with self.intercept_kernels():
-                if hasattr(self.module, "benchmark_compiled_module"):
-                    logger.info("Calling benchmark_compiled_module(times=1, repeat=1)")
+                logger.info("Calling benchmark_compiled_module(times=1, repeat=1)")
 
-                    # 确保NPU设备初始化
-                    if torch.npu.is_available():
-                        torch.npu.synchronize()
-                    self.module.benchmark_compiled_module(times=1, repeat=1)
+                # 确保NPU设备初始化
+                if torch.npu.is_available():
+                    torch.npu.synchronize()
+                self.module.benchmark_compiled_module(times=1, repeat=1)
         except Exception as e:
             raise RuntimeError("Execution failed") from e
 

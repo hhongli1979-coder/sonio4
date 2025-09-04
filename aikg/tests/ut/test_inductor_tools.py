@@ -18,7 +18,7 @@ from ai_kernel_generator.utils.inductor_tools.code_splitter import CodeSplitter
 
 
 @pytest.mark.level0
-def test_tensor_dump():
+def test_tensor_dumper():
     # 创建转储器并运行
     target_file = "path/to/output_code.py"
     output_dir = "path/to/output_dir"

@@ -52,6 +52,7 @@ class KernelVerifier:
                  backend: BackendType = "cuda",
                  arch: ArchType = "a100",
                  impl_func_name: Optional[str] = None,
+                 template_path: Optional[str] = None,
                  config: Optional[Dict[str, Any]] = None):
         """
         初始化Kernel验证器。
@@ -66,6 +67,7 @@ class KernelVerifier:
             backend (BackendType): 计算设备后端，可选值包括 "cuda", "ascend"
             arch (ArchType): 硬件架构，可选值包括 "a100", "v100", "ascend910b4", "ascend310p3"
             impl_func_name (str, optional): 实现函数名，默认为op_name_dsl_framework
+            template_path (str, optional): 模板路径，默认为TEMPLATE_PATH
         """
         self.op_name = op_name
         self.framework_code = framework_code
@@ -74,6 +76,7 @@ class KernelVerifier:
         self.backend = backend.lower()
         self.arch = arch.lower()
         self.task_id = task_id
+        self.template_path = template_path or TEMPLATE_PATH
 
         # 从config中获取log_dir
         if config:
@@ -174,7 +177,7 @@ class KernelVerifier:
         verify_file = os.path.join(verify_dir, f"verify_{self.op_name}.py")
 
         # 从文件加载模板
-        with open(TEMPLATE_PATH, "r", encoding="utf-8") as f:
+        with open(self.template_path, "r", encoding="utf-8") as f:
             template = Template(f.read())
 
         # 使用模板变量
