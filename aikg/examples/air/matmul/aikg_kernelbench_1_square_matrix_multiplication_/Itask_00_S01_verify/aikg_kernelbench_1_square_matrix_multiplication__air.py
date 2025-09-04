@@ -114,38 +114,36 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const mmad_params = create_mmad_params(m, n, baseK, false);
     const total_blocks_m = matrix_m / 128;
     const total_blocks_n = matrix_n / 256;
-    const total_blocks = total_blocks_m * total_blocks_n;
+    const total_blocks_one_core = total_blocks_m * total_blocks_n / 20;
     const swizzl_count : i32 = 3;
     const current_core : i32 = GetBlockIdx();
-    for global_block_idx in total_blocks {
+    for local_block_idx in total_blocks_one_core {
+        const global_block_idx = local_block_idx * total_blocks_one_core + current_core;
         const swizzl_m_idx = get_swizzled_m_idx(global_block_idx, swizzl_count);
         const swizzl_n_idx = get_swizzled_n_idx(global_block_idx, swizzl_count);
-        const assigned_core = global_block_idx % 20;
-        if assigned_core == current_core {
-            const block_i = swizzl_m_idx;
-            const block_j = swizzl_n_idx;
-            // print(f'{current_core} CORE 处理矩阵块({block_i},{block_j}), 大矩阵位置 M[{block_i*blockM}:{(block_i+1)*blockM}] × N[{block_j*blockN}:{(block_j+1)*blockN}]');
-            const cLocal = LocalTensor(CO1, c, m * n, 0);
-            for block_k in num_blocks_k {
-                const a1Local = LocalTensor(A1, a, m * k, 0);
-                const b1Local = LocalTensor(B1, b, k * n, 0);
-                DataCopy(a1Local, a[block_i * 128 * matrix_k + block_k * 256], a_nd2nz);
-                DataCopy(b1Local, b[block_k * 256 * matrix_n + block_j * 256], b_nd2nz);
-                for k_batch in k / baseK {
-                    const a2Local = LocalTensor(A2, a, m * baseK, 0);
-                    for i in tiles_m {
-                        LoadData(a2Local[i * tiles_k0 * cube_block_size], a1Local[i * cube_block_size + k_batch * baseK * tiles_m * cube_block], create_loaddata2d_params(tiles_k0, tiles_m, false));
-                    }
-                    const b2Local = LocalTensor(B2, b, baseK * n, 0);
-                    for j in tiles_k0 {
-                        LoadData(b2Local[j * tiles_n * cube_block_size], b1Local[j * cube_block_size + k_batch * baseK * cube_block], create_loaddata2d_params(tiles_n, tiles_k, true));
-                    }
-                    mmad_params.isBias = block_k != 0 || k_batch != 0;
-                    Mmad(cLocal, a2Local, b2Local, mmad_params);
+        const block_i = swizzl_m_idx;
+        const block_j = swizzl_n_idx;
+        // print(f'{current_core} CORE 处理矩阵块({block_i},{block_j}), 大矩阵位置 M[{block_i*blockM}:{(block_i+1)*blockM}] × N[{block_j*blockN}:{(block_j+1)*blockN}]');
+        const cLocal = LocalTensor(CO1, c, m * n, 0);
+        for block_k in num_blocks_k {
+            const a1Local = LocalTensor(A1, a, m * k, 0);
+            const b1Local = LocalTensor(B1, b, k * n, 0);
+            DataCopy(a1Local, a[block_i * 128 * matrix_k + block_k * 256], a_nd2nz);
+            DataCopy(b1Local, b[block_k * 256 * matrix_n + block_j * 256], b_nd2nz);
+            for k_batch in k / baseK {
+                const a2Local = LocalTensor(A2, a, m * baseK, 0);
+                for i in tiles_m {
+                    LoadData(a2Local[i * tiles_k0 * cube_block_size], a1Local[i * cube_block_size + k_batch * baseK * tiles_m * cube_block], create_loaddata2d_params(tiles_k0, tiles_m, false));
                 }
+                const b2Local = LocalTensor(B2, b, baseK * n, 0);
+                for j in tiles_k0 {
+                    LoadData(b2Local[j * tiles_n * cube_block_size], b1Local[j * cube_block_size + k_batch * baseK * cube_block], create_loaddata2d_params(tiles_n, tiles_k, true));
+                }
+                mmad_params.isBias = block_k != 0 || k_batch != 0;
+                Mmad(cLocal, a2Local, b2Local, mmad_params);
             }
-            Fixpipe(c[block_i * 128 * matrix_n + block_j * 256], cLocal, create_fixpipe_params(n, m, m, matrix_n));
         }
+        Fixpipe(c[block_i * 128 * matrix_n + block_j * 256], cLocal, create_fixpipe_params(n, m, m, matrix_n));
     }
 }
 
