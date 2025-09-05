@@ -1,7 +1,17 @@
 
 air_code='''
+struct SwizzledIdx {
+    m_idx: i32;
+    n_idx: i32;
+}
+
 def ceil_div(x : i32, y : i32) -> i32 {
     return (x + y - 1) / y;
+}
+
+struct SwizzledIdx {
+    m_idx: i32;
+    n_idx: i32;
 }
 
 def create_nd2nz_params(n_value : i32, d_value : i32, src_d_value : i32, cube_block : i32) -> Nd2NzParams {
@@ -17,6 +27,11 @@ def create_nd2nz_params(n_value : i32, d_value : i32, src_d_value : i32, cube_bl
     return params;
 }
 
+struct SwizzledIdx {
+    m_idx: i32;
+    n_idx: i32;
+}
+
 def create_loaddata2d_params(repeat_times : i32, src_stride : i32, if_transpose : bool) -> LoadData2DParams {
     const params: LoadData2DParams;
     params.repeatTimes = repeat_times;
@@ -26,6 +41,11 @@ def create_loaddata2d_params(repeat_times : i32, src_stride : i32, if_transpose 
     return params;
 }
 
+struct SwizzledIdx {
+    m_idx: i32;
+    n_idx: i32;
+}
+
 def create_mmad_params(m : i32, n : i32, k : i32, is_bias : bool) -> MmadParams {
     const params: MmadParams;
     params.m = m;
@@ -33,6 +53,11 @@ def create_mmad_params(m : i32, n : i32, k : i32, is_bias : bool) -> MmadParams 
     params.k = k;
     params.isBias = is_bias;
     return params;
+}
+
+struct SwizzledIdx {
+    m_idx: i32;
+    n_idx: i32;
 }
 
 def create_fixpipe_params(n_size : i32, m_size : i32, src_stride : i32, dst_stride : i32) -> FixpipeParamsV220 {
@@ -47,12 +72,16 @@ def create_fixpipe_params(n_size : i32, m_size : i32, src_stride : i32, dst_stri
     return params;
 }
 
-def get_swizzled_m_idx(linear_idx : i32, swizzl_count : i32) -> i32 {
-    const m_total : i32 = 16;
-    const n_total : i32 = 10;
+struct SwizzledIdx {
+    m_idx: i32;
+    n_idx: i32;
+}
+
+def get_swizzled_idx(linear_idx : i32, swizzl_count : i32, m_total : i32, n_total : i32) -> SwizzledIdx {
     mut remaining_idx : i32 = linear_idx;
     const num_col_groups = (n_total + swizzl_count - 1) / swizzl_count;
     mut result_row : i32 = 0;
+    mut result_col : i32 = 0;
     mut found : i32 = 0;
     for col_group in num_col_groups {
         const start_col = col_group * swizzl_count;
@@ -65,35 +94,23 @@ def get_swizzled_m_idx(linear_idx : i32, swizzl_count : i32) -> i32 {
         const up_to_down_row = row_in_group;
         const down_to_up_row = m_total - 1 - row_in_group;
         const even_group : i32 = col_group % 2 == 0;
-        const group_result = even_group * up_to_down_row + (1 - even_group) * down_to_up_row;
-        result_row = result_row + is_target_group * group_result;
+        const group_result_row = even_group * up_to_down_row + (1 - even_group) * down_to_up_row;
+        result_row = result_row + is_target_group * group_result_row;
+        const col_offset = remaining_idx % cols_in_group;
+        const group_result_col = start_col + col_offset;
+        result_col = result_col + is_target_group * group_result_col;
         found = found + is_target_group;
         remaining_idx = remaining_idx - (1 - is_target_group) * elements_in_group;
     }
-    return result_row;
+    const ret: SwizzledIdx;
+    ret.m_idx = result_row;
+    ret.n_idx = result_col;
+    return ret;
 }
 
-def get_swizzled_n_idx(linear_idx : i32, swizzl_count : i32) -> i32 {
-    const m_total : i32 = 16;
-    const n_total : i32 = 10;
-    mut remaining_idx : i32 = linear_idx;
-    const num_col_groups = (n_total + swizzl_count - 1) / swizzl_count;
-    mut result_col : i32 = 0;
-    mut found : i32 = 0;
-    for col_group in num_col_groups {
-        const start_col = col_group * swizzl_count;
-        const end_col = min((col_group + 1) * swizzl_count, n_total);
-        const cols_in_group = end_col - start_col;
-        const elements_in_group = m_total * cols_in_group;
-        const cond_i32 : i32 = remaining_idx < elements_in_group;
-        const is_target_group = (1 - found) * cond_i32;
-        const col_offset = remaining_idx % cols_in_group;
-        const group_result = start_col + col_offset;
-        result_col = result_col + is_target_group * group_result;
-        found = found + is_target_group;
-        remaining_idx = remaining_idx - (1 - is_target_group) * elements_in_group;
-    }
-    return result_col;
+struct SwizzledIdx {
+    m_idx: i32;
+    n_idx: i32;
 }
 
 def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>, matrix_m : i32, matrix_k : i32, matrix_n : i32) {
@@ -119,10 +136,9 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const current_core : i32 = GetBlockIdx();
     for local_block_idx in total_blocks_one_core {
         const global_block_idx = local_block_idx * 20 + current_core;
-        const swizzl_m_idx = get_swizzled_m_idx(global_block_idx, swizzl_count);
-        const swizzl_n_idx = get_swizzled_n_idx(global_block_idx, swizzl_count);
-        const block_i = swizzl_m_idx;
-        const block_j = swizzl_n_idx;
+        const swizzled = get_swizzled_idx(global_block_idx, swizzl_count, total_blocks_m, total_blocks_n);
+        const block_i = swizzled.m_idx;
+        const block_j = swizzled.n_idx;
         // print(f'{current_core} CORE 处理矩阵块({block_i},{block_j}), 大矩阵位置 M[{block_i*blockM}:{(block_i+1)*blockM}] × N[{block_j*blockN}:{(block_j+1)*blockN}]');
         const cLocal = LocalTensor(CO1, c, m * n, 0);
         for block_k in num_blocks_k {
@@ -147,12 +163,17 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     }
 }
 
+struct SwizzledIdx {
+    m_idx: i32;
+    n_idx: i32;
+}
+
 def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>) {
     KERNEL_TASK_TYPE_DEFAULT();
     const blockIdx : i32 = GetBlockIdx();
     const USED_CORES : i32 = 4 * 5;
     if blockIdx < USED_CORES {
-        gemm_partial(a, b, c, 2048, 2048, 5120);
+        gemm_partial(a, b, c, 2048, 2048, 25600);
     }
 }
 '''
