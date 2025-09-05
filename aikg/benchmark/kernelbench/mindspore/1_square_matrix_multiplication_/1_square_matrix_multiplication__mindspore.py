@@ -31,7 +31,7 @@ class Model(nn.Cell):
 
 def get_inputs():
     A = ms.ops.randn(2048, 2048, dtype=ms.float16)
-    B = ms.ops.randn(2048, 512 * 5, dtype=ms.float16)
+    B = ms.ops.randn(2048, 512 * 50, dtype=ms.float16)
     return [A, B]
 
 
