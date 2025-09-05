@@ -207,7 +207,7 @@ def classify_implementations_by_performance(implementations: List[Dict[str, Any]
     return classified
 
 
-def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int = 2, use_all: bool = False, use_tiered_sampling: bool = True) -> List[Dict[str, Any]]:
+def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int = 2, use_all: bool = False, use_tiered_sampling: bool = False) -> List[Dict[str, Any]]:
     """从实现列表中采样inspiration格式的数据
 
     Args:
@@ -227,7 +227,7 @@ def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int =
         selected = implementations  # implementations已经按性能排序
     else:
         # 检查是否有足够数据进行分层采样
-        if use_tiered_sampling and len(implementations) >= 6:  # 至少需要6个实现才进行分层
+        if use_tiered_sampling and len(implementations) >= 3:  # 至少需要3个实现才进行分层
             # 分层采样：从好、中等、差三个层级各选一个
             classified = classify_implementations_by_performance(implementations)
 
@@ -372,7 +372,7 @@ async def evolve(
             inspirations = []
             for pid in range(parallel_num):
                 # 使用分层采样策略，每个任务采样3个不同层级的inspiration
-                sampled = sample_inspirations(stored_implementations, sample_num=3, use_tiered_sampling=True)
+                sampled = sample_inspirations(stored_implementations, sample_num=3, use_tiered_sampling=False)
                 inspirations.append(sampled)
 
             meta_prompts = load_meta_prompts(parallel_num) if meta_prompt_path.exists() else []
