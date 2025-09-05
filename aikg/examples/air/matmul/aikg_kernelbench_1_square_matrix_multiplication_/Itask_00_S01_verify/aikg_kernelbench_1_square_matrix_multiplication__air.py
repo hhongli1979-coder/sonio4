@@ -152,7 +152,7 @@ def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<
     const blockIdx : i32 = GetBlockIdx();
     const USED_CORES : i32 = 4 * 5;
     if blockIdx < USED_CORES {
-        gemm_partial(a, b, c, 2048, 2048, 25600);
+        gemm_partial(a, b, c, 2048, 2048, 5120);
     }
 }
 '''
