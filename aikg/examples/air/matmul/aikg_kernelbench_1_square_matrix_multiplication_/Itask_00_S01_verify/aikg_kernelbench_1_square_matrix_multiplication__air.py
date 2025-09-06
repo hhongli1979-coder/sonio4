@@ -139,27 +139,67 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
         const swizzled = get_swizzled_idx(global_block_idx, swizzl_count, total_blocks_m, total_blocks_n);
         const block_i = swizzled.m_idx;
         const block_j = swizzled.n_idx;
-        // print(f'{current_core} CORE 处理矩阵块({block_i},{block_j}), 大矩阵位置 M[{block_i*blockM}:{(block_i+1)*blockM}] × N[{block_j*blockN}:{(block_j+1)*blockN}]');
-        const cLocal = LocalTensor(CO1, c, m * n, 0);
+        const cLocalTensor = AllocTensor(CO1, m * n);
+        EnQue(CO1, cLocalTensor);
+        // A1队列预取第一个数据块;
+        if num_blocks_k > 0 {
+            const a1LocalTensor_0 = AllocTensor(A1, m * k);
+            DataCopy(a1LocalTensor_0, a[block_i * 128 * matrix_k + 0 * 256], a_nd2nz);
+            EnQue(A1, a1LocalTensor_0);
+        }
+        // B1队列预取第一个数据块;
+        if num_blocks_k > 0 {
+            const b1LocalTensor_0 = AllocTensor(B1, k * n);
+            DataCopy(b1LocalTensor_0, b[0 * 256 * matrix_n + block_j * 256], b_nd2nz);
+            EnQue(B1, b1LocalTensor_0);
+        }
         for block_k in num_blocks_k {
-            const a1Local = LocalTensor(A1, a, m * k, 0);
-            const b1Local = LocalTensor(B1, b, k * n, 0);
-            DataCopy(a1Local, a[block_i * 128 * matrix_k + block_k * 256], a_nd2nz);
-            DataCopy(b1Local, b[block_k * 256 * matrix_n + block_j * 256], b_nd2nz);
-            for k_batch in k / baseK {
-                const a2Local = LocalTensor(A2, a, m * baseK, 0);
+            // 获取当前迭代的A1数据;
+            const a1LoadTensor = DeQue(A1);
+            // 获取当前迭代的B1数据;
+            const b1LoadTensor = DeQue(B1);
+            // 在处理当前数据的同时，异步预取下一个数据块到A1和B1队列;
+            if block_k + 1 < num_blocks_k {
+                const a1LocalTensor_next = AllocTensor(A1, m * k);
+                DataCopy(a1LocalTensor_next, a[block_i * 128 * matrix_k + (block_k + 1) * 256], a_nd2nz);
+                EnQue(A1, a1LocalTensor_next);
+                const b1LocalTensor_next = AllocTensor(B1, k * n);
+                DataCopy(b1LocalTensor_next, b[(block_k + 1) * 256 * matrix_n + block_j * 256], b_nd2nz);
+                EnQue(B1, b1LocalTensor_next);
+            }
+            const k_batches = k / baseK;
+            for k_batch in k_batches {
+                const a2LocalTensor = AllocTensor(A2, m * baseK);
                 for i in tiles_m {
-                    LoadData(a2Local[i * tiles_k0 * cube_block_size], a1Local[i * cube_block_size + k_batch * baseK * tiles_m * cube_block], create_loaddata2d_params(tiles_k0, tiles_m, false));
+                    LoadData(a2LocalTensor[i * tiles_k0 * cube_block_size], a1LoadTensor[i * cube_block_size + k_batch * baseK * tiles_m * cube_block], create_loaddata2d_params(tiles_k0, tiles_m, false));
                 }
-                const b2Local = LocalTensor(B2, b, baseK * n, 0);
+                EnQue(A2, a2LocalTensor);
+                // 在最后一次LoadData完成后，立即释放a1LoadTensor;
+                if k_batch == k_batches - 1 {
+                    FreeTensor(A1, a1LoadTensor);
+                }
+                const a2Tensor = DeQue(A2);
+                const b2LocalTensor = AllocTensor(B2, baseK * n);
                 for j in tiles_k0 {
-                    LoadData(b2Local[j * tiles_n * cube_block_size], b1Local[j * cube_block_size + k_batch * baseK * cube_block], create_loaddata2d_params(tiles_n, tiles_k, true));
+                    LoadData(b2LocalTensor[j * tiles_n * cube_block_size], b1LoadTensor[j * cube_block_size + k_batch * baseK * cube_block], create_loaddata2d_params(tiles_n, tiles_k, true));
                 }
+                EnQue(B2, b2LocalTensor);
+                // 在最后一次LoadData(B2)完成后，立即释放b1LoadTensor;
+                if k_batch == k_batches - 1 {
+                    FreeTensor(B1, b1LoadTensor);
+                }
+                const b2Tensor = DeQue(B2);
                 mmad_params.isBias = block_k != 0 || k_batch != 0;
-                Mmad(cLocal, a2Local, b2Local, mmad_params);
+                const cTensor = DeQue(CO1);
+                Mmad(cTensor, a2Tensor, b2Tensor, mmad_params);
+                EnQue(CO1, cTensor);
+                FreeTensor(A2, a2Tensor);
+                FreeTensor(B2, b2Tensor);
             }
         }
-        Fixpipe(c[block_i * 128 * matrix_n + block_j * 256], cLocal, create_fixpipe_params(n, m, m, matrix_n));
+        const cFinalTensor = DeQue(CO1);
+        Fixpipe(c[block_i * 128 * matrix_n + block_j * 256], cFinalTensor, create_fixpipe_params(n, m, m, matrix_n));
+        FreeTensor(CO1, cFinalTensor);
     }
 }
 
