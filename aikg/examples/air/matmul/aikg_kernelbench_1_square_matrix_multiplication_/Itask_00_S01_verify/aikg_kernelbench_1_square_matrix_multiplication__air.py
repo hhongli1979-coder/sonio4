@@ -132,7 +132,7 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const total_blocks_m = matrix_m / 128;
     const total_blocks_n = matrix_n / 256;
     const total_blocks_one_core = total_blocks_m * total_blocks_n / 20;
-    const swizzl_count : i32 = 3;
+    const swizzl_count : i32 = 1;
     const current_core : i32 = GetBlockIdx();
     for local_block_idx in total_blocks_one_core {
         const global_block_idx = local_block_idx * 20 + current_core;
