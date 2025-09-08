@@ -145,6 +145,15 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
             DataCopy(a1LocalTensor_0, a[block_i * 128 * matrix_k + 0 * 256], a_nd2nz);
             EnQue(A1, a1LocalTensor_0);
         }
+        // B1队列预取第一个数据块(k1=0);
+        if num_blocks_k > 0 {
+            const k1b : i32 = k / 2;
+            for k1 in 2 {
+                const b1LocalTensor_next = AllocTensor(B1, k1b * n);
+                DataCopy(b1LocalTensor_next, b[0 * 256 * matrix_n + k1 * 256 / 2 * matrix_n + block_j * 256], create_nd2nz_params(k / 2, n, matrix_n, cube_block));
+                EnQue(B1, b1LocalTensor_next);
+            }
+        }
         for block_k in num_blocks_k {
             // 在处理当前数据的同时，异步预取下一个数据块到A1和B1队列;
             if block_k + 1 < num_blocks_k {
@@ -157,9 +166,11 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
             const k1b : i32 = k / 2;
             const k_batches = k / baseK;
             for k1 in 2 {
-                const b1LocalTensor_next = AllocTensor(B1, k1b * n);
-                DataCopy(b1LocalTensor_next, b[(block_k + 0) * 256 * matrix_n + k1 * 256 / 2 * matrix_n + block_j * 256], create_nd2nz_params(k / 2, n, matrix_n, cube_block));
-                EnQue(B1, b1LocalTensor_next);
+                if block_k + 1 < num_blocks_k {
+                    const b1LocalTensor_next = AllocTensor(B1, k1b * n);
+                    DataCopy(b1LocalTensor_next, b[(block_k + 1) * 256 * matrix_n + k1 * 256 / 2 * matrix_n + block_j * 256], create_nd2nz_params(k / 2, n, matrix_n, cube_block));
+                    EnQue(B1, b1LocalTensor_next);
+                }
                 const b1LoadTensor = DeQue(B1);
                 for k_batch in k1 * 2..k1 * 2 + 2 {
                     const a2LocalTensor = AllocTensor(A2, m * baseK);
