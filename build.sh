@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -ex
 BASEPATH=$(cd "$(dirname $0)"; pwd)
 
 usage()
