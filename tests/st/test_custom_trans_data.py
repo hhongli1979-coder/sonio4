@@ -248,6 +248,7 @@ def test_trans_data_nd_to_nz_with_reference(np_dtype, input_shape, run_mode):
 
 @pytest.mark.level0
 @pytest.mark.platform_ascend910b
+@pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('input_shape', [(1, 16, 32), (2, 8, 64)])
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
@@ -285,6 +286,7 @@ def test_trans_data_int8_nd_to_nz_only(input_shape, run_mode):
 
 @pytest.mark.level0
 @pytest.mark.platform_ascend910b
+@pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('np_dtype', [np.float16, bfloat16])  # FRACTAL_NZ_TO_ND不支持int8
 @pytest.mark.parametrize('input_shape', [(2, 16, 32), (1, 8, 64), (4, 32, 16)])
@@ -329,6 +331,7 @@ def test_trans_data_roundtrip_with_reference(np_dtype, input_shape, run_mode):
 
 @pytest.mark.level0
 @pytest.mark.platform_ascend910b
+@pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('shape_type', ['2D', '3D', '4D'])
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
@@ -380,6 +383,7 @@ def test_trans_data_shape_conversion_reference(shape_type, run_mode):
 
 @pytest.mark.level0
 @pytest.mark.platform_ascend910b
+@pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('dtype', [np.float16, np.int8])
 def test_trans_data_alignment_reference(dtype):
@@ -409,6 +413,7 @@ def test_trans_data_alignment_reference(dtype):
 
 @pytest.mark.level0
 @pytest.mark.platform_ascend910b
+@pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
 def test_trans_data_edge_cases():
     """
