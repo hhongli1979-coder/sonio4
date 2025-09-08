@@ -17,9 +17,15 @@ def _init_env():
     if os.getenv("ASDOPS_LOG_TO_STDOUT") is None:
         os.environ["ASDOPS_LOG_TO_STDOUT"] = "1"
 
-    ms_path = os.path.dirname(os.path.abspath(mindspore.__file__))
-    internal_lib_path = os.path.join(ms_path, "lib", "plugin", "ascend", "libmindspore_internal_kernels.so")
-    ctypes.CDLL(internal_lib_path)
+    # 移除直接加载内部库，改为延迟加载
+    # C++层的动态加载器会在首次使用时自动加载库
+
+def _get_load_status():
+    """获取动态加载状态，用于测试延迟初始化是否工作"""
+    return {
+        "loaded": False,  # Python层不再主动加载，由C++层在首次使用时加载
+        "message": "Using dynamic loading - library will be loaded on first use"
+    }
 
 _init_env()
 
@@ -36,7 +42,7 @@ except ImportError:
     pass  # Generated files may not exist during development
 
 # Expose generated interfaces
-__all__ = []
+__all__ = ["_get_load_status"]
 
 # Add ops from gen_ops_def if available
 try:

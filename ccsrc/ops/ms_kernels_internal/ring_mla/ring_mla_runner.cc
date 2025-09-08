@@ -15,6 +15,7 @@
  */
 
 #include "ring_mla_runner.h"
+#include "ccsrc/base/ms_kernels_internal/dynamic_op_helper.h"
 #include "ccsrc/utils/utils.h"
 
 using namespace ms_custom_ops;
@@ -77,10 +78,10 @@ bool RingMLARunner::UpdateParam() {
   return true;
 }
 
-internal::InternalOpPtr RingMLARunner::CreateKernel(const internal::InputsImmutableInfoList &inputs,
+DynamicInternalOpPtr RingMLARunner::CreateKernel(const internal::InputsImmutableInfoList &inputs,
                                                     const internal::OutputsImmutableInfoList &outputs) {
   created_flag_ = true;
-  return internal::CreateRingMLAOp(inputs, outputs, param_, internal::kInternalRingMLAOpName);
+  return CALL_DYNAMIC_OP_INTERNAL(CreateRingMLAOp, RingMLAParam, inputs, outputs, param_, internal::kInternalRingMLAOpName);
 }
 
 namespace {

@@ -69,7 +69,7 @@ public:
                              kMlaPreprocessOutputQropeIndex, kMlaPreprocessOutputKropeIndex};
   }
 protected:
-  internal::InternalOpPtr
+  DynamicInternalOpPtr
   CreateKernel(const internal::InputsImmutableInfoList &inputs,
                const internal::OutputsImmutableInfoList &outputs,
                const std::vector<KernelTensor *> &ms_inputs,

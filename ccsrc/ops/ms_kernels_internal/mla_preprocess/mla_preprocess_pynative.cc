@@ -29,7 +29,7 @@ public:
   void SetParamCacheMode(const int32_t &cache_mode) { this->cache_mode_ = cache_mode; }
   internal::MlaPreprocessParam param_;
 protected:
-  internal::InternalOpPtr
+  DynamicInternalOpPtr
   CreateKernel(const internal::InputsImmutableInfoList &inputs,
                const internal::OutputsImmutableInfoList &outputs) override {
     return CreateMlaPreprocessOpWithFormat(inputs, outputs, param_);

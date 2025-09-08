@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "ccsrc/base/ms_kernels_internal/graphmode/internal_kernel_mod.h"
+#include "ccsrc/base/ms_kernels_internal/internal_kernels_loader.h"
 #include "ccsrc/utils/utils.h"
 #include "mindspore/core/include/mindapi/ir/tensor.h"
 #include "mindspore/ops/kernel/ascend/acl_ir/acl_convert.h"
@@ -51,7 +52,7 @@ enum class InputIndex : size_t {
 
 enum class OutputIndex : size_t { kOutputIndex = 0 };
 
-inline internal::InternalOpPtr CreateReshapeAndCacheOpWithFormat(const internal::InputsImmutableInfoList &inputs,
+inline DynamicInternalOpPtr CreateReshapeAndCacheOpWithFormat(const internal::InputsImmutableInfoList &inputs,
                                                                  const internal::OutputsImmutableInfoList &outputs,
                                                                  const internal::ReshapeAndCacheParam &param,
                                                                  int32_t cache_mode) {
@@ -59,10 +60,11 @@ inline internal::InternalOpPtr CreateReshapeAndCacheOpWithFormat(const internal:
     auto inputs_clone = inputs;
     inputs_clone[static_cast<size_t>(InputIndex::kInputKeyCacheIndex)].SetFormat(internal::kFormatFRACTAL_NZ);
     inputs_clone[static_cast<size_t>(InputIndex::kInputValueCacheIndex)].SetFormat(internal::kFormatFRACTAL_NZ);
-    return internal::CreateAsdReshapeAndCacheOp(inputs_clone, outputs, param,
-                                                internal::kInternalAsdReshapeAndCacheOpName);
+    return CALL_DYNAMIC_OP_INTERNAL(CreateAsdReshapeAndCacheOp, ReshapeAndCacheParam,
+                                    inputs_clone, outputs, param, internal::kInternalAsdReshapeAndCacheOpName);
   }
-  return internal::CreateAsdReshapeAndCacheOp(inputs, outputs, param, internal::kInternalAsdReshapeAndCacheOpName);
+  return CALL_DYNAMIC_OP_INTERNAL(CreateAsdReshapeAndCacheOp, ReshapeAndCacheParam,
+                                  inputs, outputs, param, internal::kInternalAsdReshapeAndCacheOpName);
 }
 
 // =============================================================================
@@ -126,7 +128,7 @@ class CustomReshapeAndCache : public InternalKernelMod {
   }
 
  protected:
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
+  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
                                        const internal::OutputsImmutableInfoList &outputs,
                                        const std::vector<KernelTensor *> &ms_inputs,
                                        const std::vector<KernelTensor *> &ms_outputs) override {
@@ -172,7 +174,7 @@ class ReshapeAndCacheRunner : public InternalPyboostRunner {
   void SetCacheMode(const int32_t &cache_mode) { this->cache_mode_ = cache_mode; }
 
  protected:
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
+  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
                                        const internal::OutputsImmutableInfoList &outputs) override {
     internal::ReshapeAndCacheParam param;
     param.head_num = this->head_num_;

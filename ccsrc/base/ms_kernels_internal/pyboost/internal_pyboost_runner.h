@@ -25,10 +25,12 @@
 #include "internal_pyboost_utils.h"
 #include "internal_spinlock.h"
 #include "internal_tiling_cache.h"
+#include "internal_kernels_loader.h"
 #include "module.h"
 #include "mindspore/ccsrc/ms_extension/api.h"
 #include "lib/plugin/ascend/ms_kernels_internal/internal_kernel/include/internal.h"
 #include "ccsrc/base/ms_kernels_internal/internal_helper.h"
+#include "dynamic_op_helper.h"
 
 namespace ms_custom_ops {
 using namespace mindspore;
@@ -43,6 +45,16 @@ class InternalPyboostRunner : public ms::pynative::PyboostRunner {
   // calculating hash keys
   template <typename... Args>
   void Setup(const std::string &op_name, const Args &...args) {
+    // Load internal kernels library early to initialize device environment
+    auto& loader = InternalKernelsLoader::GetInstance();
+    if (!loader.IsInitialized()) {
+      MS_LOG(INFO) << "Loading internal kernels library during InternalPyboostRunner::Setup";
+      if (!loader.Initialize()) {
+        MS_LOG(ERROR) << "Failed to load internal kernels library in Setup: " << loader.GetLastError();
+        return;
+      }
+    }
+
     // Calculate hash keys
     this->op_key_ = CalcInternalOpApiHash(op_name, args...);
     this->tiling_key_ = CalcInternalOpTilingHash(op_name, args...);
@@ -63,8 +75,8 @@ class InternalPyboostRunner : public ms::pynative::PyboostRunner {
   void TransDataType(const TensorList &ms_inputs, const TensorList &ms_outputs);
 
   TilingCacheItemPtr GetOrGenerateTiling();
-  virtual internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                               const internal::OutputsImmutableInfoList &outputs) = 0;
+  virtual DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
+                                            const internal::OutputsImmutableInfoList &outputs) = 0;
   void TransInternalShapes(internal::ShapeInfoList *shapelist, const TensorList &tensorlist, bool is_input = false);
 
   static void UpdateAddr(std::vector<internal::RawDeviceAddr> *addrlist, const TensorList &tensorlist) {
@@ -78,14 +90,14 @@ class InternalPyboostRunner : public ms::pynative::PyboostRunner {
     }
   }
 
-  void GetWorkspace(const internal::InternalOpPtr &internal_op, internal::WsAddrList *internal_wss_addr);
+  void GetWorkspace(const DynamicInternalOpPtr &internal_op, internal::WsAddrList *internal_wss_addr);
 
   void LaunchKernel() override;
 
   uint64_t op_key_{0};
   uint64_t tiling_key_{0};
-  internal::InternalOpPtr internal_op_{nullptr};
-  inline static std::unordered_map<uint64_t, internal::InternalOpPtr> hash_map_;
+  DynamicInternalOpPtr internal_op_{nullptr};
+  inline static std::unordered_map<uint64_t, DynamicInternalOpPtr> hash_map_;
   internal::DtypeInfoList internal_inputs_dtype_;
   internal::DtypeInfoList internal_outputs_dtype_;
   internal::ShapeInfoList internal_inputs_shape_;

@@ -107,7 +107,7 @@ class CustomRingMLA : public InternalKernelMod {
   void InitKernelInputsOutputsIndex() override;
 
  protected:
-  internal::InternalOpPtr CreateKernel(
+  DynamicInternalOpPtr CreateKernel(
       const internal::InputsImmutableInfoList &inputs,
       const internal::OutputsImmutableInfoList &outputs,
       const std::vector<KernelTensor *> &ms_inputs,

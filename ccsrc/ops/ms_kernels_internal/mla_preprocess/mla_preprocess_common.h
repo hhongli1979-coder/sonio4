@@ -18,6 +18,7 @@
 #define __MS_CUSTOM_OPS_CCSRC_OPS_MS_KERNELS_INTERNAL_MLA_PREPROCESS_H__
 
 #include <cstdint>
+#include "ccsrc/base/ms_kernels_internal/dynamic_op_helper.h"
 
 namespace ms_custom_ops {
 enum MlaPreprocessInputIndex : size_t {
@@ -63,7 +64,7 @@ constexpr int64_t kMlaPreCacheModeQK = 0;
 constexpr int64_t kMlaPreCacheModeQKSplitQuant = 2;
 constexpr int64_t kMlaPreCacheModeQKSplitNz = 3;
 
-inline internal::InternalOpPtr CreateMlaPreprocessOpWithFormat(const internal::InputsImmutableInfoList &inputs,
+inline DynamicInternalOpPtr CreateMlaPreprocessOpWithFormat(const internal::InputsImmutableInfoList &inputs,
                                                                const internal::OutputsImmutableInfoList &outputs,
                                                                const internal::MlaPreprocessParam &param) {
   auto inputs_clone = inputs;
@@ -73,7 +74,7 @@ inline internal::InternalOpPtr CreateMlaPreprocessOpWithFormat(const internal::I
     inputs_clone[kMlaPreprocessKeyCacheIndex].SetFormat(internal::kFormatFRACTAL_NZ);
     inputs_clone[kMlaPreprocessKropeCacheIndex].SetFormat(internal::kFormatFRACTAL_NZ);
   }
-  return internal::CreateMlaPreprocessOp(inputs_clone, outputs, param, internal::kInternalMlaPreprocessOpName);
+  return CALL_DYNAMIC_OP_INTERNAL(CreateMlaPreprocessOp, MlaPreprocessParam, inputs_clone, outputs, param, internal::kInternalMlaPreprocessOpName);
 };
 
 

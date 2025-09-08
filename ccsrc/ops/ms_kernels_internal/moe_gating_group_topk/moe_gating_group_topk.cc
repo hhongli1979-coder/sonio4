@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "ccsrc/base/ms_kernels_internal/graphmode/internal_kernel_mod.h"
+#include "ccsrc/base/ms_kernels_internal/dynamic_op_helper.h"
 #include "ccsrc/utils/utils.h"
 #include "mindspore/core/include/mindapi/ir/tensor.h"
 #include "mindspore/ops/kernel/ascend/acl_ir/acl_convert.h"
@@ -101,7 +102,7 @@ class CustomMoeGatingGroupTopK : public InternalKernelMod {
   }
 
  protected:
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
+  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
                                        const internal::OutputsImmutableInfoList &outputs,
                                        const std::vector<KernelTensor *> &ms_inputs,
                                        const std::vector<KernelTensor *> &ms_outputs) override {
@@ -143,7 +144,7 @@ class CustomMoeGatingGroupTopK : public InternalKernelMod {
         << TypeIdToString(out_flag->dtype_id()) << ", " << TypeIdToString(routed_scaling_factor->dtype_id()) << ", "
         << TypeIdToString(eps->dtype_id()) << "]";
     }
-    return internal::CreateMoeGatingGroupTopKOp(inputs, outputs, param, internal::kInternalMoeGatingGroupTopKOpName);
+    return CALL_DYNAMIC_OP_INTERNAL(CreateMoeGatingGroupTopKOp, MoeGatingGroupTopKParam, inputs, outputs, param, internal::kInternalMoeGatingGroupTopKOpName);
   }
 };
 }  // namespace ms_custom_ops
@@ -178,9 +179,9 @@ class MoeGatingGroupTopKRunner : public InternalPyboostRunner {
   }
 
  protected:
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
+  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
                                        const internal::OutputsImmutableInfoList &outputs) override {
-    return internal::CreateMoeGatingGroupTopKOp(inputs, outputs, param_, internal::kInternalMoeGatingGroupTopKOpName);
+    return CALL_DYNAMIC_OP_INTERNAL(CreateMoeGatingGroupTopKOp, MoeGatingGroupTopKParam, inputs, outputs, param_, internal::kInternalMoeGatingGroupTopKOpName);
   }
 
  private:

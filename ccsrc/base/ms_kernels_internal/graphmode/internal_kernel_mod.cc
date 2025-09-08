@@ -15,6 +15,7 @@
  */
 
 #include "internal_kernel_mod.h"
+#include "internal_kernels_loader.h"
 #include <functional>
 #include <utility>
 #include "mindspore/core/include/utils/ms_context.h"
@@ -26,6 +27,16 @@ namespace ms_custom_ops {
 SimpleSpinLock InternalKernelMod::lock_ = SimpleSpinLock();
 
 bool InternalKernelMod::Init(const std::vector<KernelTensor *> &inputs, const std::vector<KernelTensor *> &outputs) {
+  // Load internal kernels library early to initialize device environment
+  auto& loader = InternalKernelsLoader::GetInstance();
+  if (!loader.IsInitialized()) {
+    MS_LOG(INFO) << "Loading internal kernels library during InternalKernelMod::Init";
+    if (!loader.Initialize()) {
+      MS_LOG(ERROR) << "Failed to load internal kernels library in Init: " << loader.GetLastError();
+      return false;
+    }
+  }
+
   auto ms_context = MsContext::GetInstance();
   MS_EXCEPTION_IF_NULL(ms_context);
   auto soc = ms_context->ascend_soc_version();
@@ -195,27 +206,48 @@ void InternalKernelMod::GetOrGenerateTiling(const std::vector<KernelTensor *> &i
 
 void InternalKernelMod::GetInternalKernel(const std::vector<KernelTensor *> &inputs,
                                           const std::vector<KernelTensor *> &outputs) {
-  if (IsNeedRecreate(inputs, outputs)) {
-    internal::InputsImmutableInfoList inputs_ii;
-    internal::OutputsImmutableInfoList outputs_ii;
-    for (auto i : kernel_inputs_index_) {
-      auto dtype = TransInternalDataType(inputs[i]->dtype_id());
-      auto format = TransInternalFormat(inputs[i]->format());
-      inputs_ii.emplace_back(dtype, format);
-    }
+  // 使用动态加载的实现
+  auto &loader = ms_custom_ops::InternalKernelsLoader::GetInstance();
+  if (loader.Initialize()) {
+    if (IsNeedRecreate(inputs, outputs)) {
+      internal::InputsImmutableInfoList inputs_ii;
+      internal::OutputsImmutableInfoList outputs_ii;
+      std::vector<internal::ShapeInfo> input_shapes;
+      std::vector<internal::ShapeInfo> output_shapes;
+      
+      for (auto i : kernel_inputs_index_) {
+        auto dtype = TransInternalDataType(inputs[i]->dtype_id());
+        auto format = TransInternalFormat(inputs[i]->format());
+        inputs_ii.emplace_back(dtype, format);
+        auto shape = TransInternalShape(inputs[i]->GetShapeVector());
+        if (inputs[i]->dtype_id() == kMetaTypeNone) {
+          shape = {};
+        }
+        input_shapes.push_back(shape);
+      }
 
-    for (auto i : kernel_outputs_index_) {
-      auto dtype = TransInternalDataType(outputs[i]->dtype_id());
-      auto format = TransInternalFormat(outputs[i]->format());
-      outputs_ii.emplace_back(dtype, format);
+      for (auto i : kernel_outputs_index_) {
+        auto dtype = TransInternalDataType(outputs[i]->dtype_id());
+        auto format = TransInternalFormat(outputs[i]->format());
+        outputs_ii.emplace_back(dtype, format);
+        auto shape = TransInternalShape(outputs[i]->GetShapeVector());
+        if (outputs[i]->dtype_id() == kMetaTypeNone) {
+          shape = {};
+        }
+        output_shapes.push_back(shape);
+      }
+      
+      // 调用虚函数让子类创建具体内核
+      internal_op_ = CreateKernel(inputs_ii, outputs_ii, inputs, outputs);
+      MS_EXCEPTION_IF_NULL(internal_op_);
+      auto status = internal_op_->Init();
+      if (status != internal::kInternalOk) {
+        internal_op_ = nullptr;
+        MS_LOG(ERROR) << "Init InternalKernel failed, kenrel_name: " << kernel_name_;
+      }
     }
-    internal_op_ = CreateKernel(inputs_ii, outputs_ii, inputs, outputs);
-    MS_EXCEPTION_IF_NULL(internal_op_);
-    auto status = internal_op_->Init();
-    if (status != internal::kInternalOk) {
-      internal_op_ = nullptr;
-      MS_LOG(ERROR) << "Init InternalKernel failed, kenrel_name: " << kernel_name_;
-    }
+  } else {
+    MS_LOG(ERROR) << "Failed to initialize dynamic loader: " << loader.GetLastError();
   }
 }
 
@@ -311,6 +343,8 @@ bool InternalKernelMod::Launch(const std::vector<KernelTensor *> &inputs, const 
   }
 
   UpdateAddr(inputs, outputs, workspace);
+  
+  // 使用动态加载的实现
   internal::InternalStatus status =
     internal_op_->Launch(internal_inputs_addr_, internal_outputs_addr_, internal_wss_addr_, stream_ptr, fullname_);
   return (status == internal::InternalStatus::kInternalOk);

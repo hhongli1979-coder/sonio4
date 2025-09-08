@@ -33,7 +33,7 @@ public:
   void SetHasSeqStarts(const bool &has_seq_starts) { this->has_seq_starts_ = has_seq_starts; }
   internal::PagedCacheLoadParam param_;
 protected:
-  internal::InternalOpPtr
+  DynamicInternalOpPtr
   CreateKernel(const internal::InputsImmutableInfoList &inputs,
                const internal::OutputsImmutableInfoList &outputs) override {
     return CreatePagedCacheLoadOpWithFormat(inputs, outputs, param_);

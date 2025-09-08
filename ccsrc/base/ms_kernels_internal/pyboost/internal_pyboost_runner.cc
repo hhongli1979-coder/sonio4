@@ -15,50 +15,60 @@
  */
 
 #include "internal_pyboost_runner.h"
+#include "internal_kernels_loader.h"
 
 namespace ms_custom_ops {
 void InternalPyboostRunner::GetOrCreateKernel(const TensorList &inputs,
                                               const TensorList &outputs) {
-  auto key = GetOrGenerateOpKey(op_key_);
-  auto it = hash_map_.find(key);
-  if (it != hash_map_.end()) {
-    internal_op_ = it->second;
-    MS_LOG(DEBUG) << "Internal Op [" << this->op_name() << "] hit cache";
-  } else {
-    MS_LOG(DEBUG) << "Internal Op [" << this->op_name() << "] miss cache";
-    TransDataType(inputs, outputs);
-    UpdateArgImmutableInfo(&inputs_ii_, inputs, true);
-    UpdateArgImmutableInfo(&outputs_ii_, outputs);
-    internal_op_ = CreateKernel(inputs_ii_, outputs_ii_);
-    MS_EXCEPTION_IF_NULL(internal_op_);
-    auto status = internal_op_->Init();
-    if (status != mindspore::internal::kInternalOk) {
-      internal_op_ = nullptr;
-      MS_LOG(EXCEPTION) << "Init internal kernel failed, kernel_name: "
-                        << this->op_name();
-      return;
+  // 使用动态加载的实现
+  auto &loader = ms_custom_ops::InternalKernelsLoader::GetInstance();
+  if (loader.Initialize()) {
+    auto key = GetOrGenerateOpKey(op_key_);
+    auto it = hash_map_.find(key);
+    if (it != hash_map_.end()) {
+      internal_op_ = it->second;
+      MS_LOG(DEBUG) << "Internal Op [" << this->op_name() << "] hit cache";
+    } else {
+      MS_LOG(DEBUG) << "Internal Op [" << this->op_name() << "] miss cache";
+      TransDataType(inputs, outputs);
+      UpdateArgImmutableInfo(&inputs_ii_, inputs, true);
+      UpdateArgImmutableInfo(&outputs_ii_, outputs);
+      
+      // 准备形状信息
+      internal_inputs_shape_.clear();
+      internal_outputs_shape_.clear();
+      internal_inputs_shape_.resize(inputs.size());
+      internal_outputs_shape_.resize(outputs.size());
+      TransInternalShapes(&internal_inputs_shape_, inputs, true);
+      TransInternalShapes(&internal_outputs_shape_, outputs, false);
+      
+      // 调用虚函数让子类创建具体内核
+      internal_op_ = CreateKernel(inputs_ii_, outputs_ii_);
+      MS_EXCEPTION_IF_NULL(internal_op_);
+      auto status = internal_op_->Init();
+      if (status != mindspore::internal::kInternalOk) {
+        internal_op_ = nullptr;
+        MS_LOG(EXCEPTION) << "Init internal kernel failed, kernel_name: "
+                          << this->op_name();
+        return;
+      }
+      hash_map_[key] = internal_op_;
     }
-    hash_map_[key] = internal_op_;
-  }
 
-  internal_inputs_shape_.clear();
-  internal_outputs_shape_.clear();
-  internal_inputs_shape_.resize(inputs.size());
-  internal_outputs_shape_.resize(outputs.size());
-  TransInternalShapes(&internal_inputs_shape_, inputs, true);
-  TransInternalShapes(&internal_outputs_shape_, outputs, false);
+    if (!UpdateParam()) {
+      MS_LOG(EXCEPTION) << "UpdateParam failed, kernel_name: " << this->op_name();
+    }
+    auto internal_ret = internal_op_->UpdateShape(internal_inputs_shape_,
+                                                  internal_outputs_shape_);
+    if (internal_ret != mindspore::internal::kInternalOk) {
+      MS_LOG(EXCEPTION) << "InternalKernel UpdateShape failed, kernel_name: "
+                        << this->op_name();
+    }
 
-  if (!UpdateParam()) {
-    MS_LOG(EXCEPTION) << "UpdateParam failed, kernel_name: " << this->op_name();
+    tiling_cache_item_ = GetOrGenerateTiling();
+  } else {
+    MS_LOG(ERROR) << "Failed to initialize dynamic loader: " << loader.GetLastError();
   }
-  auto internal_ret = internal_op_->UpdateShape(internal_inputs_shape_,
-                                                internal_outputs_shape_);
-  if (internal_ret != mindspore::internal::kInternalOk) {
-    MS_LOG(EXCEPTION) << "InternalKernel UpdateShape failed, kernel_name: "
-                      << this->op_name();
-  }
-
-  tiling_cache_item_ = GetOrGenerateTiling();
 }
 
 size_t InternalPyboostRunner::CalcWorkspace() {
@@ -203,7 +213,7 @@ void InternalPyboostRunner::UpdateArgImmutableInfo(
 }
 
 void InternalPyboostRunner::GetWorkspace(
-    const internal::InternalOpPtr &internal_op,
+    const DynamicInternalOpPtr &internal_op,
     internal::WsAddrList *internal_wss_addr) {
   auto workspace_ptr = this->workspace_ptr();
   if (workspace_ptr == nullptr) {
@@ -224,6 +234,8 @@ void InternalPyboostRunner::GetWorkspace(
 void InternalPyboostRunner::LaunchKernel() {
   MS_EXCEPTION_IF_NULL(tiling_cache_item_);
   MS_EXCEPTION_IF_NULL(internal_op_);
+  
+  // 使用动态加载的实现
   internal::InputsAddrList inputs_addr;
   internal::OutputsAddrList outputs_addr;
   InternalPyboostRunner::UpdateAddr(&inputs_addr, this->inputs());

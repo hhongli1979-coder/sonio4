@@ -15,6 +15,7 @@
  */
 
 #include "ring_mla.h"
+#include "ccsrc/base/ms_kernels_internal/dynamic_op_helper.h"
 
 namespace ms_custom_ops {
 
@@ -219,7 +220,7 @@ static bool GetSeqLenFromInputAndCheckUpdate(const std::string &kernel_name, con
   return true;
 }
 
-internal::InternalOpPtr CustomRingMLA::CreateKernel(const internal::InputsImmutableInfoList &inputs_ii,
+DynamicInternalOpPtr CustomRingMLA::CreateKernel(const internal::InputsImmutableInfoList &inputs_ii,
                                                     const internal::OutputsImmutableInfoList &outputs_ii,
                                                     const std::vector<KernelTensor *> &ms_inputs,
                                                     const std::vector<KernelTensor *> &ms_outputs) {
@@ -242,7 +243,7 @@ internal::InternalOpPtr CustomRingMLA::CreateKernel(const internal::InputsImmuta
                                                      "parameters, kernel_name: ", kernel_name_));
 
   created_flag_ = true;
-  return internal::CreateRingMLAOp(inputs_ii, outputs_ii, param_, internal::kInternalRingMLAOpName);
+  return CALL_DYNAMIC_OP_INTERNAL(CreateRingMLAOp, RingMLAParam, inputs_ii, outputs_ii, param_, internal::kInternalRingMLAOpName);
 }
 
 bool CustomRingMLA::UpdateParam(const std::vector<KernelTensor *> &inputs,

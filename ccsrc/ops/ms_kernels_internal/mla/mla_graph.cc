@@ -22,6 +22,7 @@
 #include "ccsrc/ops/ms_kernels_internal/mla/mla_common.h"
 #include "ccsrc/ops/ms_kernels_internal/utils/attention_utils.h"
 #include "ccsrc/base/ms_kernels_internal/graphmode/internal_kernel_mod.h"
+#include "ccsrc/base/ms_kernels_internal/dynamic_op_helper.h"
 #include "mindspore/core/include/ir/tensor.h"
 #include "mindspore/ops/kernel/ascend/acl_ir/acl_convert.h"
 #include "mindspore/ops/ops_utils/op_utils.h"
@@ -197,7 +198,7 @@ class Mla : public InternalKernelMod {
   ~Mla() = default;
 
  protected:
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
+  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
                                        const internal::OutputsImmutableInfoList &outputs,
                                        const std::vector<KernelTensor *> &ms_inputs,
                                        const std::vector<KernelTensor *> &ms_outputs) override {
@@ -218,10 +219,10 @@ class Mla : public InternalKernelMod {
       auto inputs_new = inputs;
       inputs_new[kMlaInputKvCacheIndex].SetFormat(internal::kFormatFRACTAL_NZ);
       inputs_new[kMlaInputKropeIndex].SetFormat(internal::kFormatFRACTAL_NZ);
-      return internal::CreateMLAOp(inputs_new, outputs, param_, internal::kInternalMLAOpName);
+      return CALL_DYNAMIC_OP_INTERNAL(CreateMLAOp, MLAParam, inputs_new, outputs, param_, internal::kInternalMLAOpName);
     }
 
-    return internal::CreateMLAOp(inputs, outputs, param_, internal::kInternalMLAOpName);
+    return CALL_DYNAMIC_OP_INTERNAL(CreateMLAOp, MLAParam, inputs, outputs, param_, internal::kInternalMLAOpName);
   }
 
   bool UpdateParam(const std::vector<KernelTensor *> &inputs, const std::vector<KernelTensor *> &outputs) override {

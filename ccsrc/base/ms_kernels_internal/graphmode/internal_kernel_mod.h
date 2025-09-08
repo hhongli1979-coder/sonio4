@@ -29,6 +29,8 @@
 #include "lib/plugin/ascend/ms_kernels_internal/internal_kernel/include/internal.h"
 #include "mindspore/ccsrc/tools/profiler/profiling.h"
 #include "acl/acl_mdl.h"
+#include "internal_kernels_loader.h"
+#include "dynamic_op_helper.h"
 
 namespace ms_custom_ops {
 using namespace mindspore::ops;
@@ -58,10 +60,10 @@ class InternalKernelMod : public KernelMod {
   virtual bool UpdateParam(const std::vector<KernelTensor *> &inputs, const std::vector<KernelTensor *> &outputs) {
     return true;
   }
-  virtual internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                               const internal::OutputsImmutableInfoList &outputs,
-                                               const std::vector<KernelTensor *> &ms_inputs,
-                                               const std::vector<KernelTensor *> &ms_outputs) {
+  virtual DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
+                                            const internal::OutputsImmutableInfoList &outputs,
+                                            const std::vector<KernelTensor *> &ms_inputs,
+                                            const std::vector<KernelTensor *> &ms_outputs) {
     return nullptr;
   }
 
@@ -72,7 +74,7 @@ class InternalKernelMod : public KernelMod {
 
   std::vector<size_t> kernel_inputs_index_;
   std::vector<size_t> kernel_outputs_index_;
-  internal::InternalOpPtr internal_op_{nullptr};
+  DynamicInternalOpPtr internal_op_{nullptr};
   internal::ShapeInfoList internal_inputs_shape_;
   internal::ShapeInfoList internal_outputs_shape_;
   internal::InputsAddrList internal_inputs_addr_;

@@ -43,7 +43,7 @@ class RingMLARunner : public InternalPyboostRunner {
 
  protected:
   bool UpdateParam() override;
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
+  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
                                        const internal::OutputsImmutableInfoList &outputs) override;
 
  private:

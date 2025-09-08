@@ -44,10 +44,7 @@ internal::DataType TransInternalDataType(TypeId ms_type) {
     {kNumberTypeUInt8, internal::DataType::kTypeUint8},
     {kNumberTypeInt64, internal::DataType::kTypeInt64},
     {kNumberTypeUInt64, internal::DataType::kTypeUint64},
-    {kNumberTypeComplex64, internal::DataType::kTypeComplex64},
-    {kNumberTypeComplex128, internal::DataType::kTypeComplex128},
     {kNumberTypeBool, internal::DataType::kTypeBool},
-    {kMetaTypeNone, internal::DataType::kTypeNone},
   };
 
   auto iter = kMSTypeToInternalType.find(ms_type);
@@ -66,13 +63,10 @@ internal::TensorFormat TransInternalFormat(Format format) {
     {NHWC, internal::TensorFormat::kFormatNHWC},
     {ND, internal::TensorFormat::kFormatND},
     {NC1HWC0, internal::TensorFormat::kFormatNC1HWC0},
-    {FRACTAL_Z, internal::TensorFormat::kFormatFRACTAL_Z},
-    {NC1HWC0_C04, internal::TensorFormat::kFormatNC1HWC0_C04},
-    {HWCN, internal::TensorFormat::kFormatHWCN},
-    {NDHWC, internal::TensorFormat::kFormatNDHWC},
     {FRACTAL_NZ, internal::TensorFormat::kFormatFRACTAL_NZ},
+    {NC1HWC0_C04, internal::TensorFormat::kFormatNC1HWC0_C04},
+    {NDHWC, internal::TensorFormat::kFormatNDHWC},
     {NCDHW, internal::TensorFormat::kFormatNCDHW},
-    {NDC1HWC0, internal::TensorFormat::kFormatNDC1HWC0},
     {FRACTAL_Z_3D, internal::TensorFormat::kFormatFRACTAL_Z_3D},
   };
 
