@@ -81,6 +81,7 @@ COMPILE_AKG_MLIR="off"
 AKG_MLIR_CMAKE_ARGS=""
 AKG_MLIR_ARGS=""
 PATH_TO_SOURCE_LLVM=${AKG_MLIR_DIR}/third-party/llvm-project/
+PATH_TO_SOURCE_TORCH_MLIR=${AKG_MLIR_DIR}/third-party/torch-mlir
 _BUILD_TYPE="Release"
 BACKEND_ENV="CPU"
 
@@ -233,6 +234,33 @@ build_llvm() {
     echo "Success to build llvm project!"
 }
 
+build_torch_mlir() {
+  echo "Start building torch-mlir project."
+  TORCH_MLIR_BASE_PATH=${PATH_TO_SOURCE_TORCH_MLIR}
+  echo "TORCH_MLIR_BASE_PATH = ${TORCH_MLIR_BASE_PATH}"
+
+  cd ${TORCH_MLIR_BASE_PATH}
+
+  cmake -GNinja -Bbuild \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DPython3_FIND_VIRTUALENV=ONLY \
+  -DLLVM_ENABLE_PROJECTS=mlir \
+  -DLLVM_EXTERNAL_PROJECTS="torch-mlir" \
+  -DLLVM_EXTERNAL_TORCH_MLIR_SOURCE_DIR=${TORCH_MLIR_BASE_PATH} \
+  -DMLIR_ENABLE_BINDINGS_PYTHON=ON \
+  -DLLVM_TARGETS_TO_BUILD=host \
+  -DTORCH_MLIR_ENABLE_PYTORCH_EXTENSIONS=ON \
+  -DTORCH_MLIR_ENABLE_JIT_IR_IMPORTER=ON \
+  externals/llvm-project/llvm
+
+  cmake --build build --target tools/torch-mlir/all -j${THREAD_NUM}
+  TORCH_MLIR_CMAKE_BUILD_DIR=build/ TORCH_MLIR_CMAKE_ALREADY_BUILT=1 \
+    python setup.py bdist_wheel
+  pip install dist/torch_mlir-0.0.1-*.whl
+
+  echo "Success to build torch-mlir!"
+}
+
 make_clean()
 {
   echo "enable make clean"
@@ -248,12 +276,13 @@ get_akg_mlir_cmake_args() {
   fi
 }
 
-update_bishengir_commit(){
+update_bishengir_commit() {
   cd third-party/llvm-project/third-party/bishengir
   git reset --hard f4bb879a22c56c591b163f397eeb3b82794863f9
 }
 
-update_submodule(){
+update_llvm_submodule() {
+  cd ${AKG_MLIR_DIR}
   git submodule update --init --depth 1 third-party/llvm-project/
   if [ ! -d "third-party/llvm-project/third-party/bishengir" ]; then
     git -C third-party/llvm-project/ submodule add https://gitee.com/ascend/ascendnpu-ir.git third-party/bishengir
@@ -261,6 +290,12 @@ update_submodule(){
   update_bishengir_commit
 }
 
+update_torch_mlir_submodule() {
+  git submodule update --init --depth 1 third-party/torch-mlir/
+  cd third-party/torch-mlir
+  echo "Initializing submodules"
+  git submodule update --init --progress
+}
 
 echo "---------------- AKG: build start ----------------"
 
@@ -268,7 +303,10 @@ if [[ "X${COMPILE_MODE}" = "Xakg-mlir-only" ]]; then
   PATH_TO_BUILT_LLVM=${PATH_TO_SOURCE_LLVM}/build
   get_akg_mlir_cmake_args
 else
-  update_submodule
+  update_torch_mlir_submodule
+  build_torch_mlir
+
+  update_llvm_submodule
   build_llvm
   get_akg_mlir_cmake_args
 fi
