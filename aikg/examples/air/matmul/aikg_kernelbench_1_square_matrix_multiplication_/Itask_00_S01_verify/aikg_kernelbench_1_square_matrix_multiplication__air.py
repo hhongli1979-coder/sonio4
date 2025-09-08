@@ -166,10 +166,12 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
             const k1b : i32 = k / 2;
             const k_batches = k / baseK;
             for k1 in 2 {
-                if block_k + 1 < num_blocks_k {
-                    const b1LocalTensor_next = AllocTensor(B1, k1b * n);
-                    DataCopy(b1LocalTensor_next, b[(block_k + 1) * 256 * matrix_n + k1 * 256 / 2 * matrix_n + block_j * 256], create_nd2nz_params(k / 2, n, matrix_n, cube_block));
-                    EnQue(B1, b1LocalTensor_next);
+                if block_k + 1 < num_blocks_k && k1 == 0 {
+                    for k2 in 2 {
+                        const b1LocalTensor_next = AllocTensor(B1, k1b * n);
+                        DataCopy(b1LocalTensor_next, b[(block_k + 1) * 256 * matrix_n + k2 * 256 / 2 * matrix_n + block_j * 256], create_nd2nz_params(k / 2, n, matrix_n, cube_block));
+                        EnQue(B1, b1LocalTensor_next);
+                    }
                 }
                 const b1LoadTensor = DeQue(B1);
                 for k_batch in k1 * 2..k1 * 2 + 2 {
