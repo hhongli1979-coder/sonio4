@@ -512,6 +512,7 @@ class RingMLATestCase:
 
 @pytest.mark.level0
 @pytest.mark.platform_ascend910b
+@pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
 @pytest.mark.parametrize('is_ring', [0, 1])
@@ -529,6 +530,7 @@ def test_ring_mla_fp16_no_mask(run_mode, is_ring, dynamic):
 
 @pytest.mark.level0
 @pytest.mark.platform_ascend910b
+@pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
 @pytest.mark.parametrize('is_ring', [0, 1])
@@ -546,6 +548,7 @@ def test_ring_mla_fp16_mask(run_mode, is_ring, dynamic):
 
 @pytest.mark.level0
 @pytest.mark.platform_ascend910b
+@pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
 @pytest.mark.parametrize('is_ring', [0, 1])
@@ -563,6 +566,7 @@ def test_ring_mla_bf16_no_mask(run_mode, is_ring, dynamic):
 
 @pytest.mark.level0
 @pytest.mark.platform_ascend910b
+@pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
 @pytest.mark.parametrize('is_ring', [0, 1])
@@ -580,6 +584,7 @@ def test_ring_mla_bf16_mask(run_mode, is_ring, dynamic):
 
 @pytest.mark.level0
 @pytest.mark.platform_ascend910b
+@pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
 @pytest.mark.parametrize('is_ring', [0, 1])
