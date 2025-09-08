@@ -132,6 +132,23 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const total_blocks_one_core = total_blocks_m * total_blocks_n / 20;
     const swizzl_count : i32 = 1;
     const current_core : i32 = GetBlockIdx();
+    // A1队列预取第一个block的第一个数据块;
+    if total_blocks_one_core > 0 && num_blocks_k > 0 {
+        const first_global_block_idx = 0 * 20 + current_core;
+        const first_swizzled = get_swizzled_idx(first_global_block_idx, swizzl_count, total_blocks_m, total_blocks_n);
+        const first_block_i = first_swizzled.m_idx;
+        const first_block_j = first_swizzled.n_idx;
+        const a1LocalTensor_0 = AllocTensor(A1, m * k);
+        DataCopy(a1LocalTensor_0, a[first_block_i * 128 * matrix_k + 0 * 256], a_nd2nz);
+        EnQue(A1, a1LocalTensor_0);
+        // B1队列预取第一个block的第一个数据块(k1=0);
+        const k1b : i32 = k / 2;
+        for k1 in 2 {
+            const b1LocalTensor_0 = AllocTensor(B1, k1b * n);
+            DataCopy(b1LocalTensor_0, b[0 * 256 * matrix_n + k1 * 256 / 2 * matrix_n + first_block_j * 256], create_nd2nz_params(k / 2, n, matrix_n, cube_block));
+            EnQue(B1, b1LocalTensor_0);
+        }
+    }
     for local_block_idx in total_blocks_one_core {
         const global_block_idx = local_block_idx * 20 + current_core;
         const swizzled = get_swizzled_idx(global_block_idx, swizzl_count, total_blocks_m, total_blocks_n);
@@ -139,38 +156,46 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
         const block_j = swizzled.n_idx;
         const cLocalTensor = AllocTensor(CO1, m * n);
         EnQue(CO1, cLocalTensor);
-        // # A1队列预取第一个数据块;
-        if num_blocks_k > 0 {
-            const a1LocalTensor_0 = AllocTensor(A1, m * k);
-            DataCopy(a1LocalTensor_0, a[block_i * 128 * matrix_k + 0 * 256], a_nd2nz);
-            EnQue(A1, a1LocalTensor_0);
-        }
-        // B1队列预取第一个数据块(k1=0);
-        if num_blocks_k > 0 {
-            const k1b : i32 = k / 2;
-            for k1 in 2 {
-                const b1LocalTensor_next = AllocTensor(B1, k1b * n);
-                DataCopy(b1LocalTensor_next, b[0 * 256 * matrix_n + k1 * 256 / 2 * matrix_n + block_j * 256], create_nd2nz_params(k / 2, n, matrix_n, cube_block));
-                EnQue(B1, b1LocalTensor_next);
-            }
-        }
         for block_k in num_blocks_k {
-            // 在处理当前数据的同时，异步预取下一个数据块到A1和B1队列;
-            if block_k + 1 < num_blocks_k {
-                const a1LocalTensor_next = AllocTensor(A1, m * k);
-                DataCopy(a1LocalTensor_next, a[block_i * 128 * matrix_k + (block_k + 1) * 256], a_nd2nz);
-                EnQue(A1, a1LocalTensor_next);
+            // 如果当前是最后一个k且还有下一个block，预取下一个block的第一个k;
+            const should_prefetch_next_k = block_k + 1 < num_blocks_k;
+            const should_prefetch_next_block = block_k == num_blocks_k - 1 && local_block_idx + 1 < total_blocks_one_core;
+            if should_prefetch_next_k {
+                const a1LocalTensor_next1 = AllocTensor(A1, m * k);
+                DataCopy(a1LocalTensor_next1, a[block_i * 128 * matrix_k + (block_k + 1) * 256], a_nd2nz);
+                EnQue(A1, a1LocalTensor_next1);
+            } else {
+                if should_prefetch_next_block {
+                    const next_global_block_idx = (local_block_idx + 1) * 20 + current_core;
+                    const next_swizzled = get_swizzled_idx(next_global_block_idx, swizzl_count, total_blocks_m, total_blocks_n);
+                    const next_block_i = next_swizzled.m_idx;
+                    const next_block_j = next_swizzled.n_idx;
+                    const a1LocalTensor_next2 = AllocTensor(A1, m * k);
+                    DataCopy(a1LocalTensor_next2, a[next_block_i * 128 * matrix_k + 0 * 256], a_nd2nz);
+                    EnQue(A1, a1LocalTensor_next2);
+                }
             }
             // 获取当前迭代的A1数据;
             const a1LoadTensor = DeQue(A1);
             const k1b : i32 = k / 2;
             const k_batches = k / baseK;
             for k1 in 2 {
-                if block_k + 1 < num_blocks_k && k1 == 0 {
+                if should_prefetch_next_k && k1 == 0 {
                     for k2 in 2 {
-                        const b1LocalTensor_next = AllocTensor(B1, k1b * n);
-                        DataCopy(b1LocalTensor_next, b[(block_k + 1) * 256 * matrix_n + k2 * 256 / 2 * matrix_n + block_j * 256], create_nd2nz_params(k / 2, n, matrix_n, cube_block));
-                        EnQue(B1, b1LocalTensor_next);
+                        const b1LocalTensor_next1 = AllocTensor(B1, k1b * n);
+                        DataCopy(b1LocalTensor_next1, b[(block_k + 1) * 256 * matrix_n + k2 * 256 / 2 * matrix_n + block_j * 256], create_nd2nz_params(k / 2, n, matrix_n, cube_block));
+                        EnQue(B1, b1LocalTensor_next1);
+                    }
+                } else {
+                    if should_prefetch_next_block && k1 == 0 {
+                        const next_global_block_idx_b1 = (local_block_idx + 1) * 20 + current_core;
+                        const next_swizzled_b1 = get_swizzled_idx(next_global_block_idx_b1, swizzl_count, total_blocks_m, total_blocks_n);
+                        const next_block_j_b1 = next_swizzled_b1.n_idx;
+                        for k2 in 2 {
+                            const b1LocalTensor_next2 = AllocTensor(B1, k1b * n);
+                            DataCopy(b1LocalTensor_next2, b[0 * 256 * matrix_n + k2 * 256 / 2 * matrix_n + next_block_j_b1 * 256], create_nd2nz_params(k / 2, n, matrix_n, cube_block));
+                            EnQue(B1, b1LocalTensor_next2);
+                        }
                     }
                 }
                 const b1LoadTensor = DeQue(B1);
