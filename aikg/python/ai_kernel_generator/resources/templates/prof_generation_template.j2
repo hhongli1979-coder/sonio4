@@ -28,6 +28,12 @@ MS_TO_NP_DTYPE_MAP = {
     ms.uint64: np.uint64,
     ms.bool_: np.bool_,
 }
+{% elif framework == "inductor_triton" %}
+import torch
+import triton
+import triton.language as tl
+from {{ op_name }}_inductor_triton import Model as FrameworkModel, get_inputs, get_init_inputs
+TensorType = torch.Tensor
 {% endif %}
 
 {% if "triton" in dsl %}
@@ -81,6 +87,20 @@ def load_tensor(bin_path: str, expect_tensor: TensorType) -> TensorType:
             raise ValueError(f"不支持的数据类型: {expect_tensor.dtype}")
         numpy_tensor = uint8_array.view(numpy_dtype).reshape(expect_tensor.shape)
         return ms.Tensor(numpy_tensor, dtype=expect_tensor.dtype)
+{% elif framework == "inductor_triton" %}
+def save_tensor(tensor: TensorType, bin_path: str):
+    """将PyTorch张量（inductor_triton framework使用）保存为二进制文件"""
+    tensor_contiguous = tensor.contiguous().cpu()
+    uint8_view = tensor_contiguous.view(torch.uint8)
+    with open(bin_path, 'wb') as f:
+        f.write(uint8_view.numpy().tobytes())
+
+def load_tensor(bin_path: str, expect_tensor: TensorType) -> TensorType:
+    """从二进制文件加载PyTorch张量（inductor_triton framework使用）"""
+    with open(bin_path, 'rb') as f:
+        data = f.read()
+        uint8_tensor = torch.frombuffer(data, dtype=torch.uint8)
+        return uint8_tensor.view(expect_tensor.dtype).reshape(expect_tensor.shape)
 {% endif %}
 
 def gen_binary_data(inputs, outputs, data_dir):
@@ -183,6 +203,37 @@ def run_generation_implementations():
         device = torch.device("cpu")
     else:
         raise ValueError(f"不支持的后端: {backend}")
+    {% elif framework == "inductor_triton" %}
+    torch.manual_seed(0)
+    # Inductor Triton框架设备设置（性能测试-生成版本）
+    if backend == "cuda":
+        os.environ['CUDA_VISIBLE_DEVICES'] = str({{ device_id }})
+        device = torch.device("cuda")
+        # 设置CUDA架构
+        if arch == "a100":
+            torch.cuda.set_device(0)  # 使用第一个a100设备
+        elif arch == "v100":
+            torch.cuda.set_device(0)  # 使用第一个v100设备
+    elif backend == "ascend":
+        if "ascend910" in arch:
+            {% if dsl == "triton-russia" %}
+            os.environ['TRITON_ASCEND_DEVICE'] = str({{ device_id }})
+            device = torch.device("cpu")
+            {% else %}
+            os.environ['DEVICE_ID'] = str({{ device_id }})
+            device = torch.device("npu")
+            torch.npu.manual_seed(0)
+            torch.npu.set_device({{ device_id }})
+            {% endif %}
+        elif "ascend310" in arch:
+            os.environ['DEVICE_ID'] = str({{ device_id }})
+            device = torch.device("cpu")
+        else:
+            raise ValueError(f"不支持的ascend架构: {arch}")
+    elif backend == "cpu":
+        device = torch.device("cpu")
+    else:
+        raise ValueError(f"不支持的后端: {backend}")
     {% elif framework == "numpy" %}
     # numpy 不需要设备设置
     {% elif framework == "mindspore" %}
@@ -206,6 +257,25 @@ def run_generation_implementations():
     
     {% if framework == "torch" %}
     framework_model = framework_model.to(device)
+    # 处理输入数据
+    inputs = get_inputs()
+    def process_input(x):
+        if isinstance(x, torch.Tensor):
+            return x.to(device)
+        elif isinstance(x, np.ndarray):
+            return torch.from_numpy(x).to(device)
+        elif isinstance(x, (list, tuple)):
+            return type(x)(process_input(item) for item in x)
+        elif isinstance(x, (int, float, bool, type(None))):
+            return x
+        else:
+            try:
+                return x.to(device)
+            except (AttributeError, TypeError):
+                return x
+    inputs = [process_input(x) for x in inputs]
+    {% elif framework == "inductor_triton" %}
+    # Inductor Triton框架模型处理（性能测试-生成版本）
     # 处理输入数据
     inputs = get_inputs()
     def process_input(x):

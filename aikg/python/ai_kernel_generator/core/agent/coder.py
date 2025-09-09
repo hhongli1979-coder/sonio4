@@ -143,7 +143,11 @@ class Coder(AgentBase):
 
         for extension in supported_extensions:
             # 使用glob模式匹配framework开头的文件
-            for file_path in base_dir.glob(f"{self.framework}_{extension}"):
+            if self.framework == "inductor_triton":
+                file_list = base_dir.glob(f"torch_{extension}")
+            else:
+                file_list = base_dir.glob(f"{self.framework}_{extension}")
+            for file_path in file_list:
                 try:
                     with open(file_path, "r", encoding="utf-8") as f:
                         content = f.read().strip()
