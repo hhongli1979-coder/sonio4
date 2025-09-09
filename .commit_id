@@ -1,0 +1,44 @@
+rt_soc
+commit f79ddc28
+Author: mengyuanli <limengyuan4@huawei.com>
+Date:   Mon Sep 8 14:38:51 2025 +0800
+
+    dlopen ms_internal_kernels(compile success)
+    
+    use multy load
+    
+    not link and find ms_kernels_internal
+    
+    remove internal_kernels
+    
+    operator api fix
+    
+    DynamicInternalOp
+    
+    fix internal::DeviceAddressPtr to OutputsAddrList
+    
+    op_adapter
+    
+    createfunc return internal::InternalOpPtr
+    
+    go back to DynamicInternalOp, not use internal::InternalOpPtr
+    
+    Tiling bug fix
+    
+    add log for find ms lib path
+    
+    fix import bug
+    
+    add log
+    
+    use CreateKernel not use CreateInternalOp
+    
+    call cpp api; mapping cpp & c api
+    
+    replace c wrapper to call internal::InternalOp
+    
+    use c wrapper ---and --- call cpp api
+    
+    load so when init@graph setup@pynative
+    
+    fix tiling and workspace

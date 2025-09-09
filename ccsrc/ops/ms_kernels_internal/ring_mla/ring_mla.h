@@ -108,8 +108,8 @@ class CustomRingMLA : public InternalKernelMod {
 
  protected:
   DynamicInternalOpPtr CreateKernel(
-      const internal::InputsImmutableInfoList &inputs,
-      const internal::OutputsImmutableInfoList &outputs,
+      const mindspore::internal::InputsImmutableInfoList &inputs,
+      const mindspore::internal::OutputsImmutableInfoList &outputs,
       const std::vector<KernelTensor *> &ms_inputs,
       const std::vector<KernelTensor *> &ms_outputs) override;
   bool UpdateParam(const std::vector<KernelTensor *> &inputs,
@@ -117,9 +117,9 @@ class CustomRingMLA : public InternalKernelMod {
   uint64_t GenerateTilingKey(const std::vector<KernelTensor *> &inputs) override;
 
  private:
-  bool RingMLAParamCheck(const internal::RingMLAParam &op_param);
+  bool RingMLAParamCheck(const mindspore::internal::RingMLAParam &op_param);
   bool created_flag_{false};
-  internal::RingMLAParam param_;
+  mindspore::internal::RingMLAParam param_;
 };
 
 }  // namespace ms_custom_ops

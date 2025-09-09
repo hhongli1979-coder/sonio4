@@ -198,16 +198,16 @@ class Mla : public InternalKernelMod {
   ~Mla() = default;
 
  protected:
-  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                       const internal::OutputsImmutableInfoList &outputs,
+  DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                       const mindspore::internal::OutputsImmutableInfoList &outputs,
                                        const std::vector<KernelTensor *> &ms_inputs,
                                        const std::vector<KernelTensor *> &ms_outputs) override {
-    param_.type = internal::MLAParam::kSplitCache;
+    param_.type = mindspore::internal::MLAParam::kSplitCache;
     param_.head_size = static_cast<int32_t>(ms_inputs[kMlaInputNumHeadIndex]->GetValueWithCheck<int64_t>());
     param_.tor = ms_inputs[kMlaInputScaleValueIndex]->GetValueWithCheck<float>();
     param_.kv_head = static_cast<int32_t>(ms_inputs[kMlaInputNumKVHeadIndex]->GetValueWithCheck<int64_t>());
     param_.mask_type =
-      static_cast<internal::MLAParam::MaskType>(ms_inputs[kMlaInputMaskTypeIndex]->GetValueWithCheck<int64_t>());
+      static_cast<mindspore::internal::MLAParam::MaskType>(ms_inputs[kMlaInputMaskTypeIndex]->GetValueWithCheck<int64_t>());
     param_.is_ring = static_cast<int32_t>(ms_inputs[kMlaInputIsRingIndex]->GetValueWithCheck<int64_t>());
 
     param_.q_seq_len = ms_inputs[kMlaInputQueryLensIndex]->GetValueWithCheck<std::vector<int32_t>>();
@@ -217,12 +217,12 @@ class Mla : public InternalKernelMod {
     created_flag_ = true;
     if (input_format == kKVFormatNZ) {
       auto inputs_new = inputs;
-      inputs_new[kMlaInputKvCacheIndex].SetFormat(internal::kFormatFRACTAL_NZ);
-      inputs_new[kMlaInputKropeIndex].SetFormat(internal::kFormatFRACTAL_NZ);
-      return CALL_DYNAMIC_OP_INTERNAL(CreateMLAOp, MLAParam, inputs_new, outputs, param_, internal::kInternalMLAOpName);
+      inputs_new[kMlaInputKvCacheIndex].SetFormat(mindspore::internal::kFormatFRACTAL_NZ);
+      inputs_new[kMlaInputKropeIndex].SetFormat(mindspore::internal::kFormatFRACTAL_NZ);
+      return CALL_DYNAMIC_OP_INTERNAL(CreateMLAOp, MLAParam, inputs_new, outputs, param_, mindspore::internal::kInternalMLAOpName);
     }
 
-    return CALL_DYNAMIC_OP_INTERNAL(CreateMLAOp, MLAParam, inputs, outputs, param_, internal::kInternalMLAOpName);
+    return CALL_DYNAMIC_OP_INTERNAL(CreateMLAOp, MLAParam, inputs, outputs, param_, mindspore::internal::kInternalMLAOpName);
   }
 
   bool UpdateParam(const std::vector<KernelTensor *> &inputs, const std::vector<KernelTensor *> &outputs) override {
@@ -237,7 +237,7 @@ class Mla : public InternalKernelMod {
     auto kv_need_recreate = GetSeqLenAndCheckUpdate(inputs[kMlaInputContextLensIndex], &param_.kv_seq_len);
     if (q_need_recreate || kv_need_recreate) {
       auto ret = internal_op_->UpdateParam(&param_);
-      if (ret != internal::kInternalOk) {
+      if (ret != mindspore::internal::kInternalOk) {
         MS_LOG(ERROR) << "InternalMla UpdateParam failed, kernel_name: " << kernel_name_;
         return false;
       }
@@ -262,7 +262,7 @@ class Mla : public InternalKernelMod {
 
  private:
   bool created_flag_{false};
-  internal::MLAParam param_;
+  mindspore::internal::MLAParam param_;
 };
 }  // namespace ms_custom_ops
 

@@ -70,11 +70,11 @@ public:
   }
 protected:
   DynamicInternalOpPtr
-  CreateKernel(const internal::InputsImmutableInfoList &inputs,
-               const internal::OutputsImmutableInfoList &outputs,
+  CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+               const mindspore::internal::OutputsImmutableInfoList &outputs,
                const std::vector<KernelTensor *> &ms_inputs,
                const std::vector<KernelTensor *> &ms_outputs) override {
-    internal::MlaPreprocessParam param;
+    mindspore::internal::MlaPreprocessParam param;
     auto cache_mode = ms_inputs.at(kMlaPreprocessParamCacheModeIndex);
     if (cache_mode->dtype_id() == TypeId::kNumberTypeInt64) {
       param.n = 0;

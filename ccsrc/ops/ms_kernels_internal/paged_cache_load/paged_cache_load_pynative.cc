@@ -31,11 +31,11 @@ public:
     this->is_seq_lens_cumsum_type_ = is_seq_lens_cumsum_type;
   }
   void SetHasSeqStarts(const bool &has_seq_starts) { this->has_seq_starts_ = has_seq_starts; }
-  internal::PagedCacheLoadParam param_;
+  mindspore::internal::PagedCacheLoadParam param_;
 protected:
   DynamicInternalOpPtr
-  CreateKernel(const internal::InputsImmutableInfoList &inputs,
-               const internal::OutputsImmutableInfoList &outputs) override {
+  CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+               const mindspore::internal::OutputsImmutableInfoList &outputs) override {
     return CreatePagedCacheLoadOpWithFormat(inputs, outputs, param_);
   }
 

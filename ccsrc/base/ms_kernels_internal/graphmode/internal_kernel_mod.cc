@@ -15,7 +15,7 @@
  */
 
 #include "internal_kernel_mod.h"
-#include "internal_kernels_loader.h"
+#include "../adapter_loader.h"
 #include <functional>
 #include <utility>
 #include "mindspore/core/include/utils/ms_context.h"
@@ -28,11 +28,11 @@ SimpleSpinLock InternalKernelMod::lock_ = SimpleSpinLock();
 
 bool InternalKernelMod::Init(const std::vector<KernelTensor *> &inputs, const std::vector<KernelTensor *> &outputs) {
   // Load internal kernels library early to initialize device environment
-  auto& loader = InternalKernelsLoader::GetInstance();
-  if (!loader.IsInitialized()) {
+  auto &loader = AdapterLoader::GetInstance();
+  if (!loader.IsLoaded()) {
     MS_LOG(INFO) << "Loading internal kernels library during InternalKernelMod::Init";
     if (!loader.Initialize()) {
-      MS_LOG(ERROR) << "Failed to load internal kernels library in Init: " << loader.GetLastError();
+      MS_LOG(ERROR) << "Failed to load internal kernels library in Init: ";
       return false;
     }
   }
@@ -48,12 +48,12 @@ bool InternalKernelMod::Init(const std::vector<KernelTensor *> &inputs, const st
 
   for (size_t i = 0; i < kernel_inputs_index_.size(); i++) {
     internal_inputs_addr_.emplace_back(nullptr);
-    internal_inputs_shape_.emplace_back(internal::ShapeInfo{0});
+    internal_inputs_shape_.emplace_back(mindspore::internal::ShapeInfo{0});
   }
 
   for (size_t i = 0; i < kernel_outputs_index_.size(); i++) {
     internal_outputs_addr_.emplace_back(nullptr);
-    internal_outputs_shape_.emplace_back(internal::ShapeInfo{0});
+    internal_outputs_shape_.emplace_back(mindspore::internal::ShapeInfo{0});
   }
 
   for (size_t i = 0; i < inputs.size(); i++) {
@@ -166,16 +166,16 @@ void InternalKernelMod::GetOrGenerateTiling(const std::vector<KernelTensor *> &i
   if (tiling_cache_item == nullptr) {
     auto tiling_size = internal_op_->GetTilingSize();
     auto host_addr = TilingMemMgr::GetInstance().pool_host_.Malloc(tiling_size);
-    internal::HostRunInfoPtr host_run_info_ptr = nullptr;
+    mindspore::internal::HostRunInfoPtr host_run_info_ptr = nullptr;
     auto status = internal_op_->Tiling(host_addr, &host_run_info_ptr);
-    if (status != internal::kInternalOk || host_run_info_ptr == nullptr) {
+    if (status != mindspore::internal::kInternalOk || host_run_info_ptr == nullptr) {
       MS_LOG(EXCEPTION) << "Tiling error for " << kernel_name_ << ", status: " << status
                         << ", host_run_info_ptr: " << host_run_info_ptr;
     }
 
     auto device_addr = TilingMemMgr::GetInstance().pool_device_.Malloc(tiling_size);
     TilingMemMgr::GetInstance().CopyAsync(host_addr, device_addr, tiling_size);
-    auto tiling_info = std::make_shared<internal::TilingInfo>(device_addr, nullptr);
+    auto tiling_info = std::make_shared<mindspore::internal::TilingInfo>(device_addr, nullptr);
     internal_op_->SetTilingInfo(tiling_info);
     tiling_info->host_run_info_ = host_run_info_ptr;
     workspace_size_list_ = internal_op_->GetWorkspaceSize();
@@ -207,14 +207,14 @@ void InternalKernelMod::GetOrGenerateTiling(const std::vector<KernelTensor *> &i
 void InternalKernelMod::GetInternalKernel(const std::vector<KernelTensor *> &inputs,
                                           const std::vector<KernelTensor *> &outputs) {
   // 使用动态加载的实现
-  auto &loader = ms_custom_ops::InternalKernelsLoader::GetInstance();
+  auto &loader = ms_custom_ops::AdapterLoader::GetInstance();
   if (loader.Initialize()) {
     if (IsNeedRecreate(inputs, outputs)) {
-      internal::InputsImmutableInfoList inputs_ii;
-      internal::OutputsImmutableInfoList outputs_ii;
-      std::vector<internal::ShapeInfo> input_shapes;
-      std::vector<internal::ShapeInfo> output_shapes;
-      
+      mindspore::internal::InputsImmutableInfoList inputs_ii;
+      mindspore::internal::OutputsImmutableInfoList outputs_ii;
+      std::vector<mindspore::internal::ShapeInfo> input_shapes;
+      std::vector<mindspore::internal::ShapeInfo> output_shapes;
+
       for (auto i : kernel_inputs_index_) {
         auto dtype = TransInternalDataType(inputs[i]->dtype_id());
         auto format = TransInternalFormat(inputs[i]->format());
@@ -241,13 +241,13 @@ void InternalKernelMod::GetInternalKernel(const std::vector<KernelTensor *> &inp
       internal_op_ = CreateKernel(inputs_ii, outputs_ii, inputs, outputs);
       MS_EXCEPTION_IF_NULL(internal_op_);
       auto status = internal_op_->Init();
-      if (status != internal::kInternalOk) {
+      if (status != mindspore::internal::kInternalOk) {
         internal_op_ = nullptr;
         MS_LOG(ERROR) << "Init InternalKernel failed, kenrel_name: " << kernel_name_;
       }
     }
   } else {
-    MS_LOG(ERROR) << "Failed to initialize dynamic loader: " << loader.GetLastError();
+    MS_LOG(ERROR) << "Failed to initialize dynamic loader: ";
   }
 }
 
@@ -297,7 +297,7 @@ int InternalKernelMod::Resize(const std::vector<KernelTensor *> &inputs, const s
     return KRET_RESIZE_FAILED;
   }
   auto internal_ret = internal_op_->UpdateShape(internal_inputs_shape_, internal_outputs_shape_);
-  if (internal_ret != internal::kInternalOk) {
+  if (internal_ret != mindspore::internal::kInternalOk) {
     MS_LOG(ERROR) << "InternalKernel UpdateShape failed, kernel_name: " << kernel_name_;
     return KRET_RESIZE_FAILED;
   }
@@ -345,8 +345,8 @@ bool InternalKernelMod::Launch(const std::vector<KernelTensor *> &inputs, const 
   UpdateAddr(inputs, outputs, workspace);
   
   // 使用动态加载的实现
-  internal::InternalStatus status =
+  mindspore::internal::InternalStatus status =
     internal_op_->Launch(internal_inputs_addr_, internal_outputs_addr_, internal_wss_addr_, stream_ptr, fullname_);
-  return (status == internal::InternalStatus::kInternalOk);
+  return (status == mindspore::internal::InternalStatus::kInternalOk);
 }
 }  // namespace ms_custom_ops

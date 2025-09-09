@@ -28,18 +28,18 @@
 
 using namespace mindspore;
 namespace ms_custom_ops {
-inline internal::ShapeInfo TransInternalShape(const ShapeVector &shape) {
+inline mindspore::internal::ShapeInfo TransInternalShape(const ShapeVector &shape) {
   if (shape.size() != 0) {
     return shape;
   }
-  internal::ShapeInfo internal_shape{1};
+  mindspore::internal::ShapeInfo internal_shape{1};
   return internal_shape;
 }
 
 bool CheckDefaultSupportFormat(const std::string &format);
 
-internal::DataType TransInternalDataType(TypeId ms_type);
+mindspore::internal::DataType TransInternalDataType(TypeId ms_type);
 
-internal::TensorFormat TransInternalFormat(Format format);
+mindspore::internal::TensorFormat TransInternalFormat(Format format);
 }  // namespace ms_custom_ops
 #endif  // MS_CUSTOM_OPS_INTERNAL_HELPER_H_

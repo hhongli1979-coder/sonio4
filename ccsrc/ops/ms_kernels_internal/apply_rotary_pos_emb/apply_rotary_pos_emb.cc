@@ -82,11 +82,11 @@ class CustomApplyRotaryPosEmb : public InternalKernelMod {
   }
 
  protected:
-  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                     const internal::OutputsImmutableInfoList &outputs,
+  DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                     const mindspore::internal::OutputsImmutableInfoList &outputs,
                                      const std::vector<KernelTensor *> &ms_inputs,
                                      const std::vector<KernelTensor *> &ms_outputs) override {
-    internal::ApplyRotaryPosEmbParam param;
+    mindspore::internal::ApplyRotaryPosEmbParam param;
     auto cos_format =
       ms_inputs.at(static_cast<size_t>(ApplyRotaryPosEmbQueryInputIndex::kApplyRotaryPosEmbCosFormatIndex));
     if (cos_format->dtype_id() == TypeId::kNumberTypeInt64) {
@@ -96,7 +96,7 @@ class CustomApplyRotaryPosEmb : public InternalKernelMod {
                         << cos_format->dtype_id();
     }
     return CALL_DYNAMIC_OP_INTERNAL(CreateApplyRotaryPosEmbOp, ApplyRotaryPosEmbParam, inputs, outputs, param,
-                           internal::kInternalApplyRotaryPosEmbOpName);
+                           mindspore::internal::kInternalApplyRotaryPosEmbOpName);
   }
 };
 }  // namespace ms_custom_ops
@@ -119,12 +119,12 @@ class ApplyRotaryPosEmbRunner : public InternalPyboostRunner {
   void SetCosFormat(const int32_t &cos_format) { this->cos_format_ = cos_format; }
 
  protected:
-  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                     const internal::OutputsImmutableInfoList &outputs) override {
-    internal::ApplyRotaryPosEmbParam param;
+  DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                     const mindspore::internal::OutputsImmutableInfoList &outputs) override {
+    mindspore::internal::ApplyRotaryPosEmbParam param;
     param.cos_format = this->cos_format_;
     return CALL_DYNAMIC_OP_INTERNAL(CreateApplyRotaryPosEmbOp, ApplyRotaryPosEmbParam, inputs, outputs, param,
-                           internal::kInternalApplyRotaryPosEmbOpName);
+                           mindspore::internal::kInternalApplyRotaryPosEmbOpName);
   }
 
  private:

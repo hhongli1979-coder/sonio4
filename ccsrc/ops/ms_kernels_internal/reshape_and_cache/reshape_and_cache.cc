@@ -20,7 +20,7 @@
 #include <vector>
 
 #include "ccsrc/base/ms_kernels_internal/graphmode/internal_kernel_mod.h"
-#include "ccsrc/base/ms_kernels_internal/internal_kernels_loader.h"
+#include "ccsrc/base/ms_kernels_internal/adapter_loader.h"
 #include "ccsrc/utils/utils.h"
 #include "mindspore/core/include/mindapi/ir/tensor.h"
 #include "mindspore/ops/kernel/ascend/acl_ir/acl_convert.h"
@@ -52,19 +52,21 @@ enum class InputIndex : size_t {
 
 enum class OutputIndex : size_t { kOutputIndex = 0 };
 
-inline DynamicInternalOpPtr CreateReshapeAndCacheOpWithFormat(const internal::InputsImmutableInfoList &inputs,
-                                                                 const internal::OutputsImmutableInfoList &outputs,
-                                                                 const internal::ReshapeAndCacheParam &param,
-                                                                 int32_t cache_mode) {
+inline DynamicInternalOpPtr CreateReshapeAndCacheOpWithFormat(
+  const mindspore::internal::InputsImmutableInfoList &inputs,
+  const mindspore::internal::OutputsImmutableInfoList &outputs, const mindspore::internal::ReshapeAndCacheParam &param,
+  int32_t cache_mode) {
   if (cache_mode == static_cast<int32_t>(CacheMode::NZ)) {
     auto inputs_clone = inputs;
-    inputs_clone[static_cast<size_t>(InputIndex::kInputKeyCacheIndex)].SetFormat(internal::kFormatFRACTAL_NZ);
-    inputs_clone[static_cast<size_t>(InputIndex::kInputValueCacheIndex)].SetFormat(internal::kFormatFRACTAL_NZ);
-    return CALL_DYNAMIC_OP_INTERNAL(CreateAsdReshapeAndCacheOp, ReshapeAndCacheParam,
-                                    inputs_clone, outputs, param, internal::kInternalAsdReshapeAndCacheOpName);
+    inputs_clone[static_cast<size_t>(InputIndex::kInputKeyCacheIndex)].SetFormat(
+      mindspore::internal::kFormatFRACTAL_NZ);
+    inputs_clone[static_cast<size_t>(InputIndex::kInputValueCacheIndex)].SetFormat(
+      mindspore::internal::kFormatFRACTAL_NZ);
+    return CALL_DYNAMIC_OP_INTERNAL(CreateAsdReshapeAndCacheOp, ReshapeAndCacheParam, inputs_clone, outputs, param,
+                                    mindspore::internal::kInternalAsdReshapeAndCacheOpName);
   }
-  return CALL_DYNAMIC_OP_INTERNAL(CreateAsdReshapeAndCacheOp, ReshapeAndCacheParam,
-                                  inputs, outputs, param, internal::kInternalAsdReshapeAndCacheOpName);
+  return CALL_DYNAMIC_OP_INTERNAL(CreateAsdReshapeAndCacheOp, ReshapeAndCacheParam, inputs, outputs, param,
+                                  mindspore::internal::kInternalAsdReshapeAndCacheOpName);
 }
 
 // =============================================================================
@@ -128,11 +130,11 @@ class CustomReshapeAndCache : public InternalKernelMod {
   }
 
  protected:
-  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                       const internal::OutputsImmutableInfoList &outputs,
-                                       const std::vector<KernelTensor *> &ms_inputs,
-                                       const std::vector<KernelTensor *> &ms_outputs) override {
-    internal::ReshapeAndCacheParam param;
+  DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                    const mindspore::internal::OutputsImmutableInfoList &outputs,
+                                    const std::vector<KernelTensor *> &ms_inputs,
+                                    const std::vector<KernelTensor *> &ms_outputs) override {
+    mindspore::internal::ReshapeAndCacheParam param;
     auto head_num = ms_inputs.at(static_cast<size_t>(InputIndex::kInputHeadNumIndex));
     if (head_num->dtype_id() == TypeId::kNumberTypeInt64) {
       param.head_num = static_cast<int32_t>(head_num->GetValue<int64_t>().value());
@@ -174,9 +176,9 @@ class ReshapeAndCacheRunner : public InternalPyboostRunner {
   void SetCacheMode(const int32_t &cache_mode) { this->cache_mode_ = cache_mode; }
 
  protected:
-  DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                       const internal::OutputsImmutableInfoList &outputs) override {
-    internal::ReshapeAndCacheParam param;
+  DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                    const mindspore::internal::OutputsImmutableInfoList &outputs) override {
+    mindspore::internal::ReshapeAndCacheParam param;
     param.head_num = this->head_num_;
 
     return CreateReshapeAndCacheOpWithFormat(inputs, outputs, param, this->cache_mode_);

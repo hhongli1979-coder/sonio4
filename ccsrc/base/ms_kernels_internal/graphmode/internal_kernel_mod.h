@@ -29,7 +29,7 @@
 #include "lib/plugin/ascend/ms_kernels_internal/internal_kernel/include/internal.h"
 #include "mindspore/ccsrc/tools/profiler/profiling.h"
 #include "acl/acl_mdl.h"
-#include "internal_kernels_loader.h"
+#include "../adapter_loader.h"
 #include "dynamic_op_helper.h"
 
 namespace ms_custom_ops {
@@ -60,8 +60,8 @@ class InternalKernelMod : public KernelMod {
   virtual bool UpdateParam(const std::vector<KernelTensor *> &inputs, const std::vector<KernelTensor *> &outputs) {
     return true;
   }
-  virtual DynamicInternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                            const internal::OutputsImmutableInfoList &outputs,
+  virtual DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                            const mindspore::internal::OutputsImmutableInfoList &outputs,
                                             const std::vector<KernelTensor *> &ms_inputs,
                                             const std::vector<KernelTensor *> &ms_outputs) {
     return nullptr;
@@ -75,11 +75,11 @@ class InternalKernelMod : public KernelMod {
   std::vector<size_t> kernel_inputs_index_;
   std::vector<size_t> kernel_outputs_index_;
   DynamicInternalOpPtr internal_op_{nullptr};
-  internal::ShapeInfoList internal_inputs_shape_;
-  internal::ShapeInfoList internal_outputs_shape_;
-  internal::InputsAddrList internal_inputs_addr_;
-  internal::OutputsAddrList internal_outputs_addr_;
-  internal::WsAddrList internal_wss_addr_;
+  mindspore::internal::ShapeInfoList internal_inputs_shape_;
+  mindspore::internal::ShapeInfoList internal_outputs_shape_;
+  mindspore::internal::InputsAddrList internal_inputs_addr_;
+  mindspore::internal::OutputsAddrList internal_outputs_addr_;
+  mindspore::internal::WsAddrList internal_wss_addr_;
 
  private:
   std::shared_ptr<profiler::Profiler> ascend_profiler_{nullptr};

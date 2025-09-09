@@ -41,18 +41,18 @@ enum PagedCacheLoadOutputIndex : size_t {
   kPCLOutputsNum
 };
 
-inline DynamicInternalOpPtr CreatePagedCacheLoadOpWithFormat(const internal::InputsImmutableInfoList &inputs,
-                                                                const internal::OutputsImmutableInfoList &outputs,
-                                                                const internal::PagedCacheLoadParam &param) {
+inline DynamicInternalOpPtr CreatePagedCacheLoadOpWithFormat(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                                                const mindspore::internal::OutputsImmutableInfoList &outputs,
+                                                                const mindspore::internal::PagedCacheLoadParam &param) {
   if (param.kv_cache_cfg_type == 1) {
     auto inputs_clone = inputs;
-    inputs_clone[kPCLInputKeyCacheIndex].SetFormat(internal::kFormatFRACTAL_NZ);
-    inputs_clone[kPCLInputValueCacheIndex].SetFormat(internal::kFormatFRACTAL_NZ);
+    inputs_clone[kPCLInputKeyCacheIndex].SetFormat(mindspore::internal::kFormatFRACTAL_NZ);
+    inputs_clone[kPCLInputValueCacheIndex].SetFormat(mindspore::internal::kFormatFRACTAL_NZ);
     return CALL_DYNAMIC_OP_INTERNAL(CreatePagedCacheLoadOp, PagedCacheLoadParam, inputs_clone, outputs, param,
-                           internal::kInternalPagedCacheLoadOpName);
+                           mindspore::internal::kInternalPagedCacheLoadOpName);
   }
   return CALL_DYNAMIC_OP_INTERNAL(CreatePagedCacheLoadOp, PagedCacheLoadParam, inputs, outputs, param,
-                         internal::kInternalPagedCacheLoadOpName);
+                         mindspore::internal::kInternalPagedCacheLoadOpName);
 };
 }  // namespace ms_custom_ops
 #endif

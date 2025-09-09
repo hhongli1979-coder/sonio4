@@ -27,11 +27,11 @@ class MlaPreprocessLoadRunner : public InternalPyboostRunner {
 public:
   using InternalPyboostRunner::InternalPyboostRunner;
   void SetParamCacheMode(const int32_t &cache_mode) { this->cache_mode_ = cache_mode; }
-  internal::MlaPreprocessParam param_;
+  mindspore::internal::MlaPreprocessParam param_;
 protected:
   DynamicInternalOpPtr
-  CreateKernel(const internal::InputsImmutableInfoList &inputs,
-               const internal::OutputsImmutableInfoList &outputs) override {
+  CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+               const mindspore::internal::OutputsImmutableInfoList &outputs) override {
     return CreateMlaPreprocessOpWithFormat(inputs, outputs, param_);
   }
 

@@ -37,8 +37,16 @@ endif()
 # Set up include paths if MindSpore path is available
 if(MS_PATH AND NOT MS_PATH STREQUAL "")
     set(INTERNAL_KERNEL_ROOT_PATH "${MS_PATH}/lib/plugin/ascend/ms_kernels_internal/internal_kernel")
-    set(INTERNAL_KERNEL_LIB_PATH "${MS_PATH}/lib/plugin/ascend")
-    set(INTERNAL_KERNEL_INC_PATH "${INTERNAL_KERNEL_ROOT_PATH}" "${INTERNAL_KERNEL_ROOT_PATH}/include")
+    set(INTERNAL_KERNEL_LIB_PATH "${INTERNAL_KERNEL_ROOT_PATH}/lib")
+    # Add both MindSpore internal path and project root path for ms_kernels_internal
+    # The MindSpore installation path should take priority
+    set(INTERNAL_KERNEL_INC_PATH 
+        "${INTERNAL_KERNEL_ROOT_PATH}/include"
+        "${INTERNAL_KERNEL_ROOT_PATH}" 
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../ms_kernels_internal/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../ms_kernels_internal"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../"
+    )
     
     # Check if paths exist (non-fatal for dynamic loading)
     foreach(INCLUDE_PATH ${INTERNAL_KERNEL_INC_PATH})
@@ -63,9 +71,18 @@ endif()
 # 3. Environment variables (MINDSPORE_PATH)
 # 4. Common installation locations
 
-# Make variables available to parent scope
-set(INTERNAL_KERNEL_LIB_PATH "" PARENT_SCOPE)  # Empty - runtime detection
-set(MINDSPORE_INTERNAL_KERNELS_LIB "" PARENT_SCOPE)
-set(INTERNAL_KERNEL_INC_PATH "${INTERNAL_KERNEL_INC_PATH}" PARENT_SCOPE)
+# Make variables available to current and parent scope
+set(INTERNAL_KERNEL_LIB_PATH "${INTERNAL_KERNEL_LIB_PATH}")
+set(MINDSPORE_INTERNAL_KERNELS_LIB "")
+set(INTERNAL_KERNEL_INC_PATH "${INTERNAL_KERNEL_INC_PATH}")
+
+# Also set for parent scope if it exists
+# Check if we have a parent scope before setting PARENT_SCOPE variables
+get_property(PARENT_DIRECTORY DIRECTORY PROPERTY PARENT_DIRECTORY)
+if(PARENT_DIRECTORY)
+    set(INTERNAL_KERNEL_LIB_PATH "${INTERNAL_KERNEL_LIB_PATH}" PARENT_SCOPE)
+    set(MINDSPORE_INTERNAL_KERNELS_LIB "" PARENT_SCOPE)
+    set(INTERNAL_KERNEL_INC_PATH "${INTERNAL_KERNEL_INC_PATH}" PARENT_SCOPE)
+endif()
 
 message(STATUS "Dynamic loading configured - library will be found at runtime")

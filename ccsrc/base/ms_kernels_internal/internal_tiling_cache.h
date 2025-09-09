@@ -111,11 +111,11 @@ void GatherHash(const T &arg, const Args &...args) {
 
 struct TilingCacheItem {
   std::atomic<int64_t> ref_count_{0};
-  internal::TilingInfoPtr tiling_info_;
+  mindspore::internal::TilingInfoPtr tiling_info_;
   void *host_addr_;
   size_t size_;
 
-  TilingCacheItem(const internal::TilingInfoPtr &tiling_info, void *host_addr, size_t size)
+  TilingCacheItem(const mindspore::internal::TilingInfoPtr &tiling_info, void *host_addr, size_t size)
       : ref_count_(1), tiling_info_(tiling_info), host_addr_(host_addr), size_(size) {}
 };
 using TilingCacheItemPtr = std::shared_ptr<TilingCacheItem>;
