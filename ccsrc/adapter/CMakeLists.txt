@@ -50,5 +50,12 @@ if(DEFINED INTERNAL_KERNEL_LIB_PATH AND INTERNAL_KERNEL_LIB_PATH)
     message(STATUS "ADAPTER_LIB_DIRS: ${ADAPTER_LIB_DIRS}")
     
 else()
+    # The adapter layer requires compile-time linking to ms_kernels_internal library
+    # This is intentional - the adapter serves as an intermediate layer that:
+    # 1. Compile-time links to libms_kernels_internal.so 
+    # 2. Provides C interface for dynamic loading by main library
+    # 3. Eliminates complex symbol resolution at runtime
+    # If INTERNAL_KERNEL_LIB_PATH is not available, the adapter cannot be built
+    # and the system will fall back to pure dynamic loading mode
     message(FATAL_ERROR "INTERNAL_KERNEL_LIB_PATH not defined - adapter layer will not be built")
 endif()

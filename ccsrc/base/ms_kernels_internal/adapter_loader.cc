@@ -57,12 +57,40 @@ bool AdapterLoader::Initialize() {
 }
 
 bool AdapterLoader::LoadAdapter() {
-    // Find adapter library
-    std::vector<std::string> search_paths = {
-        "./ms_custom_ops_adapter.so",
-        "../build/ms_custom_ops_adapter.so",
-        std::string(std::getenv("HOME") ? std::getenv("HOME") : ".") + "/.local/lib/ms_custom_ops_adapter.so"
-    };
+    std::vector<std::string> search_paths;
+    
+    // Method 1: Use dladdr to get current library path (similar to MindSpore)
+    Dl_info dl_info;
+    if (dladdr(reinterpret_cast<void*>(&AdapterLoader::LoadAdapter), &dl_info) != 0) {
+        std::string cur_so_path = dl_info.dli_fname;
+        auto pos = cur_so_path.find_last_of('/');
+        if (pos != std::string::npos) {
+            std::string so_dir = cur_so_path.substr(0, pos);
+            search_paths.push_back(so_dir + "/libms_custom_ops_adapter.so");
+            MS_LOG(INFO) << "Current library path: " << cur_so_path << ", searching in: " << so_dir;
+        }
+    }
+    
+    // Method 2: Query Python for ms_custom_ops package location
+    std::string python_cmd = "python3 -c \"import ms_custom_ops; import os; print(os.path.dirname(ms_custom_ops.__file__))\" 2>/dev/null";
+    FILE* pipe = popen(python_cmd.c_str(), "r");
+    if (pipe) {
+        char buffer[256];
+        if (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+            std::string package_path(buffer);
+            // Remove trailing newline
+            if (!package_path.empty() && package_path.back() == '\n') {
+                package_path.pop_back();
+            }
+            search_paths.push_back(package_path + "/libms_custom_ops_adapter.so");
+            MS_LOG(INFO) << "Python package path: " << package_path;
+        }
+        pclose(pipe);
+    }
+    
+    // Method 3: Fallback paths
+    search_paths.push_back("./libms_custom_ops_adapter.so");
+    search_paths.push_back("../libms_custom_ops_adapter.so");
     
     std::string adapter_path;
     for (const auto& path : search_paths) {
@@ -74,7 +102,10 @@ bool AdapterLoader::LoadAdapter() {
     }
     
     if (adapter_path.empty()) {
-        MS_LOG(ERROR) << "Cannot find ms_custom_ops_adapter.so";
+        MS_LOG(ERROR) << "Cannot find libms_custom_ops_adapter.so in any of the search paths:";
+        for (const auto& path : search_paths) {
+            MS_LOG(ERROR) << "  " << path;
+        }
         return false;
     }
     

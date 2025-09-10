@@ -220,6 +220,23 @@ class CustomBuildExt(build_ext):
         so_name = os.path.basename(dst_so_path)
         shutil.copy(src_so_path, os.path.join(package_path, so_name))
         logger.info(f"Copied {so_name} to {dst_so_path}")
+        
+        # Copy the adapter library if it exists
+        adapter_so_name = "libms_custom_ops_adapter.so"
+        adapter_src_path = os.path.join(BUILD_OPS_DIR, "adapter", adapter_so_name)
+        if os.path.exists(adapter_src_path):
+            # Copy to package build directory
+            adapter_dst_path = os.path.join(package_path, adapter_so_name)
+            shutil.copy(adapter_src_path, adapter_dst_path)
+            logger.info(f"Copied adapter library {adapter_so_name} to {adapter_dst_path}")
+            
+            # Also copy to Python package source directory for proper packaging
+            python_adapter_dst_path = os.path.join(python_package_path, adapter_so_name)
+            shutil.copy(adapter_src_path, python_adapter_dst_path)
+            logger.info(f"Copied adapter library {adapter_so_name} to Python package: {python_adapter_dst_path}")
+        else:
+            logger.info(f"Adapter library not built (INTERNAL_KERNEL_LIB_PATH may not be available). "
+                       f"This is normal for pure dynamic loading mode. Expected path: {adapter_src_path}")
 
         # Copy generated Python files to Python package directory
         auto_generate_dir = os.path.join(build_extension_dir, ext_name + "_auto_generate")
@@ -253,6 +270,8 @@ package_data = {
         ".commit_id"
     ],
     "ms_custom_ops": [
+        "*.so",
+        "libms_custom_ops_adapter.so",
         "gen_ops_def.py",
         "gen_ops_prim.py"
     ]

@@ -171,6 +171,30 @@ int LaunchOp(void* handle,
 int GetWorkspaceSizes(void* handle, size_t* sizes, int max_count);
 
 /**
+ * @brief Get tiling size
+ * @param handle Operation handle
+ * @return Tiling size
+ */
+size_t GetTilingSize(void* handle);
+
+/**
+ * @brief Perform tiling operation
+ * @param handle Operation handle
+ * @param host_addr Host memory address for tiling
+ * @param host_run_info_ptr Pointer to host run info pointer
+ * @return 0 on success, -1 on failure
+ */
+int Tiling(void* handle, void* host_addr, void** host_run_info_ptr);
+
+/**
+ * @brief Set tiling info
+ * @param handle Operation handle
+ * @param tiling_info Tiling info pointer
+ * @return 0 on success, -1 on failure
+ */
+int SetTilingInfo(void* handle, void* tiling_info);
+
+/**
  * @brief Release operation
  * @param handle Operation handle
  */

@@ -264,6 +264,71 @@ int GetWorkspaceSizes(void* handle, size_t* sizes, int max_count) {
     }
 }
 
+size_t GetTilingSize(void* handle) {
+    if (!handle) {
+        return 0;
+    }
+    
+    try {
+        auto op = ms_custom_ops::OpHandleManager::GetInstance().GetOp(handle);
+        if (!op) {
+            return 0;
+        }
+        
+        return op->GetTilingSize();
+    } catch (const std::exception& e) {
+        std::cerr << "[Adapter] Failed to get tiling size: " << e.what() << std::endl;
+        return 0;
+    }
+}
+
+int Tiling(void* handle, void* host_addr, void** host_run_info_ptr) {
+    if (!handle || !host_addr || !host_run_info_ptr) {
+        return -1;
+    }
+    
+    try {
+        auto op = ms_custom_ops::OpHandleManager::GetInstance().GetOp(handle);
+        if (!op) {
+            return -1;
+        }
+        
+        mindspore::internal::HostRunInfoPtr* typed_ptr = 
+            reinterpret_cast<mindspore::internal::HostRunInfoPtr*>(host_run_info_ptr);
+        
+        auto status = op->Tiling(host_addr, typed_ptr);
+        return (status == mindspore::internal::kInternalOk) ? 0 : -1;
+    } catch (const std::exception& e) {
+        std::cerr << "[Adapter] Failed to perform tiling: " << e.what() << std::endl;
+        return -1;
+    }
+}
+
+int SetTilingInfo(void* handle, void* tiling_info) {
+    if (!handle || !tiling_info) {
+        return -1;
+    }
+    
+    try {
+        auto op = ms_custom_ops::OpHandleManager::GetInstance().GetOp(handle);
+        if (!op) {
+            return -1;
+        }
+        
+        // Convert void* back to shared_ptr<TilingInfo>
+        auto typed_tiling_info = 
+            std::shared_ptr<mindspore::internal::TilingInfo>(
+                static_cast<mindspore::internal::TilingInfo*>(tiling_info),
+                [](mindspore::internal::TilingInfo*){});  // Empty deleter since we don't own this
+        
+        op->SetTilingInfo(typed_tiling_info);
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "[Adapter] Failed to set tiling info: " << e.what() << std::endl;
+        return -1;
+    }
+}
+
 void ReleaseOp(void* handle) {
     if (handle) {
         ms_custom_ops::OpHandleManager::GetInstance().UnregisterOp(handle);
