@@ -30,15 +30,15 @@ EVOLVE_BASE_CONFIG = {
 }
 
 # 批量并行配置
-BATCH_PARALLEL_NUM = 1  # batch级别的并行数（同时运行的evolve任务数）
+BATCH_PARALLEL_NUM = 2  # batch级别的并行数（同时运行的evolve任务数）
 
 # 任务目录和输出目录配置
 TASK_DIR = "tasks"  # 任务文件目录
-OUTPUT_DIR = "./batch_results"  # 输出目录
+OUTPUT_DIR = "batch_results"  # 输出目录
 
 # 设备池配置（循环分配给不同任务，避免并行冲突）
 # 每个任务会分配一个设备，数量需要大于等于并行数
-DEVICE_POOL = [4, 5, 6, 7]  # 可用设备列表
+DEVICE_POOL = [4, 5]  # 可用设备列表
 
 # 默认任务配置
 DEFAULT_TASK_CONFIG = {
@@ -50,8 +50,10 @@ DEFAULT_TASK_CONFIG = {
 # 格式：{任务名: EvolveConfig参数字典}
 TASK_CUSTOM_CONFIGS = {
     # 示例：为特定任务配置不同参数
-    # "relu_task": {"max_rounds": 3, "parallel_num": 1},
-    # "add_task": {"max_rounds": 2, "parallel_num": 2},
+    "relu_task": {"max_rounds": 3, "parallel_num": 1},
+    "add_task": {"max_rounds": 2, "parallel_num": 2},
+    "concat_task": {"max_rounds": 2, "parallel_num": 2},
+    "matmul_task": {"max_rounds": 2, "parallel_num": 2},
 }
 
 
@@ -112,16 +114,61 @@ class BatchTaskPool:
         if use_compact_output:
             print(f"🚀 启动并行执行，最大并发数: {self.max_concurrency}")
         
-        # 创建所有任务
-        tasks = []
-        for i, task_file in enumerate(task_files, 1):
-            task = self.run_task_async(
-                task_file, output_dir, i, len(task_files), use_compact_output
-            )
-            tasks.append(task)
+        # 使用工作者队列模式避免设备数不足时的死锁
+        task_queue = asyncio.Queue()
+        results = [None] * len(task_files)
         
-        # 并行执行所有任务
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        # 将所有任务放入队列
+        for i, task_file in enumerate(task_files):
+            await task_queue.put((i, task_file))
+        
+        # 工作者函数
+        async def worker():
+            while True:
+                try:
+                    # 从队列获取任务，超时退出避免无限等待
+                    task_index, task_file = await asyncio.wait_for(
+                        task_queue.get(), timeout=1.0
+                    )
+                    
+                    # 执行任务
+                    result = await self.run_task_async(
+                        task_file, output_dir, task_index + 1, len(task_files), use_compact_output
+                    )
+                    
+                    # 保存结果
+                    results[task_index] = result
+                    task_queue.task_done()
+                    
+                except asyncio.TimeoutError:
+                    # 队列为空，工作者退出
+                    break
+                except Exception as e:
+                    # 处理异常，确保任务标记完成
+                    if 'task_index' in locals():
+                        results[task_index] = {
+                            'op_name': task_file.stem,
+                            'task_file': str(task_file),
+                            'success': False,
+                            'execution_time': 0,
+                            'error': f"Worker exception: {str(e)}",
+                            'start_time': datetime.now().isoformat(),
+                            'end_time': datetime.now().isoformat()
+                        }
+                        task_queue.task_done()
+        
+        # 创建工作者
+        workers = []
+        for _ in range(self.max_concurrency):
+            workers.append(asyncio.create_task(worker()))
+        
+        # 等待所有任务完成
+        await task_queue.join()
+        
+        # 清理工作者
+        for worker_task in workers:
+            worker_task.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
         
         # 处理结果，将异常转换为错误结果
         batch_results = []
