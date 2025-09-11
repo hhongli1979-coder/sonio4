@@ -177,6 +177,29 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
     
     start_time = datetime.now()
     
+    # 创建实时输出文件
+    output_file = None
+    try:
+        # 确保输出目录存在
+        output_dir.mkdir(parents=True, exist_ok=True)
+        output_file = output_dir / f"output_{op_name}_{start_time.strftime('%Y%m%d_%H%M%S')}.txt"
+        
+        # 写入任务开始信息
+        with open(output_file, 'w', encoding='utf-8') as f:
+            f.write(f"任务名称: {op_name}\n")
+            f.write(f"任务文件: {task_file}\n")
+            f.write(f"开始时间: {start_time.isoformat()}\n")
+            f.write(f"状态: 执行中...\n")
+            f.write("\n" + "="*50 + " 实时输出 " + "="*50 + "\n")
+            f.flush()  # 强制写入磁盘
+            
+        if not use_compact_output:
+            print(f"📁 实时日志: {output_file}")
+            
+    except Exception as e:
+        print(f"⚠️  无法创建实时输出文件: {e}")
+        output_file = None
+    
     try:
         # 设置环境变量
         env = os.environ.copy()
@@ -235,7 +258,7 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
                 'stderr': subprocess_result.stderr
             }
         else:
-            # 详细模式：实时显示所有输出
+            # 详细模式：实时显示所有输出并实时写入文件
             print(f"🔄 开始进化过程，实时输出:")
             print("-" * 60)
             
@@ -249,6 +272,16 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
                     if line:
                         print(f"  {line}")
                         stdout_lines.append(line)
+                        
+                        # 实时写入文件
+                        if output_file:
+                            try:
+                                with open(output_file, 'a', encoding='utf-8') as f:
+                                    f.write(f"{line}\n")
+                                    f.flush()  # 强制写入磁盘
+                            except Exception as file_e:
+                                # 静默处理文件写入错误，避免中断主流程
+                                pass
                 
                 process.wait()
                 # 直接使用字典存储结果
@@ -265,43 +298,69 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
                     'stdout': subprocess_result.stdout,
                     'stderr': subprocess_result.stderr
                 }
+                
+                # 如果是fallback模式，也要写入文件
+                if output_file and result['stdout']:
+                    try:
+                        with open(output_file, 'a', encoding='utf-8') as f:
+                            f.write(result['stdout'])
+                            f.flush()
+                    except Exception:
+                        pass
             
             print("-" * 60)
         
-        # 在精简模式下，解析并显示关键信息
+        # 在精简模式下，解析并显示关键信息，同时实时写入文件
         if use_compact_output and result['stdout']:
             lines = result['stdout'].split('\n')
             for line in lines:
-                # 只显示轮次结果和最终结果
-                if any(keyword in line for keyword in ['轮次', '最终', '🚀 加速比统计汇总', '进化完成']):
-                    print(f"  {line}")
-                elif '=' in line and len(line) > 50 and line.count('=') > 10:
-                    # 显示分隔线
-                    print(f"  {line}")
+                line_clean = line.strip()
+                # 只显示关键的轮次结果和最终结果，过滤掉纯分隔线和带标识码的行
+                if any(keyword in line_clean for keyword in ['轮次', '最终全局最佳加速比', '🚀 加速比统计汇总', '进化完成！最终结果汇总']):
+                    print(f"  {line_clean}")
+                elif '进化完成' in line_clean and '最终结果汇总' in line_clean:
+                    print(f"  {line_clean}")
+                elif line_clean.startswith('算子名称:') or line_clean.startswith('总轮数:') or line_clean.startswith('成功任务数:'):
+                    print(f"  {line_clean}")
+                # 跳过纯分隔线、带标识码的行、以及其他格式化输出
+                # elif line_clean and not (line_clean.startswith('=') or len(line_clean.split()) == 1 and '=' in line_clean):
+                #     pass  # 其他行暂时不显示
+            
+            # 精简模式下也要写入完整输出到文件
+            if output_file:
+                try:
+                    with open(output_file, 'a', encoding='utf-8') as f:
+                        f.write(result['stdout'] or "")
+                        if result['stderr']:
+                            f.write("\n" + "="*50 + " STDERR " + "="*50 + "\n")
+                            f.write(result['stderr'])
+                        f.flush()
+                except Exception:
+                    pass
         
         end_time = datetime.now()
         execution_time = (end_time - start_time).total_seconds()
         
-        # 保存详细输出
-        output_file = None
-        try:
-            # 确保输出目录存在
-            output_dir.mkdir(parents=True, exist_ok=True)
-            output_file = output_dir / f"output_{op_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
-            with open(output_file, 'w', encoding='utf-8') as f:
-                f.write(f"任务名称: {op_name}\n")
-                f.write(f"任务文件: {task_file}\n")
-                f.write(f"执行时间: {execution_time:.2f}秒\n")
-                f.write(f"返回码: {result['returncode']}\n")
-                f.write(f"开始时间: {start_time.isoformat()}\n")
-                f.write(f"结束时间: {end_time.isoformat()}\n")
-                f.write("\n" + "="*50 + " STDOUT " + "="*50 + "\n")
-                f.write(result['stdout'] or "")
-                f.write("\n" + "="*50 + " STDERR " + "="*50 + "\n")
-                f.write(result['stderr'] or "")
-        except Exception as e:
-            print(f"⚠️  无法保存输出文件: {e}")
-            output_file = None
+        # 更新文件状态信息
+        if output_file:
+            try:
+                # 读取现有内容
+                with open(output_file, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                # 更新状态信息
+                updated_content = content.replace(
+                    f"状态: 执行中...",
+                    f"状态: 已完成\n执行时间: {execution_time:.2f}秒\n返回码: {result['returncode']}\n结束时间: {end_time.isoformat()}"
+                )
+                
+                # 写回文件
+                with open(output_file, 'w', encoding='utf-8') as f:
+                    f.write(updated_content)
+                    f.flush()
+                    
+            except Exception as e:
+                print(f"⚠️  无法更新输出文件状态: {e}")
         
         # 解析输出中的关键信息
         output_lines = result['stdout'].split('\n') if result['stdout'] else []
@@ -387,22 +446,37 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
         print("🔧 详细错误堆栈:")
         traceback.print_exc()
         
-        # 尝试保存错误信息到文件
-        error_file_path = None
-        try:
-            # 确保输出目录存在
-            output_dir.mkdir(parents=True, exist_ok=True)
-            error_file = output_dir / f"error_{op_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
-            with open(error_file, 'w', encoding='utf-8') as f:
-                f.write(f"任务名称: {op_name}\n")
-                f.write(f"任务文件: {task_file}\n")
-                f.write(f"错误信息: {error_msg}\n\n")
-                f.write("详细错误堆栈:\n")
-                f.write(traceback.format_exc())
-            error_file_path = str(error_file)
-            print(f"📁 错误日志已保存到: {error_file}")
-        except Exception as file_error:
-            print(f"⚠️  无法保存错误日志: {file_error}")
+        # 更新实时输出文件的错误信息
+        if output_file:
+            try:
+                with open(output_file, 'a', encoding='utf-8') as f:
+                    f.write(f"\n\n" + "="*50 + " 执行异常 " + "="*50 + "\n")
+                    f.write(f"错误信息: {error_msg}\n\n")
+                    f.write("详细错误堆栈:\n")
+                    f.write(traceback.format_exc())
+                    f.flush()
+                
+                # 更新状态为异常
+                with open(output_file, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                
+                updated_content = content.replace(
+                    f"状态: 执行中...",
+                    f"状态: 执行异常\n执行时间: {execution_time:.2f}秒\n错误: {error_msg}\n结束时间: {end_time.isoformat()}"
+                )
+                
+                with open(output_file, 'w', encoding='utf-8') as f:
+                    f.write(updated_content)
+                    f.flush()
+                    
+                print(f"📁 错误信息已保存到: {output_file}")
+                error_file_path = str(output_file)
+                
+            except Exception as file_error:
+                print(f"⚠️  无法更新输出文件: {file_error}")
+                error_file_path = None
+        else:
+            error_file_path = None
         
         return {
             'op_name': op_name,
