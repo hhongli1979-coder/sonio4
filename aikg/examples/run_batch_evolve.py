@@ -1,13 +1,19 @@
-#!/usr/bin/env python3
-"""
-批量进化执行器 - 专用于批量执行任务的文件
-
-支持命令行参数，可以运行单个任务或批量任务
-"""
+# Copyright 2025 Huawei Technologies Co., Ltd
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import asyncio
 import sys
-import os
 from pathlib import Path
 import json
 from datetime import datetime
@@ -23,6 +29,7 @@ from dataclasses import dataclass
 # 配置参数类
 # ============================================================================
 
+
 @dataclass
 class EvolveConfig:
     """进化配置参数类"""
@@ -31,29 +38,30 @@ class EvolveConfig:
     framework: str = "torch"
     backend: str = "ascend"
     arch: str = "ascend910b4"
-    
+
     # 进化参数
     max_rounds: int = 2
     parallel_num: int = 2
-    
+
     # 设备配置
     device_list: List[int] = None
-    
+
     # 配置文件路径
     config_path: str = "./python/ai_kernel_generator/config/vllm_triton_evolve_config.yaml"
-    
+
     # 任务配置
     op_name: Optional[str] = None
     task_desc: Optional[str] = None
-    
+
     def __post_init__(self):
         if self.device_list is None:
             self.device_list = [5]
 
+
 # 默认配置实例 - 在此处修改基础配置
 DEFAULT_CONFIG = EvolveConfig(
     dsl="triton",
-    framework="torch", 
+    framework="torch",
     backend="ascend",
     arch="ascend910b4",
     max_rounds=2,
@@ -87,7 +95,7 @@ def get_init_inputs():
 
 async def run_custom_evolve(op_name: str = None, task_desc: str = None, evolve_config: EvolveConfig = None):
     """运行自定义任务的进化过程
-    
+
     Args:
         op_name: 算子名称，如果为None则使用evolve_config中的配置
         task_desc: 任务描述，如果为None则使用evolve_config中的配置
@@ -96,14 +104,13 @@ async def run_custom_evolve(op_name: str = None, task_desc: str = None, evolve_c
     # 使用传入的配置或默认配置
     if evolve_config is None:
         evolve_config = DEFAULT_CONFIG
-    
-    
+
     # 如果op_name或task_desc为None，尝试从配置中获取
     if op_name is None:
         op_name = evolve_config.op_name or DEFAULT_OP_NAME
     if task_desc is None:
         task_desc = evolve_config.task_desc or DEFAULT_TASK_DESC.strip()
-    
+
     print("="*80)
     print("AI KERNEL GENERATOR - 进化式算子生成示例")
     print("="*80)
@@ -295,10 +302,10 @@ def main():
         op_name = DEFAULT_OP_NAME
         task_desc = DEFAULT_TASK_DESC.strip()
         config = DEFAULT_CONFIG
-        
+
         print(f"使用默认硬编码任务: {op_name}")
         print("任务描述: 使用内置默认任务")
-        
+
     elif len(sys.argv) == 10:
         # batch_runner调用模式: op_name task_file device max_rounds parallel_num dsl framework backend arch
         op_name = sys.argv[1]
@@ -310,7 +317,7 @@ def main():
         framework = sys.argv[7]
         backend = sys.argv[8]
         arch = sys.argv[9]
-        
+
         # 创建配置对象 - 动态处理配置路径
         # 如果当前工作目录是项目根目录，直接使用相对路径
         # 如果当前工作目录是examples，使用../相对路径
@@ -319,7 +326,7 @@ def main():
             config_path = "../python/ai_kernel_generator/config/vllm_triton_evolve_config.yaml"
         else:
             config_path = "python/ai_kernel_generator/config/vllm_triton_evolve_config.yaml"
-            
+
         config = EvolveConfig(
             dsl=dsl,
             framework=framework,
@@ -330,35 +337,35 @@ def main():
             device_list=[device],
             config_path=config_path
         )
-        
+
         # 读取任务描述文件
         try:
             with open(task_file, 'r', encoding='utf-8') as f:
                 task_desc = f.read().strip()
-            
+
             print(f"批量模式任务: {op_name}")
             print(f"任务文件: {task_file}")
             print(f"设备: {config.device_list}")
             print(f"配置: {config.max_rounds}轮/{config.parallel_num}并行")
             print(f"基础参数: {config.dsl}/{config.framework}/{config.backend}/{config.arch}")
-            
+
         except FileNotFoundError:
             print(f"任务文件不存在: {task_file}")
             sys.exit(1)
         except Exception as e:
             print(f"读取任务文件失败: {e}")
             sys.exit(1)
-    
+
     else:
         print("用法:")
         print("  python run_batch_evolve.py                                                                        # 使用硬编码默认配置")
         print("  python run_batch_evolve.py <op_name> <task_file> <device> <rounds> <parallel> <dsl> <framework> <backend> <arch>  # batch模式")
         sys.exit(1)
-    
+
     # 运行任务
     try:
         result = asyncio.run(run_custom_evolve(op_name=op_name, task_desc=task_desc, evolve_config=config))
-        
+
         if result:
             print("\n🎉 进化式算子生成成功完成!")
             successful_tasks = result.get('successful_tasks', 0)
@@ -368,25 +375,10 @@ def main():
                 print("⚠️  未能生成成功的算子实现，请检查配置和任务描述")
         else:
             print("\n❌ 进化过程失败，请检查日志获取详细信息")
-            
+
     except Exception as e:
         print(f"Error occurred during evolution: {str(e)}")
         sys.exit(1)
-
-
-def run_evolve_with_config(op_name: str, task_desc: str, config: EvolveConfig = None):
-    """
-    提供给外部调用的接口函数，支持配置参数传递
-    
-    Args:
-        op_name: 算子名称
-        task_desc: 任务描述
-        config: 进化配置类实例
-    
-    Returns:
-        进化结果字典
-    """
-    return asyncio.run(run_custom_evolve(op_name=op_name, task_desc=task_desc, evolve_config=config))
 
 
 if __name__ == "__main__":
