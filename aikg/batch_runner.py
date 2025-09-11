@@ -174,25 +174,26 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
     try:
         # 设置环境变量
         env = os.environ.copy()
-        current_dir = os.getcwd()
-        python_path = str(Path(current_dir) / "python")
+        current_dir = Path.cwd()
+        python_path = current_dir / "python"
         
         if 'PYTHONPATH' in env:
             env['PYTHONPATH'] = f"{python_path}{os.pathsep}{env['PYTHONPATH']}"
         else:
-            env['PYTHONPATH'] = python_path
+            env['PYTHONPATH'] = str(python_path)
         
-        # 切换到examples目录并运行
-        original_cwd = os.getcwd()
-        examples_dir = Path("examples")
+        # 检查必要的目录和文件
+        examples_dir = current_dir / "examples"
+        run_batch_evolve_script = examples_dir / "run_batch_evolve.py"
         
         if not examples_dir.exists():
-            raise FileNotFoundError(f"examples目录不存在，当前路径: {original_cwd}")
+            raise FileNotFoundError(f"examples目录不存在: {examples_dir}")
         
-        os.chdir(examples_dir)
+        if not run_batch_evolve_script.exists():
+            raise FileNotFoundError(f"run_batch_evolve.py不存在: {run_batch_evolve_script}")
         
-        # 构建相对于examples目录的任务文件路径
-        relative_task_file = Path("..") / task_file
+        # 使用绝对路径
+        absolute_task_file = current_dir / task_file
         
         # 获取任务配置
         max_rounds = DEFAULT_TASK_CONFIG["max_rounds"]
@@ -206,9 +207,9 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
         
         # 构建命令
         cmd = [
-            sys.executable, "run_batch_evolve.py",
+            sys.executable, str(run_batch_evolve_script),
             op_name,
-            str(relative_task_file),
+            str(absolute_task_file),
             str(device),
             str(max_rounds),
             str(parallel_num)
@@ -267,8 +268,6 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
                 elif '=' in line and len(line) > 50 and line.count('=') > 10:
                     # 显示分隔线
                     print(f"  {line}")
-        
-        os.chdir(original_cwd)
         
         end_time = datetime.now()
         execution_time = (end_time - start_time).total_seconds()
@@ -367,11 +366,6 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
             }
             
     except Exception as e:
-        # 确保切换回原始目录
-        try:
-            os.chdir(original_cwd)
-        except:
-            pass
             
         end_time = datetime.now()
         execution_time = (end_time - start_time).total_seconds()
@@ -474,7 +468,6 @@ def main():
     print(f"任务目录: {task_dir}")
     print(f"输出目录: {output_dir}")
     print(f"并行数: {parallel_num}")
-    print(f"执行模式: {'函数调用' if not USE_TASK_FILES else 'subprocess'}")
     print(f"设备池: {DEVICE_POOL}")
     print("="*80)
     

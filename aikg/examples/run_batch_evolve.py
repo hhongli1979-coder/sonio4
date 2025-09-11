@@ -59,7 +59,7 @@ DEFAULT_CONFIG = EvolveConfig(
     max_rounds=2,
     parallel_num=2,
     device_list=[5],
-    config_path="../python/ai_kernel_generator/config/vllm_triton_evolve_config.yaml"
+    config_path="python/ai_kernel_generator/config/vllm_triton_evolve_config.yaml"
 )
 
 # 默认任务配置
@@ -307,12 +307,20 @@ def main():
         max_rounds = int(sys.argv[4])
         parallel_num = int(sys.argv[5])
         
-        # 创建配置对象
+        # 创建配置对象 - 动态处理配置路径
+        # 如果当前工作目录是项目根目录，直接使用相对路径
+        # 如果当前工作目录是examples，使用../相对路径
+        current_dir = Path.cwd()
+        if current_dir.name == "examples":
+            config_path = "../python/ai_kernel_generator/config/vllm_triton_evolve_config.yaml"
+        else:
+            config_path = "python/ai_kernel_generator/config/vllm_triton_evolve_config.yaml"
+            
         config = EvolveConfig(
             max_rounds=max_rounds,
             parallel_num=parallel_num,
             device_list=[device],
-            config_path=DEFAULT_CONFIG.config_path
+            config_path=config_path
         )
         
         # 读取任务描述文件
