@@ -299,13 +299,17 @@ def main():
         print(f"使用默认硬编码任务: {op_name}")
         print("任务描述: 使用内置默认任务")
         
-    elif len(sys.argv) == 6:
-        # batch_runner调用模式: op_name task_file device max_rounds parallel_num
+    elif len(sys.argv) == 10:
+        # batch_runner调用模式: op_name task_file device max_rounds parallel_num dsl framework backend arch
         op_name = sys.argv[1]
         task_file = sys.argv[2]
         device = int(sys.argv[3])
         max_rounds = int(sys.argv[4])
         parallel_num = int(sys.argv[5])
+        dsl = sys.argv[6]
+        framework = sys.argv[7]
+        backend = sys.argv[8]
+        arch = sys.argv[9]
         
         # 创建配置对象 - 动态处理配置路径
         # 如果当前工作目录是项目根目录，直接使用相对路径
@@ -317,6 +321,10 @@ def main():
             config_path = "python/ai_kernel_generator/config/vllm_triton_evolve_config.yaml"
             
         config = EvolveConfig(
+            dsl=dsl,
+            framework=framework,
+            backend=backend,
+            arch=arch,
             max_rounds=max_rounds,
             parallel_num=parallel_num,
             device_list=[device],
@@ -332,6 +340,7 @@ def main():
             print(f"任务文件: {task_file}")
             print(f"设备: {config.device_list}")
             print(f"配置: {config.max_rounds}轮/{config.parallel_num}并行")
+            print(f"基础参数: {config.dsl}/{config.framework}/{config.backend}/{config.arch}")
             
         except FileNotFoundError:
             print(f"任务文件不存在: {task_file}")
@@ -342,8 +351,8 @@ def main():
     
     else:
         print("用法:")
-        print("  python run_batch_evolve.py                                              # 使用硬编码默认配置")
-        print("  python run_batch_evolve.py <op_name> <task_file> <device> <rounds> <parallel>  # batch模式")
+        print("  python run_batch_evolve.py                                                                        # 使用硬编码默认配置")
+        print("  python run_batch_evolve.py <op_name> <task_file> <device> <rounds> <parallel> <dsl> <framework> <backend> <arch>  # batch模式")
         sys.exit(1)
     
     # 运行任务

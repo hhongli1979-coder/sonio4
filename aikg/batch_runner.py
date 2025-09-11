@@ -21,10 +21,16 @@ import threading
 # 批量执行配置参数 - 在此处修改批量执行的配置
 # ============================================================================
 
+# 基础进化参数配置 - 对所有任务生效
+EVOLVE_BASE_CONFIG = {
+    "dsl": "triton",           # 实现类型: triton, swft, etc.
+    "framework": "torch",      # 框架: torch, numpy, mindspore, etc.
+    "backend": "ascend",       # 后端: ascend, cuda, etc.
+    "arch": "ascend910b4"      # 架构: a100, ascend910b4, etc.
+}
 
 # 批量并行配置
 BATCH_PARALLEL_NUM = 1  # batch级别的并行数（同时运行的evolve任务数）
-
 
 # 任务目录和输出目录配置
 TASK_DIR = "tasks"  # 任务文件目录
@@ -205,14 +211,18 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
             max_rounds = custom_config.get('max_rounds', max_rounds)
             parallel_num = custom_config.get('parallel_num', parallel_num)
         
-        # 构建命令
+        # 构建命令 - 传递完整的配置参数
         cmd = [
             sys.executable, str(run_batch_evolve_script),
-            op_name,
-            str(absolute_task_file),
-            str(device),
-            str(max_rounds),
-            str(parallel_num)
+            op_name,                                    # 1. 算子名称
+            str(absolute_task_file),                   # 2. 任务文件路径
+            str(device),                               # 3. 设备ID
+            str(max_rounds),                           # 4. 最大轮数
+            str(parallel_num),                         # 5. 并行数
+            EVOLVE_BASE_CONFIG["dsl"],                 # 6. DSL类型
+            EVOLVE_BASE_CONFIG["framework"],           # 7. 框架
+            EVOLVE_BASE_CONFIG["backend"],             # 8. 后端
+            EVOLVE_BASE_CONFIG["arch"]                 # 9. 架构
         ]
         
         # 根据输出模式选择执行方式
