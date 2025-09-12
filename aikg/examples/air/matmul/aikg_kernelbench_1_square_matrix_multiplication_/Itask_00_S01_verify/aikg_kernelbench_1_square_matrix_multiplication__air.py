@@ -206,11 +206,12 @@ def get_swizzled_idx(linear_idx : i32, swizzl_count : i32, m_total : i32, n_tota
     // 全局列索引;
     const start_col : i32 = g * swizzl_count;
     const result_col : i32 = start_col + col_offset;
+    mut result_row : i32 = 0;
     // 行方向根据奇偶组决定;
     if g % 2 == 0 {
-        const result_row : i32 = row_in_group;
+        result_row = row_in_group;
     } else {
-        const result_row : i32 = m_total - 1 - row_in_group;
+        result_row = m_total - 1 - row_in_group;
     }
     const ret: SwizzledIdx;
     ret.m_idx = result_row;
@@ -294,13 +295,26 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
             const a1 = DeQue(A1);
             const b1 = DeQue(B1);
             const k_batches = ceil_div(k_actual, baseK);
+            // A2、B2队列预取第一个k_batch的数据;
+            if k_batches > 0 {
+                const first_m_round : i32 = round_up_16(m_actual);
+                const first_n_round : i32 = round_up_16(n_actual);
+                const first_k_round : i32 = round_up_16(k_actual);
+                const first_k0_round : i32 = calc_actual_size(first_k_round, 0, baseK);
+                CopyA12A2(a1, block_i, block_j, block_k, 0, k_batches, blockM, baseK, first_m_round, first_k0_round);
+                CopyB12B2(b1, block_i, block_j, block_k, 0, k_batches, blockN, baseK, first_n_round, first_k0_round, first_k_round);
+            }
             for k_batch in k_batches {
                 const m_round : i32 = round_up_16(m_actual);
                 const n_round : i32 = round_up_16(n_actual);
                 const k_round : i32 = round_up_16(k_actual);
                 const k0_round : i32 = calc_actual_size(k_round, k_batch, baseK);
-                CopyA12A2(a1, block_i, block_j, block_k, k_batch, k_batches, blockM, baseK, m_round, k0_round);
-                CopyB12B2(b1, block_i, block_j, block_k, k_batch, k_batches, blockN, baseK, n_round, k0_round, k_round);
+                // A2、B2预取下一个k_batch的数据;
+                if k_batch + 1 < k_batches {
+                    const next_k0_round : i32 = calc_actual_size(k_round, k_batch + 1, baseK);
+                    CopyA12A2(a1, block_i, block_j, block_k, k_batch + 1, k_batches, blockM, baseK, m_round, next_k0_round);
+                    CopyB12B2(b1, block_i, block_j, block_k, k_batch + 1, k_batches, blockN, baseK, n_round, next_k0_round, k_round);
+                }
                 ComputeMmad(co1, block_i, block_j, block_k, num_blocks_k, k_batch, k_batches, blockM, blockK, baseK, m_actual, n_actual, k_actual);
             }
         }
