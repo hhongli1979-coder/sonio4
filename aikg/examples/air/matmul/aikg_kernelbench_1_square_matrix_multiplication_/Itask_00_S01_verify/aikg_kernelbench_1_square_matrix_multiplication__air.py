@@ -156,8 +156,8 @@ def ComputeMmad(co1 : LocalTensor<f32>, block_i : i32, block_j : i32, block_k : 
     const k0_actual : i32 = calc_actual_size(k_actual, k_batch, baseK);
     const mmad_params = create_mmad_params(m_actual, n_actual, k0_actual, false);
     mmad_params.isBias = block_k != 0 || k_batch != 0;
-    Mmad(co1, a2, b2, mmad_params);
     PipeBarrier(PIPE_M);
+    Mmad(co1, a2, b2, mmad_params);
     if block_k == num_blocks_k - 1 && k_batch == k_batches - 1 {
         EnQue(CO1, co1);
     }
@@ -182,29 +182,35 @@ struct SwizzledIdx {
 }
 
 def get_swizzled_idx(linear_idx : i32, swizzl_count : i32, m_total : i32, n_total : i32) -> SwizzledIdx {
-    mut remaining_idx : i32 = linear_idx;
-    const num_col_groups = ceil_div(n_total, swizzl_count);
-    mut result_row : i32 = 0;
-    mut result_col : i32 = 0;
-    mut found : i32 = 0;
-    for col_group in num_col_groups {
-        const start_col = col_group * swizzl_count;
-        const end_col = min((col_group + 1) * swizzl_count, n_total);
-        const cols_in_group = end_col - start_col;
-        const elements_in_group = m_total * cols_in_group;
-        const cond_i32 : i32 = remaining_idx < elements_in_group;
-        const is_target_group = (1 - found) * cond_i32;
-        const row_in_group = remaining_idx / cols_in_group;
-        const up_to_down_row = row_in_group;
-        const down_to_up_row = m_total - 1 - row_in_group;
-        const even_group : i32 = col_group % 2 == 0;
-        const group_result_row = even_group * up_to_down_row + (1 - even_group) * down_to_up_row;
-        result_row = result_row + is_target_group * group_result_row;
-        const col_offset = remaining_idx % cols_in_group;
-        const group_result_col = start_col + col_offset;
-        result_col = result_col + is_target_group * group_result_col;
-        found = found + is_target_group;
-        remaining_idx = remaining_idx - (1 - is_target_group) * elements_in_group;
+    const num_full_groups : i32 = n_total / swizzl_count;
+    const last_cols : i32 = n_total - num_full_groups * swizzl_count;
+    const full_span : i32 = m_total * swizzl_count;
+    mut idx_in_group : i32 = 0;
+    mut cols_in_group : i32 = 0;
+    mut g : i32 = 0;
+    // 判断是在“满组区”还是“尾组”;
+    if linear_idx < num_full_groups * full_span {
+        // 满组;
+        g = linear_idx / full_span;
+        idx_in_group = linear_idx % full_span;
+        cols_in_group = swizzl_count;
+    } else {
+        // 尾组;
+        g = num_full_groups;
+        idx_in_group = linear_idx - num_full_groups * full_span;
+        cols_in_group = last_cols;
+    }
+    // 组内行列索引;
+    const row_in_group : i32 = idx_in_group / cols_in_group;
+    const col_offset : i32 = idx_in_group % cols_in_group;
+    // 全局列索引;
+    const start_col : i32 = g * swizzl_count;
+    const result_col : i32 = start_col + col_offset;
+    // 行方向根据奇偶组决定;
+    if g % 2 == 0 {
+        const result_row : i32 = row_in_group;
+    } else {
+        const result_row : i32 = m_total - 1 - row_in_group;
     }
     const ret: SwizzledIdx;
     ret.m_idx = result_row;
