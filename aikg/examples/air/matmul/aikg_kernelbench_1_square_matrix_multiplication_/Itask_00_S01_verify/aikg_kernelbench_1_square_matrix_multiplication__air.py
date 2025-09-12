@@ -245,6 +245,8 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
         total_blocks_one_core = blocks_per_core + 1;
     }
     const swizzl_count : i32 = 1;
+    // 标记是否已为“下一个 block_k”预取了首个 batch 的 A2/B2（0/1）;
+    mut first_batch_preloaded : i32 = 0;
     // A1队列预取第一个block的第一个数据块;
     if total_blocks_one_core > 0 && num_blocks_k > 0 {
         const first_global_block_idx : i32 = 0 * 20 + current_core;
@@ -291,17 +293,21 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
                     CopyGM2B1(b, next_block_i, next_block_j, 0, matrix_n, blockK, blockN, next_k_actual, next_n_actual);
                 }
             }
+            // 统一从队列获取 A1/B1（若上一轮已预取并重新入队，则此处将取回该句柄）;
             const a1 = DeQue(A1);
             const b1 = DeQue(B1);
             const k_batches = ceil_div(k_actual, baseK);
-            // A2、B2队列预取第一个k_batch的数据;
-            if k_batches > 0 {
+            // A2、B2队列预取第一个k_batch的数据（若上一轮已为下一 block_k 预取，则跳过）;
+            if first_batch_preloaded == 0 && k_batches > 0 {
                 const first_m_round : i32 = round_up_16(m_actual);
                 const first_n_round : i32 = round_up_16(n_actual);
                 const first_k_round : i32 = round_up_16(k_actual);
                 const first_k0_round : i32 = calc_actual_size(first_k_round, 0, baseK);
                 CopyA12A2(a1, block_i, block_j, block_k, 0, k_batches, blockM, baseK, first_m_round, first_k0_round);
                 CopyB12B2(b1, block_i, block_j, block_k, 0, k_batches, blockN, baseK, first_n_round, first_k0_round, first_k_round);
+            } else {
+                // 已经预取了首个 batch（在上一 block_k 的末尾），本轮复位标记;
+                first_batch_preloaded = 0;
             }
             for k_batch in k_batches {
                 const m_round : i32 = round_up_16(m_actual);
@@ -313,6 +319,56 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
                     const next_k0_round : i32 = calc_actual_size(k_round, k_batch + 1, baseK);
                     CopyA12A2(a1, block_i, block_j, block_k, k_batch + 1, k_batches, blockM, baseK, m_round, next_k0_round);
                     CopyB12B2(b1, block_i, block_j, block_k, k_batch + 1, k_batches, blockN, baseK, n_round, next_k0_round, k_round);
+                } else {
+                    // 若本 block_k 的 k_batch 已到末尾，则预取下一个 block_k 的首个 batch;
+                    if k_batch + 1 == k_batches && block_k + 1 < num_blocks_k {
+                        // 取出为下一个 block_k 预先搬运到 A1/B1 的数据;
+                        const next_k_actual : i32 = calc_actual_size(matrix_k, block_k + 1, blockK);
+                        const next_k_batches : i32 = ceil_div(next_k_actual, baseK);
+                        if next_k_batches > 0 {
+                            const next_a1 = DeQue(A1);
+                            const next_b1 = DeQue(B1);
+                            const next_m_round : i32 = round_up_16(m_actual);
+                            const next_n_round : i32 = round_up_16(n_actual);
+                            const next_k_round : i32 = round_up_16(next_k_actual);
+                            const next_k0_round : i32 = calc_actual_size(next_k_round, 0, baseK);
+                            CopyA12A2(next_a1, block_i, block_j, block_k + 1, 0, next_k_batches, blockM, baseK, next_m_round, next_k0_round);
+                            CopyB12B2(next_b1, block_i, block_j, block_k + 1, 0, next_k_batches, blockN, baseK, next_n_round, next_k0_round, next_k_round);
+                            // 以便下一轮 block_k 继续使用同一 A1/B1 进行后续 batch 的搬运;
+                            if next_k_batches > 1 {
+                                EnQue(A1, next_a1);
+                                EnQue(B1, next_b1);
+                            }
+                            // 标记本轮已为下一个 block_k 预取了首个 batch;
+                            first_batch_preloaded = 1;
+                        }
+                    }
+                }
+                // 在一个 local_block 的最后一次 k_batch 完成后，预取下一个 local_block 的首个 A2/B2 batch;
+                if k_batch + 1 == k_batches && block_k + 1 == num_blocks_k && local_block_idx + 1 < total_blocks_one_core {
+                    const next_global_block_idx2 : i32 = (local_block_idx + 1) * 20 + current_core;
+                    const next_swizzled2 : SwizzledIdx = get_swizzled_idx(next_global_block_idx2, swizzl_count, total_blocks_m, total_blocks_n);
+                    const next_block_i2 : i32 = next_swizzled2.m_idx;
+                    const next_block_j2 : i32 = next_swizzled2.n_idx;
+                    const next_m_actual2 : i32 = calc_actual_size(matrix_m, next_block_i2, blockM);
+                    const next_k_actual2 : i32 = calc_actual_size(matrix_k, 0, blockK);
+                    const next_n_actual2 : i32 = calc_actual_size(matrix_n, next_block_j2, blockN);
+                    const next_k_batches2 : i32 = ceil_div(next_k_actual2, baseK);
+                    if next_k_batches2 > 0 {
+                        const tmp_a1b = DeQue(A1);
+                        const tmp_b1b = DeQue(B1);
+                        const next_m_round2 : i32 = round_up_16(next_m_actual2);
+                        const next_n_round2 : i32 = round_up_16(next_n_actual2);
+                        const next_k_round2 : i32 = round_up_16(next_k_actual2);
+                        const next_k0_round2 : i32 = calc_actual_size(next_k_round2, 0, baseK);
+                        CopyA12A2(tmp_a1b, next_block_i2, next_block_j2, 0, 0, next_k_batches2, blockM, baseK, next_m_round2, next_k0_round2);
+                        CopyB12B2(tmp_b1b, next_block_i2, next_block_j2, 0, 0, next_k_batches2, blockN, baseK, next_n_round2, next_k0_round2, next_k_round2);
+                        if next_k_batches2 > 1 {
+                            EnQue(A1, tmp_a1b);
+                            EnQue(B1, tmp_b1b);
+                        }
+                        first_batch_preloaded = 1;
+                    }
                 }
                 ComputeMmad(co1, block_i, block_j, block_k, num_blocks_k, k_batch, k_batches, blockM, blockK, baseK, m_actual, n_actual, k_actual);
             }
