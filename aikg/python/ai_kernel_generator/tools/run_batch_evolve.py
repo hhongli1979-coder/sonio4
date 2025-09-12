@@ -22,6 +22,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Dict, Any
 import traceback
+from ai_kernel_generator import get_project_root
 
 # ============================================================================
 # 批量执行配置参数 - 在此处修改批量执行的配置
@@ -39,8 +40,8 @@ EVOLVE_BASE_CONFIG = {
 BATCH_PARALLEL_NUM = 2  # batch级别的并行数（同时运行的evolve任务数）
 
 # 任务目录和输出目录配置
-TASK_DIR = "tasks"  # 任务文件目录
-OUTPUT_DIR = "batch_results"  # 输出目录
+TASK_DIR = "Path/to/your/tasks"  # 任务文件目录 - 请修改为实际路径
+OUTPUT_DIR = "Path/to/your/batch_results"  # 输出目录 - 请修改为实际路径
 
 # 设备池配置（循环分配给不同任务，避免并行冲突）
 # 每个任务会分配一个设备，数量需要大于等于并行数
@@ -197,7 +198,7 @@ def discover_task_files(task_dir: str) -> List[Path]:
 def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, total: int,
                                use_compact_output: bool = False, device: int = 5) -> Dict[str, Any]:
     """使用subprocess方式运行单个任务"""
-    op_name = task_file.stem
+    op_name = "aikg_" + task_file.stem
 
     if not use_compact_output:
         print(f"\n" + "="*80)
@@ -208,52 +209,25 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
 
     start_time = datetime.now()
 
-    # 创建实时输出文件
-    output_file = None
-    try:
-        # 确保输出目录存在
-        output_dir.mkdir(parents=True, exist_ok=True)
-        output_file = output_dir / f"output_{op_name}_{start_time.strftime('%Y%m%d_%H%M%S')}.txt"
-
-        # 写入任务开始信息
-        with open(output_file, 'w', encoding='utf-8') as f:
-            f.write(f"任务名称: {op_name}\n")
-            f.write(f"任务文件: {task_file}\n")
-            f.write(f"开始时间: {start_time.isoformat()}\n")
-            f.write(f"状态: 执行中...\n")
-            f.write("\n" + "="*50 + " 实时输出 " + "="*50 + "\n")
-            f.flush()  # 强制写入磁盘
-
-        if not use_compact_output:
-            print(f"📁 实时日志: {output_file}")
-
-    except Exception as e:
-        print(f"⚠️  无法创建实时输出文件: {e}")
-        output_file = None
+    # 准备输出文件路径（任务完成后保存）
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_file = output_dir / f"output_{op_name}_{start_time.strftime('%Y%m%d_%H%M%S')}.txt"
 
     try:
         # 设置环境变量
         env = os.environ.copy()
-        current_dir = Path.cwd()
-        python_path = current_dir / "python"
-
-        if 'PYTHONPATH' in env:
-            env['PYTHONPATH'] = f"{python_path}{os.pathsep}{env['PYTHONPATH']}"
-        else:
-            env['PYTHONPATH'] = str(python_path)
-
         # 检查必要的目录和文件
-        examples_dir = current_dir / "examples"
-        run_batch_evolve_script = examples_dir / "run_batch_evolve.py"
+        tools_dir = Path(get_project_root()) / "tools"
+        single_evolve_script = tools_dir / "single_evolve_runner.py"
 
-        if not examples_dir.exists():
-            raise FileNotFoundError(f"examples目录不存在: {examples_dir}")
+        if not tools_dir.exists():
+            raise FileNotFoundError(f"tools目录不存在: {tools_dir}")
 
-        if not run_batch_evolve_script.exists():
-            raise FileNotFoundError(f"run_batch_evolve.py不存在: {run_batch_evolve_script}")
+        if not single_evolve_script.exists():
+            raise FileNotFoundError(f"single_evolve_runner.py不存在: {single_evolve_script}")
 
         # 使用绝对路径
-        absolute_task_file = current_dir / task_file
+        absolute_task_file = Path(task_file).resolve()
 
         # 获取任务配置
         max_rounds = DEFAULT_TASK_CONFIG["max_rounds"]
@@ -267,7 +241,7 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
 
         # 构建命令 - 传递完整的配置参数
         cmd = [
-            sys.executable, str(run_batch_evolve_script),
+            sys.executable, str(single_evolve_script),
             op_name,                                    # 1. 算子名称
             str(absolute_task_file),                   # 2. 任务文件路径
             str(device),                               # 3. 设备ID
@@ -303,16 +277,6 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
                     if line:
                         print(f"  {line}")
                         stdout_lines.append(line)
-
-                        # 实时写入文件
-                        if output_file:
-                            try:
-                                with open(output_file, 'a', encoding='utf-8') as f:
-                                    f.write(f"{line}\n")
-                                    f.flush()  # 强制写入磁盘
-                            except Exception as file_e:
-                                # 静默处理文件写入错误，避免中断主流程
-                                pass
 
                 process.wait()
                 # 直接使用字典存储结果
@@ -357,41 +321,8 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
                 # elif line_clean and not (line_clean.startswith('=') or len(line_clean.split()) == 1 and '=' in line_clean):
                 #     pass  # 其他行暂时不显示
 
-            # 精简模式下也要写入完整输出到文件
-            if output_file:
-                try:
-                    with open(output_file, 'a', encoding='utf-8') as f:
-                        f.write(result['stdout'] or "")
-                        if result['stderr']:
-                            f.write("\n" + "="*50 + " STDERR " + "="*50 + "\n")
-                            f.write(result['stderr'])
-                        f.flush()
-                except Exception:
-                    pass
-
         end_time = datetime.now()
         execution_time = (end_time - start_time).total_seconds()
-
-        # 更新文件状态信息
-        if output_file:
-            try:
-                # 读取现有内容
-                with open(output_file, 'r', encoding='utf-8') as f:
-                    content = f.read()
-
-                # 更新状态信息
-                updated_content = content.replace(
-                    f"状态: 执行中...",
-                    f"状态: 已完成\n执行时间: {execution_time:.2f}秒\n返回码: {result['returncode']}\n结束时间: {end_time.isoformat()}"
-                )
-
-                # 写回文件
-                with open(output_file, 'w', encoding='utf-8') as f:
-                    f.write(updated_content)
-                    f.flush()
-
-            except Exception as e:
-                print(f"⚠️  无法更新输出文件状态: {e}")
 
         # 解析输出中的关键信息
         output_lines = result['stdout'].split('\n') if result['stdout'] else []
@@ -423,18 +354,48 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
                 except:
                     pass
 
+        # 判断任务是否真正成功：进程正常退出 且 有有效的加速比结果
+        task_success = (result['returncode'] == 0 and
+                        best_speedup is not None and
+                        best_speedup > 0.0)
+
+        # 任务完成后保存完整输出到文件
+        try:
+            with open(output_file, 'w', encoding='utf-8') as f:
+                f.write(f"任务名称: {op_name}\n")
+                f.write(f"任务文件: {task_file}\n")
+                f.write(f"开始时间: {start_time.isoformat()}\n")
+                f.write(f"结束时间: {end_time.isoformat()}\n")
+                f.write(f"执行时间: {execution_time:.2f}秒\n")
+                f.write(f"返回码: {result['returncode']}\n")
+                f.write(f"任务成功: {'是' if task_success else '否'}\n")
+                if best_speedup is not None:
+                    f.write(f"最佳加速比: {best_speedup:.2f}x\n")
+                f.write("\n" + "="*50 + " 完整输出 " + "="*50 + "\n")
+                f.write(result['stdout'] or "")
+                if result['stderr']:
+                    f.write("\n" + "="*50 + " 错误输出 " + "="*50 + "\n")
+                    f.write(result['stderr'])
+        except Exception as e:
+            print(f"⚠️  无法保存输出文件: {e}")
+            output_file = None
+
         if result['returncode'] == 0:
-            if not use_compact_output:
-                print(f"✅ 任务 {op_name} 执行成功")
+            if task_success:
+                if not use_compact_output:
+                    print(f"✅ 任务 {op_name} 执行成功，最佳加速比: {best_speedup:.2f}x")
+            else:
+                if not use_compact_output:
+                    print(f"⚠️  任务 {op_name} 进程正常结束，但未生成有效算子 (加速比: {best_speedup or 0.0:.2f}x)")
 
             return {
                 'op_name': op_name,
                 'task_file': str(task_file),
-                'success': True,
+                'success': task_success,
                 'execution_time': execution_time,
                 'return_code': result['returncode'],
                 'success_rate': success_rate,
-                'best_speedup': best_speedup,
+                'best_speedup': best_speedup or 0.0,
                 'output_file': str(output_file) if output_file else None,
                 'start_time': start_time.isoformat(),
                 'end_time': end_time.isoformat()
@@ -475,36 +436,22 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
         print("🔧 详细错误堆栈:")
         traceback.print_exc()
 
-        # 更新实时输出文件的错误信息
-        if output_file:
-            try:
-                with open(output_file, 'a', encoding='utf-8') as f:
-                    f.write(f"\n\n" + "="*50 + " 执行异常 " + "="*50 + "\n")
-                    f.write(f"错误信息: {error_msg}\n\n")
-                    f.write("详细错误堆栈:\n")
-                    f.write(traceback.format_exc())
-                    f.flush()
-
-                # 更新状态为异常
-                with open(output_file, 'r', encoding='utf-8') as f:
-                    content = f.read()
-
-                updated_content = content.replace(
-                    f"状态: 执行中...",
-                    f"状态: 执行异常\n执行时间: {execution_time:.2f}秒\n错误: {error_msg}\n结束时间: {end_time.isoformat()}"
-                )
-
-                with open(output_file, 'w', encoding='utf-8') as f:
-                    f.write(updated_content)
-                    f.flush()
-
-                print(f"📁 错误信息已保存到: {output_file}")
-                error_file_path = str(output_file)
-
-            except Exception as file_error:
-                print(f"⚠️  无法更新输出文件: {file_error}")
-                error_file_path = None
-        else:
+        # 保存异常信息到文件
+        try:
+            with open(output_file, 'w', encoding='utf-8') as f:
+                f.write(f"任务名称: {op_name}\n")
+                f.write(f"任务文件: {task_file}\n")
+                f.write(f"开始时间: {start_time.isoformat()}\n")
+                f.write(f"结束时间: {end_time.isoformat()}\n")
+                f.write(f"执行时间: {execution_time:.2f}秒\n")
+                f.write(f"任务成功: 否\n")
+                f.write(f"错误信息: {error_msg}\n")
+                f.write("\n" + "="*50 + " 错误详情 " + "="*50 + "\n")
+                f.write(traceback.format_exc())
+            print(f"📁 错误信息已保存到: {output_file}")
+            error_file_path = str(output_file)
+        except Exception as file_error:
+            print(f"⚠️  无法保存错误文件: {file_error}")
             error_file_path = None
 
         return {
