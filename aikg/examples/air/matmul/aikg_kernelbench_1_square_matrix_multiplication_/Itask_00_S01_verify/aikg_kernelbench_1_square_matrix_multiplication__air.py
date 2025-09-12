@@ -70,6 +70,7 @@ def create_mmad_params(m : i32, n : i32, k : i32, is_bias : bool) -> MmadParams 
     params.n = n;
     params.k = k;
     params.isBias = is_bias;
+    params.unitFlag = 2;
     return params;
 }
 
@@ -87,6 +88,7 @@ def create_fixpipe_params(n_size : i32, m_size : i32, src_stride : i32, dst_stri
     params.ndNum = 1;
     params.srcNdStride = 0;
     params.dstNdStride = 0;
+    params.unitFlag = 3;
     return params;
 }
 
@@ -156,11 +158,11 @@ def ComputeMmad(co1 : LocalTensor<f32>, block_i : i32, block_j : i32, block_k : 
     const k0_actual : i32 = calc_actual_size(k_actual, k_batch, baseK);
     const mmad_params = create_mmad_params(m_actual, n_actual, k0_actual, false);
     mmad_params.isBias = block_k != 0 || k_batch != 0;
+    if block_k == num_blocks_k - 1 && k_batch == k_batches - 1 {
+        mmad_params.unitFlag = 3;
+    }
     PipeBarrier(PIPE_M);
     Mmad(co1, a2, b2, mmad_params);
-    if block_k == num_blocks_k - 1 && k_batch == k_batches - 1 {
-        EnQue(CO1, co1);
-    }
     FreeTensor(A2, a2);
     FreeTensor(B2, b2);
 }
@@ -170,8 +172,7 @@ struct SwizzledIdx {
     n_idx: i32;
 }
 
-def CopyCO12GM(c : GlobalTensor<f32>, block_i : i32, block_j : i32, blockM : i32, blockN : i32, matrix_n : i32, m_actual : i32, n_actual : i32) {
-    const co1 = DeQue(CO1);
+def CopyCO12GM(c : GlobalTensor<f32>, co1 : LocalTensor<f32>, block_i : i32, block_j : i32, blockM : i32, blockN : i32, matrix_n : i32, m_actual : i32, n_actual : i32) {
     Fixpipe(c[block_i * blockM * matrix_n + block_j * blockN], co1, create_fixpipe_params(n_actual, m_actual, round_up_16(m_actual), matrix_n));
     FreeTensor(CO1, co1);
 }
@@ -267,9 +268,7 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
         const block_j : i32 = swizzled.n_idx;
         mut m_actual : i32 = calc_actual_size(matrix_m, block_i, blockM);
         mut n_actual : i32 = calc_actual_size(matrix_n, block_j, blockN);
-        const cLocalTensor = AllocTensor(CO1, blockM * blockN);
-        EnQue(CO1, cLocalTensor);
-        const co1 = DeQue(CO1);
+        const co1 = AllocTensor(CO1, blockM * blockN);
         for block_k in num_blocks_k {
             const k_actual : i32 = calc_actual_size(matrix_k, block_k, blockK);
             // 如果当前是最后一个k且还有下一个block，预取下一个block的第一个k;
@@ -318,7 +317,7 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
                 ComputeMmad(co1, block_i, block_j, block_k, num_blocks_k, k_batch, k_batches, blockM, blockK, baseK, m_actual, n_actual, k_actual);
             }
         }
-        CopyCO12GM(c, block_i, block_j, blockM, blockN, matrix_n, m_actual, n_actual);
+        CopyCO12GM(c, co1, block_i, block_j, blockM, blockN, matrix_n, m_actual, n_actual);
     }
 }
 
