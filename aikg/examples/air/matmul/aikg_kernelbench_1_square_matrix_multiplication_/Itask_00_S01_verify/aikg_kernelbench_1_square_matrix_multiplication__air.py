@@ -150,16 +150,17 @@ struct SwizzledIdx {
     n_idx: i32;
 }
 
-def ComputeMmad(block_i : i32, block_j : i32, block_k : i32, k_batch : i32, blockM : i32, blockK : i32, baseK : i32, m_actual : i32, n_actual : i32, k_actual : i32) {
+def ComputeMmad(co1 : LocalTensor<f32>, block_i : i32, block_j : i32, block_k : i32, num_blocks_k : i32, k_batch : i32, k_batches : i32, blockM : i32, blockK : i32, baseK : i32, m_actual : i32, n_actual : i32, k_actual : i32) {
     const a2 = DeQue(A2);
     const b2 = DeQue(B2);
     const k0_actual : i32 = calc_actual_size(k_actual, k_batch, baseK);
     const mmad_params = create_mmad_params(m_actual, n_actual, k0_actual, false);
     mmad_params.isBias = block_k != 0 || k_batch != 0;
-    const co1 = DeQue(CO1);
     Mmad(co1, a2, b2, mmad_params);
     PipeBarrier(PIPE_M);
-    EnQue(CO1, co1);
+    if block_k == num_blocks_k - 1 && k_batch == k_batches - 1 {
+        EnQue(CO1, co1);
+    }
     FreeTensor(A2, a2);
     FreeTensor(B2, b2);
 }
@@ -249,6 +250,7 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
         mut n_actual : i32 = calc_actual_size(matrix_n, block_j, blockN);
         const cLocalTensor = AllocTensor(CO1, blockM * blockN);
         EnQue(CO1, cLocalTensor);
+        const co1 = DeQue(CO1);
         for block_k in num_blocks_k {
             const k_actual : i32 = calc_actual_size(matrix_k, block_k, blockK);
             if block_k == 0 {
@@ -270,7 +272,7 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
                 const k0_round : i32 = calc_actual_size(k_round, k_batch, baseK);
                 CopyA12A2(a1, block_i, block_j, block_k, k_batch, k_batches, blockM, baseK, m_round, k0_round);
                 CopyB12B2(b1, block_i, block_j, block_k, k_batch, k_batches, blockN, baseK, n_round, k0_round, k_round);
-                ComputeMmad(block_i, block_j, block_k, k_batch, blockM, blockK, baseK, m_actual, n_actual, k_actual);
+                ComputeMmad(co1, block_i, block_j, block_k, num_blocks_k, k_batch, k_batches, blockM, blockK, baseK, m_actual, n_actual, k_actual);
             }
         }
         CopyCO12GM(c, block_i, block_j, blockM, blockN, matrix_n, m_actual, n_actual);
