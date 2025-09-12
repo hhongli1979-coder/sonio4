@@ -14,6 +14,16 @@ struct SwizzledIdx {
     n_idx: i32;
 }
 
+def round_up_16(x : i32) -> i32 {
+    const c16 : i32 = 16;
+    return ceil_div(x, c16) * c16;
+}
+
+struct SwizzledIdx {
+    m_idx: i32;
+    n_idx: i32;
+}
+
 def calc_actual_size(total_dim : i32, idx : i32, tile_size : i32) -> i32 {
     return min(total_dim - idx * tile_size, tile_size);
 }
@@ -23,7 +33,7 @@ struct SwizzledIdx {
     n_idx: i32;
 }
 
-def create_nd2nz_params(n_value : i32, d_value : i32, src_d_value : i32, cube_block : i32) -> Nd2NzParams {
+def create_nd2nz_params(n_block : i32, n_value : i32, d_value : i32, src_d_value : i32, cube_block : i32) -> Nd2NzParams {
     const params: Nd2NzParams;
     params.ndNum = 1;
     params.nValue = n_value;
@@ -45,7 +55,6 @@ def create_loaddata2d_params(repeat_times : i32, src_stride : i32, if_transpose 
     const params: LoadData2DParams;
     params.repeatTimes = repeat_times;
     params.srcStride = src_stride;
-    params.dstGap = 0;
     params.ifTranspose = if_transpose;
     return params;
 }
@@ -86,9 +95,10 @@ struct SwizzledIdx {
     n_idx: i32;
 }
 
-def CopyGM2A1(a : GlobalTensor<f16>, block_i : i32, matrix_k : i32, blockM : i32, blockK : i32, m_actual : i32, k_actual : i32, k_offset : i32) {
+def CopyGM2A1(a : GlobalTensor<f16>, block_i : i32, block_j : i32, block_k : i32, matrix_k : i32, blockM : i32, blockK : i32, m_actual : i32, k_actual : i32) {
     const a1 = AllocTensor(A1, blockM * blockK);
-    DataCopy(a1, a[block_i * blockM * matrix_k + k_offset * blockK], create_nd2nz_params(m_actual, k_actual, matrix_k, 16));
+    const a1_param : Nd2NzParams = create_nd2nz_params(blockM, m_actual, k_actual, matrix_k, 16);
+    DataCopy(a1, a[block_i * blockM * matrix_k + block_k * blockK], a1_param);
     EnQue(A1, a1);
 }
 
@@ -97,9 +107,9 @@ struct SwizzledIdx {
     n_idx: i32;
 }
 
-def CopyGM2B1(b : GlobalTensor<f16>, block_j : i32, matrix_n : i32, blockK : i32, blockN : i32, k_actual : i32, n_actual : i32, k_offset : i32) {
+def CopyGM2B1(b : GlobalTensor<f16>, block_i : i32, block_j : i32, block_k : i32, matrix_n : i32, blockK : i32, blockN : i32, k_actual : i32, n_actual : i32) {
     const b1 = AllocTensor(B1, blockK * blockN);
-    DataCopy(b1, b[block_j * blockN + k_offset * blockK * matrix_n], create_nd2nz_params(k_actual, n_actual, matrix_n, 16));
+    DataCopy(b1, b[block_j * blockN + block_k * blockK * matrix_n], create_nd2nz_params(k_actual, k_actual, n_actual, matrix_n, 16));
     EnQue(B1, b1);
 }
 
@@ -108,12 +118,12 @@ struct SwizzledIdx {
     n_idx: i32;
 }
 
-def CopyA12A2(a1 : LocalTensor<f16>, k_batch : i32, k_batches : i32, blockM : i32, baseK : i32, tiles_blockM : i32, tiles_baseK : i32) {
-    const a2LocalTensor = AllocTensor(A2, blockM * baseK);
-    for i in tiles_blockM {
-        LoadData(a2LocalTensor[i * tiles_baseK * 256], a1[i * 256 + k_batch * baseK * tiles_blockM * 16], create_loaddata2d_params(tiles_baseK, tiles_blockM, false));
+def CopyA12A2(a1 : LocalTensor<f16>, block_i : i32, block_j : i32, block_k : i32, k_batch : i32, k_batches : i32, blockM : i32, baseK : i32, m_round : i32, k0_round : i32) {
+    const a2 = AllocTensor(A2, blockM * baseK);
+    for i in m_round / 16 {
+        LoadData(a2[i * k0_round * 16], a1[i * 256 + k_batch * baseK * m_round], create_loaddata2d_params(k0_round / 16, m_round / 16, false));
     }
-    EnQue(A2, a2LocalTensor);
+    EnQue(A2, a2);
     if k_batch == k_batches - 1 {
         FreeTensor(A1, a1);
     }
@@ -124,12 +134,12 @@ struct SwizzledIdx {
     n_idx: i32;
 }
 
-def CopyB12B2(b1 : LocalTensor<f16>, k_batch : i32, k_batches : i32, blockN : i32, baseK : i32, tiles_blockK : i32, tiles_blockN : i32, tiles_baseK : i32) {
-    const b2LocalTensor = AllocTensor(B2, baseK * blockN);
-    for j in tiles_baseK {
-        LoadData(b2LocalTensor[j * tiles_blockN * 256], b1[j * 256 + k_batch * baseK * 16], create_loaddata2d_params(tiles_blockN, tiles_blockK, true));
+def CopyB12B2(b1 : LocalTensor<f16>, block_i : i32, block_j : i32, block_k : i32, k_batch : i32, k_batches : i32, blockN : i32, baseK : i32, n_round : i32, k0_round : i32, k_round : i32) {
+    const b2 = AllocTensor(B2, baseK * blockN);
+    for j in k0_round / 16 {
+        LoadData(b2[j * n_round * 16], b1[j * 256 + k_batch * baseK * 16], create_loaddata2d_params(n_round / 16, k_round / 16, true));
     }
-    EnQue(B2, b2LocalTensor);
+    EnQue(B2, b2);
     if k_batch == k_batches - 1 {
         FreeTensor(B1, b1);
     }
@@ -140,17 +150,18 @@ struct SwizzledIdx {
     n_idx: i32;
 }
 
-def ComputeMmad(block_k : i32, k_batch : i32, blockK : i32, baseK : i32, m_actual : i32, n_actual : i32) {
-    const a2Tensor = DeQue(A2);
-    const b2Tensor = DeQue(B2);
-    const k0_actual = calc_actual_size(blockK, k_batch, baseK);
+def ComputeMmad(block_i : i32, block_j : i32, block_k : i32, k_batch : i32, blockM : i32, blockK : i32, baseK : i32, m_actual : i32, n_actual : i32, k_actual : i32) {
+    const a2 = DeQue(A2);
+    const b2 = DeQue(B2);
+    const k0_actual : i32 = calc_actual_size(k_actual, k_batch, baseK);
     const mmad_params = create_mmad_params(m_actual, n_actual, k0_actual, false);
     mmad_params.isBias = block_k != 0 || k_batch != 0;
-    const cTensor = DeQue(CO1);
-    Mmad(cTensor, a2Tensor, b2Tensor, mmad_params);
-    EnQue(CO1, cTensor);
-    FreeTensor(A2, a2Tensor);
-    FreeTensor(B2, b2Tensor);
+    const co1 = DeQue(CO1);
+    Mmad(co1, a2, b2, mmad_params);
+    // pipe_barrier(PIPE_M);
+    EnQue(CO1, co1);
+    FreeTensor(A2, a2);
+    FreeTensor(B2, b2);
 }
 
 struct SwizzledIdx {
@@ -159,9 +170,9 @@ struct SwizzledIdx {
 }
 
 def CopyCO12GM(c : GlobalTensor<f32>, block_i : i32, block_j : i32, blockM : i32, blockN : i32, matrix_n : i32, m_actual : i32, n_actual : i32) {
-    const cFinalTensor = DeQue(CO1);
-    Fixpipe(c[block_i * blockM * matrix_n + block_j * blockN], cFinalTensor, create_fixpipe_params(n_actual, m_actual, blockM, matrix_n));
-    FreeTensor(CO1, cFinalTensor);
+    const co1 = DeQue(CO1);
+    Fixpipe(c[block_i * blockM * matrix_n + block_j * blockN], co1, create_fixpipe_params(n_actual, m_actual, round_up_16(m_actual), matrix_n));
+    FreeTensor(CO1, co1);
 }
 
 struct SwizzledIdx {
@@ -211,18 +222,26 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
     const blockN : i32 = 256;
     const baseK : i32 = blockK / 4;
     const num_blocks_k = ceil_div(matrix_k, blockK);
-    // Hoisted invariants;
-    const tiles_blockM = ceil_div(blockM, 16);
-    const tiles_baseK = ceil_div(baseK, 16);
-    const tiles_blockK = ceil_div(blockK, 16);
-    const tiles_blockN = ceil_div(blockN, 16);
     const total_blocks_m = ceil_div(matrix_m, blockM);
     const total_blocks_n = ceil_div(matrix_n, blockN);
-    const total_blocks_one_core = ceil_div(total_blocks_m * total_blocks_n, 20);
-    const swizzl_count : i32 = 1;
+    const total_blocks = total_blocks_m * total_blocks_n;
+    // 每个核心处理的基础block数量;
+    const blocks_per_core = total_blocks / 20;
+    // 剩余的blocks数量（需要由前几个核心额外处理）;
+    const remainder_blocks = total_blocks % 20;
     const current_core : i32 = GetBlockIdx();
+    mut total_blocks_one_core : i32 = blocks_per_core;
+    // 当前核心实际需要处理的block数量;
+    if current_core < remainder_blocks {
+        total_blocks_one_core = blocks_per_core + 1;
+    }
+    const swizzl_count : i32 = 1;
     for local_block_idx in total_blocks_one_core {
         const global_block_idx = local_block_idx * 20 + current_core;
+        // 边界检查：确保不会超出总的block范围;
+        if global_block_idx >= total_blocks {
+
+        }
         const swizzled = get_swizzled_idx(global_block_idx, swizzl_count, total_blocks_m, total_blocks_n);
         const block_i : i32 = swizzled.m_idx;
         const block_j : i32 = swizzled.n_idx;
@@ -232,27 +251,26 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
         EnQue(CO1, cLocalTensor);
         for block_k in num_blocks_k {
             const k_actual : i32 = calc_actual_size(matrix_k, block_k, blockK);
-            if true {
-                if block_k == 0 {
-                    CopyGM2A1(a, block_i, matrix_k, blockM, blockK, m_actual, k_actual, block_k);
-                    CopyGM2B1(b, block_j, matrix_n, blockK, blockN, k_actual, n_actual, block_k);
-                }
-                if block_k < num_blocks_k - 1 {
-                    const k_actual_next : i32 = calc_actual_size(matrix_k, block_k + 1, blockK);
-                    CopyGM2A1(a, block_i, matrix_k, blockM, blockK, m_actual, k_actual_next, block_k + 1);
-                    CopyGM2B1(b, block_j, matrix_n, blockK, blockN, k_actual_next, n_actual, block_k + 1);
-                }
-            } else {
-                CopyGM2A1(a, block_i, matrix_k, blockM, blockK, m_actual, k_actual, block_k);
-                CopyGM2B1(b, block_j, matrix_n, blockK, blockN, k_actual, n_actual, block_k);
+            if block_k == 0 {
+                CopyGM2A1(a, block_i, block_j, block_k, matrix_k, blockM, blockK, m_actual, k_actual);
+                CopyGM2B1(b, block_i, block_j, block_k, matrix_n, blockK, blockN, k_actual, n_actual);
+            }
+            if block_k < num_blocks_k - 1 {
+                const k_actual_next : i32 = calc_actual_size(matrix_k, block_k + 1, blockK);
+                CopyGM2A1(a, block_i, block_j, block_k + 1, matrix_k, blockM, blockK, m_actual, k_actual_next);
+                CopyGM2B1(b, block_i, block_j, block_k + 1, matrix_n, blockK, blockN, k_actual_next, n_actual);
             }
             const a1 = DeQue(A1);
             const b1 = DeQue(B1);
-            const k_batches = blockK / baseK;
+            const k_batches = ceil_div(k_actual, baseK);
             for k_batch in k_batches {
-                CopyA12A2(a1, k_batch, k_batches, blockM, baseK, tiles_blockM, tiles_baseK);
-                CopyB12B2(b1, k_batch, k_batches, blockN, baseK, tiles_blockK, tiles_blockN, tiles_baseK);
-                ComputeMmad(block_k, k_batch, blockK, baseK, m_actual, n_actual);
+                const m_round : i32 = round_up_16(m_actual);
+                const n_round : i32 = round_up_16(n_actual);
+                const k_round : i32 = round_up_16(k_actual);
+                const k0_round : i32 = calc_actual_size(k_round, k_batch, baseK);
+                CopyA12A2(a1, block_i, block_j, block_k, k_batch, k_batches, blockM, baseK, m_round, k0_round);
+                CopyB12B2(b1, block_i, block_j, block_k, k_batch, k_batches, blockN, baseK, n_round, k0_round, k_round);
+                ComputeMmad(block_i, block_j, block_k, k_batch, blockM, blockK, baseK, m_actual, n_actual, k_actual);
             }
         }
         CopyCO12GM(c, block_i, block_j, blockM, blockN, matrix_n, m_actual, n_actual);
@@ -267,8 +285,7 @@ struct SwizzledIdx {
 def square_matrix_multiplication_custom(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<f32>) {
     KERNEL_TASK_TYPE_DEFAULT();
     const blockIdx : i32 = GetBlockIdx();
-    const USED_CORES : i32 = 4 * 5;
-    if blockIdx < USED_CORES {
+    if blockIdx < 20 {
         gemm_partial(a, b, c, 2048, 2048, 2560);
     }
 }
