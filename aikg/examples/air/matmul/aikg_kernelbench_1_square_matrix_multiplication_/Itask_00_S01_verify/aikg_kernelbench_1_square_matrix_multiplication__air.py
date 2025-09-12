@@ -237,6 +237,18 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
         total_blocks_one_core = blocks_per_core + 1;
     }
     const swizzl_count : i32 = 1;
+    // A1队列预取第一个block的第一个数据块;
+    if total_blocks_one_core > 0 && num_blocks_k > 0 {
+        const first_global_block_idx : i32 = 0 * 20 + current_core;
+        const first_swizzled : SwizzledIdx = get_swizzled_idx(first_global_block_idx, swizzl_count, total_blocks_m, total_blocks_n);
+        const first_block_i : i32 = first_swizzled.m_idx;
+        const first_block_j : i32 = first_swizzled.n_idx;
+        const first_m_actual : i32 = calc_actual_size(matrix_m, first_block_i, blockM);
+        const first_k_actual : i32 = calc_actual_size(matrix_k, 0, blockK);
+        const first_n_actual : i32 = calc_actual_size(matrix_n, first_block_j, blockN);
+        CopyGM2A1(a, first_block_i, first_block_j, 0, matrix_k, blockM, blockK, first_m_actual, first_k_actual);
+        CopyGM2B1(b, first_block_i, first_block_j, 0, matrix_n, blockK, blockN, first_k_actual, first_n_actual);
+    }
     for local_block_idx in total_blocks_one_core {
         const global_block_idx = local_block_idx * 20 + current_core;
         // 边界检查：确保不会超出总的block范围;
@@ -253,14 +265,25 @@ def gemm_partial(a : GlobalTensor<f16>, b : GlobalTensor<f16>, c : GlobalTensor<
         const co1 = DeQue(CO1);
         for block_k in num_blocks_k {
             const k_actual : i32 = calc_actual_size(matrix_k, block_k, blockK);
-            if block_k == 0 {
-                CopyGM2A1(a, block_i, block_j, block_k, matrix_k, blockM, blockK, m_actual, k_actual);
-                CopyGM2B1(b, block_i, block_j, block_k, matrix_n, blockK, blockN, k_actual, n_actual);
-            }
-            if block_k < num_blocks_k - 1 {
+            // 如果当前是最后一个k且还有下一个block，预取下一个block的第一个k;
+            const should_prefetch_next_k = block_k + 1 < num_blocks_k;
+            const should_prefetch_next_block = block_k == num_blocks_k - 1 && local_block_idx + 1 < total_blocks_one_core;
+            if should_prefetch_next_k {
                 const k_actual_next : i32 = calc_actual_size(matrix_k, block_k + 1, blockK);
                 CopyGM2A1(a, block_i, block_j, block_k + 1, matrix_k, blockM, blockK, m_actual, k_actual_next);
                 CopyGM2B1(b, block_i, block_j, block_k + 1, matrix_n, blockK, blockN, k_actual_next, n_actual);
+            } else {
+                if should_prefetch_next_block {
+                    const next_global_block_idx : i32 = (local_block_idx + 1) * 20 + current_core;
+                    const next_swizzled : SwizzledIdx = get_swizzled_idx(next_global_block_idx, swizzl_count, total_blocks_m, total_blocks_n);
+                    const next_block_i : i32 = next_swizzled.m_idx;
+                    const next_block_j : i32 = next_swizzled.n_idx;
+                    const next_m_actual : i32 = calc_actual_size(matrix_m, next_block_i, blockM);
+                    const next_k_actual : i32 = calc_actual_size(matrix_k, 0, blockK);
+                    const next_n_actual : i32 = calc_actual_size(matrix_n, next_block_j, blockN);
+                    CopyGM2A1(a, next_block_i, next_block_j, 0, matrix_k, blockM, blockK, next_m_actual, next_k_actual);
+                    CopyGM2B1(b, next_block_i, next_block_j, 0, matrix_n, blockK, blockN, next_k_actual, next_n_actual);
+                }
             }
             const a1 = DeQue(A1);
             const b1 = DeQue(B1);
