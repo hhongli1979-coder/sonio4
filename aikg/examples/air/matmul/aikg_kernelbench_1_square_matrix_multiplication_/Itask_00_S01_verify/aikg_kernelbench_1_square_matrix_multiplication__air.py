@@ -158,7 +158,7 @@ def ComputeMmad(block_i : i32, block_j : i32, block_k : i32, k_batch : i32, bloc
     mmad_params.isBias = block_k != 0 || k_batch != 0;
     const co1 = DeQue(CO1);
     Mmad(co1, a2, b2, mmad_params);
-    pipe_barrier(PIPE_M);
+    PipeBarrier(PIPE_M);
     EnQue(CO1, co1);
     FreeTensor(A2, a2);
     FreeTensor(B2, b2);
