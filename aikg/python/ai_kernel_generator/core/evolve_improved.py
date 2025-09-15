@@ -16,6 +16,7 @@ import os
 import logging
 import random
 import json
+import uuid
 from functools import partial
 from typing import List, Dict, Any, Tuple
 from pathlib import Path
@@ -29,6 +30,11 @@ from ai_kernel_generator.utils.collector import get_collector
 
 os.environ['AIKG_DATA_COLLECT'] = 'on'
 logger = logging.getLogger(__name__)
+
+
+def generate_unique_id() -> str:
+    """生成唯一ID"""
+    return str(uuid.uuid4())
 
 
 def pretty_print_results(results: List[Tuple[str, bool]]):
@@ -114,10 +120,15 @@ def save_implementation(impl_data: Dict[str, Any], storage_dir: str) -> None:
     try:
         os.makedirs(storage_dir, exist_ok=True)
 
+        # 确保有唯一ID
+        if 'id' not in impl_data:
+            impl_data['id'] = generate_unique_id()
+
         # 生成唯一文件名
         round_idx = impl_data.get('round', 0)
         task_id = impl_data.get('task_id', 'unknown')
-        filename = f"impl_{round_idx}_{task_id}.json"
+        impl_id = impl_data.get('id', 'unknown')[:8]  # 取ID前8位作为文件名的一部分
+        filename = f"impl_{round_idx}_{task_id}_{impl_id}.json"
         filepath = os.path.join(storage_dir, filename)
 
         # 保存数据
@@ -151,6 +162,9 @@ def load_best_implementations(storage_dir: str, max_count: int = 5) -> List[Dict
                 try:
                     with open(filepath, 'r', encoding='utf-8') as f:
                         impl_data = json.load(f)
+                        # 确保每个实现都有唯一ID
+                        if 'id' not in impl_data:
+                            impl_data['id'] = generate_unique_id()
                         implementations.append(impl_data)
                 except Exception as e:
                     logger.warning(f"Failed to load {filepath}: {e}")
@@ -209,7 +223,7 @@ def classify_implementations_by_performance(implementations: List[Dict[str, Any]
     return classified
 
 
-def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int = 2, use_all: bool = False, use_tiered_sampling: bool = False) -> List[Dict[str, Any]]:
+def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int = 2, use_all: bool = False, use_tiered_sampling: bool = False, parent_implementations: List[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """从实现列表中采样inspiration格式的数据
 
     Args:
@@ -217,12 +231,33 @@ def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int =
         sample_num: 采样数量（当use_all=False时生效）
         use_all: 是否使用所有数据，如果True则按性能排序返回所有数据
         use_tiered_sampling: 是否使用分层采样策略
+        parent_implementations: 父代实现列表，用于避免重复采样
 
     Returns:
         inspiration格式的数据列表
     """
     if not implementations:
         return []
+
+    # 收集父代ID，用于排除重复
+    parent_ids = set()
+    if parent_implementations:
+        for parent in parent_implementations:
+            parent_id = parent.get('id')
+            if parent_id:
+                parent_ids.add(parent_id)
+
+    # 排除父代实现
+    filtered_implementations = []
+    for impl in implementations:
+        impl_id = impl.get('id')
+        if impl_id and impl_id not in parent_ids:
+            filtered_implementations.append(impl)
+        elif not impl_id and impl not in parent_implementations:
+            # 没有ID的实现也添加进去，但排除父代
+            filtered_implementations.append(impl)
+
+    implementations = filtered_implementations
 
     if use_all:
         # 使用所有数据，按性能排序
@@ -272,6 +307,7 @@ def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int =
         impl_code = impl.get('impl_code', '')
 
         inspiration = {
+            'id': impl.get('id'),  # 保留ID信息
             'sketch': sketch,  # 使用sketch作为inspiration内容
             'impl_code': impl_code,  # 使用原始代码作为inspiration内容
             'profile': profile_tuple,  # 保持完整的三元组
@@ -309,13 +345,33 @@ def migrate_elites(islands: List[List[Dict[str, Any]]], migration_size: int = 1)
     
     # 将精英分配给其他岛屿
     for i, island in enumerate(updated_islands):
+        # 获取当前岛屿已有的实现ID集合，避免重复
+        existing_ids = {impl.get('id') for impl in island if impl.get('id')}
+        
         # 从其他岛屿的精英中选择
         other_elites = [elite for j, elite_list in enumerate(islands) 
                        for elite in elite_list[:migration_size] if j != i]
+        
         if other_elites:
-            # 随机选择几个精英加入当前岛屿
-            num_to_add = min(migration_size, len(other_elites))
-            selected_elites = random.sample(other_elites, num_to_add)
+            # 顺延选择，跳过重复的实现
+            selected_elites = []
+            for elite in other_elites:
+                if len(selected_elites) >= migration_size:
+                    break
+                elite_id = elite.get('id')
+                if elite_id not in existing_ids:
+                    selected_elites.append(elite)
+                    existing_ids.add(elite_id)
+                # 如果有重复，继续检查下一个
+            
+            # 如果选择的数量不够，继续从剩余的精英中选择
+            if len(selected_elites) < migration_size:
+                for elite in other_elites:
+                    if len(selected_elites) >= migration_size:
+                        break
+                    if elite not in selected_elites:
+                        selected_elites.append(elite)
+            
             island.extend(selected_elites)
     
     return updated_islands
@@ -474,8 +530,14 @@ async def evolve_with_islands(
                         stored_implementations = load_best_implementations(islands_storage_dirs[parent_island_idx], 
                                                                      max_count=tasks_per_island * 2)
                     
-                    # 使用分层采样策略来增加多样性
-                    sampled = sample_inspirations(stored_implementations, sample_num=min(tasks_per_island, 3), use_tiered_sampling=True)
+                    # 如果有实现可用，先选择一个作为父代
+                    parent_implementation = None
+                    if stored_implementations:
+                        # 随机选择一个作为父代
+                        parent_implementation = random.choice(stored_implementations)
+                    
+                    # 使用分层采样策略来增加多样性，排除父代实现
+                    sampled = sample_inspirations(stored_implementations, sample_num=min(tasks_per_island, 3), use_tiered_sampling=True, parent_implementations=[parent_implementation] if parent_implementation else None)
                     island_inspirations[island_idx].append(sampled)
                 
                 if dsl == "triton" and meta_prompt_path and meta_prompt_path.exists():
@@ -566,6 +628,7 @@ async def evolve_with_islands(
 
                     # 收集成功的实现信息
                     impl_info = {
+                        'id': generate_unique_id(),  # 添加唯一ID
                         'op_name': task_op_name,
                         'round': round_idx,
                         'task_id': task_info.get('task_id', ''),
@@ -619,7 +682,7 @@ async def evolve_with_islands(
                 for impl in island_implementations_list:
                     impl['source_island'] = island_idx
                 
-                # 添加到精英池
+                # 添加到精英池（新生成的实现都有唯一ID，无需去重）
                 elite_pool.extend(island_implementations_list)
                 # 按性能排序精英池
                 elite_pool.sort(key=lambda x: x['profile'][0] if isinstance(x['profile'], (list, tuple)) else x['profile'])
