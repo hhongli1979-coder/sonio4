@@ -32,8 +32,6 @@ MS_TO_NP_DTYPE_MAP = {
 
 {% if "triton" in dsl %}
 from {{ op_name }}_triton import {{ impl_func_name }}
-import triton
-import triton.testing
 {% elif dsl == "swft" %}
 from {{ op_name }}_swft import {{ impl_func_name }}
 {% elif dsl == "cuda_c" %}
@@ -234,6 +232,29 @@ def run_generation_implementations():
     {% endif %}
     
     {% if "triton" in dsl %}
+    import triton.testing
+
+    # 设置环境变量显示详细autotune信息
+    os.environ["TRITON_PRINT_AUTOTUNING"] = "1"
+    if backend == "ascend":
+        os.environ["TRITON_BENCH_METHOD"] = "npu"
+
+    # 导入autotune补丁以支持详细信息打印
+    try:
+        from ai_kernel_generator.utils import triton_autotune_patch
+    except ImportError:
+        pass
+    
+    # 清除缓存确保重新autotune
+    if hasattr({{ impl_func_name }}, 'cache'):
+        {{ impl_func_name }}.cache.clear()
+    
+    # 触发autotune
+    {{ impl_func_name }}(*inputs)
+    
+    # 关闭打印，避免benchmark时重复打印
+    os.environ["TRITON_PRINT_AUTOTUNING"] = "0"
+    
     # 使用triton.testing.do_bench进行Triton实现测试
     def triton_benchmark_fn():
         result = {{ impl_func_name }}(*inputs)
@@ -247,10 +268,18 @@ def run_generation_implementations():
         return_mode="min"
     )
     
+    # 处理单位转换
+    if backend == "ascend":
+        execution_time_ms = execution_time / 1000  # NPU返回微秒，转换为毫秒
+        execution_time_us = execution_time
+    else:
+        execution_time_ms = execution_time  # GPU返回毫秒
+        execution_time_us = execution_time * 1000
+    
     # 保存时间结果到文件
     result_data = {
-        "execution_time_ms": execution_time,  # triton do_bench返回毫秒
-        "execution_time_us": execution_time * 1000,  # 转换为微秒以保持兼容性
+        "execution_time_ms": execution_time_ms,
+        "execution_time_us": execution_time_us,
         "warmup_times": {{ warmup_times }},
         "run_times": {{ run_times }},
         "method": "triton_do_bench"
@@ -259,7 +288,7 @@ def run_generation_implementations():
     with open("generation_profile_result.json", "w") as f:
         json.dump(result_data, f, indent=2)
     
-    print(f"[{{ op_name }}] Generation execution time: {execution_time:.4f} ms")
+    print(f"[{{ op_name }}] Generation execution time: {execution_time_us:.4f} us")
     
     {% elif dsl == "swft" %}
     # 运行SWFT实现
