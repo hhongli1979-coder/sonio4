@@ -211,17 +211,62 @@ def patch_do_bench_npu():
                 def __init__(self, original_stream):
                     self.original_stream = original_stream
                     self.buffer = ""
+                    self.suppress_next_lines = 0  # 用于抑制后续的空行
                 
                 def write(self, text):
-                    # 过滤掉特定的输出
-                    if any(pattern in text for pattern in [
+                    # 如果正在抑制后续行，减少计数器
+                    if self.suppress_next_lines > 0:
+                        self.suppress_next_lines -= 1
+                        if not text.strip():  # 如果是空行，继续抑制
+                            return
+                    
+                    # 过滤掉特定的输出模式
+                    filter_patterns = [
                         "Please DO NOT tune args",
-                        "Invalid parameter export_type",
+                        "Invalid parameter export_type", 
                         "Start parsing profiling data",
                         "CANN profiling data parsed",
-                        "All profiling data parsed"
-                    ]):
-                        return  # 不输出这些内容
+                        "All profiling data parsed",
+                        "[WARNING]",
+                        "[INFO]",
+                        "profiler.py:"
+                    ]
+                    
+                    # 检查是否包含需要过滤的模式
+                    if any(pattern in text for pattern in filter_patterns):
+                        # 设置抑制后续2行空行
+                        self.suppress_next_lines = 2
+                        return
+                    
+                    # 过滤掉空行和只包含符号的行
+                    stripped_text = text.strip()
+                    
+                    # 完全空行
+                    if not stripped_text:
+                        return
+                    
+                    # 只包含单个或重复的符号字符
+                    symbol_chars = set('\\|/-_=+*#~`!@$%^&()[]{}.,;:\'"<>? ')
+                    if all(c in symbol_chars for c in stripped_text):
+                        # 如果整行都是符号字符，过滤掉
+                        unique_chars = set(stripped_text.replace(' ', '').replace('\t', ''))
+                        if len(unique_chars) <= 3 and len(stripped_text) <= 50:
+                            return
+                    
+                    # 过滤掉看起来像进度条或装饰线的内容
+                    if len(stripped_text) > 1:
+                        char_counts = {
+                            '\\': stripped_text.count('\\'),
+                            '|': stripped_text.count('|'),
+                            '-': stripped_text.count('-'),
+                            '=': stripped_text.count('='),
+                            '/': stripped_text.count('/')
+                        }
+                        
+                        # 如果任何符号占比超过30%，认为是装饰线
+                        for char, count in char_counts.items():
+                            if count > len(stripped_text) * 0.3 and count > 2:
+                                return
                     
                     # 其他内容正常输出
                     self.original_stream.write(text)
