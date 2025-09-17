@@ -234,16 +234,20 @@ def run_generation_implementations():
     {% if "triton" in dsl %}
     import triton.testing
 
-    # 设置环境变量显示详细autotune信息
-    os.environ["TRITON_PRINT_AUTOTUNING"] = "1"
+    # 设置后端相关环境变量
     if backend == "ascend":
         os.environ["TRITON_BENCH_METHOD"] = "npu"
 
-    # 导入autotune补丁以支持详细信息打印
+    # 导入autotune补丁以支持配置信息收集
     try:
         from ai_kernel_generator.utils import triton_autotune_patch
+        from ai_kernel_generator.utils.triton_autotune_patch import get_collected_config_timings, clear_collected_config_timings
+        # 清除之前的配置信息
+        clear_collected_config_timings()
     except ImportError:
-        pass
+        # 如果导入失败，提供默认的空实现，不阻塞用户
+        get_collected_config_timings = lambda: {}
+        clear_collected_config_timings = lambda: None
     
     # 清除缓存确保重新autotune
     if hasattr({{ impl_func_name }}, 'cache'):
@@ -252,8 +256,8 @@ def run_generation_implementations():
     # 触发autotune
     {{ impl_func_name }}(*inputs)
     
-    # 关闭打印，避免benchmark时重复打印
-    os.environ["TRITON_PRINT_AUTOTUNING"] = "0"
+    # 获取收集的配置信息
+    config_timings = get_collected_config_timings()
     
     # 使用triton.testing.do_bench进行Triton实现测试
     def triton_benchmark_fn():
@@ -276,13 +280,14 @@ def run_generation_implementations():
         execution_time_ms = execution_time  # GPU返回毫秒
         execution_time_us = execution_time * 1000
     
-    # 保存时间结果到文件
+    # 保存时间结果和配置信息到文件
     result_data = {
         "execution_time_ms": execution_time_ms,
         "execution_time_us": execution_time_us,
         "warmup_times": {{ warmup_times }},
         "run_times": {{ run_times }},
-        "method": "triton_do_bench"
+        "method": "triton_do_bench",
+        "config_timings": config_timings
     }
     
     with open("generation_profile_result.json", "w") as f:
