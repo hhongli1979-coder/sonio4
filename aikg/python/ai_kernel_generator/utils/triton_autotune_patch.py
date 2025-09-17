@@ -5,6 +5,8 @@ Triton Autotune详细信息补丁
 import os
 import sys
 import json
+import logging
+import warnings
 
 # 全局变量存储配置信息
 _collected_config_timings = {}
@@ -188,17 +190,95 @@ def apply_triton_patches():
     return patch_triton_autotuner()
 
 
+def patch_do_bench_npu():
+    """
+    简单补丁do_bench_npu函数，只抑制特定的输出
+    """
+    try:
+        import triton.testing as testing_module
+        
+        # 保存原始函数
+        original_do_bench_npu = testing_module.do_bench_npu
+        
+        def quiet_do_bench_npu(*args, **kwargs):
+            """抑制特定输出的do_bench_npu版本"""
+            import contextlib
+            import io
+            import sys
+            
+            # 创建一个过滤器来捕获特定的输出
+            class OutputFilter:
+                def __init__(self, original_stream):
+                    self.original_stream = original_stream
+                    self.buffer = ""
+                
+                def write(self, text):
+                    # 过滤掉特定的输出
+                    if any(pattern in text for pattern in [
+                        "Please DO NOT tune args",
+                        "Invalid parameter export_type",
+                        "Start parsing profiling data",
+                        "CANN profiling data parsed",
+                        "All profiling data parsed"
+                    ]):
+                        return  # 不输出这些内容
+                    
+                    # 其他内容正常输出
+                    self.original_stream.write(text)
+                
+                def flush(self):
+                    if hasattr(self.original_stream, 'flush'):
+                        self.original_stream.flush()
+            
+            # 临时替换stdout和stderr
+            old_stdout = sys.stdout
+            old_stderr = sys.stderr
+            
+            try:
+                sys.stdout = OutputFilter(old_stdout)
+                sys.stderr = OutputFilter(old_stderr)
+                
+                result = original_do_bench_npu(*args, **kwargs)
+                
+            finally:
+                # 恢复原始输出流
+                sys.stdout = old_stdout
+                sys.stderr = old_stderr
+            
+            return result
+        
+        # 应用补丁
+        testing_module.do_bench_npu = quiet_do_bench_npu
+        return True
+        
+    except ImportError:
+        return False
+    except Exception as e:
+        print(f"Warning: Failed to patch do_bench_npu: {e}")
+        return False
+
+
 # 自动应用补丁（当模块被导入时）
 if __name__ != "__main__":
     apply_triton_patches()
+    # 如果启用了NPU benchmark，过滤特定输出
+    if os.getenv("TRITON_BENCH_METHOD", 'default').lower() == 'npu':
+        patch_do_bench_npu()
 
 
 if __name__ == "__main__":
     # 测试补丁
     print("Testing Triton autotuner patch...")
     os.environ["TRITON_PRINT_AUTOTUNING"] = "1"
-    success = patch_triton_autotuner()
-    if success:
-        print("Patch applied successfully!")
-    else:
-        print("Failed to apply patch")
+    os.environ["TRITON_BENCH_METHOD"] = "npu"
+    
+    success1 = patch_triton_autotuner()
+    success2 = patch_do_bench_npu()
+    
+    if success1:
+        print("Autotuner patch applied successfully!")
+    if success2:
+        print("do_bench_npu patched to filter specific outputs!")
+    
+    if not any([success1, success2]):
+        print("Failed to apply patches")
