@@ -18,11 +18,36 @@ import subprocess
 import json
 import asyncio
 import re
+import yaml
 from pathlib import Path
 from datetime import datetime
 from typing import List, Dict, Any
 import traceback
 from ai_kernel_generator import get_project_root
+
+"""
+批量执行配置参数 - 支持配置文件和硬编码两种方式
+
+该模块提供了一个用于批量执行进化式算子生成的工具，支持并行执行多个任务以提高效率。
+
+主要功能：
+1. 并行执行多个任务
+2. 动态设备分配避免冲突
+3. 详细的执行结果统计和报告生成
+4. 支持配置文件和硬编码两种配置方式
+
+使用方法：
+1. 使用默认硬编码配置：python run_batch_evolve.py
+2. 使用配置文件：python run_batch_evolve.py evolve_config.yaml
+
+配置文件说明：
+请参考 config/evolve_config.yaml 文件中的配置项说明。
+支持从该配置文件的以下部分读取配置：
+- base: 进化基础配置（dsl, framework, backend, arch）
+- evolve: 进化参数配置（max_rounds, parallel_num）
+- batch: 批量执行配置（parallel_num, device_pool, task_dir, output_dir）
+- tasks: 任务配置（default, custom_tasks）
+"""
 
 # ============================================================================
 # 批量执行配置参数 - 在此处修改批量执行的配置
@@ -342,7 +367,7 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
                             success_rate = float(match.group(1)) / 100
                 except:
                     pass
-            elif "最终全局最佳加速比:" in line or "最佳:" in line:
+            elif "最终全局最佳加速比:" in line or "最佳:" in line or "加速比:" in line:
                 try:
                     if "最终全局最佳加速比:" in line:
                         best_speedup = float(line.split("最终全局最佳加速比:")[1].split("x")[0].strip())
@@ -351,6 +376,14 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
                         match = re.search(r'最佳:(\d+\.?\d*)x', line)
                         if match:
                             best_speedup = float(match.group(1))
+                    elif "加速比:" in line:
+                        # 匹配 "加速比: 6.07x" 格式
+                        match = re.search(r'加速比:\s*(\d+\.?\d*)x', line)
+                        if match:
+                            speedup_value = float(match.group(1))
+                            # 如果当前加速比更好，则更新
+                            if best_speedup is None or speedup_value > best_speedup:
+                                best_speedup = speedup_value
                 except:
                     pass
 
@@ -443,7 +476,7 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
                 f.write(f"任务文件: {task_file}\n")
                 f.write(f"开始时间: {start_time.isoformat()}\n")
                 f.write(f"结束时间: {end_time.isoformat()}\n")
-                f.write(f"执行时间: {execution_time:.2f}秒\n")
+                f.write(f"执行时间: {execution_time:.2f}微秒\n")
                 f.write(f"任务成功: 否\n")
                 f.write(f"错误信息: {error_msg}\n")
                 f.write("\n" + "="*50 + " 错误详情 " + "="*50 + "\n")
@@ -464,6 +497,62 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
             'start_time': start_time.isoformat(),
             'end_time': end_time.isoformat()
         }
+
+
+def load_config(config_path: str = None):
+    """加载配置文件并更新全局配置变量"""
+    if config_path and os.path.exists(config_path):
+        try:
+            with open(config_path, 'r', encoding='utf-8') as f:
+                config = yaml.safe_load(f)
+                
+            # 更新全局配置变量
+            global BATCH_PARALLEL_NUM, TASK_DIR, OUTPUT_DIR, DEVICE_POOL, DEFAULT_TASK_CONFIG, TASK_CUSTOM_CONFIGS, EVOLVE_BASE_CONFIG
+            
+            # 批量执行配置
+            if 'batch' in config:
+                batch_config = config['batch']
+                BATCH_PARALLEL_NUM = batch_config.get('parallel_num', BATCH_PARALLEL_NUM)
+                TASK_DIR = batch_config.get('task_dir', TASK_DIR)
+                OUTPUT_DIR = batch_config.get('output_dir', OUTPUT_DIR)
+                DEVICE_POOL = batch_config.get('device_pool', DEVICE_POOL)
+                
+            # 自定义任务配置
+            if 'custom_tasks' in config:
+                TASK_CUSTOM_CONFIGS = config['custom_tasks']
+                
+            # 进化基础配置 - 从evolve_config.yaml的base部分读取
+            if 'base' in config:
+                base_config = config['base']
+                EVOLVE_BASE_CONFIG = {
+                    'dsl': base_config.get('dsl', EVOLVE_BASE_CONFIG['dsl']),
+                    'framework': base_config.get('framework', EVOLVE_BASE_CONFIG['framework']),
+                    'backend': base_config.get('backend', EVOLVE_BASE_CONFIG['backend']),
+                    'arch': base_config.get('arch', EVOLVE_BASE_CONFIG['arch'])
+                }
+                
+            # 进化参数配置 - 从evolve_config.yaml的evolve部分读取
+            if 'evolve' in config:
+                evolve_config = config['evolve']
+                DEFAULT_TASK_CONFIG = {
+                    'max_rounds': evolve_config.get('max_rounds', DEFAULT_TASK_CONFIG['max_rounds']),
+                    'parallel_num': evolve_config.get('parallel_num', DEFAULT_TASK_CONFIG['parallel_num'])
+                }
+                
+            print(f"✅ 成功加载配置文件: {config_path}")
+            print(f"   任务目录: {TASK_DIR}")
+            print(f"   输出目录: {OUTPUT_DIR}")
+            print(f"   并行数: {BATCH_PARALLEL_NUM}")
+            print(f"   设备池: {DEVICE_POOL}")
+            print(f"   进化配置: {EVOLVE_BASE_CONFIG}")
+                
+        except Exception as e:
+            print(f"⚠️  警告: 无法加载配置文件 {config_path}: {e}")
+            print("   使用默认配置继续执行")
+    else:
+        if config_path:
+            print(f"⚠️  警告: 配置文件不存在: {config_path}")
+            print("   使用默认配置继续执行")
 
 
 def print_batch_summary(batch_results: List[Dict[str, Any]], total_start_time: datetime):
@@ -513,10 +602,18 @@ def print_batch_summary(batch_results: List[Dict[str, Any]], total_start_time: d
 
 def main():
     """主函数"""
-    # 使用硬编码配置
-    task_dir = TASK_DIR
-    output_dir = Path(OUTPUT_DIR)
-    parallel_num = BATCH_PARALLEL_NUM
+    # 检查命令行参数
+    config_path = None
+    if len(sys.argv) > 1:
+        config_path = sys.argv[1]
+        
+    # 加载配置文件
+    load_config(config_path)
+    
+    # 使用配置或默认值
+    task_dir = os.path.expanduser(TASK_DIR) if TASK_DIR else os.path.expanduser("~/aikg_tasks")
+    output_dir = Path(os.path.expanduser(OUTPUT_DIR)) if OUTPUT_DIR else Path(os.path.expanduser("~/aikg_batch_results"))
+    parallel_num = BATCH_PARALLEL_NUM if BATCH_PARALLEL_NUM > 0 else 2
 
     # 创建输出目录
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -527,6 +624,7 @@ def main():
     print(f"输出目录: {output_dir}")
     print(f"并行数: {parallel_num}")
     print(f"设备池: {DEVICE_POOL}")
+    print(f"进化配置: {EVOLVE_BASE_CONFIG}")
     print("="*80)
 
     total_start_time = datetime.now()
