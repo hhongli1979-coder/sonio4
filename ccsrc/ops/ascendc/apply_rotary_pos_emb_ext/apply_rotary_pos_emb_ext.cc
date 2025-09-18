@@ -139,9 +139,9 @@ class OPS_API ApplyRotaryPosEmbExtCustomOpFuncImpl : public OpFuncImpl {
   bool GeneralInferRegistered() const override { return true; }
 };
 
-class ApplyRotaryPosEmbExtCustomAscend : public AclnnCustomKernelMod {
+class ApplyRotaryPosEmbExtCustomAscend : public AscendCKernelMod {
  public:
-  ApplyRotaryPosEmbExtCustomAscend() : AclnnCustomKernelMod("aclnnApplyRotaryPosEmbV2") {}
+  ApplyRotaryPosEmbExtCustomAscend() : AscendCKernelMod("aclnnApplyRotaryPosEmbV2") {}
   ~ApplyRotaryPosEmbExtCustomAscend() = default;
 
   bool Launch(const std::vector<KernelTensor *> &inputs, const std::vector<KernelTensor *> &workspace,
