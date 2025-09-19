@@ -238,17 +238,19 @@ int InternalKernelMod::Resize(const std::vector<KernelTensor *> &inputs, const s
     return KRET_RESIZE_FAILED;
   }
 
-  for (auto i : kernel_inputs_index_) {
-    auto shape = TransInternalShape(inputs[i]->GetShapeVector());
-    if (inputs[i]->dtype_id() == kMetaTypeNone) {
+  for (size_t i = 0; i < kernel_inputs_index_.size(); i++) {
+    auto index = kernel_inputs_index_[i];
+    auto shape = TransInternalShape(inputs[index]->GetShapeVector());
+    if (inputs[index]->dtype_id() == kMetaTypeNone) {
       shape = {};
     }
     internal_inputs_shape_[i] = std::move(shape);
   }
 
-  for (auto i : kernel_outputs_index_) {
-    auto shape = TransInternalShape(outputs[i]->GetShapeVector());
-    if (outputs[i]->dtype_id() == kMetaTypeNone) {
+  for (size_t i = 0; i < kernel_outputs_index_.size(); i++) {
+    auto index = kernel_outputs_index_[i];
+    auto shape = TransInternalShape(outputs[index]->GetShapeVector());
+    if (outputs[index]->dtype_id() == kMetaTypeNone) {
       shape = {};
     }
     internal_outputs_shape_[i] = std::move(shape);
@@ -270,12 +272,14 @@ int InternalKernelMod::Resize(const std::vector<KernelTensor *> &inputs, const s
 void InternalKernelMod::UpdateAddr(const std::vector<KernelTensor *> &inputs,
                                    const std::vector<KernelTensor *> &outputs,
                                    const std::vector<KernelTensor *> &workspace) {
-  for (auto i : kernel_inputs_index_) {
-    internal_inputs_addr_[i] = inputs[i]->device_ptr();
+  for (size_t i = 0; i < kernel_inputs_index_.size(); i++) {
+    auto index = kernel_inputs_index_[i];
+    internal_inputs_addr_[i] = inputs[index]->device_ptr();
   }
 
-  for (auto i : kernel_outputs_index_) {
-    internal_outputs_addr_[i] = outputs[i]->device_ptr();
+  for (size_t i = 0; i < kernel_outputs_index_.size(); i++) {
+    auto index = kernel_outputs_index_[i];
+    internal_outputs_addr_[i] = outputs[index]->device_ptr();
   }
 
   for (size_t i = 0; i < workspace.size(); i++) {
