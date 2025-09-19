@@ -3,10 +3,6 @@ Triton Autotune详细信息补丁
 用于在不修改site-packages的情况下启用详细的autotune信息打印和配置信息收集
 """
 import os
-import sys
-import json
-import logging
-import warnings
 
 # 全局变量存储配置信息
 _collected_config_timings = {}
@@ -182,148 +178,92 @@ def clear_collected_config_timings():
     _collected_config_timings = {}
 
 
-def apply_triton_patches():
+def patch_driver_benchmarker():
     """
-    应用所有triton补丁
-    """
-    # 总是应用补丁以收集配置信息
-    return patch_triton_autotuner()
-
-
-def patch_do_bench_npu():
-    """
-    简单补丁do_bench_npu函数，只抑制特定的输出
+    补丁driver.active.get_benchmarker()，让autotune使用我们的profiler方法
     """
     try:
-        import triton.testing as testing_module
+        from triton.runtime import driver
         
-        # 保存原始函数
-        original_do_bench_npu = testing_module.do_bench_npu
+        # 保存原始的get_benchmarker方法
+        original_get_benchmarker = driver.active.get_benchmarker
         
-        def quiet_do_bench_npu(*args, **kwargs):
-            """抑制特定输出的do_bench_npu版本"""
-            import contextlib
-            import io
-            import sys
+        def patched_get_benchmarker():
+            """返回我们自定义的benchmarker函数"""
             
-            # 创建一个过滤器来捕获特定的输出
-            class OutputFilter:
-                def __init__(self, original_stream):
-                    self.original_stream = original_stream
-                    self.buffer = ""
-                    self.suppress_next_lines = 0  # 用于抑制后续的空行
+            def custom_benchmarker(kernel_call, quantiles=(0.5, 0.2, 0.8)):
+                """
+                自定义的benchmarker，使用我们的profiler方法
                 
-                def write(self, text):
-                    # 如果正在抑制后续行，减少计数器
-                    if self.suppress_next_lines > 0:
-                        self.suppress_next_lines -= 1
-                        if not text.strip():  # 如果是空行，继续抑制
-                            return
-                    
-                    # 过滤掉特定的输出模式
-                    filter_patterns = [
-                        "Please DO NOT tune args",
-                        "Invalid parameter export_type", 
-                        "Start parsing profiling data",
-                        "CANN profiling data parsed",
-                        "All profiling data parsed",
-                        "[WARNING]",
-                        "[INFO]",
-                        "profiler.py:"
-                    ]
-                    
-                    # 检查是否包含需要过滤的模式
-                    if any(pattern in text for pattern in filter_patterns):
-                        # 设置抑制后续2行空行
-                        self.suppress_next_lines = 2
-                        return
-                    
-                    # 过滤掉空行和只包含符号的行
-                    stripped_text = text.strip()
-                    
-                    # 完全空行
-                    if not stripped_text:
-                        return
-                    
-                    # 只包含单个或重复的符号字符
-                    symbol_chars = set('\\|/-_=+*#~`!@$%^&()[]{}.,;:\'"<>? ')
-                    if all(c in symbol_chars for c in stripped_text):
-                        # 如果整行都是符号字符，过滤掉
-                        unique_chars = set(stripped_text.replace(' ', '').replace('\t', ''))
-                        if len(unique_chars) <= 3 and len(stripped_text) <= 50:
-                            return
-                    
-                    # 过滤掉看起来像进度条或装饰线的内容
-                    if len(stripped_text) > 1:
-                        char_counts = {
-                            '\\': stripped_text.count('\\'),
-                            '|': stripped_text.count('|'),
-                            '-': stripped_text.count('-'),
-                            '=': stripped_text.count('='),
-                            '/': stripped_text.count('/')
-                        }
-                        
-                        # 如果任何符号占比超过30%，认为是装饰线
-                        for char, count in char_counts.items():
-                            if count > len(stripped_text) * 0.3 and count > 2:
-                                return
-                    
-                    # 其他内容正常输出
-                    self.original_stream.write(text)
+                Args:
+                    kernel_call: 要测试的kernel函数
+                    quantiles: 分位数 (忽略，我们只返回单个时间值)
                 
-                def flush(self):
-                    if hasattr(self.original_stream, 'flush'):
-                        self.original_stream.flush()
+                Returns:
+                    float: 时间，单位微秒
+                """
+                try:
+                    from ai_kernel_generator.core.verifier.profiler import profiler_npu
+                    
+                    # 使用我们的profiler，默认抑制输出
+                    time_us = profiler_npu(
+                        kernel_call, 
+                        warmup=25, 
+                        active=100, 
+                        suppress_warnings=True
+                    )
+                    
+                    # 直接返回时间值，不考虑分位数
+                    return time_us
+                    
+                except ImportError:
+                    # 如果导入失败，使用原始方法
+                    original_benchmarker = original_get_benchmarker()
+                    return original_benchmarker(kernel_call, quantiles)
             
-            # 临时替换stdout和stderr
-            old_stdout = sys.stdout
-            old_stderr = sys.stderr
-            
-            try:
-                sys.stdout = OutputFilter(old_stdout)
-                sys.stderr = OutputFilter(old_stderr)
-                
-                result = original_do_bench_npu(*args, **kwargs)
-                
-            finally:
-                # 恢复原始输出流
-                sys.stdout = old_stdout
-                sys.stderr = old_stderr
-            
-            return result
+            return custom_benchmarker
         
         # 应用补丁
-        testing_module.do_bench_npu = quiet_do_bench_npu
+        driver.active.get_benchmarker = patched_get_benchmarker
         return True
         
     except ImportError:
         return False
     except Exception as e:
-        print(f"Warning: Failed to patch do_bench_npu: {e}")
+        print(f"Warning: Failed to patch driver benchmarker: {e}")
         return False
+
+
+def apply_triton_patches():
+    """
+    应用所有triton补丁
+    """
+    # 总是应用补丁以收集配置信息
+    success1 = patch_triton_autotuner()
+    # 补丁driver benchmarker，让autotune使用我们的profiler方法
+    success2 = patch_driver_benchmarker()
+    return success1 or success2
+
+
 
 
 # 自动应用补丁（当模块被导入时）
 if __name__ != "__main__":
     apply_triton_patches()
-    # 如果启用了NPU benchmark，过滤特定输出
-    if os.getenv("TRITON_BENCH_METHOD", 'default').lower() == 'npu':
-        patch_do_bench_npu()
 
 
 if __name__ == "__main__":
     # 测试补丁
-    print("Testing Triton autotuner patch...")
+    print("Testing Triton patches...")
     os.environ["TRITON_PRINT_AUTOTUNING"] = "1"
-    os.environ["TRITON_BENCH_METHOD"] = "npu"
     
     success1 = patch_triton_autotuner()
-    success2 = patch_do_bench_npu()
+    success2 = patch_driver_benchmarker()
     
     if success1:
         print("Autotuner patch applied successfully!")
     if success2:
-        print("do_bench_npu patched to filter specific outputs!")
+        print("Driver benchmarker patch applied successfully!")
     
     if not any([success1, success2]):
         print("Failed to apply patches")

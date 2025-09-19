@@ -232,53 +232,55 @@ def run_generation_implementations():
     {% endif %}
     
     {% if "triton" in dsl %}
-    import triton.testing
 
-    # 设置后端相关环境变量
-    if backend == "ascend":
-        os.environ["TRITON_BENCH_METHOD"] = "npu"
-
-    # 导入autotune补丁以支持配置信息收集
+    # 导入autotune补丁以支持配置信息收集和性能测试
     try:
-        from ai_kernel_generator.utils import triton_autotune_patch
+        from ai_kernel_generator.core.verifier.profiler import profiler_npu
         from ai_kernel_generator.utils.triton_autotune_patch import get_collected_config_timings, clear_collected_config_timings
         # 清除之前的配置信息
         clear_collected_config_timings()
+        patch_imported = True
     except ImportError:
         # 如果导入失败，提供默认的空实现，不阻塞用户
         get_collected_config_timings = lambda: {}
         clear_collected_config_timings = lambda: None
+        patch_imported = False
     
     # 清除缓存确保重新autotune
     if hasattr({{ impl_func_name }}, 'cache'):
         {{ impl_func_name }}.cache.clear()
     
-    # 触发autotune
+    # 触发autotune（此时会使用我们的补丁进行性能测试）
     {{ impl_func_name }}(*inputs)
     
     # 获取收集的配置信息
     config_timings = get_collected_config_timings()
     
-    # 使用triton.testing.do_bench进行Triton实现测试
+    # 进行最终的性能测试
     def triton_benchmark_fn():
         result = {{ impl_func_name }}(*inputs)
         return result
     
-    # 使用do_bench测量执行时间
-    execution_time = triton.testing.do_bench(
-        triton_benchmark_fn,
-        warmup={{ warmup_times }},
-        rep={{ run_times }},
-        return_mode="min"
-    )
-    
-    # 处理单位转换
-    if backend == "ascend":
-        execution_time_ms = execution_time / 1000  # NPU返回微秒，转换为毫秒
-        execution_time_us = execution_time
+    if backend == "ascend" and patch_imported:
+        execution_time_us = profiler_npu(
+            triton_benchmark_fn,
+            warmup={{ warmup_times }},
+            active={{ run_times }},
+            suppress_warnings=True
+        )
+        execution_time_ms = execution_time_us / 1000
+        method = "profiler_npu"
     else:
-        execution_time_ms = execution_time  # GPU返回毫秒
-        execution_time_us = execution_time * 1000
+        # GPU环境或补丁导入失败：使用标准do_bench
+        import triton.testing
+        execution_time_ms = triton.testing.do_bench(
+            triton_benchmark_fn,
+            warmup={{ warmup_times }},
+            rep={{ run_times }},
+            return_mode="min"
+        )
+        execution_time_us = execution_time_ms * 1000
+        method = "triton_do_bench"
     
     # 保存时间结果和配置信息到文件
     result_data = {
@@ -286,7 +288,7 @@ def run_generation_implementations():
         "execution_time_us": execution_time_us,
         "warmup_times": {{ warmup_times }},
         "run_times": {{ run_times }},
-        "method": "triton_do_bench",
+        "method": method,
         "config_timings": config_timings
     }
     
