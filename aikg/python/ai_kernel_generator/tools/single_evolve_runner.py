@@ -18,7 +18,7 @@ from pathlib import Path
 import json
 import yaml
 from datetime import datetime
-from ai_kernel_generator.core.evolve_ import evolve
+from ai_kernel_generator.core.evolve import evolve
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ai_kernel_generator.config.config_validator import load_config
@@ -475,10 +475,10 @@ def main():
 
     else:
         print("用法:")
-        print("  python evolve_runner_.py                                                                        # 使用硬编码默认配置")
-        print("  python evolve_runner_.py <config_file>                                                          # 使用YAML配置文件")
+        print("  python single_evolve_runner.py                                                                        # 使用硬编码默认配置")
+        print("  python single_evolve_runner.py <config_file>                                                          # 使用YAML配置文件")
         print(
-            "  python evolve_runner_.py <op_name> <task_file> [config_file]                                     # 参数模式")
+            "  python single_evolve_runner.py <op_name> <task_file> [config_file]                                     # 参数模式")
         sys.exit(1)
 
     # 运行任务
