@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 def generate_unique_id() -> str:
     """生成唯一ID
-    
+
     Returns:
         str: 唯一ID字符串
     """
@@ -64,7 +64,7 @@ def pretty_print_results(results: List[Tuple[str, bool]]):
 def load_meta_prompts(parallel_num: int) -> list[str]:
     """
     返回长度为 parallel_num 的 meta prompt 列表。
-    
+
     Args:
         parallel_num: 并行任务数
 
@@ -86,7 +86,7 @@ def load_meta_prompts(parallel_num: int) -> list[str]:
         ), "triton_meta_prompts should be a list"
 
         n = len(triton_meta_prompts)
-        
+
         if parallel_num <= n:
             # 随机不重复选择parallel_num个
             return random.sample(triton_meta_prompts, parallel_num)
@@ -97,13 +97,13 @@ def load_meta_prompts(parallel_num: int) -> list[str]:
                 # 每轮随机打乱所有prompts
                 shuffled_prompts = triton_meta_prompts.copy()
                 random.shuffle(shuffled_prompts)
-                
+
                 # 取需要的数量
                 remaining = parallel_num - len(result)
                 result.extend(shuffled_prompts[:min(remaining, n)])
-            
+
             return result
-            
+
     except Exception as e:
         logger.error(f"Failed to load meta prompts: {e}")
         return [""] * parallel_num
@@ -227,8 +227,8 @@ def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int =
 
     Args:
         implementations: 实现列表
-        sample_num: 采样数量（当use_all=False时生效）
-        use_all: 是否使用所有数据，如果True则按性能排序返回所有数据
+        sample_num: 采样数量（当 use_all=False 且 use_tiered_sampling=True 时生效）
+        use_all: 是否使用所有数据，如果 True 则按性能排序返回所有数据
         use_tiered_sampling: 是否使用分层采样策略
         parent_implementations: 父代实现列表，用于避免重复采样
 
@@ -319,38 +319,38 @@ def sample_inspirations(implementations: List[Dict[str, Any]], sample_num: int =
 
 def migrate_elites(islands: List[List[Dict[str, Any]]], migration_size: int = 1) -> List[List[Dict[str, Any]]]:
     """在岛屿间迁移精英个体
-    
+
     Args:
         islands: 所有岛屿的实现列表
         migration_size: 每个岛屿迁移的个体数
-        
+
     Returns:
         更新后的岛屿列表
     """
     if len(islands) < 2:
         return islands
-        
+
     updated_islands = [island.copy() for island in islands]
-    
+
     # 收集所有岛屿的精英
     elites = []
     for island in islands:
         # 每个岛屿选择最好的几个个体
         sorted_island = sorted(island, key=lambda x: x.get('profile', (float('inf'), 0.0, 0.0))[0])
         elites.extend(sorted_island[:migration_size])
-    
+
     # 随机打乱精英列表
     random.shuffle(elites)
-    
+
     # 将精英分配给其他岛屿
     for i, island in enumerate(updated_islands):
         # 获取当前岛屿已有的实现ID集合，避免重复
         existing_ids = {impl.get('id') for impl in island if impl.get('id')}
-        
+
         # 从其他岛屿的精英中选择
-        other_elites = [elite for j, elite_list in enumerate(islands) 
-                       for elite in elite_list[:migration_size] if j != i]
-        
+        other_elites = [elite for j, elite_list in enumerate(islands)
+                        for elite in elite_list[:migration_size] if j != i]
+
         if other_elites:
             # 顺延选择，跳过重复的实现
             selected_elites = []
@@ -362,7 +362,7 @@ def migrate_elites(islands: List[List[Dict[str, Any]]], migration_size: int = 1)
                     selected_elites.append(elite)
                     existing_ids.add(elite_id)
                 # 如果有重复，继续检查下一个
-            
+
             # 如果选择的数量不够，继续从剩余的精英中选择
             if len(selected_elites) < migration_size:
                 for elite in other_elites:
@@ -370,30 +370,30 @@ def migrate_elites(islands: List[List[Dict[str, Any]]], migration_size: int = 1)
                         break
                     if elite not in selected_elites:
                         selected_elites.append(elite)
-            
+
             island.extend(selected_elites)
-    
+
     return updated_islands
 
 
 def select_parent_from_elite(current_island_idx: int, num_islands: int, elite_pool: List[Dict[str, Any]]) -> int:
     """从精英机制中选择父代所在的岛屿索引
-    
+
     Args:
         current_island_idx: 当前岛屿索引
         num_islands: 总岛屿数量
         elite_pool: 精英池
-        
+
     Returns:
         父代所在的岛屿索引
     """
     if not elite_pool:
         # 如果精英池为空，返回当前岛屿
         return current_island_idx
-    
+
     # 从精英池中随机选择一个精英个体
     selected_elite = random.choice(elite_pool)
-    
+
     # 根据精英个体的来源岛屿决定父代岛屿
     source_island = selected_elite.get('source_island', None)
     if source_island is not None and source_island != current_island_idx and 0 <= source_island < num_islands:
@@ -409,24 +409,24 @@ def select_parent_from_elite(current_island_idx: int, num_islands: int, elite_po
 
 def format_performance_stats(round_best_speedups: List[float], global_best_speedup_history: List[float], final_best_speedup: float) -> str:
     """格式化性能统计信息
-    
+
     Args:
         round_best_speedups: 每轮最佳加速比列表
         global_best_speedup_history: 截至每轮的全局最佳加速比历史
         final_best_speedup: 最终全局最佳加速比
-        
+
     Returns:
         str: 格式化后的性能统计信息
     """
     if not round_best_speedups:
         return "无性能统计数据"
-        
+
     result = []
     result.append("🚀 加速比统计汇总:")
     result.append(f"  每轮最佳加速比: {[f'{x:.2f}x' for x in round_best_speedups]}")
     result.append(f"  截至每轮全局最佳: {[f'{x:.2f}x' for x in global_best_speedup_history]}")
     result.append(f"  最终全局最佳加速比: {final_best_speedup:.2f}x")
-    
+
     # 计算加速比改进趋势
     if len(round_best_speedups) > 1:
         improvements = []
@@ -435,13 +435,13 @@ def format_performance_stats(round_best_speedups: List[float], global_best_speed
                 improvements.append(f"轮次{i+1}")
         if improvements:
             result.append(f"  性能改进轮次: {', '.join(improvements)}")
-            
+
     return "\n".join(result)
 
 
 def create_default_task_description() -> Tuple[str, str]:
     """创建默认任务描述
-    
+
     Returns:
         Tuple[str, str]: (算子名称, 任务描述)
     """
@@ -477,10 +477,10 @@ def get_init_inputs():
 
 def load_config_from_file(config_path: str) -> Dict[str, Any]:
     """从文件加载配置
-    
+
     Args:
         config_path: 配置文件路径
-        
+
     Returns:
         Dict[str, Any]: 配置字典
     """
@@ -495,18 +495,18 @@ def load_config_from_file(config_path: str) -> Dict[str, Any]:
 
 def save_result_to_file(result: Dict[str, Any], output_dir: str, filename: str = None) -> str:
     """保存结果到文件
-    
+
     Args:
         result: 结果字典
         output_dir: 输出目录
         filename: 文件名（可选）
-        
+
     Returns:
         str: 保存的文件路径
     """
     try:
         os.makedirs(output_dir, exist_ok=True)
-        
+
         if filename is None:
             from datetime import datetime
             timestamp_str = datetime.now().strftime("%Y%m%d%H%M")
@@ -514,15 +514,15 @@ def save_result_to_file(result: Dict[str, Any], output_dir: str, filename: str =
             dsl = result.get('implementation_type', 'unknown')
             framework = result.get('framework', 'unknown')
             filename = f"evolve_result_{op_name}_{dsl}_{framework}_{timestamp_str}.json"
-            
+
         filepath = os.path.join(output_dir, filename)
-        
+
         # 创建可序列化的结果副本
         serializable_result = create_serializable_result(result)
-        
+
         with open(filepath, 'w', encoding='utf-8') as f:
             json.dump(serializable_result, f, indent=2, ensure_ascii=False)
-            
+
         logger.info(f"结果已保存到: {filepath}")
         return filepath
     except Exception as e:
@@ -532,15 +532,15 @@ def save_result_to_file(result: Dict[str, Any], output_dir: str, filename: str =
 
 def create_serializable_result(result: Dict[str, Any]) -> Dict[str, Any]:
     """创建可序列化的结果副本
-    
+
     Args:
         result: 原始结果字典
-        
+
     Returns:
         Dict[str, Any]: 可序列化的结果字典
     """
     serializable_result = result.copy()
-    
+
     # 处理best_implementations
     if 'best_implementations' in serializable_result:
         serializable_implementations = []
@@ -562,21 +562,21 @@ def create_serializable_result(result: Dict[str, Any]) -> Dict[str, Any]:
                 serializable_round['implementations'] = serializable_impls
             serializable_rounds.append(serializable_round)
         serializable_result['round_results'] = serializable_rounds
-        
+
     return serializable_result
 
 
 def create_serializable_implementation(impl: Dict[str, Any]) -> Dict[str, Any]:
     """创建可序列化的实现副本
-    
+
     Args:
         impl: 原始实现字典
-        
+
     Returns:
         Dict[str, Any]: 可序列化的实现字典
     """
     serializable_impl = impl.copy()
-    
+
     # 从task_info中提取关键代码信息，然后移除整个task_info字段
     if 'task_info' in serializable_impl:
         task_info = serializable_impl['task_info']
@@ -592,5 +592,5 @@ def create_serializable_implementation(impl: Dict[str, Any]) -> Dict[str, Any]:
     # 确保profile三元组可以JSON序列化
     if 'profile' in serializable_impl and isinstance(serializable_impl['profile'], tuple):
         serializable_impl['profile'] = list(serializable_impl['profile'])
-        
+
     return serializable_impl

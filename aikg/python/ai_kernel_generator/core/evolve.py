@@ -84,7 +84,7 @@ async def evolve(
     """
     # 确定是否启用岛屿模型
     use_islands = num_islands > 1 and elite_size > 0
-    
+
     logger.info(f"Starting evolve process for {op_name}")
     logger.info(f"Configuration: {dsl} on {backend}/{arch} using {framework}")
     if use_islands:
@@ -105,7 +105,7 @@ async def evolve(
     best_implementations = []
     total_tasks = 0
     total_successful_tasks = 0
-    
+
     # 初始化岛屿（如果启用岛屿模型）
     if use_islands:
         tasks_per_island = max(1, parallel_num // num_islands)
@@ -114,7 +114,7 @@ async def evolve(
             island_storage_dir = os.path.join(storage_dir, f"island_{i}")
             os.makedirs(island_storage_dir, exist_ok=True)
             islands_storage_dirs.append(island_storage_dir)
-        
+
         # 每个岛屿的历史实现
         island_implementations = [[] for _ in range(num_islands)]
         # 精英库
@@ -129,21 +129,21 @@ async def evolve(
         # 简单模式不需要岛屿相关变量
         tasks_per_island = parallel_num
         island_storage_dir = storage_dir
-    
+
     # meta_prompts路径
     meta_prompt_path = None
     if dsl == "triton":
         root_dir = get_project_root()
         meta_prompt_path = Path(root_dir) / "resources" / "docs" / f"{dsl}_docs" / "meta_prompts.py"
-    
+
     for round_idx in range(1, max_rounds + 1):
         logger.info(f"Evolve round {round_idx}/{max_rounds} started")
-        
+
         # 岛屿模型：每隔migration_interval轮进行迁移
         if use_islands and round_idx > 1 and migration_interval > 0 and round_idx % migration_interval == 1 and num_islands > 1:
             logger.info("Performing migration between islands")
             island_implementations = migrate_elites(island_implementations, elite_size)
-        
+
         # 为所有岛屿生成任务（确保所有岛屿在每轮都参与）
         if use_islands:
             island_inspirations = [[] for _ in range(num_islands)]
@@ -151,7 +151,7 @@ async def evolve(
         else:
             inspirations: list = list()
             meta_prompts = []
-        
+
         if round_idx == 1:
             # 第一轮：为所有岛屿初始化空的灵感列表
             if use_islands:
@@ -193,30 +193,32 @@ async def evolve(
                         else:
                             # 在精英机制中选择父代
                             parent_island_idx = select_parent_from_elite(island_idx, num_islands, elite_pool)
-                        
+
                         # 从父代所在的岛屿中选取灵感（严格限制在指定岛屿内）
                         if num_islands == 1:
                             stored_implementations = load_best_implementations(island_storage_dir)
                         else:
-                            stored_implementations = load_best_implementations(islands_storage_dirs[parent_island_idx], 
-                                                                         max_count=tasks_per_island * 2)
-                        
+                            stored_implementations = load_best_implementations(islands_storage_dirs[parent_island_idx],
+                                                                               max_count=tasks_per_island * 2)
+
                         # 如果有实现可用，先选择一个作为父代
                         parent_implementation = None
                         if stored_implementations:
                             # 随机选择一个作为父代
                             parent_implementation = random.choice(stored_implementations)
-                        
+
                         # 使用分层采样策略来增加多样性，排除当前轮次已生成的实现和父代实现
-                        current_round_implementations = [impl for impl in round_implementations if impl.get('round') == round_idx]
+                        current_round_implementations = [
+                            impl for impl in round_implementations if impl.get('round') == round_idx]
                         # 合并当前轮次实现和父代实现以避免重复选择
                         all_excluded_implementations = current_round_implementations
                         if parent_implementation:
                             all_excluded_implementations.append(parent_implementation)
-                        
-                        sampled = sample_inspirations(stored_implementations, sample_num=min(tasks_per_island, 3), use_tiered_sampling=True, parent_implementations=all_excluded_implementations)
+
+                        sampled = sample_inspirations(stored_implementations, sample_num=min(
+                            tasks_per_island, 3), use_tiered_sampling=True, parent_implementations=all_excluded_implementations)
                         island_inspirations[island_idx].append(sampled)
-                    
+
                     if dsl == "triton" and meta_prompt_path and meta_prompt_path.exists():
                         island_meta_prompts[island_idx] = load_meta_prompts(tasks_per_island)
                     else:
@@ -231,26 +233,27 @@ async def evolve(
                     sampled = sample_inspirations(stored_implementations, sample_num=3, use_tiered_sampling=False)
                     inspirations.append(sampled)
 
-                meta_prompts = load_meta_prompts(parallel_num) if dsl == "triton" and meta_prompt_path and meta_prompt_path.exists() else []
+                meta_prompts = load_meta_prompts(
+                    parallel_num) if dsl == "triton" and meta_prompt_path and meta_prompt_path.exists() else []
 
         # 创建所有岛屿的任务
         all_tasks = []
         if use_islands:
             task_mapping = []  # 记录任务到岛屿的映射
-            
+
             # 为所有岛屿创建任务
             for island_idx in range(num_islands):
                 # 确保island_inspirations[island_idx]有足够的元素
                 while len(island_inspirations[island_idx]) < tasks_per_island:
                     island_inspirations[island_idx].append([])
-                    
+
                 # 确保island_meta_prompts[island_idx]有足够的元素
                 while len(island_meta_prompts[island_idx]) < tasks_per_island:
                     island_meta_prompts[island_idx].append("")
-                
+
                 for pid in range(tasks_per_island):
                     task_id = f"{round_idx}_{island_idx}_{pid}"
-                    
+
                     task = Task(
                         op_name=op_name,
                         task_desc=task_desc,
@@ -266,7 +269,7 @@ async def evolve(
                         inspirations=island_inspirations[island_idx][pid],
                         meta_prompts=island_meta_prompts[island_idx][pid] if island_meta_prompts[island_idx] else None,
                     )
-                    
+
                     task_pool.create_task(partial(task.run,))
                     all_tasks.append(task)
                     task_mapping.append(island_idx)
@@ -298,22 +301,22 @@ async def evolve(
 
         # 处理所有岛屿的结果
         round_implementations = []
-        
+
         if use_islands:
             # 按岛屿分组结果
             island_results = [[] for _ in range(num_islands)]
             for i, result in enumerate(results):
                 island_idx = task_mapping[i]
                 island_results[island_idx].append(result)
-            
+
             # 处理每个岛屿的结果
             for island_idx in range(num_islands):
                 current_island_results = island_results[island_idx]
-                
+
                 # 统计当前岛屿结果
                 island_success_count = 0
                 island_implementations_list = []
-                
+
                 # 创建sketch agent（复用config）
                 sketch_agent = Sketch(
                     op_name=op_name,
@@ -326,10 +329,10 @@ async def evolve(
 
                 # 收集成功任务信息
                 successful_impls = []
-                
+
                 for task_op_name, success, task_info in current_island_results:
                     total_tasks += 1
-                    
+
                     if success:
                         total_successful_tasks += 1
                         island_success_count += 1
@@ -373,17 +376,18 @@ async def evolve(
                         for i, impl_info in enumerate(sketch_tasks):
                             if impl_info['impl_code'] and i < len(sketch_results):
                                 sketch_content = sketch_results[i]
-                                impl_info['sketch'] = sketch_content if not isinstance(sketch_content, Exception) else ""
+                                impl_info['sketch'] = sketch_content if not isinstance(
+                                    sketch_content, Exception) else ""
 
                             island_implementations_list.append(impl_info)
                             round_implementations.append(impl_info)
 
                             # 保存到对应岛屿的本地文件
                             save_implementation(impl_info, islands_storage_dirs[island_idx])
-                            
+
                             # 添加到全局最佳实现列表
                             best_implementations.append(impl_info)
-                            
+
                             # 添加到当前岛屿实现列表
                             island_implementations[island_idx].append(impl_info)
 
@@ -392,11 +396,12 @@ async def evolve(
                     # 添加来源岛屿信息到每个实现
                     for impl in island_implementations_list:
                         impl['source_island'] = island_idx
-                    
+
                     # 添加到精英池（新生成的实现都有唯一ID，无需去重）
                     elite_pool.extend(island_implementations_list)
                     # 按性能排序精英池
-                    elite_pool.sort(key=lambda x: x['profile'][0] if isinstance(x['profile'], (list, tuple)) else x['profile'])
+                    elite_pool.sort(key=lambda x: x['profile'][0] if isinstance(
+                        x['profile'], (list, tuple)) else x['profile'])
                     # 保持精英库大小限制
                     elite_pool = elite_pool[:elite_size * num_islands]
 
@@ -426,10 +431,10 @@ async def evolve(
 
             # 收集成功任务信息
             successful_impls = []
-            
+
             for task_op_name, success, task_info in results:
                 total_tasks += 1
-                
+
                 if success:
                     total_successful_tasks += 1
                     round_success_count += 1
@@ -483,7 +488,8 @@ async def evolve(
         # 计算当前轮次成功率
         if use_islands:
             round_total_count = len(results)
-            round_success_count = sum(1 for island_results in island_results for result in island_results if result[1])  # 统计所有成功任务
+            round_success_count = sum(
+                1 for island_results in island_results for result in island_results if result[1])  # 统计所有成功任务
         round_success_rate = round_success_count / round_total_count if round_total_count > 0 else 0.0
         cumulative_success_rate = total_successful_tasks / total_tasks if total_tasks > 0 else 0.0
         if cumulative_success_rate > best_success_rate:
@@ -535,7 +541,7 @@ async def evolve(
         'round_results': round_results,
         'storage_dir': storage_dir,  # 添加存储目录信息
     }
-    
+
     # 如果使用了岛屿模型，添加岛屿信息
     if use_islands:
         evolution_result['island_info'] = {

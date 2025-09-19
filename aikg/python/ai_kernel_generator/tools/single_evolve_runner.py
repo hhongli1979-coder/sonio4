@@ -18,7 +18,7 @@ from pathlib import Path
 import json
 import yaml
 from datetime import datetime
-from ai_kernel_generator.core.evolve import evolve
+from ai_kernel_generator.core.evolve_ import evolve
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ai_kernel_generator.config.config_validator import load_config
@@ -69,7 +69,7 @@ class EvolveConfig:
         try:
             with open(config_path, 'r', encoding='utf-8') as f:
                 yaml_config = yaml.safe_load(f)
-            
+
             # 基础配置
             if 'base' in yaml_config:
                 base = yaml_config['base']
@@ -77,13 +77,17 @@ class EvolveConfig:
                 config.framework = base.get('framework', config.framework)
                 config.backend = base.get('backend', config.backend)
                 config.arch = base.get('arch', config.arch)
-            
+            else:
+                raise ValueError("base section not found in config file")
+
             # 进化参数
             if 'evolve' in yaml_config:
                 evolve_config = yaml_config['evolve']
                 config.max_rounds = evolve_config.get('max_rounds', config.max_rounds)
                 config.parallel_num = evolve_config.get('parallel_num', config.parallel_num)
-            
+            else:
+                raise ValueError("evolve section not found in config file")
+
             # 岛屿模型配置
             if 'island' in yaml_config:
                 island_config = yaml_config['island']
@@ -91,16 +95,20 @@ class EvolveConfig:
                 config.migration_interval = island_config.get('migration_interval', config.migration_interval)
                 config.elite_size = island_config.get('elite_size', config.elite_size)
                 config.parent_selection_prob = island_config.get('parent_selection_prob', config.parent_selection_prob)
-            
+            else:
+                raise ValueError("island section not found in config file")
+
             # 设备配置
             if 'devices' in yaml_config:
                 config.device_list = yaml_config['devices'].get('device_list', config.device_list)
-            
+            else:
+                raise ValueError("devices section not found in config file")
+
             # 任务配置
             if 'task' in yaml_config:
                 task_config = yaml_config['task']
                 config.op_name = task_config.get('op_name', config.op_name)
-                
+
                 # 处理task_desc，从文件路径读取
                 task_desc_value = task_config.get('task_desc', config.task_desc)
                 if task_desc_value and isinstance(task_desc_value, str):
@@ -111,7 +119,7 @@ class EvolveConfig:
                     except Exception as e:
                         print(f"Error: Failed to read task description file {task_desc_value}: {e}")
                         config.task_desc = None
-            
+
             return config
         except Exception as e:
             print(f"Warning: Failed to load config from {config_path}, using default config: {e}")
@@ -191,7 +199,7 @@ async def run_custom_evolve(op_name: str = None, task_desc: str = None, evolve_c
     print(f"架构: {evolve_config.arch}")
     print(f"进化轮数: {evolve_config.max_rounds}")
     print(f"并行任务数: {evolve_config.parallel_num}")
-    
+
     # 岛屿模型配置说明
     if evolve_config.num_islands <= 1:
         print("岛屿模型: 禁用（简单进化模式）")
@@ -201,12 +209,12 @@ async def run_custom_evolve(op_name: str = None, task_desc: str = None, evolve_c
             print("迁移: 禁用")
         else:
             print(f"迁移间隔: {evolve_config.migration_interval}")
-    
+
     if evolve_config.elite_size <= 0:
         print("精英机制: 禁用")
     else:
         print(f"精英数量: {evolve_config.elite_size}")
-    
+
     if evolve_config.num_islands > 1 and evolve_config.elite_size > 0:
         print(f"父代选择概率: {evolve_config.parent_selection_prob}")
     print("="*80)
@@ -271,7 +279,7 @@ async def run_custom_evolve(op_name: str = None, task_desc: str = None, evolve_c
                 print("迁移: 禁用")
             else:
                 print(f"迁移间隔: {migration_interval_used}")
-            
+
             elite_size_used = island_info.get('elite_size', 'N/A')
             if elite_size_used <= 0:
                 print("精英机制: 禁用")
@@ -303,12 +311,12 @@ async def run_custom_evolve(op_name: str = None, task_desc: str = None, evolve_c
 
             # 构建显示信息
             info_parts = [f"{impl.get('op_name', 'Unknown')} (轮次 {impl.get('round', 'N/A')}"]
-            
+
             # 只有在启用岛屿模型时才显示来源岛屿信息
             if evolution_result.get('island_info', {}).get('num_islands', 1) > 1:
                 source_island = impl.get('source_island', 'N/A')
                 info_parts.append(f"来源岛屿 {source_island}")
-            
+
             info_parts.append(profile_str)
             print(f"  {i}. {', '.join(info_parts)})")
     else:
@@ -411,7 +419,7 @@ def main():
             config = EvolveConfig.from_yaml(config_path)
             op_name = config.op_name or DEFAULT_OP_NAME
             task_desc = config.task_desc or DEFAULT_TASK_DESC.strip()
-            
+
             print(f"使用配置文件: {config_path}")
             print(f"算子名称: {op_name}")
             print(f"配置详情: {config.to_dict()}")
@@ -423,10 +431,10 @@ def main():
         # 参数模式：从命令行参数获取基本配置
         op_name = sys.argv[1]
         task_file = sys.argv[2]
-        
+
         # 创建配置对象
         config = EvolveConfig()
-        
+
         # 如果提供了配置文件路径
         if len(sys.argv) > 3:
             config_path = sys.argv[3]
@@ -448,7 +456,7 @@ def main():
             print(f"设备: {config.device_list}")
             print(f"配置: {config.max_rounds}轮/{config.parallel_num}并行")
             print(f"基础参数: {config.dsl}/{config.framework}/{config.backend}/{config.arch}")
-            
+
             # 岛屿模型配置
             if config.num_islands > 1:
                 print(f"岛屿模型: {config.num_islands}岛屿")
@@ -469,7 +477,8 @@ def main():
         print("用法:")
         print("  python evolve_runner_.py                                                                        # 使用硬编码默认配置")
         print("  python evolve_runner_.py <config_file>                                                          # 使用YAML配置文件")
-        print("  python evolve_runner_.py <op_name> <task_file> [config_file]                                     # 参数模式")
+        print(
+            "  python evolve_runner_.py <op_name> <task_file> [config_file]                                     # 参数模式")
         sys.exit(1)
 
     # 运行任务

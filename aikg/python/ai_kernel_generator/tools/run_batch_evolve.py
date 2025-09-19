@@ -43,10 +43,14 @@ from ai_kernel_generator import get_project_root
 配置文件说明：
 请参考 config/evolve_config.yaml 文件中的配置项说明。
 支持从该配置文件的以下部分读取配置：
-- base: 进化基础配置（dsl, framework, backend, arch）
-- evolve: 进化参数配置（max_rounds, parallel_num）
-- batch: 批量执行配置（parallel_num, device_pool, task_dir, output_dir）
-- tasks: 任务配置（default, custom_tasks）
+• base: 进化基础配置（dsl, framework, backend, arch）
+
+• evolve: 进化参数配置（max_rounds, parallel_num）
+
+• batch: 批量执行配置（parallel_num, device_pool, task_dir, output_dir）
+
+• tasks: 任务配置（default, custom_tasks）
+
 """
 
 # ============================================================================
@@ -77,6 +81,7 @@ DEFAULT_TASK_CONFIG = {
     "max_rounds": 2,
     "parallel_num": 2
 }
+
 
 # 每个任务的自定义配置（可选）
 # 格式：{任务名: EvolveConfig参数字典}
@@ -505,10 +510,10 @@ def load_config(config_path: str = None):
         try:
             with open(config_path, 'r', encoding='utf-8') as f:
                 config = yaml.safe_load(f)
-                
+
             # 更新全局配置变量
             global BATCH_PARALLEL_NUM, TASK_DIR, OUTPUT_DIR, DEVICE_POOL, DEFAULT_TASK_CONFIG, TASK_CUSTOM_CONFIGS, EVOLVE_BASE_CONFIG
-            
+
             # 批量执行配置
             if 'batch' in config:
                 batch_config = config['batch']
@@ -516,11 +521,13 @@ def load_config(config_path: str = None):
                 TASK_DIR = batch_config.get('task_dir', TASK_DIR)
                 OUTPUT_DIR = batch_config.get('output_dir', OUTPUT_DIR)
                 DEVICE_POOL = batch_config.get('device_pool', DEVICE_POOL)
-                
+            else:
+                raise ValueError("batch section not found in config file")
+
             # 自定义任务配置
             if 'custom_tasks' in config:
                 TASK_CUSTOM_CONFIGS = config['custom_tasks']
-                
+
             # 进化基础配置 - 从evolve_config.yaml的base部分读取
             if 'base' in config:
                 base_config = config['base']
@@ -530,7 +537,9 @@ def load_config(config_path: str = None):
                     'backend': base_config.get('backend', EVOLVE_BASE_CONFIG['backend']),
                     'arch': base_config.get('arch', EVOLVE_BASE_CONFIG['arch'])
                 }
-                
+            else:
+                raise ValueError("base section not found in config file")
+
             # 进化参数配置 - 从evolve_config.yaml的evolve部分读取
             if 'evolve' in config:
                 evolve_config = config['evolve']
@@ -538,14 +547,16 @@ def load_config(config_path: str = None):
                     'max_rounds': evolve_config.get('max_rounds', DEFAULT_TASK_CONFIG['max_rounds']),
                     'parallel_num': evolve_config.get('parallel_num', DEFAULT_TASK_CONFIG['parallel_num'])
                 }
-                
+            else:
+                raise ValueError("evolve section not found in config file")
+
             print(f"✅ 成功加载配置文件: {config_path}")
             print(f"   任务目录: {TASK_DIR}")
             print(f"   输出目录: {OUTPUT_DIR}")
             print(f"   并行数: {BATCH_PARALLEL_NUM}")
             print(f"   设备池: {DEVICE_POOL}")
             print(f"   进化配置: {EVOLVE_BASE_CONFIG}")
-                
+
         except Exception as e:
             print(f"⚠️  警告: 无法加载配置文件 {config_path}: {e}")
             print("   使用默认配置继续执行")
@@ -606,13 +617,14 @@ def main():
     config_path = None
     if len(sys.argv) > 1:
         config_path = sys.argv[1]
-        
+
     # 加载配置文件
     load_config(config_path)
-    
+
     # 使用配置或默认值
     task_dir = os.path.expanduser(TASK_DIR) if TASK_DIR else os.path.expanduser("~/aikg_tasks")
-    output_dir = Path(os.path.expanduser(OUTPUT_DIR)) if OUTPUT_DIR else Path(os.path.expanduser("~/aikg_batch_results"))
+    output_dir = Path(os.path.expanduser(OUTPUT_DIR)) if OUTPUT_DIR else Path(
+        os.path.expanduser("~/aikg_batch_results"))
     parallel_num = BATCH_PARALLEL_NUM if BATCH_PARALLEL_NUM > 0 else 2
 
     # 创建输出目录
