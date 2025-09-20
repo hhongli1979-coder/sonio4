@@ -127,6 +127,7 @@ def run_base_implementations():
     {% endif %}
     
     {% if "triton" in dsl %}
+    {% if backend == "ascend" %}
     # 导入profiler以支持性能测试
     try:
         from ai_kernel_generator.core.verifier.profiler import profiler_npu
@@ -134,6 +135,7 @@ def run_base_implementations():
     except ImportError:
         # 如果导入失败，使用标准方法
         patch_imported = False
+    {% endif %}
     
     # 基准测试函数
     def base_benchmark_fn():
@@ -141,7 +143,6 @@ def run_base_implementations():
         return result
     
     if backend == "ascend" and patch_imported:
-        # NPU环境：使用我们的profiler进行性能测试
         execution_time_us = profiler_npu(
             base_benchmark_fn,
             warmup={{ warmup_times }},
@@ -151,7 +152,6 @@ def run_base_implementations():
         execution_time_ms = execution_time_us / 1000
         method = "profiler_npu"
     else:
-        # GPU环境或回退：使用标准do_bench
         execution_time_ms = triton.testing.do_bench(
             base_benchmark_fn,
             warmup={{ warmup_times }},

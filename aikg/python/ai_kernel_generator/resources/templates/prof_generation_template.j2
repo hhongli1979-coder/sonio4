@@ -31,6 +31,13 @@ MS_TO_NP_DTYPE_MAP = {
 {% endif %}
 
 {% if "triton" in dsl %}
+{% if backend == "ascend" %}
+try:
+    from ai_kernel_generator.utils.triton_autotune_patch import apply_triton_patches
+    apply_triton_patches()
+except ImportError:
+    pass
+{% endif %}
 from {{ op_name }}_triton import {{ impl_func_name }}
 {% elif dsl == "swft" %}
 from {{ op_name }}_swft import {{ impl_func_name }}
@@ -232,8 +239,7 @@ def run_generation_implementations():
     {% endif %}
     
     {% if "triton" in dsl %}
-
-    # 导入autotune补丁以支持配置信息收集和性能测试
+    {% if backend == "ascend" %}
     try:
         from ai_kernel_generator.core.verifier.profiler import profiler_npu
         from ai_kernel_generator.utils.triton_autotune_patch import get_collected_config_timings, clear_collected_config_timings
@@ -241,7 +247,6 @@ def run_generation_implementations():
         clear_collected_config_timings()
         patch_imported = True
     except ImportError:
-        # 如果导入失败，提供默认的空实现，不阻塞用户
         get_collected_config_timings = lambda: {}
         clear_collected_config_timings = lambda: None
         patch_imported = False
@@ -250,11 +255,12 @@ def run_generation_implementations():
     if hasattr({{ impl_func_name }}, 'cache'):
         {{ impl_func_name }}.cache.clear()
     
-    # 触发autotune（此时会使用我们的补丁进行性能测试）
+    # 触发autotune
     {{ impl_func_name }}(*inputs)
     
     # 获取收集的配置信息
     config_timings = get_collected_config_timings()
+    {% endif %}
     
     # 进行最终的性能测试
     def triton_benchmark_fn():
