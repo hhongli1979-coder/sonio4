@@ -133,7 +133,7 @@ def run(net, seqLen, batch, num_head_q, num_head_k, hidden_dim, max_seq_len, que
     np.testing.assert_allclose(key_embed1, key_embed2, rtol=1e-2, atol=1e-2)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.platform_ascend310p
@@ -156,7 +156,7 @@ def test_rope_float16(query_dtype, cos_dtype, cos_format, batch_size, seq_len, n
     net = RotaryEmbedding(hidden_dim, base, max_seq_len, cos_dtype, cos_format)
     run(net, seq_len, batch_size, num_head, num_head, hidden_dim, max_seq_len, query_dtype, np.int32, ndim, cos_format)
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.parametrize('query_dtype', [bfloat16])

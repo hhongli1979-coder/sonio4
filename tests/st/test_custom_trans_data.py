@@ -200,7 +200,7 @@ class TestResultVerifier:
             f"Data mismatch: max_diff={np.max(np.abs(output_np - expected))}"
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.platform_ascend310p
 @pytest.mark.env_onecard
@@ -246,7 +246,7 @@ def test_trans_data_nd_to_nz_with_reference(np_dtype, input_shape, run_mode):
         print(f"ND->NZ test failed: dtype={np_dtype}, shape={input_shape}, mode={run_mode}, error={e}")
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('input_shape', [(1, 16, 32), (2, 8, 64)])
@@ -283,7 +283,7 @@ def test_trans_data_int8_nd_to_nz_only(input_shape, run_mode):
         print(f"Int8 ND->NZ test failed: shape={input_shape}, mode={run_mode}, error={e}")
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('np_dtype', [np.float16, bfloat16])  # FRACTAL_NZ_TO_ND不支持int8
@@ -327,7 +327,7 @@ def test_trans_data_roundtrip_with_reference(np_dtype, input_shape, run_mode):
 
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('shape_type', ['2D', '3D', '4D'])
@@ -378,7 +378,7 @@ def test_trans_data_shape_conversion_reference(shape_type, run_mode):
         print(f"Shape conversion test failed: {shape_type}, mode={run_mode}, error={e}")
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('dtype', [np.float16, np.int8])
@@ -410,7 +410,8 @@ def test_trans_data_alignment_reference(dtype):
 @pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
-def test_trans_data_edge_cases():
+@pytest.mark.parametrize('count', [1])
+def test_trans_data_edge_cases(count):
     """
     Feature: Test TransData edge cases.
     Description: Test edge cases like minimal shapes and boundary conditions.
@@ -418,6 +419,13 @@ def test_trans_data_edge_cases():
     """
     test_config = TestConfig(device_target="Ascend", mode=context.PYNATIVE_MODE)
     test_config.apply()
+    seed = 485 # np.random.randint(1, 1000)
+    print(f"seed: {seed}")
+    np.random.seed(seed)
+    import os
+    print(f"PATH: {os.environ['PATH']}")
+    print(f"PYTHONPATH: {os.environ['PYTHONPATH']}")
+    print(f"LD_LIBRARY_PATH: {os.environ['LD_LIBRARY_PATH']}")
     
     net = TransDataOp()
     edge_cases = [

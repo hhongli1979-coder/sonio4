@@ -510,7 +510,7 @@ class RingMLATestCase:
         assert out_pass, "Output precision test failed"
         assert lse_pass, "LSE precision test failed"
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
@@ -527,7 +527,7 @@ def test_ring_mla_fp16_no_mask(run_mode, is_ring, dynamic):
     case.run(run_mode, dynamic=dynamic)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
@@ -544,7 +544,7 @@ def test_ring_mla_fp16_mask(run_mode, is_ring, dynamic):
     case.run(run_mode, dynamic=dynamic)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
@@ -561,7 +561,7 @@ def test_ring_mla_bf16_no_mask(run_mode, is_ring, dynamic):
     case.run(run_mode, dynamic=dynamic)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
@@ -578,7 +578,7 @@ def test_ring_mla_bf16_mask(run_mode, is_ring, dynamic):
     case.run(run_mode, dynamic=dynamic)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])

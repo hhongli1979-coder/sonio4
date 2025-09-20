@@ -251,7 +251,7 @@ def fused_add_topk_div(
     assert res, "fused_add_topk_div compare failed."
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.parametrize(
     "input_and_params", [[8, 4, 2, 2, 2, 2], [1, 32, 8, 8, 2, 8], [2, 256, 8, 2, 2, 8]]
@@ -283,7 +283,7 @@ def test_asd_fused_add_topk_div_base(input_and_params, use_api, mstype, mode):
     )
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.parametrize("mstype", [ms.bfloat16, ms.float16, ms.float32])
 @pytest.mark.parametrize("mode", [context.GRAPH_MODE, context.PYNATIVE_MODE])
@@ -309,7 +309,7 @@ def test_asd_fused_add_topk_div_dynamic_shape(mstype, mode):
     )
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend310p
 @pytest.mark.parametrize(
     "input_and_params",

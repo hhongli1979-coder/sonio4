@@ -630,7 +630,7 @@ def mla_preprocess(n, head_num, hidden_strate, block_num, block_size, headdim, d
     else:
         print("wrong cache_mode!!!\n")
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('token_num', [32])
@@ -655,7 +655,7 @@ def test_mla_preprocess_cache_mode0(token_num, block_size, block_num, data_type,
     mla_preprocess(n, head_num, hidden_strate, block_num, block_size, headdim, data_type, cache_mode, context_mode,
                    is_dyn=False)
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('token_num', [32])
@@ -680,7 +680,7 @@ def test_mla_preprocess_cache_mode1(token_num, block_size, block_num, data_type,
     mla_preprocess(n, head_num, hidden_strate, block_num, block_size, headdim, data_type, cache_mode, context_mode,
                    is_dyn=False)
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('token_num', [32])
@@ -705,7 +705,7 @@ def test_mla_preprocess_bf16_cache_mode2(token_num, block_num, data_type, contex
                    is_dyn=False)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('token_num', [32])
@@ -729,7 +729,7 @@ def test_mla_preprocess_bf16_cache_mode3(token_num, block_num, data_type, contex
     mla_preprocess(n, head_num, hidden_strate, block_num, block_size, headdim, data_type, cache_mode, context_mode,
                    is_dyn=False)
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('data_type', [ms.bfloat16])

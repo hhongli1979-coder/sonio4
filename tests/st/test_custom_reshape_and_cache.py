@@ -322,7 +322,7 @@ def nz_inference(key, value, key_cache, value_cache, slot_map):
     return InferenceEngine.nz_inference(key, value, key_cache, value_cache, slot_map)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('np_dtype', [np.float16, np.int8, bfloat16])
@@ -353,7 +353,7 @@ def test_reshape_and_cache_nd_key_value(np_dtype, kv_dim, run_mode):
     TestResultVerifier.verify_results(ms_v_cache, np_v_cache_out, np_dtype)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('np_dtype', [np.float16, np.int8, bfloat16])
@@ -384,7 +384,7 @@ def test_reshape_and_cache_nd_key(np_dtype, kv_dim, run_mode):
     TestResultVerifier.verify_results(ms_k_cache, np_k_cache_out, np_dtype)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('np_dtype', [np.float16, np.int8, bfloat16])
@@ -420,7 +420,7 @@ def test_reshape_and_cache_nd_key_value_different_dimensions(np_dtype, kv_dim, k
     DimensionTestHelper.run_with_dimensions(k_head_dim, v_head_dim, run_test)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('kv_dim', [2, 3])
@@ -477,7 +477,7 @@ def test_reshape_and_cache_nz_different_key_value_dimensions(kv_dim, run_mode):
     DimensionTestHelper.run_with_dimensions(96, 16, run_test)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('kv_dim', [2, 3])
@@ -633,7 +633,7 @@ def get_nd_cached_slots(cache, slot_map):
     return ans
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('kv_dim', [2, 3])
@@ -698,7 +698,7 @@ def test_reshape_and_cache_nz(k_dtype, v_dtype, kv_dim, run_mode):
     assert np.allclose(ms_v_output, golden_v_output, 0.001, 0.001)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('kv_dim', [2, 3])
