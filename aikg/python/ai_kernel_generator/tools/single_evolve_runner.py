@@ -14,6 +14,7 @@
 
 import asyncio
 import sys
+import os
 from pathlib import Path
 import json
 import yaml
@@ -59,8 +60,8 @@ class EvolveConfig:
         self.config_path = str(Path(get_project_root()) / "config" / "vllm_triton_evolve_config.yaml")
 
         # 任务配置
-        self.op_name = None
-        self.task_desc = None
+        self.op_name = "relu_op"
+        self.task_desc = "Path/to/your/tasks/relu_task.py"
 
     @classmethod
     def from_yaml(cls, config_path: str):
@@ -145,49 +146,23 @@ class EvolveConfig:
         }
 
 
-# 默认配置实例
-DEFAULT_CONFIG = EvolveConfig()
-
-# 默认任务配置
-DEFAULT_OP_NAME = "relu_op"
-DEFAULT_TASK_DESC = """import torch
-import torch.nn as nn
-
-class Model(nn.Module):
-    def __init__(self):
-        super(Model, self).__init__()
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return torch.relu(x)
-
-batch_size = 16
-dim = 16384
-
-def get_inputs():
-    x = torch.randn(batch_size, dim)
-    return [x]
-
-def get_init_inputs():
-    return []
-"""
-
-
 async def run_custom_evolve(op_name: str = None, task_desc: str = None, evolve_config: EvolveConfig = None):
     """运行自定义任务的进化过程
 
     Args:
         op_name: 算子名称，如果为None则使用evolve_config中的配置
         task_desc: 任务描述，如果为None则使用evolve_config中的配置
-        evolve_config: 进化配置类实例，如果为None则使用默认配置
+        evolve_config: 进化配置类实例，如果为None则创建默认配置
     """
-    # 使用传入的配置或默认配置
+    # 使用传入的配置或创建默认配置
     if evolve_config is None:
-        evolve_config = DEFAULT_CONFIG
+        evolve_config = EvolveConfig()
 
     # 如果op_name或task_desc为None，尝试从配置中获取
     if op_name is None:
-        op_name = evolve_config.op_name or DEFAULT_OP_NAME
+        op_name = evolve_config.op_name
     if task_desc is None:
-        task_desc = evolve_config.task_desc or DEFAULT_TASK_DESC.strip()
+        task_desc = evolve_config.task_desc
 
     print("="*80)
     print("AI KERNEL GENERATOR - 统一进化式算子生成")
@@ -403,48 +378,106 @@ async def run_custom_evolve(op_name: str = None, task_desc: str = None, evolve_c
 def main():
     """主函数"""
     # 解析命令行参数
+    project_root = get_project_root()
+    config_path = os.path.join(project_root, "config", "evolve_config.yaml")
     if len(sys.argv) == 1:
-        # 无参数模式：使用硬编码的默认配置
-        op_name = DEFAULT_OP_NAME
-        task_desc = DEFAULT_TASK_DESC.strip()
-        config = DEFAULT_CONFIG
+        # 无参数模式：使用默认配置文件
+        try:
+            config = EvolveConfig.from_yaml(config_path)
+            op_name = config.op_name
+            task_desc = config.task_desc
 
-        print(f"使用默认硬编码任务: {op_name}")
-        print("任务描述: 使用内置默认任务")
+            print(f"使用默认配置文件: {config_path}")
+            print(f"算子名称: {op_name}")
+            print(f"任务描述文件: {task_desc}")
+            print(f"配置详情: {config.to_dict()}")
+        except Exception as e:
+            print(f"无法加载默认配置文件 {config_path}: {e}")
+            print("使用内置默认配置")
+            config = EvolveConfig()
+            op_name = config.op_name
+            task_desc = config.task_desc
+            
+            print(f"算子名称: {op_name}")
+            print(f"任务描述文件: {task_desc}")
 
     elif len(sys.argv) == 2:
         # 配置文件模式：从YAML配置文件加载
         config_path = sys.argv[1]
         try:
             config = EvolveConfig.from_yaml(config_path)
-            op_name = config.op_name or DEFAULT_OP_NAME
-            task_desc = config.task_desc or DEFAULT_TASK_DESC.strip()
+            op_name = config.op_name
+            task_desc = config.task_desc
 
             print(f"使用配置文件: {config_path}")
             print(f"算子名称: {op_name}")
+            print(f"任务描述文件: {task_desc}")
             print(f"配置详情: {config.to_dict()}")
         except Exception as e:
             print(f"无法加载配置文件 {config_path}: {e}")
             sys.exit(1)
 
-    elif len(sys.argv) >= 3:
-        # 参数模式：从命令行参数获取基本配置
+    elif len(sys.argv) > 3:
+        # batch_runner简化模式: op_name task_file device [config_file]
         op_name = sys.argv[1]
         task_file = sys.argv[2]
+        device = int(sys.argv[3])
 
         # 创建配置对象
         config = EvolveConfig()
-
+        
         # 如果提供了配置文件路径
-        if len(sys.argv) > 3:
-            config_path = sys.argv[3]
+        if len(sys.argv) == 5:
+            config_path = sys.argv[4]
+
+        try:
+            file_config = EvolveConfig.from_yaml(config_path)
+            # 合并配置
+            for key, value in file_config.to_dict().items():
+                setattr(config, key, value)
+            
+            # 检查是否有自定义任务配置
             try:
-                file_config = EvolveConfig.from_yaml(config_path)
-                # 合并配置
-                for key, value in file_config.to_dict().items():
-                    setattr(config, key, value)
+                with open(config_path, 'r', encoding='utf-8') as f:
+                    yaml_config = yaml.safe_load(f)
+                
+                # 检查是否有custom_tasks配置
+                if 'custom_tasks' in yaml_config and op_name in yaml_config['custom_tasks']:
+                    custom_config = yaml_config['custom_tasks'][op_name]
+                    print(f"🎯 发现自定义配置 for {op_name}: {custom_config}")
+                    
+                    # 应用自定义配置
+                    if 'max_rounds' in custom_config:
+                        config.max_rounds = custom_config['max_rounds']
+                        print(f"   自定义 max_rounds: {config.max_rounds}")
+                    if 'parallel_num' in custom_config:
+                        config.parallel_num = custom_config['parallel_num']
+                        print(f"   自定义 parallel_num: {config.parallel_num}")
+                    if 'num_islands' in custom_config:
+                        config.num_islands = custom_config['num_islands']
+                        print(f"   自定义 num_islands: {config.num_islands}")
+                    if 'migration_interval' in custom_config:
+                        config.migration_interval = custom_config['migration_interval']
+                        print(f"   自定义 migration_interval: {config.migration_interval}")
+                    if 'elite_size' in custom_config:
+                        config.elite_size = custom_config['elite_size']
+                        print(f"   自定义 elite_size: {config.elite_size}")
+                    if 'parent_selection_prob' in custom_config:
+                        config.parent_selection_prob = custom_config['parent_selection_prob']
+                        print(f"   自定义 parent_selection_prob: {config.parent_selection_prob}")
+                    
+                    print(f"✅ 已应用自定义配置")
+                else:
+                    print(f"ℹ️  未找到 {op_name} 的自定义配置，使用默认配置")
+                    
             except Exception as e:
-                print(f"警告: 无法加载配置文件 {config_path}: {e}")
+                print(f"警告: 无法解析custom_tasks配置: {e}")
+                
+        except Exception as e:
+            print(f"警告: 无法加载配置文件 {config_path}: {e}")
+
+        # 设置设备
+        config.device_list = [device]
 
         # 读取任务描述文件
         try:
@@ -459,12 +492,12 @@ def main():
 
             # 岛屿模型配置
             if config.num_islands > 1:
-                print(f"岛屿模型: {config.num_islands}岛屿")
+                print(f"岛屿数量: {config.num_islands}")
                 if config.migration_interval > 0:
-                    print(f"  迁移间隔: {config.migration_interval}")
+                    print(f"迁移间隔: {config.migration_interval}")
                 if config.elite_size > 0:
-                    print(f"  精英数量: {config.elite_size}")
-                    print(f"  父代选择概率: {config.parent_selection_prob}")
+                    print(f"精英数量: {config.elite_size}")
+                    print(f"父代选择概率: {config.parent_selection_prob}")
 
         except FileNotFoundError:
             print(f"任务文件不存在: {task_file}")
@@ -475,10 +508,10 @@ def main():
 
     else:
         print("用法:")
-        print("  python single_evolve_runner.py                                                                        # 使用硬编码默认配置")
+        print("  python single_evolve_runner.py                                                                        # 使用默认配置")
         print("  python single_evolve_runner.py <config_file>                                                          # 使用YAML配置文件")
         print(
-            "  python single_evolve_runner.py <op_name> <task_file> [config_file]                                     # 参数模式")
+            "  python single_evolve_runner.py <op_name> <task_file> <device> [config_file]                           # batch runner简化模式")
         sys.exit(1)
 
     # 运行任务

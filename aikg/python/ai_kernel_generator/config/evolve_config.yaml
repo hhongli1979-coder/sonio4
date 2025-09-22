@@ -30,18 +30,22 @@ task:
 
 # 批量执行配置（用于run_batch_evolve.py）
 batch:
-  parallel_num: 4            # batch级别的并行数（同时运行的evolve任务数）
+  parallel_num: 2            # batch级别的并行数（同时运行的evolve任务数），需要小于等于device_pool的长度
   device_pool: [6, 7]        # 批量执行时的设备池
   task_dir: "Path/to/your/tasks"     # 任务文件目录
   output_dir: "Path/to/your/aikg_evolve/batch_results"  # 输出目录
 
 # 特定任务的自定义配置（可选）
 # 格式：{任务名: 配置参数字典}
-# custom_tasks:
+custom_tasks:
   # 示例：为特定任务配置不同参数，请以 aikg_开头，加上文件名
-  # aikg_relu:
-  #   max_rounds: 3
-  #   parallel_num: 1
-  # aikg_add:
-  #   max_rounds: 2
-  #   parallel_num: 2
+  aikg_relu:
+    max_rounds: 5
+    parallel_num: 2
+    num_islands: 1
+  aikg_add:
+    max_rounds: 3
+    parallel_num: 1
+    num_islands: 2
+    migration_interval: 1
+    elite_size: 3
