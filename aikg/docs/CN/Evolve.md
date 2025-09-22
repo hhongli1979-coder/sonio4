@@ -61,7 +61,7 @@ evolve.py 文件实现了基于遗传算法的算子进化生成系统，通过�
 ```yaml
 # 在配置文件中启用岛屿模型
 island:
-  num_islands: 2              # 创建3个岛屿
+  num_islands: 2              # 创建2个岛屿
   migration_interval: 2       # 每2轮进行一次迁移
 ```
 

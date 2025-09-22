@@ -61,7 +61,7 @@ The island model is a distributed evolutionary algorithm that divides the evolut
 ```yaml
 # Enable island model in configuration file
 island:
-  num_islands: 2              # Create 3 islands
+  num_islands: 2              # Create 2 islands
   migration_interval: 2       # Perform migration every 2 rounds
 ```
 
