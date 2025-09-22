@@ -21,6 +21,30 @@ endif()
 # Include find_lib.cmake to set up MindSpore paths
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/find_ms_internal_kernels_lib.cmake)
 
+# =============================================================================
+# Pass Integration
+# =============================================================================
+
+set(PASS_DIR "" CACHE STRING "Pass directory")
+set(PASS_BUILD_DIR "" CACHE STRING "Pass build directory")
+set(PASS_LIB "")
+
+if(PASS_DIR AND PASS_BUILD_DIR)
+    message(STATUS "Pass integration: ${PASS_DIR} -> ${PASS_BUILD_DIR}")
+    include_directories(${PASS_DIR})
+
+    # Find pass library with version support
+    file(GLOB PASS_LIB_FILES "${PASS_BUILD_DIR}/libpass.so*")
+    if(PASS_LIB_FILES)
+        list(GET PASS_LIB_FILES 0 PASS_LIB)
+        message(STATUS "Found pass library: ${PASS_LIB}")
+    else()
+        message(WARNING "Pass library not found in ${PASS_BUILD_DIR}")
+    endif()
+else()
+    message(STATUS "Pass integration disabled")
+endif()
+
 add_subdirectory(base)
 add_subdirectory(ops)
 

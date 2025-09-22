@@ -168,6 +168,79 @@ class CustomBuildExt(build_ext):
             self.build_ms_custom_ops(ext)
         else:
             raise ValueError(f"Unknown extension name: {ext.name}")
+    
+    def _get_mindspore_root(self):
+        """Get MindSpore installation root directory"""
+        try:
+            import mindspore
+            # Use inspect module to safely get module path
+            import inspect
+            mindspore_path = os.path.dirname(inspect.getfile(mindspore))
+            # Find parent directory containing include and lib
+            current_path = mindspore_path
+            for _ in range(3):  # Search up to 3 levels
+                if (os.path.exists(os.path.join(current_path, "include")) and 
+                    os.path.exists(os.path.join(current_path, "lib"))):
+                    logger.info(f"MindSpore root: {current_path}")
+                    return current_path
+                parent_path = os.path.dirname(current_path)
+                if parent_path == current_path:
+                    break
+                current_path = parent_path
+            
+            # If not found, use default path
+            logger.warning("Could not find MindSpore root, using default")
+            return "/usr/local"
+        except ImportError:
+            logger.warning("MindSpore not found, using default path")
+            return "/usr/local"
+    
+    def _get_mindspore_include_dirs(self):
+        """Get MindSpore header file directories"""
+        try:
+            import mindspore
+            import inspect
+            mindspore_path = os.path.dirname(inspect.getfile(mindspore))
+            
+            # Check multiple possible header file locations
+            include_dirs = [
+                os.path.join(mindspore_path, "include"),
+                os.path.join(mindspore_path, "mindspore", "include"),
+                "/usr/local/include/mindspore",
+            ]
+            
+            # Filter existing directories
+            existing_dirs = [d for d in include_dirs if os.path.exists(d)]
+            if existing_dirs:
+                # Return all existing directories, separated by semicolon (CMake format)
+                include_dirs_str = ";".join(existing_dirs)
+                logger.info(f"MindSpore include directories: {include_dirs_str}")
+                return include_dirs_str
+            else:
+                logger.warning("No MindSpore include directories found")
+                return "/usr/local/include"
+        except ImportError:
+            logger.warning("MindSpore not found, using default include path")
+            return "/usr/local/include"
+    
+    def _get_mindspore_lib_dirs(self):
+        """Get MindSpore library file directories"""
+        try:
+            import mindspore
+            import inspect
+            mindspore_path = os.path.dirname(inspect.getfile(mindspore))
+            
+            # Directly use the lib directory under MindSpore installation path
+            lib_dir = os.path.join(mindspore_path, "lib")
+            if os.path.exists(lib_dir):
+                logger.info(f"MindSpore lib directory: {lib_dir}")
+                return lib_dir
+            else:
+                logger.warning(f"MindSpore lib directory not found at: {lib_dir}")
+                return "/usr/local/lib"
+        except ImportError:
+            logger.warning("MindSpore not found, using default lib path")
+            return "/usr/local/lib"
 
     def build_ms_custom_ops(self, ext):
         ext_name = ext.name
@@ -178,6 +251,42 @@ class CustomBuildExt(build_ext):
         os.makedirs(BUILD_OPS_DIR, exist_ok=True)
 
         build_type = "Debug" if os.getenv("DEBUG_MODE") == "on" else "Release"
+        
+        # Build pass
+        logger.info("Building pass...")
+        PASS_DIR = os.path.join(ROOT_DIR, "ccsrc", "pass")
+        PASS_BUILD_DIR = os.path.join(ROOT_DIR, "build", "pass")
+        os.makedirs(PASS_BUILD_DIR, exist_ok=True)
+        
+        # Build pass dynamic library (based on installed MindSpore)
+        # Automatically find all source files
+        import glob
+        pass_sources = glob.glob(os.path.join(PASS_DIR, "*.cc"))
+        
+        logger.info(f"Found {len(pass_sources)} source files:")
+        for src in pass_sources:
+            logger.info(f"  {os.path.basename(src)}")
+        
+        pass_cmake_cmd = (
+            f"cmake -S {PASS_DIR} -B {PASS_BUILD_DIR}"
+            f"  -DCMAKE_BUILD_TYPE={build_type}"
+            f"  -DBUILD_SHARED_LIBS=ON"
+            f"  -DCMAKE_INSTALL_PREFIX={os.path.join(PASS_BUILD_DIR, 'install')}"
+            f"  -DMINDSPORE_ROOT={self._get_mindspore_root()}"
+            f"  -DMINDSPORE_INCLUDE_DIRS={self._get_mindspore_include_dirs()}"
+            f"  -DMINDSPORE_LIB_DIRS={self._get_mindspore_lib_dirs()} && "
+            f"cmake --build {PASS_BUILD_DIR} -j{multiprocessing.cpu_count()}"
+        )
+        
+        try:
+            logger.info(f"Building pass:\n{pass_cmake_cmd}")
+            result = subprocess.run(pass_cmake_cmd, cwd=self.ROOT_DIR, text=True, shell=True, capture_output=False)
+            if result.returncode != 0:
+                raise RuntimeError(f"Pass build failed with exit code {result.returncode}")
+            logger.info("Pass built successfully")
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError(f"Failed to build pass: {e}")
+
         ascend_home_path = _get_ascend_home_path()
         env_script_path = _get_ascend_env_path()
         build_extension_dir = os.path.join(BUILD_OPS_DIR, "kernel_meta", ext_name)
@@ -190,8 +299,9 @@ class CustomBuildExt(build_ext):
         python_package_path = os.path.join(ROOT_DIR, "python", package_name)
         os.makedirs(python_package_path, exist_ok=True)
         available_cores = multiprocessing.cpu_count()
-        if os.getenv("CMAKE_THREAD_NUM", None):
-            compile_cores = int(os.getenv("CMAKE_THREAD_NUM"))
+        cmake_thread_num = os.getenv("CMAKE_THREAD_NUM")
+        if cmake_thread_num:
+            compile_cores = int(cmake_thread_num)
         else:
             compile_cores = max(1, available_cores // 2)
         logger.info(f"Available CPU cores: {available_cores}, using {compile_cores} cores for compilation")
@@ -229,6 +339,25 @@ class CustomBuildExt(build_ext):
         shutil.copy(src_so_path, os.path.join(package_path, so_name))
         logger.info(f"Copied {so_name} to {dst_so_path}")
 
+        # Copy pass library to package
+        pass_lib_path = os.path.join(PASS_BUILD_DIR, "libpass.so")
+        if os.path.exists(pass_lib_path):
+            dst_lib_path = os.path.join(package_path, "libpass.so")
+            shutil.copy(pass_lib_path, dst_lib_path)
+            logger.info(f"Copied pass library to {dst_lib_path}")
+        else:
+            # Try to find dynamic library with version number
+            import glob
+            lib_pattern = os.path.join(PASS_BUILD_DIR, "libpass.so*")
+            lib_files = glob.glob(lib_pattern)
+            if lib_files:
+                src_lib = lib_files[0]  # Take the first matching file
+                dst_lib_path = os.path.join(package_path, "libpass.so")
+                shutil.copy(src_lib, dst_lib_path)
+                logger.info(f"Copied pass library to {dst_lib_path}")
+            else:
+                logger.warning(f"Pass library not found in {PASS_BUILD_DIR}")
+
         # Copy generated Python files to Python package directory
         auto_generate_dir = os.path.join(build_extension_dir, ext_name + "_auto_generate")
         if os.path.exists(auto_generate_dir):
@@ -262,7 +391,8 @@ package_data = {
     ],
     "ms_custom_ops": [
         "gen_ops_def.py",
-        "gen_ops_prim.py"
+        "gen_ops_prim.py",
+        "libpass.so"
     ]
 }
 
