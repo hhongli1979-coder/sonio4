@@ -10,7 +10,7 @@ base:
 # 进化参数配置
 evolve:
   max_rounds: 3              # 进化轮数
-  parallel_num: 4            # 每轮并行任务数
+  parallel_num: 4            # 每轮并行任务数，需要设置为 num_islands 的倍数
 
 # 岛屿模型配置（设置num_islands为1或更小值可禁用岛屿模型）
 island:
@@ -39,13 +39,13 @@ batch:
 # 格式：{任务名: 配置参数字典}
 custom_tasks:
   # 示例：为特定任务配置不同参数，请以 aikg_开头，加上文件名
-  aikg_relu:
-    max_rounds: 5
-    parallel_num: 2
-    num_islands: 1
-  aikg_add:
-    max_rounds: 3
-    parallel_num: 1
-    num_islands: 2
-    migration_interval: 1
-    elite_size: 3
+  # aikg_relu:
+  #   max_rounds: 5
+  #   parallel_num: 2
+  #   num_islands: 1
+  # aikg_add:
+  #   max_rounds: 3
+  #   parallel_num: 1
+  #   num_islands: 2
+  #   migration_interval: 1
+  #   elite_size: 3

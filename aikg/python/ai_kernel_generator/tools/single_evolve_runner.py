@@ -64,8 +64,13 @@ class EvolveConfig:
         self.task_desc = "Path/to/your/tasks/relu_task.py"
 
     @classmethod
-    def from_yaml(cls, config_path: str):
-        """从YAML配置文件加载配置"""
+    def from_yaml(cls, config_path: str, skip_task_config: bool = False):
+        """从YAML配置文件加载配置
+        
+        Args:
+            config_path: 配置文件路径
+            skip_task_config: 是否跳过任务配置（用于批量调用模式）
+        """
         config = cls()
         try:
             with open(config_path, 'r', encoding='utf-8') as f:
@@ -105,8 +110,8 @@ class EvolveConfig:
             else:
                 raise ValueError("devices section not found in config file")
 
-            # 任务配置
-            if 'task' in yaml_config:
+            # 任务配置（仅在非批量调用模式下加载）
+            if not skip_task_config and 'task' in yaml_config:
                 task_config = yaml_config['task']
                 config.op_name = task_config.get('op_name', config.op_name)
 
@@ -431,7 +436,8 @@ def main():
             config_path = sys.argv[4]
 
         try:
-            file_config = EvolveConfig.from_yaml(config_path)
+            # 批量调用模式：跳过任务配置，因为任务文件是直接传入的
+            file_config = EvolveConfig.from_yaml(config_path, skip_task_config=True)
             # 合并配置
             for key, value in file_config.to_dict().items():
                 setattr(config, key, value)
@@ -442,36 +448,35 @@ def main():
                     yaml_config = yaml.safe_load(f)
                 
                 # 检查是否有custom_tasks配置
-                if 'custom_tasks' in yaml_config and op_name in yaml_config['custom_tasks']:
-                    custom_config = yaml_config['custom_tasks'][op_name]
-                    print(f"🎯 发现自定义配置 for {op_name}: {custom_config}")
-                    
-                    # 应用自定义配置
-                    if 'max_rounds' in custom_config:
-                        config.max_rounds = custom_config['max_rounds']
-                        print(f"   自定义 max_rounds: {config.max_rounds}")
-                    if 'parallel_num' in custom_config:
-                        config.parallel_num = custom_config['parallel_num']
-                        print(f"   自定义 parallel_num: {config.parallel_num}")
-                    if 'num_islands' in custom_config:
-                        config.num_islands = custom_config['num_islands']
-                        print(f"   自定义 num_islands: {config.num_islands}")
-                    if 'migration_interval' in custom_config:
-                        config.migration_interval = custom_config['migration_interval']
-                        print(f"   自定义 migration_interval: {config.migration_interval}")
-                    if 'elite_size' in custom_config:
-                        config.elite_size = custom_config['elite_size']
-                        print(f"   自定义 elite_size: {config.elite_size}")
-                    if 'parent_selection_prob' in custom_config:
-                        config.parent_selection_prob = custom_config['parent_selection_prob']
-                        print(f"   自定义 parent_selection_prob: {config.parent_selection_prob}")
-                    
-                    print(f"✅ 已应用自定义配置")
-                else:
-                    print(f"ℹ️  未找到 {op_name} 的自定义配置，使用默认配置")
+                if 'custom_tasks' in yaml_config and yaml_config['custom_tasks']:
+                    if op_name in yaml_config['custom_tasks']:
+                        custom_config = yaml_config['custom_tasks'][op_name]
+                        print(f"🎯 发现自定义配置 for {op_name}: {custom_config}")
+                        
+                        # 应用自定义配置
+                        if 'max_rounds' in custom_config:
+                            config.max_rounds = custom_config['max_rounds']
+                            print(f"   自定义 max_rounds: {config.max_rounds}")
+                        if 'parallel_num' in custom_config:
+                            config.parallel_num = custom_config['parallel_num']
+                            print(f"   自定义 parallel_num: {config.parallel_num}")
+                        if 'num_islands' in custom_config:
+                            config.num_islands = custom_config['num_islands']
+                            print(f"   自定义 num_islands: {config.num_islands}")
+                        if 'migration_interval' in custom_config:
+                            config.migration_interval = custom_config['migration_interval']
+                            print(f"   自定义 migration_interval: {config.migration_interval}")
+                        if 'elite_size' in custom_config:
+                            config.elite_size = custom_config['elite_size']
+                            print(f"   自定义 elite_size: {config.elite_size}")
+                        if 'parent_selection_prob' in custom_config:
+                            config.parent_selection_prob = custom_config['parent_selection_prob']
+                            print(f"   自定义 parent_selection_prob: {config.parent_selection_prob}")
+                        
+                        print(f"✅ 已应用自定义配置")
                     
             except Exception as e:
-                print(f"警告: 无法解析custom_tasks配置: {e}")
+                print(f"提示: 无法解析custom_tasks配置: {e}")
                 
         except Exception as e:
             print(f"警告: 无法加载配置文件 {config_path}: {e}")
