@@ -2,6 +2,8 @@
 # Base Source Files Collection
 # =============================================================================
 
+# Note: INTERNAL_KERNEL_LIB_PATH compile definition is handled in main CMakeLists.txt via CFLAGS_INCLUDES
+
 # Collect all .cc files recursively from the base directory
 file(GLOB_RECURSE BASE_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/*.cc")
 
@@ -31,5 +33,3 @@ set(BASE_INCLUDE_DIRS
 
 # Make include directories available to parent scope
 set(BASE_INCLUDE_DIRS ${BASE_INCLUDE_DIRS} PARENT_SCOPE)
-
-message(STATUS "BASE_INCLUDE_DIRS: ${BASE_INCLUDE_DIRS}")

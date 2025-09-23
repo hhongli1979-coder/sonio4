@@ -130,8 +130,8 @@ public:
 
 protected:
   size_t CalcWorkspace() override { return 0; }
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                       const internal::OutputsImmutableInfoList &outputs) override {
+  DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                       const mindspore::internal::OutputsImmutableInfoList &outputs) override {
     return nullptr;
   }
 

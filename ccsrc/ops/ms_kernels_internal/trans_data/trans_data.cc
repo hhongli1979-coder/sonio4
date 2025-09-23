@@ -20,6 +20,7 @@
 #include <vector>
 #include "ccsrc/utils/utils.h"
 #include "ccsrc/base/ms_kernels_internal/graphmode/internal_kernel_mod.h"
+#include "ccsrc/base/ms_kernels_internal/dynamic_op_helper.h"
 #include "mindspore/core/include/mindapi/ir/tensor.h"
 #include "mindspore/ops/kernel/ascend/acl_ir/acl_convert.h"
 #include "mindspore/ops/ops_utils/op_utils.h"
@@ -46,25 +47,25 @@ enum class InputIndex : size_t {
 
 enum class OutputIndex : size_t { kOutputIndex = 0 };
 
-inline internal::InternalOpPtr CreateTransDataOpWithParam(const internal::InputsImmutableInfoList &inputs,
-                                                         const internal::OutputsImmutableInfoList &outputs,
+inline DynamicInternalOpPtr CreateTransDataOpWithParam(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                                         const mindspore::internal::OutputsImmutableInfoList &outputs,
                                                          int32_t transdata_type) {
-  internal::TransDataParam param;
+  mindspore::internal::TransDataParam param;
   
   // Map transdata_type to internal enum and set appropriate input format
   auto inputs_clone = inputs;
   auto outputs_clone = outputs;
 
   if (transdata_type == static_cast<int32_t>(TransdataType::FRACTAL_NZ_TO_ND)) {
-    param.transdataType = internal::TransDataParam::FRACTAL_NZ_TO_ND;
+    param.transdataType = mindspore::internal::TransDataParam::FRACTAL_NZ_TO_ND;
     // For FRACTAL_NZ_TO_ND: input should be FRACTAL_NZ format
-    inputs_clone[0].SetFormat(internal::kFormatFRACTAL_NZ);
-    outputs_clone[0].SetFormat(internal::kFormatND);
+    inputs_clone[0].SetFormat(mindspore::internal::kFormatFRACTAL_NZ);
+    outputs_clone[0].SetFormat(mindspore::internal::kFormatND);
   } else if (transdata_type == static_cast<int32_t>(TransdataType::ND_TO_FRACTAL_NZ)) {
-    param.transdataType = internal::TransDataParam::ND_TO_FRACTAL_NZ;
+    param.transdataType = mindspore::internal::TransDataParam::ND_TO_FRACTAL_NZ;
     // For ND_TO_FRACTAL_NZ: input should be ND format
-    inputs_clone[0].SetFormat(internal::kFormatND);
-    outputs_clone[0].SetFormat(internal::kFormatFRACTAL_NZ);
+    inputs_clone[0].SetFormat(mindspore::internal::kFormatND);
+    outputs_clone[0].SetFormat(mindspore::internal::kFormatFRACTAL_NZ);
   } else {
     MS_LOG(EXCEPTION) << "TransData: Invalid transdata_type " << transdata_type
                       << ", valid values are: 0 (FRACTAL_NZ_TO_ND), 1 (ND_TO_FRACTAL_NZ)";
@@ -72,9 +73,10 @@ inline internal::InternalOpPtr CreateTransDataOpWithParam(const internal::Inputs
 
   // Note: outCrops are handled internally by the ms_kernels_internal layer
   // Users do not need to specify outCrops - they are auto-calculated
-  param.specialTransdata = internal::TransDataParam::NORMAL;
-  
-  return internal::CreateTransDataOp(inputs_clone, outputs_clone, param, internal::kInternalTransDataOpName);
+  param.specialTransdata = mindspore::internal::TransDataParam::NORMAL;
+
+  return CALL_DYNAMIC_OP_INTERNAL(CreateTransDataOp, TransDataParam, inputs_clone, outputs_clone, param,
+                         mindspore::internal::kInternalTransDataOpName);
 }
 
 // =============================================================================
@@ -135,8 +137,8 @@ class CustomTransData : public InternalKernelMod {
   }
 
  protected:
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                       const internal::OutputsImmutableInfoList &outputs,
+  DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                       const mindspore::internal::OutputsImmutableInfoList &outputs,
                                        const std::vector<KernelTensor *> &ms_inputs,
                                        const std::vector<KernelTensor *> &ms_outputs) override {
     auto transdata_type = ms_inputs.at(static_cast<size_t>(InputIndex::kTransdataTypeIndex));
@@ -172,8 +174,8 @@ class TransDataRunner : public InternalPyboostRunner {
   void SetTransdataType(const int32_t &transdata_type) { this->transdata_type_ = transdata_type; }
 
  protected:
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                       const internal::OutputsImmutableInfoList &outputs) override {
+  DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                       const mindspore::internal::OutputsImmutableInfoList &outputs) override {
     return CreateTransDataOpWithParam(inputs, outputs, this->transdata_type_);
   }
 

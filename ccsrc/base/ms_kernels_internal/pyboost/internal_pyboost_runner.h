@@ -25,10 +25,12 @@
 #include "internal_pyboost_utils.h"
 #include "internal_spinlock.h"
 #include "internal_tiling_cache.h"
+#include "../adapter_loader.h"
 #include "module.h"
 #include "mindspore/ccsrc/ms_extension/api.h"
 #include "lib/plugin/ascend/ms_kernels_internal/internal_kernel/include/internal.h"
 #include "ccsrc/base/ms_kernels_internal/internal_helper.h"
+#include "dynamic_op_helper.h"
 
 namespace ms_custom_ops {
 using namespace mindspore;
@@ -43,6 +45,16 @@ class InternalPyboostRunner : public ms::pynative::PyboostRunner {
   // calculating hash keys
   template <typename... Args>
   void Setup(const std::string &op_name, const Args &...args) {
+    // Load internal kernels library early to initialize device environment
+    auto &loader = AdapterLoader::GetInstance();
+    if (!loader.IsLoaded()) {
+      MS_LOG(INFO) << "Loading internal kernels library during InternalPyboostRunner::Setup";
+      if (!loader.Initialize()) {
+        MS_LOG(ERROR) << "Failed to load internal kernels library in Setup";
+        return;
+      }
+    }
+
     // Calculate hash keys
     this->op_key_ = CalcInternalOpApiHash(op_name, args...);
     this->tiling_key_ = CalcInternalOpTilingHash(op_name, args...);
@@ -63,11 +75,12 @@ class InternalPyboostRunner : public ms::pynative::PyboostRunner {
   void TransDataType(const TensorList &ms_inputs, const TensorList &ms_outputs);
 
   TilingCacheItemPtr GetOrGenerateTiling();
-  virtual internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                               const internal::OutputsImmutableInfoList &outputs) = 0;
-  void TransInternalShapes(internal::ShapeInfoList *shapelist, const TensorList &tensorlist, bool is_input = false);
+  virtual DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                            const mindspore::internal::OutputsImmutableInfoList &outputs) = 0;
+  void TransInternalShapes(mindspore::internal::ShapeInfoList *shapelist, const TensorList &tensorlist,
+                           bool is_input = false);
 
-  static void UpdateAddr(std::vector<internal::RawDeviceAddr> *addrlist, const TensorList &tensorlist) {
+  static void UpdateAddr(std::vector<mindspore::internal::RawDeviceAddr> *addrlist, const TensorList &tensorlist) {
     addrlist->resize(tensorlist.size());
     for (size_t i = 0; i < tensorlist.size(); i++) {
       if (!tensorlist[i].is_defined()) {
@@ -78,26 +91,27 @@ class InternalPyboostRunner : public ms::pynative::PyboostRunner {
     }
   }
 
-  void GetWorkspace(const internal::InternalOpPtr &internal_op, internal::WsAddrList *internal_wss_addr);
+  void GetWorkspace(const DynamicInternalOpPtr &internal_op, mindspore::internal::WsAddrList *internal_wss_addr);
 
   void LaunchKernel() override;
 
   uint64_t op_key_{0};
   uint64_t tiling_key_{0};
-  internal::InternalOpPtr internal_op_{nullptr};
-  inline static std::unordered_map<uint64_t, internal::InternalOpPtr> hash_map_;
-  internal::DtypeInfoList internal_inputs_dtype_;
-  internal::DtypeInfoList internal_outputs_dtype_;
-  internal::ShapeInfoList internal_inputs_shape_;
-  internal::ShapeInfoList internal_outputs_shape_;
-  internal::InputsImmutableInfoList inputs_ii_;
-  internal::OutputsImmutableInfoList outputs_ii_;
+  DynamicInternalOpPtr internal_op_{nullptr};
+  inline static std::unordered_map<uint64_t, DynamicInternalOpPtr> hash_map_;
+  mindspore::internal::DtypeInfoList internal_inputs_dtype_;
+  mindspore::internal::DtypeInfoList internal_outputs_dtype_;
+  mindspore::internal::ShapeInfoList internal_inputs_shape_;
+  mindspore::internal::ShapeInfoList internal_outputs_shape_;
+  mindspore::internal::InputsImmutableInfoList inputs_ii_;
+  mindspore::internal::OutputsImmutableInfoList outputs_ii_;
   TilingCacheItemPtr tiling_cache_item_{nullptr};
 
  private:
-  void UpdateArgImmutableInfo(internal::ArgImmutableInfo *arginfo, const ms::Tensor &tensor, internal::DataType dtype);
-  void UpdateArgImmutableInfo(std::vector<internal::ArgImmutableInfo> *arginfos, const TensorList &tensorlist,
-                              bool is_input = false);
+  void UpdateArgImmutableInfo(mindspore::internal::ArgImmutableInfo *arginfo, const ms::Tensor &tensor,
+                              mindspore::internal::DataType dtype);
+  void UpdateArgImmutableInfo(std::vector<mindspore::internal::ArgImmutableInfo> *arginfos,
+                              const TensorList &tensorlist, bool is_input = false);
 
   SimpleSpinLock lock_;
 };

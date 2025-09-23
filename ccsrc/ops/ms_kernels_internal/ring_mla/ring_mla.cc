@@ -15,6 +15,7 @@
  */
 
 #include "ring_mla.h"
+#include "ccsrc/base/ms_kernels_internal/dynamic_op_helper.h"
 
 namespace ms_custom_ops {
 
@@ -84,9 +85,9 @@ void CustomRingMLAOpFuncImpl::CheckInputShape(const PrimitivePtr &primitive,
 
 ShapeArray CustomRingMLAOpFuncImpl::InferShape(const PrimitivePtr &primitive,
                                                const InferInfoPtrList &input_infos) const {
-  auto calc_type = static_cast<internal::RingMLAParam::CalcType>(
+  auto calc_type = static_cast<mindspore::internal::RingMLAParam::CalcType>(
       input_infos[kCalcTypeIdx]->GetScalarValueWithCheck<int64_t>());
-  is_input_softmax_lse_ = (calc_type == internal::RingMLAParam::CalcType::CALC_TYPE_DEFAULT);
+  is_input_softmax_lse_ = (calc_type == mindspore::internal::RingMLAParam::CalcType::CALC_TYPE_DEFAULT);
   (void)CheckInputShape(primitive, input_infos);
   const auto &query_shape = input_infos[kQueryIdx]->GetShape();
   const auto &value_shape = input_infos[kValueIdx]->GetShape();
@@ -111,9 +112,9 @@ std::vector<TypeId> CustomRingMLAOpFuncImpl::InferType(const PrimitivePtr &primi
   return {query_type, TypeId::kNumberTypeFloat32};
 }
 
-bool CustomRingMLA::RingMLAParamCheck(const internal::RingMLAParam &op_param) {
-  if (op_param.calcType != internal::RingMLAParam::CalcType::CALC_TYPE_DEFAULT &&
-      op_param.calcType != internal::RingMLAParam::CalcType::CALC_TYPE_FISRT_RING) {
+bool CustomRingMLA::RingMLAParamCheck(const mindspore::internal::RingMLAParam &op_param) {
+  if (op_param.calcType != mindspore::internal::RingMLAParam::CalcType::CALC_TYPE_DEFAULT &&
+      op_param.calcType != mindspore::internal::RingMLAParam::CalcType::CALC_TYPE_FISRT_RING) {
     MS_LOG(ERROR) << "Ring MLA expects calcType to be one of CALC_TYPE_DEFAULT, CALC_TYPE_FISRT_RING. "
                   << "But got param.calcType = " << op_param.calcType;
     return false;
@@ -139,18 +140,18 @@ bool CustomRingMLA::RingMLAParamCheck(const internal::RingMLAParam &op_param) {
                   << ", param.kvHeadNum = " << op_param.kvHeadNum;
     return false;
   }
-  if (op_param.maskType != internal::RingMLAParam::MaskType::NO_MASK &&
-      op_param.maskType != internal::RingMLAParam::MaskType::MASK_TYPE_TRIU) {
+  if (op_param.maskType != mindspore::internal::RingMLAParam::MaskType::NO_MASK &&
+      op_param.maskType != mindspore::internal::RingMLAParam::MaskType::MASK_TYPE_TRIU) {
     MS_LOG(ERROR) << "Ring MLA expects maskType as one of NO_MASK, MASK_TYPE_TRIU, "
                   << "But got param.maskType = " << op_param.maskType;
     return false;
   }
-  if (op_param.inputLayout != internal::RingMLAParam::InputLayout::TYPE_BSND) {
+  if (op_param.inputLayout != mindspore::internal::RingMLAParam::InputLayout::TYPE_BSND) {
     MS_LOG(ERROR) << "Ring MLA only supports inputLayout as TYPE_BSND, "
                   << "But got param.inputLayout = " << op_param.inputLayout;
     return false;
   }
-  if (op_param.kernelType != internal::RingMLAParam::KernelType::KERNELTYPE_HIGH_PRECISION) {
+  if (op_param.kernelType != mindspore::internal::RingMLAParam::KernelType::KERNELTYPE_HIGH_PRECISION) {
     MS_LOG(ERROR) << "Ring MLA only supports kernelType as KERNELTYPE_HIGH_PRECISION, "
                   << "But got param.kernelType = " << op_param.kernelType;
     return false;
@@ -219,17 +220,17 @@ static bool GetSeqLenFromInputAndCheckUpdate(const std::string &kernel_name, con
   return true;
 }
 
-internal::InternalOpPtr CustomRingMLA::CreateKernel(const internal::InputsImmutableInfoList &inputs_ii,
-                                                    const internal::OutputsImmutableInfoList &outputs_ii,
+DynamicInternalOpPtr CustomRingMLA::CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs_ii,
+                                                    const mindspore::internal::OutputsImmutableInfoList &outputs_ii,
                                                     const std::vector<KernelTensor *> &ms_inputs,
                                                     const std::vector<KernelTensor *> &ms_outputs) {
   // Extract and set all required parameters from ms_inputs
   param_.headNum = static_cast<int32_t>(ms_inputs[kHeadNumIdx]->GetValueWithCheck<int64_t>());
   param_.qkScale = ms_inputs[kQkScaleIdx]->GetValueWithCheck<float>();
   param_.kvHeadNum = static_cast<int32_t>(ms_inputs[kKvHeadNumIdx]->GetValueWithCheck<int64_t>());
-  param_.maskType = static_cast<internal::RingMLAParam::MaskType>(
+  param_.maskType = static_cast<mindspore::internal::RingMLAParam::MaskType>(
       ms_inputs[kMaskTypeIdx]->GetValueWithCheck<int64_t>());
-  param_.calcType = static_cast<internal::RingMLAParam::CalcType>(
+  param_.calcType = static_cast<mindspore::internal::RingMLAParam::CalcType>(
       ms_inputs[kCalcTypeIdx]->GetValueWithCheck<int64_t>());
 
   // Update sequence lengths from input tensors
@@ -242,7 +243,7 @@ internal::InternalOpPtr CustomRingMLA::CreateKernel(const internal::InputsImmuta
                                                      "parameters, kernel_name: ", kernel_name_));
 
   created_flag_ = true;
-  return internal::CreateRingMLAOp(inputs_ii, outputs_ii, param_, internal::kInternalRingMLAOpName);
+  return CALL_DYNAMIC_OP_INTERNAL(CreateRingMLAOp, RingMLAParam, inputs_ii, outputs_ii, param_, mindspore::internal::kInternalRingMLAOpName);
 }
 
 bool CustomRingMLA::UpdateParam(const std::vector<KernelTensor *> &inputs,
@@ -260,7 +261,7 @@ bool CustomRingMLA::UpdateParam(const std::vector<KernelTensor *> &inputs,
                                                          inputs[kKVSeqLenIdx], &param_.kvSeqLen);
   if (q_need_update || kv_need_update) {
     auto ret = internal_op_->UpdateParam(&param_);
-    if (ret != internal::kInternalOk) {
+    if (ret != mindspore::internal::kInternalOk) {
       MS_LOG(ERROR) << "CustomRingMLA UpdateParam failed, kernel_name: " << kernel_name_;
       return false;
     }

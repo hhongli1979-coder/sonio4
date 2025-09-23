@@ -30,50 +30,44 @@
 #include "mindspore/core/include/utils/log_adapter.h"
 
 namespace ms_custom_ops {
-internal::DataType TransInternalDataType(TypeId ms_type) {
-  static const std::unordered_map<TypeId, internal::DataType> kMSTypeToInternalType = {
-    {kNumberTypeFloat16, internal::DataType::kTypeFloat16},
-    {kNumberTypeBFloat16, internal::DataType::kTypeBF16},
-    {kNumberTypeFloat32, internal::DataType::kTypeFloat32},
-    {kNumberTypeDouble, internal::DataType::kTypeFloat64},
-    {kNumberTypeInt32, internal::DataType::kTypeInt32},
-    {kNumberTypeUInt32, internal::DataType::kTypeUint32},
-    {kNumberTypeInt16, internal::DataType::kTypeInt16},
-    {kNumberTypeUInt16, internal::DataType::kTypeUint16},
-    {kNumberTypeInt8, internal::DataType::kTypeInt8},
-    {kNumberTypeUInt8, internal::DataType::kTypeUint8},
-    {kNumberTypeInt64, internal::DataType::kTypeInt64},
-    {kNumberTypeUInt64, internal::DataType::kTypeUint64},
-    {kNumberTypeComplex64, internal::DataType::kTypeComplex64},
-    {kNumberTypeComplex128, internal::DataType::kTypeComplex128},
-    {kNumberTypeBool, internal::DataType::kTypeBool},
-    {kMetaTypeNone, internal::DataType::kTypeNone},
+mindspore::internal::DataType TransInternalDataType(TypeId ms_type) {
+  static const std::unordered_map<TypeId, mindspore::internal::DataType> kMSTypeToInternalType = {
+    {kNumberTypeFloat16, mindspore::internal::DataType::kTypeFloat16},
+    {kNumberTypeBFloat16, mindspore::internal::DataType::kTypeBF16},
+    {kNumberTypeFloat32, mindspore::internal::DataType::kTypeFloat32},
+    {kNumberTypeDouble, mindspore::internal::DataType::kTypeFloat64},
+    {kNumberTypeInt32, mindspore::internal::DataType::kTypeInt32},
+    {kNumberTypeUInt32, mindspore::internal::DataType::kTypeUint32},
+    {kNumberTypeInt16, mindspore::internal::DataType::kTypeInt16},
+    {kNumberTypeUInt16, mindspore::internal::DataType::kTypeUint16},
+    {kNumberTypeInt8, mindspore::internal::DataType::kTypeInt8},
+    {kNumberTypeUInt8, mindspore::internal::DataType::kTypeUint8},
+    {kNumberTypeInt64, mindspore::internal::DataType::kTypeInt64},
+    {kNumberTypeUInt64, mindspore::internal::DataType::kTypeUint64},
+    {kNumberTypeBool, mindspore::internal::DataType::kTypeBool},
   };
 
   auto iter = kMSTypeToInternalType.find(ms_type);
   if (iter == kMSTypeToInternalType.end()) {
     MS_LOG(INFO) << "Type " << ms_type << " is not supported in Internal";
-    return internal::DataType::kTypeUnknown;
+    return mindspore::internal::DataType::kTypeUnknown;
   }
 
   return iter->second;
 }
 
-internal::TensorFormat TransInternalFormat(Format format) {
-  static const std::unordered_map<Format, internal::TensorFormat> kMSFormatToInternalFormat = {
-    {DEFAULT_FORMAT, internal::TensorFormat::kFormatND},
-    {NCHW, internal::TensorFormat::kFormatNCHW},
-    {NHWC, internal::TensorFormat::kFormatNHWC},
-    {ND, internal::TensorFormat::kFormatND},
-    {NC1HWC0, internal::TensorFormat::kFormatNC1HWC0},
-    {FRACTAL_Z, internal::TensorFormat::kFormatFRACTAL_Z},
-    {NC1HWC0_C04, internal::TensorFormat::kFormatNC1HWC0_C04},
-    {HWCN, internal::TensorFormat::kFormatHWCN},
-    {NDHWC, internal::TensorFormat::kFormatNDHWC},
-    {FRACTAL_NZ, internal::TensorFormat::kFormatFRACTAL_NZ},
-    {NCDHW, internal::TensorFormat::kFormatNCDHW},
-    {NDC1HWC0, internal::TensorFormat::kFormatNDC1HWC0},
-    {FRACTAL_Z_3D, internal::TensorFormat::kFormatFRACTAL_Z_3D},
+mindspore::internal::TensorFormat TransInternalFormat(Format format) {
+  static const std::unordered_map<Format, mindspore::internal::TensorFormat> kMSFormatToInternalFormat = {
+    {DEFAULT_FORMAT, mindspore::internal::TensorFormat::kFormatND},
+    {NCHW, mindspore::internal::TensorFormat::kFormatNCHW},
+    {NHWC, mindspore::internal::TensorFormat::kFormatNHWC},
+    {ND, mindspore::internal::TensorFormat::kFormatND},
+    {NC1HWC0, mindspore::internal::TensorFormat::kFormatNC1HWC0},
+    {FRACTAL_NZ, mindspore::internal::TensorFormat::kFormatFRACTAL_NZ},
+    {NC1HWC0_C04, mindspore::internal::TensorFormat::kFormatNC1HWC0_C04},
+    {NDHWC, mindspore::internal::TensorFormat::kFormatNDHWC},
+    {NCDHW, mindspore::internal::TensorFormat::kFormatNCDHW},
+    {FRACTAL_Z_3D, mindspore::internal::TensorFormat::kFormatFRACTAL_Z_3D},
   };
 
   auto iter = kMSFormatToInternalFormat.find(format);
@@ -87,7 +81,7 @@ internal::TensorFormat TransInternalFormat(Format format) {
     case NDHWC:
     case NCDHW:
       // some op not support NCHW, NHWC, ... format, current return ND format
-      return internal::TensorFormat::kFormatND;
+      return mindspore::internal::TensorFormat::kFormatND;
     default:
       return iter->second;
   }

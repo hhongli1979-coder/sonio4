@@ -43,12 +43,12 @@ class RingMLARunner : public InternalPyboostRunner {
 
  protected:
   bool UpdateParam() override;
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                       const internal::OutputsImmutableInfoList &outputs) override;
+  DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                       const mindspore::internal::OutputsImmutableInfoList &outputs) override;
 
  private:
   bool created_flag_{false};
-  internal::RingMLAParam param_;
+  mindspore::internal::RingMLAParam param_;
 };
 
 }  // namespace ms_custom_ops

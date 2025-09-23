@@ -15,6 +15,7 @@
  */
 
 #include "ring_mla_runner.h"
+#include "ccsrc/base/ms_kernels_internal/dynamic_op_helper.h"
 #include "ccsrc/utils/utils.h"
 
 using namespace ms_custom_ops;
@@ -56,8 +57,8 @@ void RingMLARunner::SetRingMLAParam(int64_t head_num, float scale_value, int64_t
   param_.headNum = static_cast<int32_t>(head_num);
   param_.qkScale = scale_value;
   param_.kvHeadNum = static_cast<int32_t>(kv_head_num);
-  param_.maskType = static_cast<internal::RingMLAParam::MaskType>(mask_type);
-  param_.calcType = static_cast<internal::RingMLAParam::CalcType>(calc_type);
+  param_.maskType = static_cast<mindspore::internal::RingMLAParam::MaskType>(mask_type);
+  param_.calcType = static_cast<mindspore::internal::RingMLAParam::CalcType>(calc_type);
 }
 
 bool RingMLARunner::UpdateParam() {
@@ -70,17 +71,17 @@ bool RingMLARunner::UpdateParam() {
     return false;
   }
   auto ret = internal_op_->UpdateParam(&param_);
-  if (ret != internal::kInternalOk) {
+  if (ret != mindspore::internal::kInternalOk) {
     MS_LOG(ERROR) << "RingMLARunner UpdateParam failed.";
     return false;
   }
   return true;
 }
 
-internal::InternalOpPtr RingMLARunner::CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                                    const internal::OutputsImmutableInfoList &outputs) {
+DynamicInternalOpPtr RingMLARunner::CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                                    const mindspore::internal::OutputsImmutableInfoList &outputs) {
   created_flag_ = true;
-  return internal::CreateRingMLAOp(inputs, outputs, param_, internal::kInternalRingMLAOpName);
+  return CALL_DYNAMIC_OP_INTERNAL(CreateRingMLAOp, RingMLAParam, inputs, outputs, param_, mindspore::internal::kInternalRingMLAOpName);
 }
 
 namespace {
@@ -88,7 +89,7 @@ ms::Tensor GenAttnOutTensor(const ms::Tensor &query) { return ms::Tensor(query.d
 
 ms::Tensor GenLseOutTensor(const ms::Tensor &query, const std::optional<ms::Tensor> &lse_prev,
                            const int64_t &calc_type) {
-  using CalcType = internal::RingMLAParam::CalcType;
+  using CalcType = mindspore::internal::RingMLAParam::CalcType;
   bool is_ring = static_cast<CalcType>(calc_type) == CalcType::CALC_TYPE_DEFAULT;
   if (is_ring && lse_prev.has_value()) {
     return ms::Tensor(lse_prev.value().data_type(), lse_prev.value().shape());

@@ -80,12 +80,12 @@ public:
   }
 
 protected:
-  internal::InternalOpPtr
-  CreateKernel(const internal::InputsImmutableInfoList &inputs,
-               const internal::OutputsImmutableInfoList &outputs,
+  DynamicInternalOpPtr
+  CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+               const mindspore::internal::OutputsImmutableInfoList &outputs,
                const std::vector<KernelTensor *> &ms_inputs,
                const std::vector<KernelTensor *> &ms_outputs) override {
-    internal::PagedCacheLoadParam param;
+    mindspore::internal::PagedCacheLoadParam param;
     auto kv_cache_cfg_type = ms_inputs.at(kPCLInputParamKvCacheCfgIndex);
     auto is_seq_lens_cumsum_type = ms_inputs.at(kPCLInputParamIsSeqLensCumsumTypeIndex);
     auto has_seq_starts = ms_inputs.at(kPCLInputParamHasSeqStartsIndex);

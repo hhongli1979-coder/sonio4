@@ -18,6 +18,7 @@
 #define __MS_CUSTOM_OPS_CCSRC_OPS_MS_KERNELS_INTERNAL_PAGED_CACHE_LOAD_H__
 
 #include <cstdint>
+#include "ccsrc/base/ms_kernels_internal/dynamic_op_helper.h"
 
 namespace ms_custom_ops {
 enum PagedCacheLoadInputIndex : size_t {
@@ -40,16 +41,18 @@ enum PagedCacheLoadOutputIndex : size_t {
   kPCLOutputsNum
 };
 
-inline internal::InternalOpPtr CreatePagedCacheLoadOpWithFormat(const internal::InputsImmutableInfoList &inputs,
-                                                                const internal::OutputsImmutableInfoList &outputs,
-                                                                const internal::PagedCacheLoadParam &param) {
+inline DynamicInternalOpPtr CreatePagedCacheLoadOpWithFormat(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                                                const mindspore::internal::OutputsImmutableInfoList &outputs,
+                                                                const mindspore::internal::PagedCacheLoadParam &param) {
   if (param.kv_cache_cfg_type == 1) {
     auto inputs_clone = inputs;
-    inputs_clone[kPCLInputKeyCacheIndex].SetFormat(internal::kFormatFRACTAL_NZ);
-    inputs_clone[kPCLInputValueCacheIndex].SetFormat(internal::kFormatFRACTAL_NZ);
-    return internal::CreatePagedCacheLoadOp(inputs_clone, outputs, param, internal::kInternalPagedCacheLoadOpName);
+    inputs_clone[kPCLInputKeyCacheIndex].SetFormat(mindspore::internal::kFormatFRACTAL_NZ);
+    inputs_clone[kPCLInputValueCacheIndex].SetFormat(mindspore::internal::kFormatFRACTAL_NZ);
+    return CALL_DYNAMIC_OP_INTERNAL(CreatePagedCacheLoadOp, PagedCacheLoadParam, inputs_clone, outputs, param,
+                           mindspore::internal::kInternalPagedCacheLoadOpName);
   }
-  return internal::CreatePagedCacheLoadOp(inputs, outputs, param, internal::kInternalPagedCacheLoadOpName);
+  return CALL_DYNAMIC_OP_INTERNAL(CreatePagedCacheLoadOp, PagedCacheLoadParam, inputs, outputs, param,
+                         mindspore::internal::kInternalPagedCacheLoadOpName);
 };
 }  // namespace ms_custom_ops
 #endif

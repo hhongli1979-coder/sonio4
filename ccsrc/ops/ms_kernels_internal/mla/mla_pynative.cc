@@ -20,6 +20,7 @@
 #include <vector>
 #include "ccsrc/ops/ms_kernels_internal/mla/mla_common.h"
 #include "ccsrc/base/ms_kernels_internal/pyboost/internal_pyboost_runner.h"
+#include "ccsrc/base/ms_kernels_internal/dynamic_op_helper.h"
 #include "ccsrc/utils/utils.h"
 #include "mindspore/ccsrc/ms_extension/api.h"
 #include "lib/plugin/ascend/ms_kernels_internal/internal_kernel/include/internal.h"
@@ -56,7 +57,7 @@ class MlaRunner : public InternalPyboostRunner {
 
     if (need_update_param_) {
       auto ret = internal_op_->UpdateParam(&param_);
-      if (ret != internal::kInternalOk) {
+      if (ret != mindspore::internal::kInternalOk) {
         MS_LOG(ERROR) << "InternalMla UpdateParam failed in MlaRunner.";
         return false;
       }
@@ -64,16 +65,16 @@ class MlaRunner : public InternalPyboostRunner {
     }
   }
 
-  internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
-                                       const internal::OutputsImmutableInfoList &outputs) override {
+  DynamicInternalOpPtr CreateKernel(const mindspore::internal::InputsImmutableInfoList &inputs,
+                                       const mindspore::internal::OutputsImmutableInfoList &outputs) override {
     created_flag_ = true;
     if (input_format_ == kKVFormatNZ) {
       auto inputs_new = inputs;
-      inputs_new[kMlaInputKvCacheIndex].SetFormat(internal::kFormatFRACTAL_NZ);
-      inputs_new[kMlaInputKropeIndex].SetFormat(internal::kFormatFRACTAL_NZ);
-      return internal::CreateMLAOp(inputs_new, outputs, param_, internal::kInternalMLAOpName);
+      inputs_new[kMlaInputKvCacheIndex].SetFormat(mindspore::internal::kFormatFRACTAL_NZ);
+      inputs_new[kMlaInputKropeIndex].SetFormat(mindspore::internal::kFormatFRACTAL_NZ);
+      return CALL_DYNAMIC_OP_INTERNAL(CreateMLAOp, MLAParam, inputs_new, outputs, param_, mindspore::internal::kInternalMLAOpName);
     }
-    return mindspore::internal::CreateMLAOp(inputs, outputs, param_, internal::kInternalMLAOpName);
+    return CALL_DYNAMIC_OP_INTERNAL(CreateMLAOp, MLAParam, inputs, outputs, param_, mindspore::internal::kInternalMLAOpName);
   }
 
  private:
