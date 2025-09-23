@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_100_hingeloss",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, predictions, targets) -> np.ndarray:\n        loss = 1 - predictions * targets\n        loss_clipped = np.clip(loss, a_min=0, a_max=None)\n        mean_loss = np.mean(loss_clipped)\n        return np.array([mean_loss])\n\n\ndim0 = 128\ndim1 = 1\n\n\ndef get_inputs():\n    return [np.random.randn(dim0, dim1).astype(np.float32), np.random.randint(0, 2, (dim0, dim1)).astype(np.float32) * 2 - 1]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 28418,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T19:19:12.783803"
+}

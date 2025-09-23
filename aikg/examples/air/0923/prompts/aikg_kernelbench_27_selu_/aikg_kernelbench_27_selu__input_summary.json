@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_27_selu_",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        alpha = 1.6732632423543772\n        scale = 1.0507009873554805\n        condition = x > 0\n        return scale * np.where(condition, x, alpha * (np.exp(x) - 1))\n\n\nbatch_size = 16\ndim = 16384\n\n\ndef get_inputs():\n    x = np.random.rand(batch_size, dim).astype(np.float16)\n    return [x]\n\n\ndef get_init_inputs():\n    return []  # No special initialization inputs needed\n\n",
+  "dsl": "air",
+  "prompt_length": 28342,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T19:14:14.608736"
+}

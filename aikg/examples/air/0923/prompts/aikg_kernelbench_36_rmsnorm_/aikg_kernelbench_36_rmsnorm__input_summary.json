@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_36_rmsnorm_",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        self.num_features = 64\n        self.eps = 1e-5\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        squared = np.square(x)\n        mean_squared = np.mean(squared, axis=1, keepdims=True)\n        rms = np.sqrt(mean_squared + self.eps)\n        return x / rms\n\n\nbatch_size = 16\nfeatures = 64\ndim1 = 16\ndim2 = 16\n\n\ndef get_inputs():\n    x = np.random.randn(batch_size, features, dim1, dim2).astype(np.float32)\n    return [x]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 28381,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T19:14:15.287427"
+}

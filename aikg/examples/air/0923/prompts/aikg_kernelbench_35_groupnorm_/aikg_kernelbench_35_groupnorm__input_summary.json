@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_35_groupnorm_",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        self.num_features = 64\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        eps = 1e-5\n        batch_size, self.num_features, dim1, dim2 = x.shape\n        groupsize = self.num_features // 8\n\n        reshaped = x.reshape(batch_size, 8, groupsize, dim1, dim2)\n        mean = np.mean(reshaped, axis=(2,3,4), keepdims=True)\n        var = np.var(reshaped, axis=(2,3,4), keepdims=True)\n        normalized = (reshaped - mean) / np.sqrt(var + eps)\n        return normalized.reshape(x.shape)\n\n\nbatch_size = 16\nfeatures = 64\ndim1 = 16\ndim2 = 16\n\n\ndef get_inputs():\n    x = np.random.randn(batch_size, features, dim1, dim2).astype(np.float32)\n    return [x]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 28610,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T19:14:15.184707"
+}

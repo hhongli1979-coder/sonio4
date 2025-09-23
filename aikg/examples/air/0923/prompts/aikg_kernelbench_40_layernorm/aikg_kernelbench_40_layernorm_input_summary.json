@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_40_layernorm",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        self.normalized_shape = (features, dim1, dim2)\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        eps = 1e-5\n        mean = np.mean(x, axis=(1, 2, 3), keepdims=True)\n        var = np.var(x, axis=(1, 2, 3), keepdims=True)\n        normalized = (x - mean) / np.sqrt(var + eps)\n        return normalized\n\n\nbatch_size = 16\nfeatures = 4\ndim1 = 8\ndim2 = 64\n\n\ndef get_inputs():\n    x = np.random.randn(batch_size, features, dim1, dim2).astype(np.float32)\n    return [x]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 28426,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T19:17:09.368571"
+}

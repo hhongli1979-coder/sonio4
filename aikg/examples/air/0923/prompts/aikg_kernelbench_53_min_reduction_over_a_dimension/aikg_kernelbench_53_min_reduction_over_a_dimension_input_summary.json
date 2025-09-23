@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_53_min_reduction_over_a_dimension",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        self.dim = 1\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        return np.min(x, axis=1, keepdims=False)\n\n\nbatch_size = 16\ndim1 = 128\ndim2 = 128\n\n\ndef get_inputs():\n    x = np.random.randn(batch_size, dim1, dim2).astype(np.float32)\n    return [x]\n\n\ndef get_init_inputs():\n    return []  # Example, change to desired dimension\n\n",
+  "dsl": "air",
+  "prompt_length": 28324,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T19:17:57.777355"
+}

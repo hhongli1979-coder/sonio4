@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_25_swish",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        sigmoid = 1.0 / (1.0 + np.exp(-x))\n        return x * sigmoid\n\n\nbatch_size = 16\ndim = 16384\n\n\ndef get_inputs():\n    x = np.random.rand(batch_size, dim).astype(np.float16)\n    return [x]\n\n\ndef get_init_inputs():\n    return []  # No special initialization inputs needed\n\n",
+  "dsl": "air",
+  "prompt_length": 28245,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T19:14:14.527715"
+}

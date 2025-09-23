@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_23_softmax",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        # Numerical stability improvement by subtracting max value\n        max_val = np.max(x, axis=1, keepdims=True)\n        shifted = x - max_val\n        exp_vals = np.exp(shifted)\n        sum_exp = np.sum(exp_vals, axis=1, keepdims=True)\n        return exp_vals / sum_exp\n\n\nbatch_size = 16\ndim = 16384\n\n\ndef get_inputs():\n    x = np.random.randn(batch_size, dim).astype(np.float32)\n    return [x]\n\n\ndef get_init_inputs():\n    return []  # No special initialization inputs needed\n\n",
+  "dsl": "air",
+  "prompt_length": 28453,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T19:14:14.464321"
+}
