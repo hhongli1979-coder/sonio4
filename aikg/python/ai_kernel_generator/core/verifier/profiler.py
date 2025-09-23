@@ -17,6 +17,7 @@ import sys
 import contextlib
 import re
 import shutil
+import time
 from typing import Callable, Tuple, Optional
 import torch
 import torch_npu
@@ -95,7 +96,7 @@ def suppress_output():
     return output_suppressor()
 
 
-def profiler_npu_core(fn: Callable, warmup: int = 25, active: int = 100, prof_dir: Optional[str] = None) -> Tuple[float, str]:
+def profiler_npu_core(fn: Callable, warmup: int = 25, active: int = 100, prof_dir_name: Optional[str] = None) -> Tuple[float, str]:
     fn()
     torch.npu.synchronize()
 
@@ -110,10 +111,12 @@ def profiler_npu_core(fn: Callable, warmup: int = 25, active: int = 100, prof_di
     repeat = 1
     total = skip_first + (wait + warmup + active) * repeat
 
-    if prof_dir is not None:
-        profile_path = prof_dir
+    timestamp = int(time.time() * 1000)
+    
+    if prof_dir_name is not None:
+        profile_path = os.path.join(os.getcwd(), f"{prof_dir_name}_{timestamp}")
     else:
-        profile_path = os.path.join(os.getcwd(), "profile_results")
+        profile_path = os.path.join(os.getcwd(), f"profile_results_{timestamp}")
 
     with torch_npu.profiler.profile(
         activities=[
@@ -138,7 +141,7 @@ def profiler_npu_core(fn: Callable, warmup: int = 25, active: int = 100, prof_di
     return time, profile_path
 
 
-def profiler_npu(fn: Callable, warmup: int = 25, active: int = 100, prof_dir: Optional[str] = None, 
+def profiler_npu(fn: Callable, warmup: int = 25, active: int = 100, prof_dir_name: Optional[str] = None, 
                  keep_res: bool = False, suppress_warnings: bool = True) -> float:
     """
     NPU profiler主函数
@@ -147,15 +150,15 @@ def profiler_npu(fn: Callable, warmup: int = 25, active: int = 100, prof_dir: Op
         fn: 要profile的函数
         warmup: warmup次数
         active: 有效测量次数
-        prof_dir: profile结果目录
+        prof_dir_name: profile结果目录名
         keep_res: 是否保留结果文件
         suppress_warnings: 是否抑制WARNING/INFO输出
     """
     if suppress_warnings:
         with suppress_output():
-            time, profile_path = profiler_npu_core(fn, warmup, active, prof_dir)
+            time, profile_path = profiler_npu_core(fn, warmup, active, prof_dir_name)
     else:
-        time, profile_path = profiler_npu_core(fn, warmup, active, prof_dir)
+        time, profile_path = profiler_npu_core(fn, warmup, active, prof_dir_name)
 
     # 清理结果文件
     if not keep_res and os.path.exists(profile_path):

@@ -163,7 +163,7 @@ def patch_driver_benchmarker():
                         active=30,
                         suppress_warnings=True
                     )
-                    return time_us
+                    return [time_us] * 3
 
                 except ImportError:
                     original_benchmarker = original_get_benchmarker()

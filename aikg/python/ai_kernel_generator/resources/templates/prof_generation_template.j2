@@ -272,6 +272,8 @@ def run_generation_implementations():
             triton_benchmark_fn,
             warmup={{ warmup_times }},
             active={{ run_times }},
+            prof_dir_name="prof_generation_output",
+            keep_res=False,
             suppress_warnings=True
         )
         execution_time_ms = execution_time_us / 1000
