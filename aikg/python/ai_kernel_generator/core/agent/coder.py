@@ -187,8 +187,7 @@ class Coder(AgentBase):
 
             # 收集所有.air文件内容
             example_codes = []
-            air_files = sorted(examples_dir.glob("*.air"))
-
+            air_files = sorted(examples_dir.glob("*.py"))
             for air_file in air_files:
                 try:
                     content = air_file.read_text(encoding='utf-8')
@@ -221,7 +220,7 @@ class Coder(AgentBase):
                 logger.warning(f"Air examples directory not found: {examples_dir}")
                 return []
 
-            air_files = sorted(examples_dir.glob("*.air"))
+            air_files = sorted(examples_dir.glob("*.py"))
             return [air_file.name for air_file in air_files]
 
         except Exception as e:

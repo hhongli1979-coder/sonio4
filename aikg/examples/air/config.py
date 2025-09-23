@@ -7,7 +7,7 @@ DSL = "air"
 BACKEND = "cpu"
 ARCH = "ascend910b4"
 
-os.environ['AIKG_USE_MOCK'] = '1'
+os.environ['AIKG_USE_MOCK'] = '0'
 # Mock模式配置
 USE_MOCK = os.environ['AIKG_USE_MOCK'] == '1'
 # DEEPSEEK_API_KEY = os.environ.get('AIKG_DEEPSEEK_API_KEY', 'sk-924faed8ca804f2aa5443d2ac1a7f8f3')
@@ -18,7 +18,7 @@ DEEPSEEK_API_KEY = os.environ.get('AIKG_DEEPSEEK_API_KEY', 'sk-d230f4d223bf42259
 AIKG_STREAM_OUTPUT = 'on'
 
 # 并发配置
-MAX_CONCURRENT_TASKS = 10 if os.environ.get('AIKG_VLLM_API_BASE', '') == '' else 4
+MAX_CONCURRENT_TASKS = 20 if os.environ.get('AIKG_VLLM_API_BASE', '') == '' else 4
 
 # Benchmark索引配置
 BENCHMARK_INDICES_MAP = {

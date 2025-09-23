@@ -5,13 +5,12 @@ class Model:
     NumPy实现的模型类
     """
 
-    def __init__(self, kernel_size: int, stride: int = None, padding: int = 0,
-                     dilation: int = 1, return_indices: bool = False):
-        self.kernel_size = kernel_size
-        self.stride = stride
-        self.padding = padding
-        self.dilation = dilation
-        self.return_indices = return_indices
+    def __init__(self):
+        self.kernel_size = 4
+        self.stride = 2
+        self.padding = 2
+        self.dilation = 3
+        self.return_indices = False
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         batch_size, features, seq_length = x.shape
@@ -51,5 +50,5 @@ def get_inputs():
 
 
 def get_init_inputs():
-    return [kernel_size, stride, padding, dilation, return_indices]
+    return []
 

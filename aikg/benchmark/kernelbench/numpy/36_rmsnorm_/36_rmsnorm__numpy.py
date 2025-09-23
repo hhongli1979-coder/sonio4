@@ -5,9 +5,9 @@ class Model:
     NumPy实现的模型类
     """
 
-    def __init__(self, num_features: int, eps: float = 1e-5):
-        self.num_features = num_features
-        self.eps = eps
+    def __init__(self):
+        self.num_features = 64
+        self.eps = 1e-5
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         squared = np.square(x)
@@ -28,5 +28,5 @@ def get_inputs():
 
 
 def get_init_inputs():
-    return [features]
+    return []
 

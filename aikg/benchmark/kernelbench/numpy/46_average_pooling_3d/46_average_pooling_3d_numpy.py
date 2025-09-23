@@ -5,10 +5,10 @@ class Model:
     NumPy实现的模型类
     """
 
-    def __init__(self, kernel_size: int, stride: int = None, padding: int = 0):
-        self.kernel_size = kernel_size
-        self.stride = stride
-        self.padding = padding
+    def __init__(self):
+        self.kernel_size = 3
+        self.stride = 2
+        self.padding = 1
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         pad_width = ((0, 0), (0, 0), (self.padding, self.padding), (self.padding, self.padding), (self.padding, self.padding))
@@ -37,5 +37,5 @@ def get_inputs():
 
 
 def get_init_inputs():
-    return [kernel_size, stride, padding]
+    return []
 

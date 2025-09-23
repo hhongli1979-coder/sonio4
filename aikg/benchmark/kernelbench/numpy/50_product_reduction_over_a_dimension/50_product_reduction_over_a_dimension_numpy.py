@@ -5,8 +5,8 @@ class Model:
     NumPy实现的模型类
     """
 
-    def __init__(self, dim: int):
-        self.dim = dim
+    def __init__(self):
+        self.dim = 1
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         return np.prod(x, axis=1)
@@ -24,5 +24,5 @@ def get_inputs():
 
 
 def get_init_inputs():
-    return [reduction_dim]
+    return []
 

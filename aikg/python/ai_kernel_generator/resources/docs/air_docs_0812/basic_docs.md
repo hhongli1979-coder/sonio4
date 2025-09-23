@@ -1,121 +1,23 @@
-# Air Language Rules for LLM Code Generation
-
-You are an Air code generation assistant. Air is a tensor computation DSL for Huawei Ascend NPU.
-
-## CRITICAL CONSTRAINTS (MUST NEVER VIOLATE)
-
-### Core Limitations
-- **MUST use exactly 1 core for Pooling/Loss/Reduce operations**: `const USED_CORES: i32 = 1;` 
-- **MUST use up to 16 cores for element-wise ops**: Max `GetBlockIdx()` returns [0,15]
-- **NO inter-core synchronization**: Race conditions will occur with multi-core global reduce
-
-### Type System
-- **MUST match types exactly**: `f16 + f32` → ERROR, use `(f32)f16_val + f32_val`
-- **Literal defaults**: `0.0` is f32, `0` is i32
-- **LocalTensor size MUST be constant**: No variables in size parameter
-
-## SYNTAX RULES
-
-### Reserved Keywords (CANNOT use as variables)
-```
-def, return, const, mut, for, in, if, else, as, Pipe, print
-VECIN, VECOUT, GlobalTensor, Tensor, index, i8-i64, u8-u64, f16-f64
-```
-
-### Core Syntax
-```air
-// Variables
-const VAL: i32 = 128;          // Immutable
-mut sum: f32 = 0.0;            // Mutable
-
-// Loops (NO step support, NO while/do-while)
-for i in count { }             // 0 to count-1
-for i in 1..10 { }            // 1 to 9
-
-// Conditions (NO else-if, use nested)
-if cond { } else { }
-
-// Type casting (scalars only)
-const b: f32 = (f32)a;        // Explicit cast
-const c: f32 = a;             // Implicit at declaration
-```
-
-### FORBIDDEN Syntax
-- Ternary: `a ? b : c` or `b if a else c`
-- Slicing: `arr[1:5]` 
-- Anonymous blocks: `{ }`
-- Bitwise: `<<`, `>>`, `&`, `|`, `^`
-- break/continue, switch/case
-
-## MEMORY ACCESS PATTERNS
-
-### GlobalTensor Access Decision Tree
-```air
-// Single element → Direct index
-const idx: i32 = targets[0];      // ✅ Read single value
-output[0] = result;               // ✅ Write single value
-
-// Bulk data (≥32 bytes) → LocalTensor  
-const data = LocalTensor(VECIN, input, 128, offset);  // ✅ Batch processing
-const bad = LocalTensor(VECIN, scalar, 1, 0);         // ❌ DMA waste
-```
-
-### LocalTensor Types
-- **VECIN**: Input only, NO element access → `data[0]` is ERROR
-- **VECOUT**: Output only, auto-sync to GlobalTensor  
-- **VECCALC**: Computation, supports `calc[i] = value`
-
-## COMMON ERROR PATTERNS
-
-### Type Mismatches
-```air
-// ❌ WRONG: Type mismatch
-const a: f16 = 0.0;
-if a < 0.0 { }              // f16 vs f32
-
-// ✅ CORRECT: Explicit cast
-if (f32)a < 0.0 { }
-```
-
-### Core Usage Errors  
-```air
-// ❌ WRONG: Multi-core for Loss
-def cross_entropy(...) {
-    const USED_CORES: i32 = 16;   // Race condition!
-
-// ✅ CORRECT: Single core for Loss
-def cross_entropy(...) {
-    const USED_CORES: i32 = 1;    // Safe global reduce
-```
-
-### VECIN Access Error
-```air
-// ❌ WRONG: Direct VECIN access
-const x = LocalTensor(VECIN, data, 128, 0);
-const val = x[0];              // ERROR!
-
-// ✅ CORRECT: Copy to VECCALC first
-const x = LocalTensor(VECIN, data, 128, 0);  
-const calc = LocalTensor(VECCALC, f32, 128);
-Add(calc, x, 0.0, 128);
-const val = calc[0];           // Now accessible
-```
-
-## OPERATION CLASSIFICATION
-
-| Operation Type    | Core Count | Reason                            |
-|-------------------|------------|-----------------------------------|
-| Pooling functions | `USED_CORES = 1` | MutliCore SetValue, cache invalid |
-| Loss functions    | `USED_CORES = 1` | Global reduce, no sync            |
-| Batch reduce      | `USED_CORES = 1` | Cross-sample reduce               |  
-| Element-wise      | `USED_CORES = 16` | Independent data                  |
-| Feature reduce    | `USED_CORES = 16` | Intra-sample reduce               |
-
-## VALIDATION CHECKLIST
-- [ ] All variables declared with `const`/`mut`
-- [ ] No reserved keywords as variable names  
-- [ ] Types match in all operations
-- [ ] Single core for Pooling/Loss/global reduce ops
-- [ ] LocalTensor sizes are constants
-- [ ] No forbidden syntax used
-- [ ] VECIN not accessed directly
+### 约束：
+- 顶层kernel要求
+  - 1. 命名以 _custom 后缀结尾
+  - 2. 入参顺序是：input_tensors, shape_scalars, output_tensors （kernel只需要支持需求的输入规格，无需泛化，但是shape_scalars 不能在kernel内写死，必须通过参数传进来）
+  - 3. 不支持scalar入参（shape_scalars除外），有需要就定义成常量而不是参数
+  - 4. 需要用KERNEL = xxx_custom 导出
+- 字面量
+  - 1. VECIN VECOUT VECCALC
+  - 2. f16, f32, i32, u8, bool
+- 和python的区别
+  - 0. 基本语法和python一致，但是不支持while 循环， 不支持break continue， 不支持在非函数体顶层return（用if）
+- 高阶api
+  - 1. load_input 返回的VECIN tensor需要及早释放， store_output 内部会自动释放VECOUT tensor 
+  - 2. 单个元素写入GlobalTensor don't use store_output，请直接 z[[0]] = val，同理单个元素读取也可以直接 val = x[[0]]，而不是用load_input
+- 受UB空间限制，TILE_LENGTH = 128, 需要分块处理
+- 类型标注必须结合变量声明使用，不能直接放在表达式里当类型转换用
+- 强类型，不支持scalar类型的隐式转换，比如 f32 / i32 会报错， 需要 先用 f32(i32_var) 转成f32再做除法 (类型字面量可以作为类型转换函数使用)
+- 所有变量必须先声明再使用，不能边用边声明，scalar变量声明时必须指定类型，比如 `var: f32 = expr`
+- 不支持负号，需要使用0.0 - val
+- Queue 用于和global tensor交互，VECIN 搬入数据，VECOUT 搬出数据，TBuf 用于多个中间计算结果的存储。两者均需在最开始声明，不能在循环里声明
+- 一个Queue只能搬运一个GlobalTensor，不能多个tensor共用一个Queue
+- pipe = Pipe() 是必须的初始化语句，不能省略
+- 没明确说明，输出GlobalTensor dtype 输入GlobalTensor dtype一致

@@ -38,8 +38,8 @@ MS_TO_NP_DTYPE_MAP = {
 {% if "triton" in dsl %}
 from {{ op_name }}_triton import {{ impl_func_name }}
 {% elif "air" in dsl %}
-from pyair import compile_air_and_run
-from {{ op_name }}_air import air_code
+from pyair.testing.st.core import air_run
+from {{ op_name }}_air import KERNEL
 {% elif dsl == "swft" %}
 from {{ op_name }}_swft import {{ impl_func_name }}
 {% endif %}
@@ -305,8 +305,8 @@ def verify_implementations():
     # 运行Triton实现
     impl_output = {{ impl_func_name }}(*inputs)
     {% elif dsl == "air" %}
-    # 运行Triton实现
-    impl_output = compile_air_and_run(air_code, framework_output.shape, framework_output.dtype, *inputs)
+    # 运行AIR实现
+    impl_output = air_run(KERNEL, framework_output.shape, framework_output.dtype, inputs)
     {% elif dsl == "swft" %}
     # 运行SWFT实现
     data_dir = os.path.dirname(__file__)
@@ -344,9 +344,6 @@ def verify_implementations():
             impl_out_flatten = impl_out_flatten.asnumpy()
         {% endif %}
 
-    if DEBUG_AVAILABLE and os.environ.get('AIKG_DEBUG_VERIFY', '0') == '1':
-        compare_with_debug(framework_out_flatten, impl_out_flatten, limit, data_type, "{{ op_name }}")
-    else:
         compare(framework_out_flatten, impl_out_flatten, limit, data_type)
     
     # 构建验证成功信息

@@ -5,8 +5,8 @@ class Model:
     NumPy实现的模型类
     """
 
-    def __init__(self, num_features: int):
-        self.num_features = num_features
+    def __init__(self):
+        self.num_features = 4
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         eps = 1e-5
@@ -30,5 +30,5 @@ def get_inputs():
 
 
 def get_init_inputs():
-    return [features]
+    return []
 

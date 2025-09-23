@@ -5,11 +5,11 @@ class Model:
     NumPy实现的模型类
     """
 
-    def __init__(self, kernel_size: int, stride: int, padding: int, dilation: int):
-        self.kernel_size = kernel_size
-        self.stride = stride
-        self.padding = padding
-        self.dilation = dilation
+    def __init__(self):
+        self.kernel_size = 2
+        self.stride = 2
+        self.padding = 1
+        self.dilation = 3
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         batch_size, channels, height, width = x.shape
@@ -66,5 +66,5 @@ def get_inputs():
 
 
 def get_init_inputs():
-    return [kernel_size, stride, padding, dilation]
+    return []
 
