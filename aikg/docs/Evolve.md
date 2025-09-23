@@ -14,22 +14,35 @@ Related configuration can be found in the **`evolve_config.yaml`** configuration
 
 ### 1. evolve.py - Core Evolution Algorithm
 
-The evolve.py file implements a genetic algorithm-based kernel evolution generation system. It maintains population diversity through a distributed island model, ensures excellent individuals are not lost through an elite retention mechanism, enables information sharing between islands through migration mechanisms, and combines stratified sampling mechanisms to ensure diversity and innovation in the evolution process, significantly improving kernel generation success rate and quality.
+The evolve.py file implements a genetic algorithm-based kernel evolution generation system, supporting two operation modes:
+
+- **Island Mode**: Maintains population diversity through a distributed island model, ensures excellent individuals are not lost through an elite retention mechanism, enables information sharing between islands through migration mechanisms, and combines stratified sampling mechanisms to ensure diversity and innovation in the evolution process
+- **Simple Mode**: A simplified evolution mode suitable for quick testing and simple tasks, without complex island management and elite mechanisms
+
+Both modes significantly improve kernel generation success rate and quality, allowing users to choose the appropriate mode based on task complexity.
+
+**Mode Selection**
+
+The system automatically selects the operation mode based on parameters:
+- **Island Mode** is enabled when `num_islands > 1` and `elite_size > 0`
+- **Simple Mode** is used otherwise
 
 **Main Process**
 
 1. **Initialization**
    - Create storage directories
-   - Configure island model (optional)
+   - Configure parameters based on selected mode
    - Load meta-prompts
 
 2. **Evolution Loop**
    Each round executes:
-   - **Migration**: Exchange elite individuals between islands (if enabled)
-   - **Inspiration Sampling**: Select parent generation and sample historical implementations from their island
+   - **Migration**: Exchange elite individuals between islands (Island Mode only)
+   - **Inspiration Sampling**: Select parent generation and sample historical implementations
+     - Island Mode: Sample within specified islands with elite pool support
+     - Simple Mode: Sample from global historical implementations
    - **Task Execution**: Generate and test multiple implementations in parallel
    - **Result Processing**: Collect successful implementations and generate sketch descriptions
-   - **Elite Management**: Update elite library and save best implementations
+   - **Elite Management**: Update elite library and save best implementations (Island Mode only)
 
 3. **Final Processing**
    - Sort all best implementations
@@ -53,32 +66,42 @@ The evolve.py file implements a genetic algorithm-based kernel evolution generat
 | parent_selection_prob | float (Required) | Parent selection probability |
 | device_list | List[int] (Required) | Device list |
 
-#### Island Model
+#### Island Mode
 
-The island model is a distributed evolutionary algorithm that divides the evolutionary population into multiple independent "islands". Each island evolves independently while enabling information exchange between islands through migration mechanisms. By maintaining population diversity, exploring different solution space regions, and providing system robustness, it improves the success rate and quality of kernel generation.
+The island mode is a distributed evolutionary algorithm that divides the evolutionary population into multiple independent "islands". Each island evolves independently while enabling information exchange between islands through migration mechanisms. By maintaining population diversity, exploring different solution space regions, and providing system robustness, it improves the success rate and quality of kernel generation.
+
+**Elite Retention and Parent Selection Mechanism**: Provides high-quality parent selection for subsequent rounds. By maintaining a fixed-size elite pool sorted by performance, combined with probability control for island selection and elite pool selection, it avoids over-reliance on a single source, increases implementation diversity, and ensures stability and effectiveness of the evolution process.
 
 **Configuration Example**
 ```yaml
-# Enable island model in configuration file
+# Enable Island Mode
 island:
   num_islands: 2              # Create 2 islands
   migration_interval: 2       # Perform migration every 2 rounds
+  elite_size: 5              # Elite pool size
+  parent_selection_prob: 0.7  # 70% probability to select from current island, 30% from elite pool
 ```
 
-#### Elite Retention and Parent Selection Mechanism
+#### Simple Mode
 
-The elite retention and parent selection mechanism provides high-quality parent selection for subsequent rounds. By maintaining a fixed-size elite pool sorted by performance, combined with probability control for island selection and elite pool selection, it avoids over-reliance on a single source, increases implementation diversity, and ensures stability and effectiveness of the evolution process.
+Simple mode is a simplified evolution mode suitable for quick testing and simple tasks. It does not require complex island management and elite mechanisms, directly using global historical implementations for sampling and evolution.
 
 **Configuration Example**
 ```yaml
+# Enable Simple Mode
 island:
-  elite_size: 5              # Set elite pool size
-  parent_selection_prob: 0.7  # 70% probability to select from current island, 30% from elite pool
+  num_islands: 1              # Set to 1 to disable island mode
+  elite_size: 0              # Set to 0 to disable elite mechanism
 ```
 
 #### Stratified Sampling Mechanism
 
-The stratified sampling mechanism intelligently selects inspiration from historical implementations of the current island, providing diverse reference samples for each round of evolution. By categorizing implementations into good, medium, and poor performance levels and sampling from different levels to avoid selecting only the optimal individuals, combined with a repetition avoidance mechanism to exclude implementations already generated in the current round, it ensures diversity and innovation in the evolution process.
+The stratified sampling mechanism intelligently selects inspiration from historical implementations, providing diverse reference samples for each round of evolution. By categorizing implementations into good, medium, and poor performance levels and sampling from different levels to avoid selecting only the optimal individuals, combined with a repetition avoidance mechanism to exclude implementations already generated in the current round, it ensures diversity and innovation in the evolution process.
+
+This mechanism works in both Island Mode and Simple Mode:
+- **Island Mode**: Performs stratified sampling within historical implementations of the specified island
+- **Simple Mode**: Performs stratified sampling within global historical implementations
+
 
 ### 2. single_evolve_runner.py - Single Task Executor
 

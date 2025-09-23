@@ -22,7 +22,6 @@ from ai_kernel_generator.core.task import Task
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ai_kernel_generator.core.sketch import Sketch
-from ai_kernel_generator import get_project_root
 from ai_kernel_generator.utils.collector import get_collector
 
 # 导入工具函数
@@ -116,7 +115,7 @@ async def evolve(
             islands_storage_dirs.append(island_storage_dir)
 
         # 每个岛屿的历史实现
-        island_implementations = [[] for _ in range(num_islands)]
+        island_impls = [[] for _ in range(num_islands)]
         # 精英库
         elite_pool = []
         # 当前岛屿索引（用于某些操作的偏好选择）
@@ -130,11 +129,6 @@ async def evolve(
         tasks_per_island = parallel_num
         island_storage_dir = storage_dir
 
-    # meta_prompts路径
-    meta_prompt_path = None
-    if dsl == "triton":
-        root_dir = get_project_root()
-        meta_prompt_path = Path(root_dir) / "resources" / "docs" / f"{dsl}_docs" / "meta_prompts.py"
 
     for round_idx in range(1, max_rounds + 1):
         logger.info(f"Evolve round {round_idx}/{max_rounds} started")
@@ -142,7 +136,7 @@ async def evolve(
         # 岛屿模型：每隔migration_interval轮进行迁移
         if use_islands and round_idx > 1 and migration_interval > 0 and round_idx % migration_interval == 1 and num_islands > 1:
             logger.info("Performing migration between islands")
-            island_implementations = migrate_elites(island_implementations, elite_size)
+            island_impls = migrate_elites(island_impls, elite_size)
 
         # 为所有岛屿生成任务（确保所有岛屿在每轮都参与）
         if use_islands:
@@ -158,27 +152,12 @@ async def evolve(
                 # 岛屿模型
                 for island_idx in range(num_islands):
                     island_inspirations[island_idx] = [[] for _ in range(tasks_per_island)]
-                    if dsl == "triton" and meta_prompt_path and meta_prompt_path.exists():
-                        island_meta_prompts[island_idx] = load_meta_prompts(tasks_per_island)
-                    else:
-                        island_meta_prompts[island_idx] = [""] * tasks_per_island
+                    island_meta_prompts[island_idx] = load_meta_prompts(dsl, tasks_per_island)
             else:
                 # 简单模式
                 inspirations = [[] for _ in range(parallel_num)]
-                if dsl == "triton":
-                    # load meta-prompt
-                    root_dir = get_project_root()
-                    # fmt: off
-                    meta_prompt_path = Path(root_dir) / "resources" / "docs" / f"{dsl}_docs" / "meta_prompts.py"
-                    # fmt: on
-
-                    if meta_prompt_path.exists():
-                        meta_prompts = load_meta_prompts(parallel_num)
-                    else:
-                        logger.warning(f"Meta-prompt file not found: {meta_prompt_path}")
-
-                    if not meta_prompts or all(not prompt for prompt in meta_prompts):
-                        logger.warning(f"No inspirations found in meta-prompts")
+                # load meta-prompt
+                meta_prompts = load_meta_prompts(dsl, parallel_num)
         else:
             # 后续轮次：为所有岛屿生成灵感
             if use_islands:
@@ -219,10 +198,7 @@ async def evolve(
                             tasks_per_island, 3), use_tiered_sampling=True, parent_implementations=all_excluded_implementations)
                         island_inspirations[island_idx].append(sampled)
 
-                    if dsl == "triton" and meta_prompt_path and meta_prompt_path.exists():
-                        island_meta_prompts[island_idx] = load_meta_prompts(tasks_per_island)
-                    else:
-                        island_meta_prompts[island_idx] = [""] * tasks_per_island
+                    island_meta_prompts[island_idx] = load_meta_prompts(dsl, tasks_per_island)
             else:
                 # 简单模式：从本地存储加载历史最佳实现作为inspiration
                 stored_implementations = load_best_implementations(storage_dir)
@@ -233,8 +209,7 @@ async def evolve(
                     sampled = sample_inspirations(stored_implementations, sample_num=3, use_tiered_sampling=False)
                     inspirations.append(sampled)
 
-                meta_prompts = load_meta_prompts(
-                    parallel_num) if dsl == "triton" and meta_prompt_path and meta_prompt_path.exists() else []
+                meta_prompts = load_meta_prompts(dsl, parallel_num)
 
         # 创建所有岛屿的任务
         all_tasks = []
@@ -315,7 +290,7 @@ async def evolve(
 
                 # 统计当前岛屿结果
                 island_success_count = 0
-                island_implementations_list = []
+                island_impls_list = []
 
                 # 创建sketch agent（复用config）
                 sketch_agent = Sketch(
@@ -379,7 +354,7 @@ async def evolve(
                                 impl_info['sketch'] = sketch_content if not isinstance(
                                     sketch_content, Exception) else ""
 
-                            island_implementations_list.append(impl_info)
+                            island_impls_list.append(impl_info)
                             round_implementations.append(impl_info)
 
                             # 保存到对应岛屿的本地文件
@@ -389,16 +364,16 @@ async def evolve(
                             best_implementations.append(impl_info)
 
                             # 添加到当前岛屿实现列表
-                            island_implementations[island_idx].append(impl_info)
+                            island_impls[island_idx].append(impl_info)
 
                 # 更新精英库
-                if island_implementations_list:
+                if island_impls_list:
                     # 添加来源岛屿信息到每个实现
-                    for impl in island_implementations_list:
+                    for impl in island_impls_list:
                         impl['source_island'] = island_idx
 
                     # 添加到精英池（新生成的实现都有唯一ID，无需去重）
-                    elite_pool.extend(island_implementations_list)
+                    elite_pool.extend(island_impls_list)
                     # 按性能排序精英池
                     elite_pool.sort(key=lambda x: x['profile'][0] if isinstance(
                         x['profile'], (list, tuple)) else x['profile'])

@@ -61,11 +61,12 @@ def pretty_print_results(results: List[Tuple[str, bool]]):
     logger.info("=" * 60)
 
 
-def load_meta_prompts(parallel_num: int) -> list[str]:
+def load_meta_prompts(dsl: str, parallel_num: int) -> list[str]:
     """
     返回长度为 parallel_num 的 meta prompt 列表。
 
     Args:
+        dsl: DSL类型（如 "triton", "swft" 等）
         parallel_num: 并行任务数
 
     Returns:
@@ -76,26 +77,38 @@ def load_meta_prompts(parallel_num: int) -> list[str]:
 
     """
     try:
-        from ai_kernel_generator.resources.docs.triton_docs.meta_prompts import (
-            triton_meta_prompts,
-        )
+        # 根据DSL类型动态导入对应的meta_prompts
+        if dsl == "triton":
+            from ai_kernel_generator.resources.docs.triton_docs.meta_prompts import (
+                triton_meta_prompts,
+            )
+            meta_prompts = triton_meta_prompts
+        elif dsl == "swft":
+            # 如果swft有meta_prompts，可以在这里添加
+            # from ai_kernel_generator.resources.docs.swft_docs.meta_prompts import swft_meta_prompts
+            # meta_prompts = swft_meta_prompts
+            logger.warning(f"DSL '{dsl}' does not support meta prompts yet")
+            return [""] * parallel_num
+        else:
+            logger.warning(f"DSL '{dsl}' does not support meta prompts yet")
+            return [""] * parallel_num
 
-        assert triton_meta_prompts
+        assert meta_prompts
         assert isinstance(
-            triton_meta_prompts, list
-        ), "triton_meta_prompts should be a list"
+            meta_prompts, list
+        ), f"{dsl}_meta_prompts should be a list"
 
-        n = len(triton_meta_prompts)
+        n = len(meta_prompts)
 
         if parallel_num <= n:
             # 随机不重复选择parallel_num个
-            return random.sample(triton_meta_prompts, parallel_num)
+            return random.sample(meta_prompts, parallel_num)
         else:
             # 需要重复选择，保证parallel_num条数据
             result = []
             while len(result) < parallel_num:
                 # 每轮随机打乱所有prompts
-                shuffled_prompts = triton_meta_prompts.copy()
+                shuffled_prompts = meta_prompts.copy()
                 random.shuffle(shuffled_prompts)
 
                 # 取需要的数量
@@ -105,7 +118,7 @@ def load_meta_prompts(parallel_num: int) -> list[str]:
             return result
 
     except Exception as e:
-        logger.error(f"Failed to load meta prompts: {e}")
+        logger.error(f"Failed to load meta prompts for DSL '{dsl}': {e}")
         return [""] * parallel_num
 
 
@@ -405,192 +418,3 @@ def select_parent_from_elite(current_island_idx: int, num_islands: int, elite_po
             return random.choice(other_islands)
         else:
             return current_island_idx
-
-
-def format_performance_stats(round_best_speedups: List[float], global_best_speedup_history: List[float], final_best_speedup: float) -> str:
-    """格式化性能统计信息
-
-    Args:
-        round_best_speedups: 每轮最佳加速比列表
-        global_best_speedup_history: 截至每轮的全局最佳加速比历史
-        final_best_speedup: 最终全局最佳加速比
-
-    Returns:
-        str: 格式化后的性能统计信息
-    """
-    if not round_best_speedups:
-        return "无性能统计数据"
-
-    result = []
-    result.append("🚀 加速比统计汇总:")
-    result.append(f"  每轮最佳加速比: {[f'{x:.2f}x' for x in round_best_speedups]}")
-    result.append(f"  截至每轮全局最佳: {[f'{x:.2f}x' for x in global_best_speedup_history]}")
-    result.append(f"  最终全局最佳加速比: {final_best_speedup:.2f}x")
-
-    # 计算加速比改进趋势
-    if len(round_best_speedups) > 1:
-        improvements = []
-        for i in range(1, len(round_best_speedups)):
-            if round_best_speedups[i] > round_best_speedups[i-1]:
-                improvements.append(f"轮次{i+1}")
-        if improvements:
-            result.append(f"  性能改进轮次: {', '.join(improvements)}")
-
-    return "\n".join(result)
-
-
-def create_default_task_description() -> Tuple[str, str]:
-    """创建默认任务描述
-
-    Returns:
-        Tuple[str, str]: (算子名称, 任务描述)
-    """
-    op_name = "aikg_relu"
-    task_desc = '''
-import torch
-import torch.nn as nn
-
-
-class Model(nn.Module):
-
-    def __init__(self):
-        super(Model, self).__init__()
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return torch.relu(x)
-
-
-batch_size = 16
-dim = 16384
-
-
-def get_inputs():
-    x = torch.randn(batch_size, dim)
-    return [x]
-
-
-def get_init_inputs():
-    return []  # No special initialization inputs needed
-'''
-    return op_name, task_desc.strip()
-
-
-def load_config_from_file(config_path: str) -> Dict[str, Any]:
-    """从文件加载配置
-
-    Args:
-        config_path: 配置文件路径
-
-    Returns:
-        Dict[str, Any]: 配置字典
-    """
-    try:
-        with open(config_path, 'r', encoding='utf-8') as f:
-            import yaml
-            return yaml.safe_load(f)
-    except Exception as e:
-        logger.error(f"Failed to load config from {config_path}: {e}")
-        return {}
-
-
-def save_result_to_file(result: Dict[str, Any], output_dir: str, filename: str = None) -> str:
-    """保存结果到文件
-
-    Args:
-        result: 结果字典
-        output_dir: 输出目录
-        filename: 文件名（可选）
-
-    Returns:
-        str: 保存的文件路径
-    """
-    try:
-        os.makedirs(output_dir, exist_ok=True)
-
-        if filename is None:
-            from datetime import datetime
-            timestamp_str = datetime.now().strftime("%Y%m%d%H%M")
-            op_name = result.get('op_name', 'unknown')
-            dsl = result.get('implementation_type', 'unknown')
-            framework = result.get('framework', 'unknown')
-            filename = f"evolve_result_{op_name}_{dsl}_{framework}_{timestamp_str}.json"
-
-        filepath = os.path.join(output_dir, filename)
-
-        # 创建可序列化的结果副本
-        serializable_result = create_serializable_result(result)
-
-        with open(filepath, 'w', encoding='utf-8') as f:
-            json.dump(serializable_result, f, indent=2, ensure_ascii=False)
-
-        logger.info(f"结果已保存到: {filepath}")
-        return filepath
-    except Exception as e:
-        logger.error(f"Failed to save result to file: {e}")
-        return ""
-
-
-def create_serializable_result(result: Dict[str, Any]) -> Dict[str, Any]:
-    """创建可序列化的结果副本
-
-    Args:
-        result: 原始结果字典
-
-    Returns:
-        Dict[str, Any]: 可序列化的结果字典
-    """
-    serializable_result = result.copy()
-
-    # 处理best_implementations
-    if 'best_implementations' in serializable_result:
-        serializable_implementations = []
-        for impl in serializable_result['best_implementations']:
-            serializable_impl = create_serializable_implementation(impl)
-            serializable_implementations.append(serializable_impl)
-        serializable_result['best_implementations'] = serializable_implementations
-
-    # 处理round_results中的implementations
-    if 'round_results' in serializable_result:
-        serializable_rounds = []
-        for round_result in serializable_result['round_results']:
-            serializable_round = round_result.copy()
-            if 'implementations' in serializable_round:
-                serializable_impls = []
-                for impl in serializable_round['implementations']:
-                    serializable_impl = create_serializable_implementation(impl)
-                    serializable_impls.append(serializable_impl)
-                serializable_round['implementations'] = serializable_impls
-            serializable_rounds.append(serializable_round)
-        serializable_result['round_results'] = serializable_rounds
-
-    return serializable_result
-
-
-def create_serializable_implementation(impl: Dict[str, Any]) -> Dict[str, Any]:
-    """创建可序列化的实现副本
-
-    Args:
-        impl: 原始实现字典
-
-    Returns:
-        Dict[str, Any]: 可序列化的实现字典
-    """
-    serializable_impl = impl.copy()
-
-    # 从task_info中提取关键代码信息，然后移除整个task_info字段
-    if 'task_info' in serializable_impl:
-        task_info = serializable_impl['task_info']
-        # 提取关键代码字段
-        serializable_impl['designer_code'] = task_info.get('designer_code', '')
-        serializable_impl['coder_code'] = task_info.get('coder_code', '')
-        serializable_impl['task_desc'] = task_info.get('task_desc', '')
-        serializable_impl['verifier_result'] = task_info.get('verifier_result', False)
-        serializable_impl['verifier_error'] = task_info.get('verifier_error', '')
-        # 移除复杂的task_info对象
-        del serializable_impl['task_info']
-
-    # 确保profile三元组可以JSON序列化
-    if 'profile' in serializable_impl and isinstance(serializable_impl['profile'], tuple):
-        serializable_impl['profile'] = list(serializable_impl['profile'])
-
-    return serializable_impl
