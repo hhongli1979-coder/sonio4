@@ -132,7 +132,7 @@ python run_batch_evolve.py evolve_config.yaml
 
 ## Usage Examples
 
-### PyTorch + Triton Evolution Example
+### 4. PyTorch + Triton Evolution Example
 
 The `run_torch_evolve_triton.py` example demonstrates how to use the evolution system with PyTorch framework and Triton DSL for automatic kernel generation and optimization.
 

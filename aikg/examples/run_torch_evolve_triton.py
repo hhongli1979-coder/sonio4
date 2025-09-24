@@ -104,8 +104,7 @@ async def run_torch_evolve_triton():
     device_pool = DevicePool(config.device_list)
     
     # 加载配置并检查环境
-    aikg_config = load_config(config_path=config.config_path)
-    check_env_for_task(config.framework, config.backend, config.dsl, aikg_config)
+    check_env_for_task(config.framework, config.backend, config.dsl, config.config_path)
     
     # 调用evolve函数
     print("开始进化过程...")
@@ -116,7 +115,7 @@ async def run_torch_evolve_triton():
         framework=config.framework,
         backend=config.backend,
         arch=config.arch,
-        config=aikg_config,
+        config=config.config_path,
         device_pool=device_pool,
         task_pool=task_pool,
         max_rounds=config.max_rounds,

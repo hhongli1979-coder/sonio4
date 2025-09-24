@@ -133,7 +133,7 @@ python run_batch_evolve.py evolve_config.yaml
 
 ## 使用示例
 
-### PyTorch + Triton 进化示例
+### 4. PyTorch + Triton 进化示例
 
 `run_torch_evolve_triton.py` 示例展示了如何使用进化系统与 PyTorch 框架和 Triton DSL 进行自动内核生成和优化。
 
