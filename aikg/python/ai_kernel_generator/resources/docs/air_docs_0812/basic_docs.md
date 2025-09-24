@@ -8,7 +8,8 @@
   - 1. VECIN VECOUT VECCALC
   - 2. f16, f32, i32, u8, bool
 - 和python的区别
-  - 0. 基本语法和python一致，但是不支持while 循环， 不支持break continue， 不支持在非函数体顶层return（用if）
+  - 1. 基本语法和python一致，但是不支持while 循环， 不支持break continue， 不支持在非函数体顶层return（用if）
+  - 2. range 函数不支持降序循环，需要，需要调整循环逻辑，使用正序循环
 - 高阶api
   - 1. load_input 返回的VECIN tensor需要及早释放， store_output 内部会自动释放VECOUT tensor 
   - 2. 单个元素写入GlobalTensor don't use store_output，请直接 z[[0]] = val，同理单个元素读取也可以直接 val = x[[0]]，而不是用load_input
@@ -21,3 +22,4 @@
 - 一个Queue只能搬运一个GlobalTensor，不能多个tensor共用一个Queue
 - pipe = Pipe() 是必须的初始化语句，不能省略
 - 没明确说明，输出GlobalTensor dtype 输入GlobalTensor dtype一致
+- mean pooling 算子 zero padding，需要注意分母不是有效值个数而是窗口大小

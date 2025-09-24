@@ -21,14 +21,11 @@ class Model:
         return output
 
 
-batch_size = 16
+batch_size = 2
 channels = 32
 depth = 64
 height = 64
 width = 64
-kernel_size = 3
-stride = 2
-padding = 1
 
 
 def get_inputs():
