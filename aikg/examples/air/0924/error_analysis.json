@@ -1,0 +1,118 @@
+{
+  "summary": {
+    "total_errors": 7,
+    "error_stages": {
+      "UNKNOWN": 7
+    },
+    "error_types": {
+      "UnknownError": 6,
+      "NotImplementedError": 1
+    },
+    "error_locations": {
+      "aikg_kernelbench_42_max_pooling_2d_air.py": 1,
+      "aikg_kernelbench_43_Max_Pooling_3D_air.py": 1,
+      "aikg_kernelbench_44_average_pooling_1d_air.py": 1,
+      "pyair/testing/st/core.py": 1,
+      "aikg_kernelbench_49_max_reduction_over_a_dimension_air.py": 1,
+      "aikg_kernelbench_50_product_reduction_over_a_dimension_air.py": 1,
+      "pyair/tensor.py": 1
+    }
+  },
+  "grouped_errors": {
+    "未知错误": {
+      "stage_code": "UNKNOWN",
+      "count": 7,
+      "tasks": [
+        "aikg_kernelbench_42_max_pooling_2d",
+        "aikg_kernelbench_43_Max_Pooling_3D",
+        "aikg_kernelbench_44_average_pooling_1d",
+        "aikg_kernelbench_45_average_pooling_2d",
+        "aikg_kernelbench_49_max_reduction_over_a_dimension",
+        "aikg_kernelbench_50_product_reduction_over_a_dimension",
+        "aikg_kernelbench_91_cumsum_reverse"
+      ],
+      "common_patterns": [
+        "常见关键词: 任务失败但未捕获到具体异常, 从日志中提取的错误"
+      ]
+    }
+  },
+  "detailed_errors": [
+    {
+      "task_name": "aikg_kernelbench_42_max_pooling_2d",
+      "error_type": "UnknownError",
+      "stage": "UNKNOWN",
+      "message": "任务失败但未捕获到具体异常",
+      "location": "aikg_kernelbench_42_max_pooling_2d_air.py:33",
+      "details": {
+        "error_line": 207
+      },
+      "timestamp": "2025-09-23T23:28:00.434310"
+    },
+    {
+      "task_name": "aikg_kernelbench_43_Max_Pooling_3D",
+      "error_type": "UnknownError",
+      "stage": "UNKNOWN",
+      "message": "任务失败但未捕获到具体异常",
+      "location": "aikg_kernelbench_43_Max_Pooling_3D_air.py:35",
+      "details": {
+        "error_line": 207
+      },
+      "timestamp": "2025-09-23T23:28:00.435427"
+    },
+    {
+      "task_name": "aikg_kernelbench_44_average_pooling_1d",
+      "error_type": "UnknownError",
+      "stage": "UNKNOWN",
+      "message": "任务失败但未捕获到具体异常",
+      "location": "aikg_kernelbench_44_average_pooling_1d_air.py:32",
+      "details": {
+        "error_line": 207
+      },
+      "timestamp": "2025-09-23T23:28:00.436234"
+    },
+    {
+      "task_name": "aikg_kernelbench_45_average_pooling_2d",
+      "error_type": "UnknownError",
+      "stage": "UNKNOWN",
+      "message": "任务失败但未捕获到具体异常",
+      "location": "pyair/testing/st/core.py:64",
+      "details": {
+        "error_line": 207
+      },
+      "timestamp": "2025-09-23T23:28:00.437078"
+    },
+    {
+      "task_name": "aikg_kernelbench_49_max_reduction_over_a_dimension",
+      "error_type": "UnknownError",
+      "stage": "UNKNOWN",
+      "message": "任务失败但未捕获到具体异常",
+      "location": "aikg_kernelbench_49_max_reduction_over_a_dimension_air.py:19",
+      "details": {
+        "error_line": 207
+      },
+      "timestamp": "2025-09-23T23:28:00.437819"
+    },
+    {
+      "task_name": "aikg_kernelbench_50_product_reduction_over_a_dimension",
+      "error_type": "UnknownError",
+      "stage": "UNKNOWN",
+      "message": "任务失败但未捕获到具体异常",
+      "location": "aikg_kernelbench_50_product_reduction_over_a_dimension_air.py:24",
+      "details": {
+        "error_line": 207
+      },
+      "timestamp": "2025-09-23T23:28:00.438463"
+    },
+    {
+      "task_name": "aikg_kernelbench_91_cumsum_reverse",
+      "error_type": "NotImplementedError",
+      "stage": "UNKNOWN",
+      "message": "从日志中提取的错误",
+      "location": "pyair/tensor.py:66",
+      "details": {
+        "error_line": 207
+      },
+      "timestamp": "2025-09-23T23:28:00.439167"
+    }
+  ]
+}

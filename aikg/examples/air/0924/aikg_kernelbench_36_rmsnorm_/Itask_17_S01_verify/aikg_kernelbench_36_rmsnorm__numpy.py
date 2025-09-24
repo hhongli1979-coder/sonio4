@@ -1,0 +1,32 @@
+import numpy as np
+
+class Model:
+    """
+    NumPy实现的模型类
+    """
+
+    def __init__(self):
+        self.num_features = 64
+        self.eps = 1e-5
+
+    def __call__(self, x: np.ndarray) -> np.ndarray:
+        squared = np.square(x)
+        mean_squared = np.mean(squared, axis=1, keepdims=True)
+        rms = np.sqrt(mean_squared + self.eps)
+        return x / rms
+
+
+batch_size = 16
+features = 64
+dim1 = 16
+dim2 = 16
+
+
+def get_inputs():
+    x = np.random.randn(batch_size, features, dim1, dim2).astype(np.float32)
+    return [x]
+
+
+def get_init_inputs():
+    return []
+

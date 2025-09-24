@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_39_l2norm_",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        l2_norm = np.linalg.norm(x, ord=2, axis=1, keepdims=True)\n        return x / l2_norm\n\n\nbatch_size = 16\ndim = 16384\n\n\ndef get_inputs():\n    x = np.random.randn(batch_size, dim).astype(np.float32)\n    return [x]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 29542,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T23:15:59.282526"
+}

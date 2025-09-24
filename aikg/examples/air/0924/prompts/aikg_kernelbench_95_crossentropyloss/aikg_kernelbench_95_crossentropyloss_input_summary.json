@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_95_crossentropyloss",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, predictions, targets) -> np.ndarray:\n        max_vals = np.max(predictions, axis=1, keepdims=True)\n        max_vals = np.max(predictions, axis=1, keepdims=True)\n        shifted = predictions - max_vals\n        exp_shifted = np.exp(shifted)\n        sum_exp = np.sum(exp_shifted, axis=1, keepdims=True)\n        log_softmax = shifted - np.log(sum_exp)\n\n        batch_indices = np.arange(predictions.shape[0])\n        selected = log_softmax[batch_indices, targets]\n\n        loss = -np.mean(selected)\n        return np.array([loss])\n\n\nbatch_size = 1\nnum_classes = 128\ninput_shape = (num_classes, )  # Output for each class\n\n\ndef get_inputs():\n    return [np.random.randn(batch_size, *input_shape).astype(np.float32), np.random.randint(0, num_classes, (batch_size,)).astype(np.int32)]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 30082,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T23:21:28.112960"
+}

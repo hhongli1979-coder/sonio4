@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_46_average_pooling_3d",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        self.kernel_size = 3\n        self.stride = 2\n        self.padding = 1\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        pad_width = ((0, 0), (0, 0), (self.padding, self.padding), (self.padding, self.padding), (self.padding, self.padding))\n        x_padded = np.pad(x, pad_width=pad_width, mode='constant', constant_values=0)\n\n        windows = np.lib.stride_tricks.sliding_window_view(x_padded, (self.kernel_size, self.kernel_size, self.kernel_size), axis=(2, 3, 4))\n        windows = windows[..., ::self.stride, ::self.stride, ::self.stride, :, :, :]\n\n        output = np.mean(windows, axis=(-3, -2, -1))\n        return output\n\n\nbatch_size = 16\nchannels = 32\ndepth = 64\nheight = 64\nwidth = 64\nkernel_size = 3\nstride = 2\npadding = 1\n\n\ndef get_inputs():\n    x = np.random.rand(batch_size, channels, depth, height, width).astype(np.float16)\n    return [x]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 30142,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T23:17:23.379881"
+}

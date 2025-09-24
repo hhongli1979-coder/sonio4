@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_41_max_pooling_1d",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        self.kernel_size = 4\n        self.stride = 2\n        self.padding = 2\n        self.dilation = 3\n        self.return_indices = False\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        batch_size, features, seq_length = x.shape\n        # Calculate output sequence length\n        output_length = ((seq_length + 2*self.padding - self.dilation*(self.kernel_size-1) - 1) // self.stride) + 1\n        # Apply self.padding\n        padded_input = np.pad(x, ((0, 0), (0, 0), (self.padding, self.padding)), mode='constant', constant_values=-np.inf)\n        # Initialize output\n        output = np.zeros((batch_size, features, output_length), dtype=np.float32)\n        # Perform max pooling\n        for b in range(batch_size):\n            for f in range(features):\n                for i in range(output_length):\n                    start = i * self.stride\n                    # Generate window indices with self.dilation\n                    indices = [start + j*self.dilation for j in range(self.kernel_size)]\n                    # Get window values\n                    window = padded_input[b, f, indices]\n                    # Store maximum value\n                    output[b, f, i] = np.max(window)\n        return output\n\n\nbatch_size = 16\nfeatures = 64\nsequence_length = 128\nkernel_size = 4\nstride = 2\npadding = 2\ndilation = 3\nreturn_indices = False\n\n\ndef get_inputs():\n    x = np.random.rand(batch_size, features, sequence_length).astype(np.float32)\n    return [x]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 30739,
+  "api_docs_length": 5446,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-23T23:16:20.256106"
+}
