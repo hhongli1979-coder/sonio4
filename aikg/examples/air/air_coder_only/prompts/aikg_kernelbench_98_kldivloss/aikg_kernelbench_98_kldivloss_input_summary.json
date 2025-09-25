@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_98_kldivloss",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, predictions, targets) -> np.ndarray:\n        log_p = np.log(predictions)\n        loss_per_sample = np.sum(targets * (np.log(targets) - log_p), axis=1)\n        loss = np.mean(loss_per_sample)\n        return np.array([loss])\n\n\nbatch_size = 8\ninput_shape = (4096, )\n\n\ndef get_inputs():\n    def softmax(x, axis=-1):\n        e_x = np.exp(x - np.max(x, axis=axis, keepdims=True))\n        return e_x / e_x.sum(axis=axis, keepdims=True)\n    return [softmax(np.random.randn(batch_size, *input_shape).astype(np.float32)),\n            softmax(np.random.randn(batch_size, *input_shape).astype(np.float32))]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 25898,
+  "api_docs_length": 4714,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-25T18:34:51.017450"
+}

@@ -1,0 +1,41 @@
+{
+  "summary": {
+    "total_errors": 1,
+    "error_stages": {
+      "AIR_SYNTAX": 1
+    },
+    "error_types": {
+      "AirSyntaxError": 1
+    },
+    "error_locations": {
+      "pyair/testing/st/environment.py": 1
+    }
+  },
+  "grouped_errors": {
+    "Air语法错误": {
+      "stage_code": "AIR_SYNTAX",
+      "count": 1,
+      "tasks": [
+        "aikg_kernelbench_44_average_pooling_1d"
+      ],
+      "common_patterns": [
+        "常见关键词: 错误消息未找到"
+      ]
+    }
+  },
+  "detailed_errors": [
+    {
+      "task_name": "aikg_kernelbench_44_average_pooling_1d",
+      "error_type": "AirSyntaxError",
+      "stage": "AIR_SYNTAX",
+      "message": "错误消息未找到",
+      "location": "pyair/testing/st/environment.py:99",
+      "details": {
+        "stderr_snippet": "2025-09-25 18:31:45 - DEBUG - [environment.py:109] - _compile() - STDOUT: #include \"kernel_operator.h\"\nusing namespace AscendC;",
+        "code_snippet": "for out_idx in 0..output_length by 1 {\n    mut sum: f16 = 0.0;\n    const start_idx: i32 = out_idx * stride - padding;\n    for k in 0..kernel_size by 1 {\n        const input_idx: i32 = start_idx + k;\n        if input_idx >= 0 && input_idx < input_length {\n            const global_index: i32 = batch *...(truncated)",
+        "error_line": 207
+      },
+      "timestamp": "2025-09-25T19:25:58.956881"
+    }
+  ]
+}

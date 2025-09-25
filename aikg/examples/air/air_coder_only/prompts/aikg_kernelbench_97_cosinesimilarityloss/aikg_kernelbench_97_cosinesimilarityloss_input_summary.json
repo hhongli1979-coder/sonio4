@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_97_cosinesimilarityloss",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, predictions, targets) -> np.ndarray:\n        dot_product = np.sum(predictions * targets, axis=1)\n        norm_p = np.linalg.norm(predictions, axis=1)\n        norm_t = np.linalg.norm(targets, axis=1)\n        cosine_sim = dot_product / (norm_p * norm_t)\n        loss = np.mean(1 - cosine_sim)\n        return np.array([loss])\n\n\nbatch_size = 1\ninput_shape = (4096, )\n\n\ndef get_inputs():\n    return [np.random.randn(batch_size, *input_shape).astype(np.float32), np.random.randn(batch_size, *input_shape).astype(np.float32)]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 25833,
+  "api_docs_length": 4714,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-25T18:34:33.377415"
+}

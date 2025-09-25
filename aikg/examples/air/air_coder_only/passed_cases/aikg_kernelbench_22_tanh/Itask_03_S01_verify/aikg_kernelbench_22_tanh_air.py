@@ -1,0 +1,26 @@
+import numpy as np
+
+
+KERNEL='''
+def tanh_custom(x: GlobalTensor<f16>, z: GlobalTensor<f16>) {
+    const batch_size: i32 = 16;
+    const dim: i32 = 16384;
+    const TILE_LENGTH: i32 = 128;
+    const USED_CORES: i32 = batch_size;
+    const BLOCK_LENGTH: i32 = dim;
+    const blockIdx = GetBlockIdx();
+    if blockIdx < USED_CORES {
+        const loop_count: i32 = (BLOCK_LENGTH + TILE_LENGTH - 1) / TILE_LENGTH;
+        for i in loop_count {
+            const offset: i32 = blockIdx * BLOCK_LENGTH + i * TILE_LENGTH;
+            mut actual_tile_length: i32 = TILE_LENGTH;
+            if i == loop_count - 1 {
+                actual_tile_length = BLOCK_LENGTH - i * TILE_LENGTH;
+            }
+            const x_local = LocalTensor(VECIN, x, actual_tile_length, offset, TILE_LENGTH, 1);
+            const z_local = LocalTensor(VECOUT, z, actual_tile_length, offset, TILE_LENGTH, 1);
+            Tanh(z_local, x_local, actual_tile_length);
+        }
+    }
+}
+'''

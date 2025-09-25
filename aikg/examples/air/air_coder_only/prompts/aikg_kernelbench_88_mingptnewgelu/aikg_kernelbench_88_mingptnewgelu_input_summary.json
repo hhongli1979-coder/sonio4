@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_88_mingptnewgelu",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, x) -> np.ndarray:\n        factor = np.sqrt(2.0 / np.pi)\n        cubic = 0.044715 * np.power(x, 3.0)\n        inner = factor * (x + cubic)\n        tanh = np.tanh(inner)\n        return 0.5 * x * (1.0 + tanh)\n\n\nbatch_size = 16\ndim = 2048\n\n\ndef get_inputs():\n    return [np.random.randn(batch_size, dim).astype(np.float32)]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 25626,
+  "api_docs_length": 4714,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-25T18:29:37.996926"
+}

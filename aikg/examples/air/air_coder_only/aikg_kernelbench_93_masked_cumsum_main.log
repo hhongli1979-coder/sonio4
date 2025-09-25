@@ -1,0 +1,868 @@
+2025-09-25 18:32:54,806 - asyncio - DEBUG - Using selector: EpollSelector
+2025-09-25 18:32:54,806 - __main__ - INFO - 加载配置: aikg_kernelbench_93_masked_cumsum
+2025-09-25 18:32:54,823 - ai_kernel_generator.utils.workflow_manager - DEBUG - Loaded workflow config: agents=2, max_steps=15, start=coder
+2025-09-25 18:32:54,825 - ai_kernel_generator.utils.common_utils - DEBUG - Successfully registered parser: coder_parser
+2025-09-25 18:32:54,831 - ai_kernel_generator.core.agent.agent_base - WARNING - Resource doc not found: /home/zwx/air-dev/akg/aikg/python/ai_kernel_generator/resources/docs/air_docs_0812/suggestion_docs.md
+Task: aikg_kernelbench_93_masked_cumsum
+Started: 2025-09-25T18:32:53.657100
+============================================================
+2025-09-25 18:32:54,838 - ai_kernel_generator.core.task - INFO - Task task_40, op_name: aikg_kernelbench_93_masked_cumsum, current_agent: coder
+2025-09-25 18:32:54,838 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-09-25 18:32:54,838 - ai_kernel_generator.core.agent.agent_base - DEBUG - 检查 input 字典内容 (Agent: coder)
+2025-09-25 18:32:54,838 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-09-25 18:32:54,838 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 op_name: aikg_kernelbench_93_masked_cumsum
+2025-09-25 18:32:54,838 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 task_desc: import numpy as np
+
+class Model:
+    """
+    NumPy实现的模型类
+    """
+
+    def __init__(self):
+        se...
+2025-09-25 18:32:54,838 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 file_list: - TestArgMinOperator_argmin_over_a_dimension_multicase.air
+- TestBatchNormOperator_batch_norm_multic...
+2025-09-25 18:32:54,838 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+LLM Start:  [status] %s -- [model] %s -- [token_count] %s coder deepseek_v3_default 455
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - DEBUG - 使用预设 'deepseek_v3_default' 的配置:
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_base: https://api.deepseek.com/beta
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - DEBUG -   model: deepseek-chat
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_key_env: AIKG_DEEPSEEK_API_KEY (环境变量)
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - DEBUG -   max_tokens: 8192
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - DEBUG -   temperature: 0.1
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - DEBUG -   top_p: 0.9
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - DEBUG -   frequency_penalty: 0.8
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - DEBUG -   presence_penalty: 0.5
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - INFO - 创建Langchain模型 'deepseek_v3_default': api_base=https://api.deepseek.com/beta, model=deepseek-chat
+2025-09-25 18:32:54,980 - ai_kernel_generator.core.llm.model_loader - INFO -   环境变量 AIKG_DEEPSEEK_API_KEY: sk-d230f***********************b972
+2025-09-25 18:32:55,071 - openai._base_client - DEBUG - Request options: {'method': 'post', 'url': '/chat/completions', 'files': None, 'idempotency_key': 'stainless-python-retry-90d8318e-67e3-4c7e-9867-22404a098a1b', 'json_data': {'messages': [{'content': '你是一个AI助手，需要为给定的算子选择最相关的示例代码。\n\n任务信息：\n- 算子名称：aikg_kernelbench_93_masked_cumsum\n- 任务描述：import numpy as np\n\nclass Model:\n    """\n    NumPy实现的模型类\n    """\n\n    def __init__(self):\n        self.dim = 1\n\n    def __call__(self, x, mask) -> np.ndarray:\n        masked_input = x * mask\n        return np.cumsum(masked_input, axis=1)\n\nbatch_size = 128\ninput_shape = (2048,)\n\ndef get_inputs():\n    x = np.random.randn(batch_size, *input_shape).astype(np.float32)\n    mask = np.random.randint(0, 2, x.shape).astype(np.int16)  # Random boolean mask\n    return [x, mask]\n\ndef get_init_inputs():\n    return []\n\n\n\n可用的示例文件（文件名列表）：\n- TestArgMinOperator_argmin_over_a_dimension_multicase.air\n- TestBatchNormOperator_batch_norm_multicase.air\n- TestLogSoftmaxOperator_logsoftmax_multicase.air\n- TestMaskedCumSumOperator_masked_cumsum_multicase.air\n- TestMaxPooling3DOperator_Max_Pooling_3D_multicase.air\n- TestRMSNormOperator_rms_norm_multicase.air\n- TestSeluOperator_selu_multicase.air\n- TestSumReductionOperator_sum_reduction_multicase.air\n- TestTripletMarginLossOperator_tripletmarginloss_multicase.air\n\n请从上述文件中选择2个最相关的示例文件。选择标准：\n1. 算子类型的相关性（例如池化算子参考其他池化算子）\n2. 数据类型的相似性（f16/f32）\n3. 操作复杂度的相似性\n\n请直接返回选中的文件名，每行一个文件名，不要有其他说明。\n如果没有相关的，返回最通用的1个示例。\n', 'role': 'user'}], 'model': 'deepseek-chat', 'frequency_penalty': 0.8, 'max_tokens': 8192, 'presence_penalty': 0.5, 'stream': True, 'temperature': 0.1, 'top_p': 0.9}}
+2025-09-25 18:32:55,072 - openai._base_client - DEBUG - Sending HTTP Request: POST https://api.deepseek.com/beta/chat/completions
+2025-09-25 18:32:55,074 - httpcore.connection - DEBUG - connect_tcp.started host='127.0.0.1' port=7890 local_address=None timeout=60 socket_options=None
+2025-09-25 18:32:55,074 - httpcore.connection - DEBUG - connect_tcp.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x789ad01f0670>
+2025-09-25 18:32:55,075 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'CONNECT']>
+2025-09-25 18:32:55,075 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-09-25 18:32:55,075 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'CONNECT']>
+2025-09-25 18:32:55,075 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-09-25 18:32:55,075 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'CONNECT']>
+2025-09-25 18:32:55,075 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'Connection established', [])
+2025-09-25 18:32:55,075 - httpcore.proxy - DEBUG - start_tls.started ssl_context=<ssl.SSLContext object at 0x789ad1eee3c0> server_hostname='api.deepseek.com' timeout=60
+2025-09-25 18:32:55,099 - httpcore.proxy - DEBUG - start_tls.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x789ad01f3550>
+2025-09-25 18:32:55,100 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'POST']>
+2025-09-25 18:32:55,100 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-09-25 18:32:55,100 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'POST']>
+2025-09-25 18:32:55,100 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-09-25 18:32:55,100 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'POST']>
+2025-09-25 18:32:55,129 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Thu, 25 Sep 2025 10:32:55 GMT'), (b'Content-Type', b'text/event-stream; charset=utf-8'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Set-Cookie', b'HWWAFSESTIME=1758796375102; path=/'), (b'Set-Cookie', b'HWWAFSESID=8c0b57385dbc7afe29; path=/'), (b'cache-control', b'no-cache'), (b'vary', b'origin, access-control-request-method, access-control-request-headers'), (b'access-control-allow-credentials', b'true'), (b'x-ds-trace-id', b'aa43576142e92eccd87bf1a6aa84e5c8'), (b'Strict-Transport-Security', b'max-age=31536000; includeSubDomains; preload'), (b'X-Content-Type-Options', b'nosniff'), (b'Server', b'CW')])
+2025-09-25 18:32:55,130 - httpx - INFO - HTTP Request: POST https://api.deepseek.com/beta/chat/completions "HTTP/1.1 200 OK"
+2025-09-25 18:32:55,130 - openai._base_client - DEBUG - HTTP Response: POST https://api.deepseek.com/beta/chat/completions "200 OK" Headers([('date', 'Thu, 25 Sep 2025 10:32:55 GMT'), ('content-type', 'text/event-stream; charset=utf-8'), ('transfer-encoding', 'chunked'), ('connection', 'keep-alive'), ('set-cookie', 'HWWAFSESTIME=1758796375102; path=/'), ('set-cookie', 'HWWAFSESID=8c0b57385dbc7afe29; path=/'), ('cache-control', 'no-cache'), ('vary', 'origin, access-control-request-method, access-control-request-headers'), ('access-control-allow-credentials', 'true'), ('x-ds-trace-id', 'aa43576142e92eccd87bf1a6aa84e5c8'), ('strict-transport-security', 'max-age=31536000; includeSubDomains; preload'), ('x-content-type-options', 'nosniff'), ('server', 'CW')])
+2025-09-25 18:32:55,130 - openai._base_client - DEBUG - request_id: None
+2025-09-25 18:32:55,130 - httpcore.http11 - DEBUG - receive_response_body.started request=<Request [b'POST']>
+TestMaskedCumSumOperator_masked_cumsum_multicase.air
+TestSumReductionOperator_sum_reduction_multicase.air2025-09-25 18:32:58,982 - httpcore.http11 - DEBUG - receive_response_body.complete
+2025-09-25 18:32:58,982 - httpcore.http11 - DEBUG - response_closed.started
+2025-09-25 18:32:58,982 - httpcore.http11 - DEBUG - response_closed.complete
+
+2025-09-25 18:32:58,983 - ai_kernel_generator.core.agent.agent_base - INFO - response_metadata: {'finish_reason': 'stop', 'model_name': 'deepseek-chat', 'system_fingerprint': 'fp_f253fc19d1_prod0820_fp8_kvcache'}
+usage_metadata: {'input_tokens': 442, 'output_tokens': 31, 'total_tokens': 473, 'input_token_details': {'cache_read': 384}, 'output_token_details': {}}
+2025-09-25 18:32:58,983 - ai_kernel_generator.core.agent.agent_base - DEBUG - LLM End:    [status] coder -- [model] deepseek_v3_default
+2025-09-25 18:32:58,983 - ai_kernel_generator.core.agent.coder - INFO - [Example Selection] Op: aikg_kernelbench_93_masked_cumsum
+2025-09-25 18:32:58,983 - ai_kernel_generator.core.agent.coder - INFO - [Example Selection] Selected 2 files: ['TestMaskedCumSumOperator_masked_cumsum_multicase.air', 'TestSumReductionOperator_sum_reduction_multicase.air']
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - 检查 input 字典内容 (Agent: coder)
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 op_name: aikg_kernelbench_93_masked_cumsum
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 task_desc: import numpy as np
+
+class Model:
+    """
+    NumPy实现的模型类
+    """
+
+    def __init__(self):
+        se...
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 framework: numpy
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl: air
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 func_name: aikg_kernelbench_93_masked_cumsum_air_numpy
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 format_instructions: The output should be formatted as a JSON instance that conforms to the JSON schema below.
+
+As an exa...
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 api_docs: # PyAir API Documentation
+## Table of Contents
+- [Abs](#abs)
+- [Add](#add)
+- [Cast](#cast)
+- [Compar...
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl_basic_docs: ### 约束：
+
+- 顶层kernel要求
+    1. 命名以 _custom 后缀结尾
+    2. kernel只需要支持需求的输入规格，无需泛化，kernel不支持scalar入参，所有输入输...
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl_examples: # Example: argmin operation (TestArgMinOperator_argmin_over_a_dimension_multicase.air)
+def argmin_ov...
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 expert_suggestion: 
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 hardware_docs: 
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 arch_name: ascend910b4
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 database_examples: 
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 sketch: 
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 llm_suggestions: 
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 error_log: 
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 inspirations: 
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 api_docs_suitable: # PyAir API Documentation
+## Table of Contents
+- [Abs](#abs)
+- [Add](#add)
+- [Cast](#cast)
+- [Compar...
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl_examples_suitable: # Example: masked operation (TestMaskedCumSumOperator_masked_cumsum_multicase.air)
+def masked_cumsum...
+2025-09-25 18:32:58,988 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+LLM Start:  [status] %s -- [model] %s -- [token_count] %s coder deepseek_r1_default 4137
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - DEBUG - 使用预设 'deepseek_r1_default' 的配置:
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_base: https://api.deepseek.com/beta
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - DEBUG -   model: deepseek-reasoner
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_key_env: AIKG_DEEPSEEK_API_KEY (环境变量)
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - DEBUG -   max_tokens: 16384
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - DEBUG -   temperature: 0.6
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - DEBUG -   top_p: 0.9
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - DEBUG -   frequency_penalty: 0.5
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - DEBUG -   presence_penalty: 0.5
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - INFO - 创建Langchain模型 'deepseek_r1_default': api_base=https://api.deepseek.com/beta, model=deepseek-reasoner
+2025-09-25 18:32:59,000 - ai_kernel_generator.core.llm.model_loader - INFO -   环境变量 AIKG_DEEPSEEK_API_KEY: sk-d230f***********************b972
+2025-09-25 18:32:59,007 - openai._base_client - DEBUG - Request options: {'method': 'post', 'url': '/chat/completions', 'files': None, 'idempotency_key': 'stainless-python-retry-7bf2fa0c-d2ad-40ff-bdf1-76fdcc1bb7e5', 'json_data': {'messages': [{'content': '\n# 任务需求到 air 代码生成\n\n你是一个专业的AI领域 Kernel编写专家Agent，熟悉各种硬件后端、各种DSL的Kernel编写。\n当前的任务是需要你根据任务需求直接生成高效的 air Kernel代码。\n\n\n\n## air 编程指南\n### 约束：\n\n- 顶层kernel要求\n    1. 命名以 _custom 后缀结尾\n    2. kernel只需要支持需求的输入规格，无需泛化，kernel不支持scalar入参，所有输入输出均为GlobalTensor，scalar参数作为常量定义在kernel里\n    3. 输出GlobalTensor dtype 和 输入GlobalTensor dtype 保持一致\n- 字面量\n    1. VECIN VECOUT VECCALC\n    2. f16, f32, i32, u8, u32, i16, bool\n- air语法是自定义dsl，极度受限，需要注意以下易错点\n    0. 仅需提供单个kernel，无需任何import语句\n    1. 不支持while 循环， 不支持break, 不支持continue，不支持三元表达式\n    2. for idx in start..end by step。 从start到end，步长step，不含end，step必须为正数\n    3. 不支持负号，需要使用0.0 - val\n    4. scalar变量声明时必须指定类型，比如 `const scalar_var: f32 = expr`\n    5. 强类型，不支持scalar类型的隐式转换，比如 f32 / i32 会报错， 需要 先用 (f32)(i32_var) 转成f32再做除法 (c风格的强制类型转换)\n    6. 默认为不可变类型，需要使用 `mut` 关键字声明可变变量，比如 `mut sum : f32 = 0.0`\n- 硬件约束\n    1. 受UB空间限制，TILE_LENGTH = 128, 需要分块处理\n- 特殊kernel易错点\n    1. mean pooling 算子 zero padding，需要注意分母不是有效值个数而是窗口大小\n    2. pooling类kernel由于需要跳跃读，跳跃写，无法向量化，需要直接使用x[src_idx] 获取单个元素输入，再z[dst_idx] = val 对单个元素赋值\n    3. loss类kernel由于只需要写一个元素回global tensor，需要使用z[0] = val 方式赋值\n    4. loss类和pooling类以及reduce轴在dim0的kernel 只能使用单核处理（USED_BLOCKS = 1），不能使用多核并行\n- 高频易错点\n    1. 在考虑尾块时，tile_len 存在多次赋值，却并没有声明为 mut 类型\n    2. scalar和tensor不能混用，Duplicate 可以把将scalar值广播到tensor里，tensor[idx] 可以读取tensor单个元素 为scalar\n    3. 不支持显示的内存管理，请使用LocalTensor这个API \n    4. 只有16个核心，需要先分核，核内再分块\n    5. air语法是自定义dsl，极度受限，不支持while 循环， 不支持break, 不支持continue，不支持三元表达式\n- 性能优化\n    1. 尽量使用向量化api，输入输出优先使用LocalTensor(VECIN/VECOUT) API，而不是逐元素读写\n    2. 优先使用直接的api，而不是组合实现\n- 精度提示\n    1. 需要考虑数值稳定性，比如sigmod\n\n\n\n\n\n\n\n## API 文档\n# PyAir API Documentation\n## Table of Contents\n- [Abs](#abs)\n- [Add](#add)\n- [Cast](#cast)\n- [Compare](#compare)\n- [CumSum](#cumsum)\n- [Div](#div)\n- [Duplicate](#duplicate)\n- [Exp](#exp)\n- [GetBlockIdx](#getblockidx)\n- [LeakyRelu](#leakyrelu)\n- [Ln](#ln)\n- [LocalTensor](#localtensor)\n- [Max](#max)\n- [Min](#min)\n- [Mul](#mul)\n- [Reciprocal](#reciprocal)\n- [ReduceMax](#reducemax)\n- [ReduceMin](#reducemin)\n- [ReduceSum](#reducesum)\n- [Relu](#relu)\n- [Select](#select)\n- [Sqrt](#sqrt)\n- [Sub](#sub)\n- [Tanh](#tanh)\n- [sqrt](#sqrt)\n\n---\n\n## Abs\n\n```\nAbs(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Add\n\n```\nAdd(dst: \'LocalTensor[T]\', src0: \'LocalTensor[T]\', src1: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Cast\n\n```\nCast(dst: \'LocalTensor[T]\', src: \'LocalTensor[S]\', round_mode: \'std::string\', size: <function i32 at 0x749d9a961d80>)\n    round_mode must be "Enum::RoundMode::CAST_NONE"\n```\n\n## Compare\n\n```\nCompare(dst_mask: \'LocalTensor[u8]\', src0: \'LocalTensor[T]\', src1: \'LocalTensor[T]\', cmp_mode: \'std::string\', size: <function i32 at 0x749d9a961d80>)\n    cmp_mode 只能为 "Enum::GT", "Enum::GE", "Enum::LT", "Enum::LE", "Enum::EQ", "Enum::NE" 之一\n```\n\n## CumSum\n\n```\nCumSum(dst: \'LocalTensor[T]\', lastRow: \'LocalTensor[T]\', src: \'LocalTensor[T]\', cumsum_info: Tuple[i32, i32])\n    cumsum_info = (1, len)\n```\n\n## Div\n\n```\nDiv(dst: \'LocalTensor[T]\', src0: \'LocalTensor[T]\', src1: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Duplicate\n\n```\nDuplicate(dst: \'LocalTensor[T]\', value: \'T\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Exp\n\n```\nExp(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## GetBlockIdx\n\n```\nGetBlockIdx() -> <function i32 at 0x749d9a961d80>\n    Get the current block\n    以用只有16个核，blockIdx范围是0-15\n```\n\n## LeakyRelu\n\n```\nLeakyRelu(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', scalar: \'T\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Ln\n\n```\nLn(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## LocalTensor\n\n```\nLocalTensor(position: pyair.impl.vector_impl.Postion, *args) -> Any\n    两种规格\n    1. LocalTensor(VECCALC, dtype, buffer_len)\n        用于计算的临时buffer，buffer_len 需要是编译期常量\n        一般在最开始定义，后续的计算都可以使用\n    2. LocalTensor(VECIN/VECOUT, global_tensor, copy_lens, offset, buffer_len, buffer_num)\n        用于和GlobalTensor交互的API，buffer_len 需要是编译期常量，copy_lens是实际copy的长度，offset是GlobalTensor的偏移位置，buffer_num是buffer数量（目前只能是1）\n        VECIN 会自动把GlobalTensor的数据copy到LocalTensor\n        VECOUT 可以作为中间计算步骤的dst，可以多次写入，声明周期内最后一次写入后，会自动把LocalTensor的数据copy到GlobalTensor\n        一般在循环体内定义，生命周期和内存自动申请，释放，数据自动copy有关\n    buffer_size = buffer_len * element_size 必须是32字节的整数倍\n    buffer_len 为1 就不能使用本api，直接使用src_global[src_idx] 读取单个数据，使用dst_global[dst_idx] = value 写入单个数据\n```\n\n## Max\n\n```\nMax(dst: \'LocalTensor[T]\', src0: \'LocalTensor[T]\', src1: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Min\n\n```\nMin(dst: \'LocalTensor[T]\', src0: \'LocalTensor[T]\', src1: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Mul\n\n```\nMul(dst: \'LocalTensor[T]\', src0: \'LocalTensor[T]\', src1: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Reciprocal\n\n```\nReciprocal(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## ReduceMax\n\n```\nReduceMax(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', work_tensor: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n    work_tensor 大小是 32bytes\n```\n\n## ReduceMin\n\n```\nReduceMin(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', work_tensor: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n    work_tensor 大小是 32bytes\n```\n\n## ReduceSum\n\n```\nReduceSum(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', work_tensor: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n    work_tensor 大小是 32bytes\n```\n\n## Relu\n\n```\nRelu(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Select\n\n```\nSelect(dst: \'LocalTensor[T]\', mask: \'LocalTensor[u8]\', src_true: \'LocalTensor[T]\', src_false: \'LocalTensor[T]\', sel_mode: \'std::string\', size: <function i32 at 0x749d9a961d80>)\n    sel_mode 只能为 "Enum::SEL_MODE_0"\n```\n\n## Sqrt\n\n```\nSqrt(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Sub\n\n```\nSub(dst: \'LocalTensor[T]\', src0: \'LocalTensor[T]\', src1: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## Tanh\n\n```\nTanh(dst: \'LocalTensor[T]\', src: \'LocalTensor[T]\', size: <function i32 at 0x749d9a961d80>)\n```\n\n## sqrt\n\n```\nsqrt(x: <function f32 at 0x749d9a962170>) -> <function f32 at 0x749d9a962170>\n    仅支持f32类型\n```\n\n\n请严格按照API文档的方式生成对应的代码\n\n\n\n## 示例代码-基础\n# Example: masked operation (TestMaskedCumSumOperator_masked_cumsum_multicase.air)\ndef masked_cumsum_custom(x : GlobalTensor<f32>, mask : GlobalTensor<i16>, z : GlobalTensor<f32>) {\n    const dim0 : i32 = 32;\n    const dim1 : i32 = 4096;\n    const tile_len : i32 = 128;\n    const num_tiles = dim1 / tile_len;\n    const block_idx = GetBlockIdx();\n    const rows_per_core : i32 = 2;\n    const used_cores : i32 = 16;\n    if block_idx < used_cores {\n        const start_row = block_idx * rows_per_core;\n        const x_tmp = LocalTensor(VECCALC, f32, tile_len);\n        const mask_f32 = LocalTensor(VECCALC, f32, tile_len);\n        const masked_x = LocalTensor(VECCALC, f32, tile_len);\n        const cumsum_local = LocalTensor(VECCALC, f32, tile_len);\n        const last_row_local = LocalTensor(VECCALC, f32, tile_len);\n        const scalar_vec = LocalTensor(VECCALC, f32, tile_len);\n        for local_row in rows_per_core {\n            const row_idx = start_row + local_row;\n            mut running_sum : f32 = 0;\n            for j in num_tiles {\n                const offset = row_idx * dim1 + j * tile_len;\n                const x_local = LocalTensor(VECIN, x, tile_len, offset, tile_len, 1);\n                const mask_local = LocalTensor(VECIN, mask, tile_len, offset, tile_len, 1);\n                Duplicate(scalar_vec, 0.0, tile_len);\n                Add(x_tmp, x_local, scalar_vec, tile_len);\n                Cast(mask_f32, mask_local, "Enum::RoundMode::CAST_NONE", tile_len);\n                Mul(masked_x, x_tmp, mask_f32, tile_len);\n                CumSum(cumsum_local, last_row_local, masked_x, (1, tile_len));\n                const z_local = LocalTensor(VECOUT, z, tile_len, offset, tile_len, 1);\n                Duplicate(scalar_vec, running_sum, tile_len);\n                Add(z_local, cumsum_local, scalar_vec, tile_len);\n                running_sum = running_sum + cumsum_local[tile_len - 1];\n            }\n        }\n    }\n}\n\n# Example: sum operation (TestSumReductionOperator_sum_reduction_multicase.air)\ndef sum_reduction_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {\n    const batch : i32 = 1;\n    const dim1 : i32 = 1;\n    const dim2 : i32 = 128;\n    const block_idx = GetBlockIdx();\n    const used_cores : i32 = 1;\n    if block_idx < used_cores {\n        for batch_idx in batch {\n            const z_tile = LocalTensor(VECOUT, z, dim2, batch_idx * dim2, dim2, 1);\n            Duplicate(z_tile, 0.0, dim2);\n            for row in dim1 {\n                const x_tile = LocalTensor(VECIN, x, dim2, batch_idx * dim1 * dim2 + row * dim2, dim2, 1);\n                Add(z_tile, z_tile, x_tile, dim2);\n            }\n        }\n    }\n}\n请参考上述air 示例代码， 格式、import、调用函数方式等；确保生成可直接接入验证流程的 air \n注意：调整切分大小和循环结构，是一个常用的优化手段，通常可以通过调整grid的设定、调整kernel内for循环的方式、调整计算方法来实现\n请你尽最大的努力，对代码的运行效率进行优化\n注意：示例代码不是当前任务的答案，输入shape，dtype甚至计算逻辑都有可能不同，仅供参考学习语法和惯例用法。\n\n\n\n\n\n\n----\n\n## 当前Agent任务描述\n\n### 算子名称\naikg_kernelbench_93_masked_cumsum\n\n### 前端框架\nnumpy\n\n### 算子任务描述\nimport numpy as np\n\nclass Model:\n    """\n    NumPy实现的模型类\n    """\n\n    def __init__(self):\n        self.dim = 1\n\n    def __call__(self, x, mask) -> np.ndarray:\n        masked_input = x * mask\n        return np.cumsum(masked_input, axis=1)\n\nbatch_size = 128\ninput_shape = (2048,)\n\ndef get_inputs():\n    x = np.random.randn(batch_size, *input_shape).astype(np.float32)\n    mask = np.random.randint(0, 2, x.shape).astype(np.int16)  # Random boolean mask\n    return [x, mask]\n\ndef get_init_inputs():\n    return []\n\n\n\n\n\n\n\n\n\n\n\n**请尽可能使用中文进行思考分析**\n\n**请按照以下格式输出你的结果，仅返回json格式，不要在json外部有任何解释或补充说明：**\nThe output should be formatted as a JSON instance that conforms to the JSON schema below.\n\nAs an example, for the schema {"properties": {"foo": {"title": "Foo", "description": "a list of strings", "type": "array", "items": {"type": "string"}}}, "required": ["foo"]}\nthe object {"foo": ["bar", "baz"]} is a well-formatted instance of the schema. The object {"properties": {"foo": ["bar", "baz"]}} is not well-formatted.\n\nHere is the output schema:\n```\n{"properties": {"code": {"title": "Code", "type": "string"}}, "required": ["code"]}\n```', 'role': 'user'}], 'model': 'deepseek-reasoner', 'frequency_penalty': 0.5, 'max_tokens': 16384, 'presence_penalty': 0.5, 'stream': True, 'temperature': 0.6, 'top_p': 0.9}}
+2025-09-25 18:32:59,008 - openai._base_client - DEBUG - Sending HTTP Request: POST https://api.deepseek.com/beta/chat/completions
+2025-09-25 18:32:59,008 - httpcore.connection - DEBUG - connect_tcp.started host='127.0.0.1' port=7890 local_address=None timeout=60 socket_options=None
+2025-09-25 18:32:59,008 - httpcore.connection - DEBUG - connect_tcp.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x789ad02b3ca0>
+2025-09-25 18:32:59,009 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'CONNECT']>
+2025-09-25 18:32:59,009 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-09-25 18:32:59,009 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'CONNECT']>
+2025-09-25 18:32:59,009 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-09-25 18:32:59,009 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'CONNECT']>
+2025-09-25 18:32:59,009 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'Connection established', [])
+2025-09-25 18:32:59,009 - httpcore.proxy - DEBUG - start_tls.started ssl_context=<ssl.SSLContext object at 0x789ad037d3c0> server_hostname='api.deepseek.com' timeout=60
+2025-09-25 18:32:59,035 - httpcore.proxy - DEBUG - start_tls.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x789ad02b2bf0>
+2025-09-25 18:32:59,036 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'POST']>
+2025-09-25 18:32:59,036 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-09-25 18:32:59,036 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'POST']>
+2025-09-25 18:32:59,036 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-09-25 18:32:59,036 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'POST']>
+2025-09-25 18:32:59,139 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Thu, 25 Sep 2025 10:32:59 GMT'), (b'Content-Type', b'text/event-stream; charset=utf-8'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Set-Cookie', b'HWWAFSESTIME=1758796375102; path=/'), (b'Set-Cookie', b'HWWAFSESID=8c0b58885dbc7afe29; path=/'), (b'cache-control', b'no-cache'), (b'vary', b'origin, access-control-request-method, access-control-request-headers'), (b'access-control-allow-credentials', b'true'), (b'x-ds-trace-id', b'08fc54a69db6f4220c02092e904cf574'), (b'Strict-Transport-Security', b'max-age=31536000; includeSubDomains; preload'), (b'X-Content-Type-Options', b'nosniff'), (b'Server', b'CW')])
+2025-09-25 18:32:59,139 - httpx - INFO - HTTP Request: POST https://api.deepseek.com/beta/chat/completions "HTTP/1.1 200 OK"
+2025-09-25 18:32:59,139 - openai._base_client - DEBUG - HTTP Response: POST https://api.deepseek.com/beta/chat/completions "200 OK" Headers([('date', 'Thu, 25 Sep 2025 10:32:59 GMT'), ('content-type', 'text/event-stream; charset=utf-8'), ('transfer-encoding', 'chunked'), ('connection', 'keep-alive'), ('set-cookie', 'HWWAFSESTIME=1758796375102; path=/'), ('set-cookie', 'HWWAFSESID=8c0b58885dbc7afe29; path=/'), ('cache-control', 'no-cache'), ('vary', 'origin, access-control-request-method, access-control-request-headers'), ('access-control-allow-credentials', 'true'), ('x-ds-trace-id', '08fc54a69db6f4220c02092e904cf574'), ('strict-transport-security', 'max-age=31536000; includeSubDomains; preload'), ('x-content-type-options', 'nosniff'), ('server', 'CW')])
+2025-09-25 18:32:59,139 - openai._base_client - DEBUG - request_id: None
+2025-09-25 18:32:59,139 - httpcore.http11 - DEBUG - receive_response_body.started request=<Request [b'POST']>
+首先，任务是基于给定的需求生成高效的 air Kernel 代码。算子名称是 "aikg_kernelbench_93_masked_cumsum"，前端框架是 numpy，算子任务描述是：给定输入 x 和 mask，计算 masked_input = x * mask，然后沿着 axis=1 进行累加（cumsum）。
+
+输入规格：
+- x: 形状为 (batch_size, 2048) 的 float32 张量，batch_size=128
+- mask: 形状与 x 相同，int16 类型，值为 0 或 1
+- 输出：与 x 同形状的 float32 张量，是沿 axis=1 的累加结果
+
+在 air 代码中，需要生成一个 kernel，命名以 "_custom" 结尾，所以 kernel 名称应该是 "aikg_kernelbench_93_masked_cumsum_custom"。
+
+关键点：
+- 输入输出都是 GlobalTensor，dtype 保持一致（输出是 float32，因为输入 x 是 float32）。
+- 不支持 scalar 参数，所有常量定义在 kernel 内。
+- 硬件约束：TILE_LENGTH = 128，需要分块处理。UB 空间限制，所以需要分块。
+- 由于是 cumsum 操作，涉及沿轴累加，可能需要考虑并行策略。但 cumsum 是顺序依赖的操作，通常不能完全并行。在示例代码中，有一个 masked_cumsum 的例子，它使用了多核处理，但每个核处理多行，并在行内进行累加，行间是独立的。
+
+在示例代码中：
+- masked_cumsum_custom 处理一个 32x4096 的矩阵，沿 dim1（列）进行累加。
+- 它使用了 16 个核心，每个核心处理 2 行（rows_per_core=2）。
+- 在每行内，分块处理（tile_len=128），使用 CumSum API 在块内累加，然后维护一个 running_sum 来累加块间的结果。
+
+类似地，这里输入形状是 (128, 2048)，所以 batch_size=128（dim0），input_shape=2048（dim1）。
+
+所以，我可以类似地处理：
+- dim0 = 128（batch_size）
+- dim1 = 2048
+- tile_len = 128（固定）
+
+计算 num_tiles = dim1 / tile_len = 2048 / 128 = 16，正好整除。
+
+现在，并行策略：cumsum 沿 axis=1，但不同行（即不同 batch）之间是独立的，所以可以并行处理每个 batch。因此，我可以使用多核来并行处理不同的 batch 索引。
+
+核心数量：16 个核心。batch_size=128，所以每个核心可以处理多个 batch。
+
+设置 used_cores = 16（如果 batch_size 大于等于 16，否则用 min）。
+
+每个核心处理的 batch 数：batch_per_core = ceil(batch_size / used_cores)
+
+batch_size=128, used_cores=16, 所以 batch_per_core = 128 / 16 = 8，正好整除。
+
+所以，每个核心处理 8 个 batch。
+
+在 kernel 内，对于每个核心，循环处理 batch_per_core 个 batch。
+
+对于每个 batch，沿 dim1 分块处理，使用 CumSum API。
+
+CumSum API 的用法：CumSum(dst, lastRow, src, cumsum_info)，其中 cumsum_info = (1, len)，表示沿最后一个维度累加，长度为 len。
+
+在示例中，CumSum 用于每个 tile，然后维护 running_sum 来累加跨 tile 的结果。
+
+具体步骤：
+1. 对于每个 batch，初始化 running_sum = 0（对于整行）。
+2. 对于每个 tile（从 0 到 num_tiles-1），读取 x 和 mask 的 tile。
+3. 将 mask 转换为 float32（因为 x 是 float32，mask 是 int16，需要转换才能相乘）。
+4. 计算 masked_x = x * mask（使用 Mul API）。
+5. 对 masked_x 的 tile 进行 CumSum，得到 tile 内的累加。
+6. 然后，将 running_sum 加到整个 tile 的累加结果上（因为 running_sum 是之前 tile 的累加和）。
+7. 将结果写入输出 z。
+8. 更新 running_sum += tile 的最后一个元素（即当前 tile 的累计和）。
+
+在示例代码中，使用了 LocalTensor 进行向量化读写。
+
+需要注意：
+- 使用 VECIN 读取输入，VECOUT 写入输出。
+- 需要临时 buffer，如 VECCALC 用于计算。
+- 变量声明必须指定类型。
+
+代码结构：
+- 定义常量：dim0, dim1, tile_len, num_tiles, used_cores, batch_per_core 等。
+- 获取 block_idx。
+- 如果 block_idx < used_cores，则处理。
+- 循环处理每个 batch 在该核心上的部分。
+- 对于每个 batch，初始化 running_sum。
+- 循环处理每个 tile。
+- 在 tile 内，使用 CumSum。
+
+精度：数值稳定性方面，cumsum 是线性操作，应该没问题。
+
+现在，编写代码。
+
+首先，kernel 定义：
+def aikg_kernelbench_93_masked_cumsum_custom(x: GlobalTensor<f32>, mask: GlobalTensor<i16>, z: GlobalTensor<f32>) {
+    // 常量定义
+    const dim0: i32 = 128;  // batch_size
+    const dim1: i32 = 2048; // input length
+    const tile_len: i32 = 128;
+    const num_tiles: i32 = dim1 / tile_len;  // 2048 / 128 = 16
+    const used_cores: i32 = 16;
+    const batch_per_core: i32 = dim0 / used_cores;  // 128 / 16 = 8
+
+    const block_idx = GetBlockIdx();
+
+    if block_idx < used_cores {
+        const start_batch = block_idx * batch_per_core;
+
+        // 定义临时 tensor，用于计算。大小是 tile_len
+        const x_tmp = LocalTensor(VECCALC, f32, tile_len);
+        const mask_f32 = LocalTensor(VECCALC, f32, tile_len);
+        const masked_x = LocalTensor(VECCALC, f32, tile_len);
+        const cumsum_local = LocalTensor(VECCALC, f32, tile_len);
+        const last_row_local = LocalTensor(VECCALC, f32, tile_len);  // 用于 CumSum 的 lastRow
+        const scalar_vec = LocalTensor(VECCALC, f32, tile_len);  // 用于广播 scalar
+
+        for local_batch in batch_per_core {  // 循环处理每个 batch
+            const batch_idx = start_batch + local_batch;
+            mut running_sum: f32 = 0.0;  // 初始化 running_sum
+
+            for tile_idx in num_tiles {
+                const offset = batch_idx * dim1 + tile_idx * tile_len;  // 全局偏移
+
+                // 读取 x 的 tile
+                const x_local = LocalTensor(VECIN, x, tile_len, offset, tile_len, 1);
+                // 读取 mask 的 tile
+                const mask_local = LocalTensor(VECIN, mask, tile_len, offset, tile_len, 1);
+
+                // 将 mask 转换为 float32
+                Cast(mask_f32, mask_local, "Enum::RoundMode::CAST_NONE", tile_len);
+
+                // 计算 masked_x = x * mask
+                Mul(masked_x, x_local, mask_f32, tile_len);
+
+                // 对 masked_x 进行 cumsum 在 tile 内
+                CumSum(cumsum_local, last_row_local, masked_x, (1, tile_len));
+
+                // 现在，cumsum_local 包含 tile 内的累加，但需要加上 running_sum
+                // 广播 running_sum 到整个 tile
+                Duplicate(scalar_vec, running_sum, tile_len);
+
+                // 将 running_sum 加到 cumsum_local 上
+                Add(x_tmp, cumsum_local, scalar_vec, tile_len);  // x_tmp 作为临时存储
+
+                // 写入输出 z
+                const z_local = LocalTensor(VECOUT, z, tile_len, offset, tile_len, 1);
+                // 直接使用 x_tmp 作为输出，或者可以再复制
+                Duplicate(z_local, x_tmp, tile_len);  // 或者使用 Add 等，但这里应该直接赋值？不，需要将 x_tmp 复制到 z_local。
+
+                // 更高效的方式是直接使用 z_local 作为目标，但 CumSum 后需要加 scalar，所以需要临时。
+                // 在示例中，是 Add(z_local, cumsum_local, scalar_vec, tile_len); 所以类似。
+
+                // 更新 running_sum: 加上当前 tile 的最后一个元素
+                running_sum = running_sum + cumsum_local[tile_len - 1];
+            }
+        }
+    }
+}
+
+在示例代码中，是：
+Add(z_local, cumsum_local, scalar_vec, tile_len);
+
+所以，我这里应该类似：直接对 z_local 进行 Add 操作，将 cumsum_local 和广播的 running_sum 相加。
+
+所以，可以修改：
+- 不需要 x_tmp 用于存储加和，可以直接加到 z_local 上。
+
+调整：
+在写入部分：
+const z_local = LocalTensor(VECOUT, z, tile_len, offset, tile_len, 1);
+Duplicate(scalar_vec, running_sum, tile_len);
+Add(z_local, cumsum_local, scalar_vec, tile_len);  // 直接写入 z_local
+
+这样更直接。
+
+临时 tensor 中，x_tmp 可能不需要，除非其他地方用到。但这里只用于中间计算，但我们可以用其他 tensor 代替或直接使用。
+
+在示例中，有 x_tmp 用于存储 x 的副本，但这里我们不需要，因为 x_local 是只读的。
+
+在我的代码中，我定义了 x_tmp，但可能没用。可以移除，或者用于其他目的。
+
+检查示例：
+在示例中：
+Duplicate(scalar_vec, 0.0, tile_len);
+Add(x_tmp, x_local, scalar_vec, tile_len);  // 这似乎是复制 x_local 到 x_tmp？但为什么？可能为了类型一致或其他，但直接使用 x_local 应该可以。
+
+在示例中，有这一步，但可能不是必须的。这里我可以直接使用 x_local 和 mask_f32 相乘。
+
+所以，简化我的代码。
+
+重新组织临时 tensor：
+我需要：
+- mask_f32: 用于存储转换后的 mask
+- masked_x: 用于 x * mask
+- cumsum_local: 用于 CumSum 输出
+- last_row_local: 用于 CumSum
+- scalar_vec: 用于广播 scalar
+
+不需要 x_tmp，因为我不需要复制 x。
+
+在计算 masked_x 时，直接使用 Mul(masked_x, x_local, mask_f32, tile_len);
+
+然后 CumSum。
+
+在写入时，使用 Add(z_local, cumsum_local, scalar_vec, tile_len);
+
+所以，代码可以优化。
+
+另外，注意 CumSum 的 last_row_local 是输入输出参数，用于传递上一次的最后一个值，但在这个上下文中，我们是在每个 tile 内独立做 CumSum，然后手动维护 running_sum，所以 last_row_local 可能只是内部使用，我们不需要关心其值，因为每次 CumSum 都是独立的。
+
+在 CumSum API 中，lastRow 是用于存储上一次的累加值，但在这个分块累加中，我们每个 tile 是独立的 CumSum，然后自己加 running_sum，所以 last_row_local 可以是一个临时 tensor，每次 CumSum 后丢弃。
+
+在示例中，也是这样用的。
+
+现在，检查变量声明：所有局部变量必须在使用前声明。
+
+在循环内部定义的 LocalTensor 是每次循环都会新建，但 VECCALC 是在外部定义的，是固定的临时 buffer。
+
+在示例中，VECCALC tensor 是在 if 块内定义，在循环外，所以它们在整个核心处理期间存在，但每次循环会重用。
+
+在我的代码中，我也类似地在 if 块内定义临时 tensor，然后在循环中使用。
+
+现在，代码应该可以。
+
+但需要确保所有索引正确。
+
+offset 计算：对于每个 batch_idx 和 tile_idx，偏移是 batch_idx * dim1 + tile_idx * tile_len。
+
+由于 dim1=2048, tile_len=128, tile_idx 从 0 到 15，所以正确。
+
+running_sum 更新：使用 cumsum_local[tile_len - 1] 获取当前 tile 的最后一个累加值。
+
+但注意：cumsum_local 是 tile 内的累加，从0开始累加，所以最后一个元素是整个 tile 的累加和，这正是我们需要的。
+
+在示例中，也是 running_sum = running_sum + cumsum_local[tile_len - 1];
+
+所以正确。
+
+现在，处理尾块？但这里 dim1=2048, tile_len=128, 2048/128=16，正好整除，没有尾块。所以不需要处理。
+
+如果将来有变化，但根据任务，输入规格固定，所以没问题。
+
+最后，输出代码。
+
+在 JSON 中，只返回 "code" 字段，包含整个 kernel 代码。
+
+代码格式：需要是有效的 air 代码。
+
+注意：air 语法，例如 for 循环是 "for idx in start..end by step"，但示例中是 "for local_row in rows_per_core"，这可能是简化写法？检查示例。
+
+在示例代码中：
+for local_row in rows_per_core { ... }
+
+这似乎是一个范围循环？但 air 文档说 for idx in start..end by step。
+
+在示例中，没有指定 start 和 end，可能是一种语法糖？但根据 air 编程指南，for 循环应该是 for idx in start..end by step。
+
+检查示例代码：
+for local_row in rows_per_core { ... }
+
+这可能意味着 local_row 从 0 到 rows_per_core - 1？因为示例中 const rows_per_core : i32 = 2; 然后 for local_row in rows_per_core { ... }，可能等价于 for local_row in 0..rows_per_core by 1。
+
+类似地，在另一个示例中：for row in dim1 { ... }，可能也是从0到dim1-1。
+
+所以，在 air 中，for var in count { ... } 可能表示 var 从 0 到 count-1，步长1。
+
+为了安全，我应该使用标准语法。
+
+查看 air 编程指南："for idx in start..end by step。 从start到end，步长step，不含end"
+
+但在示例中，使用了简化形式。可能支持两种方式？但为了兼容，我应该使用标准语法。
+
+在示例代码中，确实使用了 "for local_row in rows_per_core"，这可能是一种语法糖。但既然示例这样写，可能支持。
+
+为了确保，我查看是否有其他线索。在 API 文档中没有提到循环语法。
+
+既然任务要求参考示例代码，我可以使用类似的语法。
+
+在示例中，是 "for local_row in rows_per_core"，所以可能允许。
+
+类似地，在 sum_reduction 示例中：for row in dim1 { ... }
+
+所以，我假设 "for var in n" 表示 var 从 0 到 n-1，步长1。
+
+在代码中，我将使用这种形式。
+
+所以，在我的代码中：
+for local_batch in batch_per_core { ... }  // local_batch 从0到batch_per_core-1
+for tile_idx in num_tiles { ... }  // tile_idx 从0到num_tiles-1
+
+现在，编写代码。
+
+注意：所有变量声明使用 const 或 mut。
+
+running_sum 是 mut，因为它在循环中更新。
+
+其他常量。
+
+代码：{"code": "def aikg_kernelbench_93_masked_cumsum_custom(x: GlobalTensor<f32>, mask: GlobalTensor<i16>, z: GlobalTensor<f32>) {\n    const dim0: i32 = 128;\n    const dim1: i32 = 2048;\n    const tile_len: i32 = 128;\n    const num_tiles: i32 = dim1 / tile_len;  // 16\n    const used_cores: i32 = 16;\n    const batch_per_core: i32 = dim0 / used_cores;  // 8\n    \n    const block_idx = GetBlockIdx();\n    \n    if block_idx < used_cores {\n        const start_batch = block_idx * batch_per_core;\n        \n        // 定义临时计算 tensor\n        const mask_f32 = LocalTensor(VECCALC, f32, tile_len);\n        const masked_x = LocalTensor(VECCALC, f32, tile_len);\n        const cumsum_local = LocalTensor(VECCALC, f32, tile_len);\n        const last_row_local = LocalTensor(VECCALC, f32, tile_len);\n        const scalar_vec = LocalTensor(VECCALC, f32, tile_len);\n        \n        for local_batch in batch_per_core {\n            const batch_idx = start_batch + local_batch;\n            mut running_sum: f32 = 0.0;\n            \n            for tile_idx in num_tiles {\n                const offset = batch_idx * dim1 + tile_idx * tile_len;\n                \n                // 读取输入 tile\n                const x_local = LocalTensor(VECIN, x, tile_len, offset, tile_len, 1);\n                const mask_local = LocalTensor(VECIN, mask, tile_len, offset, tile_len, 1);\n                \n                // 将 mask 转换为 f32\n                Cast(mask_f32, mask_local, \"Enum::RoundMode::CAST_NONE\", tile_len);\n                \n                // 计算 masked_x = x * mask\n                Mul(masked_x, x_local, mask_f32, tile_len);\n                \n                // 计算 tile 内的 cumsum\n                CumSum(cumsum_local, last_row_local, masked_x, (1, tile_len));\n                \n                // 准备输出 tile\n                const z_local = LocalTensor(VECOUT, z, tile_len, offset, tile_len, 1);\n                \n                // 广播 running_sum 并加到 cumsum_local 上\n                Duplicate(scalar_vec, running_sum, tile_len);\n                Add(z_local, cumsum_local, scalar_vec, tile_len);\n                \n                // 更新 running_sum\n                running_sum = running_sum + cumsum_local[tile_len - 1];\n            }\n        }\n    }\n}"}2025-09-25 18:36:05,274 - httpcore.http11 - DEBUG - receive_response_body.complete
+2025-09-25 18:36:05,274 - httpcore.http11 - DEBUG - response_closed.started
+2025-09-25 18:36:05,274 - httpcore.http11 - DEBUG - response_closed.complete
+
+2025-09-25 18:36:05,285 - ai_kernel_generator.core.agent.agent_base - INFO - response_metadata: {'finish_reason': 'stop', 'model_name': 'deepseek-reasoner', 'system_fingerprint': 'fp_f253fc19d1_prod0820_fp8_kvcache'}
+usage_metadata: {'input_tokens': 3791, 'output_tokens': 4091, 'total_tokens': 7882, 'input_token_details': {'cache_read': 3392}, 'output_token_details': {'reasoning': 3431}}
+2025-09-25 18:36:05,286 - ai_kernel_generator.core.agent.agent_base - DEBUG - LLM End:    [status] coder -- [model] deepseek_r1_default
+2025-09-25 18:36:05,287 - ai_kernel_generator.utils.common_utils - DEBUG - Successfully registered parser: coder_parser
+2025-09-25 18:36:05,287 - ai_kernel_generator.utils.result_processor - DEBUG - Cached parser for agent 'coder'
+2025-09-25 18:36:05,288 - ai_kernel_generator.utils.result_processor - DEBUG - Parsed and updated coder fields: 1 fields
+2025-09-25 18:36:05,288 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: set()
+2025-09-25 18:36:05,288 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent coder -> possible: {'coder', 'verifier'}, illegal: set(), valid: {'verifier', 'coder'}
+2025-09-25 18:36:05,288 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: set()
+2025-09-25 18:36:05,288 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent coder -> possible: {'coder', 'verifier'}, illegal: set(), valid: {'verifier', 'coder'}
+2025-09-25 18:36:05,288 - ai_kernel_generator.core.agent.conductor - INFO - Multiple valid agents {'verifier', 'coder'}, using LLM decision
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - 检查 input 字典内容 (Agent: conductor)
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 dsl: air
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 expert_suggestion: 
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 op_name: aikg_kernelbench_93_masked_cumsum
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 framework: numpy
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 task_desc: import numpy as np
+
+class Model:
+    """
+    NumPy实现的模型类
+    """
+
+    def __init__(self):
+        se...
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 agent_name: coder
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 agent_result: def aikg_kernelbench_93_masked_cumsum_custom(x: GlobalTensor<f32>, mask: GlobalTensor<i16>, z: Globa...
+2025-09-25 18:36:05,289 - ai_kernel_generator.core.agent.agent_base - DEBUG - ❌ 空 error_log: None
+2025-09-25 18:36:05,290 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 valid_next_agents: coder, verifier
+2025-09-25 18:36:05,290 - ai_kernel_generator.core.agent.agent_base - DEBUG - ✅ 有值 format_instructions: The output should be formatted as a JSON instance that conforms to the JSON schema below.
+
+As an exa...
+2025-09-25 18:36:05,290 - ai_kernel_generator.core.agent.agent_base - DEBUG - ============================================================
+LLM Start:  [status] %s -- [model] %s -- [token_count] %s conductor deepseek_r1_default 1155
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - DEBUG - 使用预设 'deepseek_r1_default' 的配置:
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_base: https://api.deepseek.com/beta
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - DEBUG -   model: deepseek-reasoner
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - DEBUG -   api_key_env: AIKG_DEEPSEEK_API_KEY (环境变量)
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - DEBUG -   max_tokens: 16384
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - DEBUG -   temperature: 0.6
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - DEBUG -   top_p: 0.9
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - DEBUG -   frequency_penalty: 0.5
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - DEBUG -   presence_penalty: 0.5
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - INFO - 创建Langchain模型 'deepseek_r1_default': api_base=https://api.deepseek.com/beta, model=deepseek-reasoner
+2025-09-25 18:36:05,300 - ai_kernel_generator.core.llm.model_loader - INFO -   环境变量 AIKG_DEEPSEEK_API_KEY: sk-d230f***********************b972
+2025-09-25 18:36:05,304 - openai._base_client - DEBUG - Request options: {'method': 'post', 'url': '/chat/completions', 'files': None, 'idempotency_key': 'stainless-python-retry-65d33342-cfbd-42b3-ae9a-099e51381d81', 'json_data': {'messages': [{'content': '你是一个专业的AI领域 Kernel编写专家Agent，熟悉各种硬件后端、各种DSL的Kernel编写。\n\n我们框架的总任务是通过LLM生成高性能的Kernel代码。\n\n----\n## air专家建议文档\n\n\n----\n\n## 当前任务运行情况\n\n算子名称: aikg_kernelbench_93_masked_cumsum\n前端框架: numpy\n\n目标Module描述:\nimport numpy as np\n\nclass Model:\n    """\n    NumPy实现的模型类\n    """\n\n    def __init__(self):\n        self.dim = 1\n\n    def __call__(self, x, mask) -> np.ndarray:\n        masked_input = x * mask\n        return np.cumsum(masked_input, axis=1)\n\n\nbatch_size = 128\ninput_shape = (2048,)\n\n\ndef get_inputs():\n    x = np.random.randn(batch_size, *input_shape).astype(np.float32)\n    mask = np.random.randint(0, 2, x.shape).astype(np.int16)  # Random boolean mask\n    return [x, mask]\n\n\ndef get_init_inputs():\n    return []\n\n\n\n当前Agent: coder\n\n### 当前Agent返回结果\ndef aikg_kernelbench_93_masked_cumsum_custom(x: GlobalTensor<f32>, mask: GlobalTensor<i16>, z: GlobalTensor<f32>) {\n    const dim0: i32 = 128;\n    const dim1: i32 = 2048;\n    const tile_len: i32 = 128;\n    const num_tiles: i32 = dim1 / tile_len;  // 16\n    const used_cores: i32 = 16;\n    const batch_per_core: i32 = dim0 / used_cores;  // 8\n    \n    const block_idx = GetBlockIdx();\n    \n    if block_idx < used_cores {\n        const start_batch = block_idx * batch_per_core;\n        \n        // 定义临时计算 tensor\n        const mask_f32 = LocalTensor(VECCALC, f32, tile_len);\n        const masked_x = LocalTensor(VECCALC, f32, tile_len);\n        const cumsum_local = LocalTensor(VECCALC, f32, tile_len);\n        const last_row_local = LocalTensor(VECCALC, f32, tile_len);\n        const scalar_vec = LocalTensor(VECCALC, f32, tile_len);\n        \n        for local_batch in batch_per_core {\n            const batch_idx = start_batch + local_batch;\n            mut running_sum: f32 = 0.0;\n            \n            for tile_idx in num_tiles {\n                const offset = batch_idx * dim1 + tile_idx * tile_len;\n                \n                // 读取输入 tile\n                const x_local = LocalTensor(VECIN, x, tile_len, offset, tile_len, 1);\n                const mask_local = LocalTensor(VECIN, mask, tile_len, offset, tile_len, 1);\n                \n                // 将 mask 转换为 f32\n                Cast(mask_f32, mask_local, "Enum::RoundMode::CAST_NONE", tile_len);\n                \n                // 计算 masked_x = x * mask\n                Mul(masked_x, x_local, mask_f32, tile_len);\n                \n                // 计算 tile 内的 cumsum\n                CumSum(cumsum_local, last_row_local, masked_x, (1, tile_len));\n                \n                // 准备输出 tile\n                const z_local = LocalTensor(VECOUT, z, tile_len, offset, tile_len, 1);\n                \n                // 广播 running_sum 并加到 cumsum_local 上\n                Duplicate(scalar_vec, running_sum, tile_len);\n                Add(z_local, cumsum_local, scalar_vec, tile_len);\n                \n                // 更新 running_sum\n                running_sum = running_sum + cumsum_local[tile_len - 1];\n            }\n        }\n    }\n}\n\n\n\n\n## 当前的任务是\n1. 分析当前任务运行的情况；\n2. 给出下一步的该交给哪个Agent继续运行；\n3. 为下个Agent提供精确、合理、简短的提示。\n\n\n## 下一步可选Agents(必须从这里选择)\ncoder, verifier\n\n\n**请尽可能使用中文进行思考分析**\n\n**请按照以下格式输出分析结果，仅返回JSON，不要包含任何解释或额外内容：**\n\nThe output should be formatted as a JSON instance that conforms to the JSON schema below.\n\nAs an example, for the schema {"properties": {"foo": {"title": "Foo", "description": "a list of strings", "type": "array", "items": {"type": "string"}}}, "required": ["foo"]}\nthe object {"foo": ["bar", "baz"]} is a well-formatted instance of the schema. The object {"properties": {"foo": ["bar", "baz"]}} is not well-formatted.\n\nHere is the output schema:\n```\n{"properties": {"decision": {"title": "Decision", "type": "string"}, "suggestion": {"default": "", "title": "Suggestion", "type": "string"}}, "required": ["decision"]}\n``` ', 'role': 'user'}], 'model': 'deepseek-reasoner', 'frequency_penalty': 0.5, 'max_tokens': 16384, 'presence_penalty': 0.5, 'stream': True, 'temperature': 0.6, 'top_p': 0.9}}
+2025-09-25 18:36:05,304 - openai._base_client - DEBUG - Sending HTTP Request: POST https://api.deepseek.com/beta/chat/completions
+2025-09-25 18:36:05,304 - httpcore.connection - DEBUG - connect_tcp.started host='127.0.0.1' port=7890 local_address=None timeout=60 socket_options=None
+2025-09-25 18:36:05,305 - httpcore.connection - DEBUG - connect_tcp.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x789ad0255a80>
+2025-09-25 18:36:05,305 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'CONNECT']>
+2025-09-25 18:36:05,305 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-09-25 18:36:05,305 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'CONNECT']>
+2025-09-25 18:36:05,305 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-09-25 18:36:05,305 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'CONNECT']>
+2025-09-25 18:36:05,305 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'Connection established', [])
+2025-09-25 18:36:05,305 - httpcore.proxy - DEBUG - start_tls.started ssl_context=<ssl.SSLContext object at 0x789ad037f2c0> server_hostname='api.deepseek.com' timeout=60
+2025-09-25 18:36:05,330 - httpcore.proxy - DEBUG - start_tls.complete return_value=<httpcore._backends.anyio.AnyIOStream object at 0x789ad02559c0>
+2025-09-25 18:36:05,330 - httpcore.http11 - DEBUG - send_request_headers.started request=<Request [b'POST']>
+2025-09-25 18:36:05,331 - httpcore.http11 - DEBUG - send_request_headers.complete
+2025-09-25 18:36:05,331 - httpcore.http11 - DEBUG - send_request_body.started request=<Request [b'POST']>
+2025-09-25 18:36:05,331 - httpcore.http11 - DEBUG - send_request_body.complete
+2025-09-25 18:36:05,331 - httpcore.http11 - DEBUG - receive_response_headers.started request=<Request [b'POST']>
+2025-09-25 18:36:05,358 - httpcore.http11 - DEBUG - receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Thu, 25 Sep 2025 10:36:05 GMT'), (b'Content-Type', b'text/event-stream; charset=utf-8'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Set-Cookie', b'HWWAFSESTIME=1758796563441; path=/'), (b'Set-Cookie', b'HWWAFSESID=7310e82f4f6201664b; path=/'), (b'cache-control', b'no-cache'), (b'vary', b'origin, access-control-request-method, access-control-request-headers'), (b'access-control-allow-credentials', b'true'), (b'x-ds-trace-id', b'292d24bb2a0aca4f0697090414222552'), (b'Strict-Transport-Security', b'max-age=31536000; includeSubDomains; preload'), (b'X-Content-Type-Options', b'nosniff'), (b'Server', b'CW')])
+2025-09-25 18:36:05,359 - httpx - INFO - HTTP Request: POST https://api.deepseek.com/beta/chat/completions "HTTP/1.1 200 OK"
+2025-09-25 18:36:05,359 - openai._base_client - DEBUG - HTTP Response: POST https://api.deepseek.com/beta/chat/completions "200 OK" Headers([('date', 'Thu, 25 Sep 2025 10:36:05 GMT'), ('content-type', 'text/event-stream; charset=utf-8'), ('transfer-encoding', 'chunked'), ('connection', 'keep-alive'), ('set-cookie', 'HWWAFSESTIME=1758796563441; path=/'), ('set-cookie', 'HWWAFSESID=7310e82f4f6201664b; path=/'), ('cache-control', 'no-cache'), ('vary', 'origin, access-control-request-method, access-control-request-headers'), ('access-control-allow-credentials', 'true'), ('x-ds-trace-id', '292d24bb2a0aca4f0697090414222552'), ('strict-transport-security', 'max-age=31536000; includeSubDomains; preload'), ('x-content-type-options', 'nosniff'), ('server', 'CW')])
+2025-09-25 18:36:05,359 - openai._base_client - DEBUG - request_id: None
+2025-09-25 18:36:05,359 - httpcore.http11 - DEBUG - receive_response_body.started request=<Request [b'POST']>
+首先，我需要分析当前任务运行的情况。当前任务是生成一个高性能的Kernel代码，算子名称是"aikg_kernelbench_93_masked_cumsum"，前端框架是numpy。目标Module是用NumPy实现的，它接受输入x和mask，计算x * mask，然后沿轴1进行累积和。
+
+当前Agent是coder，它已经返回了一个Kernel代码。代码是用一种DSL（可能是特定于硬件的）编写的，看起来是针对某种向量计算硬件的。代码中使用了GlobalTensor、LocalTensor等概念，以及一些操作如Cast、Mul、CumSum、Add等。代码的结构是分块的，使用了tile和核心并行化。
+
+现在，我需要评估这个代码的质量和正确性。作为专家，我应该检查代码是否正确地实现了NumPy的cumsum操作，同时考虑了mask。在NumPy中，cumsum是沿轴1进行的，所以代码应该处理每个批次的行。
+
+代码的关键部分：
+- 它使用了128个tile，每个tile长度128，总维度2048。
+- 使用了16个核心，每个核心处理8个批次。
+- 对于每个批次和每个tile，它读取x和mask的tile，将mask转换为float32，计算masked_x，然后计算tile内的cumsum。
+- 然后，它将running_sum（累积的之前tile的和）加到当前tile的cumsum上，并更新running_sum。
+
+这看起来是正确的，因为cumsum需要跨tile的累积。代码使用了CumSum操作，这可能是硬件支持的。
+
+但是，我需要验证代码是否完全正确。例如：
+- 索引计算：offset = batch_idx * dim1 + tile_idx * tile_len，这看起来正确。
+- CumSum操作：参数是(1, tile_len)，可能表示沿轴1，长度tile_len。
+- 更新running_sum：使用cumsum_local[tile_len - 1]来获取当前tile的最后一个元素的和，这应该是正确的。
+
+但代码中有一些潜在问题：
+- 代码假设dim0是128，dim1是2048，但输入形状是(batch_size, 2048)，batch_size=128，所以dim0=128，dim1=2048是正确的。
+- mask是int16，但代码将其转换为f32，这应该没问题，因为x是f32。
+- 代码使用了LocalTensor，但有些地方可能没有正确初始化或使用。例如，scalar_vec用于广播running_sum，但Duplicate操作可能正确。
+
+总体而言，代码结构合理，但可能需要验证其正确性和性能。
+
+接下来，我需要决定下一步交给哪个Agent。可选Agents是coder或verifier。
+
+- coder: 如果代码有错误或需要优化，可以返回给coder修改。
+- verifier: 如果代码看起来正确，可以交给verifier验证其正确性。
+
+由于代码是首次生成，可能包含错误，但作为专家，我应该先检查。代码似乎基本正确，但可能缺少一些细节，比如边界处理（dim1可能不是tile_len的整数倍？这里tile_len=128，dim1=2048，2048/128=16，是整数，所以没问题）。
+
+代码中有一个条件：if block_idx < used_cores，used_cores=16，但block_idx可能从0到15，所以应该覆盖所有批次。每个核心处理8个批次，128/16=8，是整数，所以没问题。
+
+因此，代码在逻辑上似乎正确。但为了确保，应该交给verifier进行验证。
+
+verifier的任务是验证生成的Kernel代码是否正确实现了原操作。
+
+所以，决策应该是交给verifier。
+
+现在，为下个Agent提供提示。提示应该精确、合理、简短。
+
+提示应该包括：
+- 当前代码的概述。
+- 需要验证的点，比如cumsum的正确性，跨tile的累积和。
+
+例如："验证生成的Kernel代码是否正确实现了masked cumsum操作，特别是跨tile的累积和是否正确处理。"
+
+但输出格式要求是JSON，只有decision和suggestion字段。
+
+decision是字符串，表示下一个Agent，如"verifier"。
+
+suggestion是字符串，为下个Agent提供的提示。
+
+所以，我需要输出JSON like {"decision": "verifier", "suggestion": "提示内容"}
+
+suggestion是可选的，有默认值，但这里应该提供。
+
+最后，使用中文思考，但输出是JSON，所以suggestion内容可以用中文或英文？任务说"请尽可能使用中文进行思考分析"，但输出是JSON，suggestion字段应该是字符串，可能可以用中文。但为了通用性，或许用英文更好？看任务："为下个Agent提供精确、合理、简短的提示。" 没有指定语言，但既然思考用中文，提示可能也可以用中文。不过，在AI上下文中，英文更常见。但任务说"使用中文进行思考"，输出是JSON，所以suggestion内容我可以用中文。
+
+检查示例：示例是英文的，但这里没有指定。为了安全，我用英文写suggestion，因为代码是英文的。
+
+但任务说"请尽可能使用中文进行思考分析"，但输出是JSON，所以suggestion可以是中文。
+
+我认为可以用中文，因为下一个Agent可能也是中文的？但Agents是通用的，所以英文可能更好。看上下文：当前Agent返回的代码是英文的，所以可能英文是标准。
+
+在输出格式中，没有指定语言，所以我可以选择。但为了简洁，我用英文写suggestion，因为代码术语是英文的。
+
+决定：decision是"verifier"
+
+suggestion: "Verify that the generated kernel correctly implements the masked cumsum operation, especially the handling of cumulative sum across tiles and the correctness of indices."
+
+但更精确点。
+
+由于代码是特定的，我可以指出具体点。
+
+简短点。
+
+最终决策：交给verifier。
+
+suggestion: "检查Kernel代码中的cumsum操作是否正确累积跨tile的和，并验证索引计算是否正确。"
+
+但用英文。
+
+既然思考用中文，suggestion用中文吧。
+
+任务说"使用中文进行思考"，但输出是JSON，所以suggestion字段可以用中文。
+
+我决定用中文写suggestion，因为任务强调中文。
+
+所以，suggestion: "验证生成的Kernel代码是否正确实现了masked cumsum操作，特别是跨tile的累积和处理是否正确，以及索引计算是否准确。"
+
+现在，输出JSON。{
+  "decision": "verifier",
+  "suggestion": "验证生成的Kernel代码是否正确实现了masked cumsum操作，特别是跨tile的累积和处理是否正确，以及索引计算是否准确。"
+}2025-09-25 18:37:11,735 - httpcore.http11 - DEBUG - receive_response_body.complete
+2025-09-25 18:37:11,735 - httpcore.http11 - DEBUG - response_closed.started
+2025-09-25 18:37:11,735 - httpcore.http11 - DEBUG - response_closed.complete
+
+2025-09-25 18:37:11,740 - ai_kernel_generator.core.agent.agent_base - INFO - response_metadata: {'finish_reason': 'stop', 'model_name': 'deepseek-reasoner', 'system_fingerprint': 'fp_f253fc19d1_prod0820_fp8_kvcache'}
+usage_metadata: {'input_tokens': 1099, 'output_tokens': 1373, 'total_tokens': 2472, 'input_token_details': {'cache_read': 192}, 'output_token_details': {'reasoning': 1327}}
+2025-09-25 18:37:11,740 - ai_kernel_generator.core.agent.agent_base - DEBUG - LLM End:    [status] conductor -- [model] deepseek_r1_default
+2025-09-25 18:37:11,740 - ai_kernel_generator.utils.result_processor - INFO - LLM decided next agent: verifier (suggestion: 验证生成的Kernel代码是否正确实现了masked cumsum操作，特别是跨tile的累积和处理是否正确，以及索引计算是否准确。)
+2025-09-25 18:37:11,740 - ai_kernel_generator.core.task - INFO - Task task_40, op_name: aikg_kernelbench_93_masked_cumsum, current_agent: verifier
+2025-09-25 18:37:11,740 - ai_kernel_generator.core.async_pool.device_pool - DEBUG - Acquired device: 0
+2025-09-25 18:37:11,740 - ai_kernel_generator.core.verifier.kernel_verifier - INFO - Verifier Run - Step: 1, Device: 0
+verify /home/zwx/air-dev/akg/aikg/examples/air/task_logs_20250925_182342/aikg_kernelbench_93_masked_cumsum/Itask_40_S01_verify/verify_aikg_kernelbench_93_masked_cumsum.py
+aikg_kernelbench_93_masked_cumsum
+[533bb870] 验证结果: 成功
+[533bb870] 算子: aikg_kernelbench_93_masked_cumsum | 框架: numpy | 后端: cpu | 架构: ascend910b4
+[533bb870] DSL: air | 设备ID: 0 | 时间: 2025-09-25 18:38:01
+[533bb870] 输出数量: 1 | 形状: ['(128, 2048)'] | 数据类型: ['float32']
+[533bb870] ============================================================
+
+
+2025-09-25 18:37:11 - DEBUG - [environment.py:91] - _compile() - 执行命令: /home/zwx/air-dev/build/bin/air-tool -emit=cpp /home/zwx/air-dev/temp/air_test_1758796631885859_1233202_7198/aikg_kernelbench_93_masked_cumsum.air
+2025-09-25 18:37:11 - DEBUG - [environment.py:92] - _compile() - 工作目录: /home/zwx/air-dev
+2025-09-25 18:37:11 - DEBUG - [environment.py:93] - _compile() - 返回码: 0
+2025-09-25 18:37:11 - DEBUG - [environment.py:107] - _compile() - 编译成功，生成文件: /home/zwx/air-dev/temp/air_test_1758796631885859_1233202_7198/demo/aikg_kernelbench_93_masked_cumsum.cpp
+2025-09-25 18:37:11 - DEBUG - [environment.py:108] - _compile() - STDERR: AirTupleOpConversionPattern: Processing tuple
+  Found struct_type: AscendC::CumSumInfo
+
+2025-09-25 18:37:11 - DEBUG - [environment.py:109] - _compile() - STDOUT: #include "kernel_operator.h"
+using namespace AscendC;
+
+using namespace std;
+
+extern "C" __global__ __aicore__ void aikg_kernelbench_93_masked_cumsum_custom(GM_ADDR v1, GM_ADDR v2, GM_ADDR v3) {
+  int32_t v4 = 128;
+  int32_t v5 = 128;
+  int32_t v6 = 128;
+  int32_t v7 = 128;
+  int32_t v8 = 128;
+  int32_t v9 = 128;
+  int32_t v10 = 128;
+  int32_t v11 = 128;
+  int32_t v12 = 128;
+  int32_t v13 = 2048;
+  int32_t v14 = 16;
+  int32_t v15 = 3;
+  int32_t v16 = 2032;
+  int32_t v17 = 1;
+  int32_t v18 = 0;
+  float v19 = 0.0e+00f;
+  int32_t v20 = 2;
+  int32_t v21 = 16;
+  int32_t v22 = 8;
+  int32_t v23 = 127;
+  AscendC::TPipe v24 = AscendC::TPipe();
+  AscendC::TQue<AscendC::TPosition::VECOUT, 1> v25 = AscendC::TQue<AscendC::TPosition::VECOUT, 1>();
+  int32_t v26 = 4;
+  int32_t v27 = 512;
+  v24.InitBuffer(v25, v17, v27);
+  AscendC::TQue<AscendC::TPosition::VECIN, 1> v28 = AscendC::TQue<AscendC::TPosition::VECIN, 1>();
+  int32_t v29 = 2;
+  int32_t v30 = 256;
+  v24.InitBuffer(v28, v17, v30);
+  AscendC::TQue<AscendC::TPosition::VECIN, 1> v31 = AscendC::TQue<AscendC::TPosition::VECIN, 1>();
+  int32_t v32 = 4;
+  int32_t v33 = 512;
+  v24.InitBuffer(v31, v17, v33);
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v34 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  int32_t v35 = 4;
+  int32_t v36 = 512;
+  v24.InitBuffer(v34, v36);
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v37 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  int32_t v38 = 4;
+  int32_t v39 = 512;
+  v24.InitBuffer(v37, v39);
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v40 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  int32_t v41 = 4;
+  int32_t v42 = 512;
+  v24.InitBuffer(v40, v42);
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v43 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  int32_t v44 = 4;
+  int32_t v45 = 512;
+  v24.InitBuffer(v43, v45);
+  AscendC::TBuf<AscendC::TPosition::VECCALC> v46 = AscendC::TBuf<AscendC::TPosition::VECCALC>();
+  int32_t v47 = 4;
+  int32_t v48 = 512;
+  v24.InitBuffer(v46, v48);
+  AscendC::GlobalTensor<float> v49 = AscendC::GlobalTensor<float>();
+  __gm__ float* v50 = (__gm__ float*) v1;
+  v49.SetGlobalBuffer(v50);
+  AscendC::GlobalTensor<int16_t> v51 = AscendC::GlobalTensor<int16_t>();
+  __gm__ int16_t* v52 = (__gm__ int16_t*) v2;
+  v51.SetGlobalBuffer(v52);
+  AscendC::GlobalTensor<float> v53 = AscendC::GlobalTensor<float>();
+  __gm__ float* v54 = (__gm__ float*) v3;
+  v53.SetGlobalBuffer(v54);
+  int32_t v55 = AscendC::GetBlockIdx();
+  bool v56 = v55 < v14;
+  if (v56) {
+    int32_t v57 = v55 * v22;
+    AscendC::LocalTensor<float> v58 = v46.template Get<float>();
+    AscendC::LocalTensor<float> v59 = v43.template Get<float>();
+    AscendC::LocalTensor<float> v60 = v40.template Get<float>();
+    AscendC::LocalTensor<float> v61 = v37.template Get<float>();
+    AscendC::LocalTensor<float> v62 = v34.template Get<float>();
+    for (int32_t v63 = v18; v63 < v22; v63 += v17) {
+      int32_t v64 = v57 + v63;
+      float v65 = 0.0e+00f;
+      v65 = v19;
+      for (int32_t v66 = v18; v66 < v21; v66 += v17) {
+        int32_t v67 = v64 * v13;
+        int32_t v68 = v66 * v12;
+        int32_t v69 = v67 + v68;
+        AscendC::LocalTensor<float> v70 = v31.template AllocTensor<float>();
+        AscendC::GlobalTensor<float> v71 = v49[v69];
+        AscendC::DataCopy(v70, v71, v12);
+        v31.EnQue(v70);
+        AscendC::LocalTensor<float> v72 = v31.template DeQue<float>();
+        AscendC::LocalTensor<int16_t> v73 = v28.template AllocTensor<int16_t>();
+        AscendC::GlobalTensor<int16_t> v74 = v51[v69];
+        AscendC::DataCopy(v73, v74, v12);
+        v28.EnQue(v73);
+        AscendC::LocalTensor<int16_t> v75 = v28.template DeQue<int16_t>();
+        auto v76 = RoundMode::CAST_NONE;
+        AscendC::Cast(v58, v75, v76, v12);
+        v28.FreeTensor(v75);
+        AscendC::Mul(v59, v72, v58, v12);
+        v31.FreeTensor(v72);
+        AscendC::CumSumInfo v77 = AscendC::CumSumInfo();
+        v77.outter = v17;
+        v77.inner = v12;
+        AscendC::CumSum(v60, v61, v59, v77);
+        AscendC::LocalTensor<float> v78 = v25.template AllocTensor<float>();
+        AscendC::Duplicate(v62, v65, v12);
+        AscendC::Add(v78, v60, v62, v12);
+        v25.EnQue(v78);
+        AscendC::LocalTensor<float> v79 = v25.template DeQue<float>();
+        AscendC::GlobalTensor<float> v80 = v53[v69];
+        AscendC::DataCopy(v80, v79, v12);
+        v25.FreeTensor(v79);
+        float v81 = v60.GetValue(v23);
+        float v82 = v65 + v81;
+        v65 = v82;
+      };
+    };
+  }
+  return;
+}
+
+
+...
+2025-09-25 18:37:11 - INFO - [environment.py:116] - run_demo() - Demo dir: /home/zwx/air-dev/temp/air_test_1758796631885859_1233202_7198/demo
+2025-09-25 18:38:01 - ERROR - [environment.py:132] - run_demo() - STDOUT: Current compile soc version is Ascend910B4
+Using mold linker
+Cleaning build directory...
+Configuring with CMake...
+-- The C compiler identification is GNU 11.4.0
+-- The CXX compiler identification is GNU 11.4.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/zwx/air-dev/temp/air_test_1758796631885859_1233202_7198/demo/build
+Building project...
+[ 25%] Building CXX object CMakeFiles/ascendc_kernels_cpu.dir/aikg_kernelbench_93_masked_cumsum.cpp.o
+[ 50%] Linking CXX shared library libascendc_kernels_cpu.so
+[ 50%] Built target ascendc_kernels_cpu
+[ 75%] Building CXX object CMakeFiles/ascendc_kernels_bbit.dir/main.cpp.o
+[100%] Linking CXX executable ascendc_kernels_bbit
+[100%] Built target ascendc_kernels_bbit
+Installing...
+-- Install configuration: "Debug"
+-- Installing: /home/zwx/air-dev/temp/air_test_1758796631885859_1233202_7198/demo/out/lib/libascendc_kernels_cpu.so
+-- Set runtime path of "/home/zwx/air-dev/temp/air_test_1758796631885859_1233202_7198/demo/out/lib/libascendc_kernels_cpu.so" to ""
+-- Installing: /home/zwx/air-dev/temp/air_test_1758796631885859_1233202_7198/demo/out/bin/ascendc_kernels_bbit
+-- Set runtime path of "/home/zwx/air-dev/temp/air_test_1758796631885859_1233202_7198/demo/out/bin/ascendc_kernels_bbit" to ""
+[ERROR] ATRACE(1233604,ascendc_kernels_bbit):2025-09-25-18:37:37.261.802 [trace_driver_api.c:56](tid:1233604) get platform info failed, drvErr=4.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:37:37.274.114 [task_fail_callback_manager.cc:52] 1233604 TaskFailCallBackManager: Constructor.
+[EVENT] PROFILING(1233604,ascendc_kernels_bbit):2025-09-25-18:37:37.291.135 [msprof_callback_impl.cpp:336] >>> (tid:1233604) Started to register profiling ctrl callback.
+[EVENT] PROFILING(1233604,ascendc_kernels_bbit):2025-09-25-18:37:37.291.288 [msprof_callback_impl.cpp:343] >>> (tid:1233604) Started to register profiling hash id callback.
+[INFO] PROFILING(1233604,ascendc_kernels_bbit):2025-09-25-18:37:37.291.317 [prof_atls_plugin.cpp:117] (tid:1233604) RegisterProfileCallback, callback type is 7
+[EVENT] PROFILING(1233604,ascendc_kernels_bbit):2025-09-25-18:37:37.291.349 [msprof_callback_impl.cpp:350] >>> (tid:1233604) Started to register profiling enable host freq callback.
+[INFO] PROFILING(1233604,ascendc_kernels_bbit):2025-09-25-18:37:37.291.379 [prof_atls_plugin.cpp:117] (tid:1233604) RegisterProfileCallback, callback type is 8
+DrvMngGetConsoleLogLevel failed. (g_conLogLevel=3)
+Executing 1 test cases...
+
+=== Case 0: air_run_case ===
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:37:37.458.511 [task_fail_callback_manager.cc:57] 1233665 ~TaskFailCallBackManager: Destructor.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[TmSim]: Run in serial mode.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:37:59.778.704 [task_fail_callback_manager.cc:57] 1233657 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:37:59.901.661 [task_fail_callback_manager.cc:57] 1233662 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.052.257 [task_fail_callback_manager.cc:57] 1233656 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.138.630 [task_fail_callback_manager.cc:57] 1233649 ~TaskFailCallBackManager: Destructor.
+[SUCCESS][CORE_0][pid 1233649] exit success!
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.419.556 [task_fail_callback_manager.cc:57] 1233653 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.444.951 [task_fail_callback_manager.cc:57] 1233663 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.546.926 [task_fail_callback_manager.cc:57] 1233652 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.554.738 [task_fail_callback_manager.cc:57] 1233658 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.654.923 [task_fail_callback_manager.cc:57] 1233655 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.682.748 [task_fail_callback_manager.cc:57] 1233661 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.702.869 [task_fail_callback_manager.cc:57] 1233650 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.720.425 [task_fail_callback_manager.cc:57] 1233659 ~TaskFailCallBackManager: Destructor.
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.724.211 [task_fail_callback_manager.cc:57] 1233660 ~TaskFailCallBackManager: Destructor.
+[SUCCESS][CORE_1][pid 1233650] exit success!
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:00.888.367 [task_fail_callback_manager.cc:57] 1233651 ~TaskFailCallBackManager: Destructor.
+[SUCCESS][CORE_2][pid 1233651] exit success!
+[SUCCESS][CORE_3][pid 1233652] exit success!
+[SUCCESS][CORE_4][pid 1233653] exit success!
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:01.023.582 [task_fail_callback_manager.cc:57] 1233654 ~TaskFailCallBackManager: Destructor.
+[SUCCESS][CORE_5][pid 1233654] exit success!
+[SUCCESS][CORE_6][pid 1233655] exit success!
+[SUCCESS][CORE_7][pid 1233656] exit success!
+[SUCCESS][CORE_8][pid 1233657] exit success!
+[SUCCESS][CORE_9][pid 1233658] exit success!
+[SUCCESS][CORE_10][pid 1233659] exit success!
+[SUCCESS][CORE_11][pid 1233660] exit success!
+[SUCCESS][CORE_12][pid 1233661] exit success!
+[SUCCESS][CORE_13][pid 1233662] exit success!
+[SUCCESS][CORE_14][pid 1233663] exit success!
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:01.193.188 [task_fail_callback_manager.cc:57] 1233664 ~TaskFailCallBackManager: Destructor.
+[SUCCESS][CORE_15][pid 1233664] exit success!
+[SUCCESS][CORE_16][pid 1233665] exit success!
+[INFO] RUNTIME(1233604,ascendc_kernels_bbit):2025-09-25-18:38:01.253.462 [task_fail_callback_manager.cc:57] 1233604 ~TaskFailCallBackManager: Destructor.
+Case 0 completed.
+
+All 1 cases completed successfully.
+
+2025-09-25 18:38:01 - ERROR - [environment.py:133] - run_demo() - STDERR:
+/home/zwx/air-dev/akg/aikg/examples/air/task_logs_20250925_182342/aikg_kernelbench_93_masked_cumsum/Itask_40_S01_verify/verify_aikg_kernelbench_93_masked_cumsum.py:113: RuntimeWarning: invalid value encountered in divide
+  relative_error = np.where(abs_ref > eps, abs_diff / abs_ref, abs_diff)
+2025-09-25 18:38:01,428 - ai_kernel_generator.utils.process_utils - INFO - 'verify_aikg_kernelbench_93_masked_cumsum' executed successfully.
+2025-09-25 18:38:01,429 - ai_kernel_generator.utils.result_processor - DEBUG - Updated verifier result: True
+2025-09-25 18:38:01,429 - ai_kernel_generator.core.async_pool.device_pool - DEBUG - Released device: 0
+2025-09-25 18:38:01,429 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: set()
+2025-09-25 18:38:01,429 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent verifier -> possible: {'finish', 'coder'}, illegal: set(), valid: {'finish', 'coder'}
+2025-09-25 18:38:01,429 - ai_kernel_generator.utils.workflow_controller - DEBUG - Illegal agents: set()
+2025-09-25 18:38:01,429 - ai_kernel_generator.utils.workflow_controller - DEBUG - Agent verifier -> possible: {'finish', 'coder'}, illegal: set(), valid: {'finish', 'coder'}
+
+任务执行结果: True
+============================================================

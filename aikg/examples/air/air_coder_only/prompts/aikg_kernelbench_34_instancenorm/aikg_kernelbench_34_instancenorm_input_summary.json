@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_34_instancenorm",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        self.num_features = features\n\n    def __call__(self, x: np.ndarray) -> np.ndarray:\n        eps = 1e-5\n        mean = np.mean(x, axis=(2, 3), keepdims=True)\n        var = np.var(x, axis=(2, 3), keepdims=True)\n        normalized = (x - mean) / np.sqrt(var + eps)\n        return normalized\n\n\nbatch_size = 16\nfeatures = 4\ndim1 = 8\ndim2 = 256\n\n\ndef get_inputs():\n    x = np.random.randn(batch_size, features, dim1, dim2).astype(np.float32)\n    return [x]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 25727,
+  "api_docs_length": 4714,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-25T18:23:44.075416"
+}

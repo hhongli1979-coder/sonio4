@@ -1,0 +1,9 @@
+{
+  "task_name": "aikg_kernelbench_94_mseloss",
+  "task_desc": "import numpy as np\n\nclass Model:\n    \"\"\"\n    NumPy实现的模型类\n    \"\"\"\n\n    def __init__(self):\n        pass\n\n    def __call__(self, predictions, targets) -> np.ndarray:\n        diff = predictions - targets\n        squared_diff = np.square(diff)\n        return np.mean(squared_diff)\n\n\nbatch_size = 1\ninput_shape = (4096, )\n\n\ndef get_inputs():\n    return [np.random.randn(batch_size, *input_shape).astype(np.float16), np.random.randn(batch_size, *input_shape).astype(np.float16)]\n\n\ndef get_init_inputs():\n    return []\n\n",
+  "dsl": "air",
+  "prompt_length": 25647,
+  "api_docs_length": 4714,
+  "dsl_examples_count": 9,
+  "generated_at": "2025-09-25T18:33:29.039714"
+}
