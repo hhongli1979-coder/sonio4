@@ -36,6 +36,8 @@ import triton
 import triton.testing
 {% elif dsl == "swft" %}
 from {{ op_name }}_swft import {{ impl_func_name }}
+{% elif dsl == "cuda_c" %}
+from {{ op_name }}_cuda_c import {{ impl_func_name }}
 {% endif %}
 
 def run_base_implementations():

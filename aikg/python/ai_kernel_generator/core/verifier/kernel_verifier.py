@@ -35,7 +35,7 @@ PROFILE_GENERATION_TEMPLATE_PATH = os.path.join(
 
 # 类型定义
 FrameworkType = Literal["torch", "mindspore", "numpy"]
-ImplType = Literal["triton", "triton-russia", "swft"]
+ImplType = Literal["triton", "triton-russia", "swft", "cuda_c"]
 BackendType = Literal["cuda", "ascend"]
 ArchType = Literal["a100", "v100", "ascend910b4", "ascend310p3"]
 
@@ -131,6 +131,13 @@ class KernelVerifier:
                 "from swft.api import *",
                 "import numpy as np"
             ]
+        elif self.dsl == "cuda_c":
+            import_lines = [
+                "import torch",
+                "import torch.nn as nn",
+                "import torch.nn.functional as F",
+                "from torch.utils.cpp_extension import load_inline"
+            ]
         elif self.framework == "numpy":
             import_lines = [
                 "import numpy as np"
@@ -159,6 +166,8 @@ class KernelVerifier:
         # 创建具体实现文件
         if "triton" in self.dsl:
             file_name = f"{self.op_name}_triton.py"
+        elif self.dsl == "cuda_c":
+            file_name = f"{self.op_name}_cuda_c.py"
         else:
             file_name = f"{self.op_name}_{self.dsl}.py"
         impl_file = os.path.join(verify_dir, file_name)
