@@ -55,6 +55,7 @@ enum FlashAttentionEncoderInputIndex : int {
   kKernelTypeIdx,
   kWindowSizeIdx,
   kCacheTypeIdx,
+  kCacheModeIdx,
   kInputNums
 };
 
@@ -67,7 +68,7 @@ class OPS_API FlashAttentionEncoderOpFuncImpl : public OpFuncImpl {
   bool GeneralInferRegistered() const override { return true; }
   std::set<int64_t> GetValueDependArgIndices() const override {
     return {kQSeqLenIdx, kKVSeqLenIdx, kHeadNumIdx, kScaleValueIdx, kKvHeadNumIdx, kMaskTypeIdx, kKernelTypeIdx,
-            kWindowSizeIdx, kCacheTypeIdx};
+            kWindowSizeIdx, kCacheTypeIdx, kCacheModeIdx};
   };
 };
 

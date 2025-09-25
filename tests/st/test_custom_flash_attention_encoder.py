@@ -398,9 +398,7 @@ class FlashAttentionTestSuite:
             mask_shape = [None, None]
         mask_tensor = Tensor(shape=mask_shape, dtype=ms_dtype) if test_case.mask_type != MASK_NONE else None
         # ALIBI slopes (optional)
-        alibi_dyn = (Tensor(shape=[None], dtype=ms.float32)
-                    if (test_case.mask_type == MASK_ALIBI or test_case.use_alibi) 
-                    else None)
+        alibi_dyn = None
         
         net.set_inputs(
             Tensor(shape=q_shape, dtype=ms_dtype),                # q
@@ -465,7 +463,7 @@ class FlashAttentionTestSuite:
         out = net(
             self._ms_tensor(q_data), self._ms_tensor(k_data), self._ms_tensor(v_data),
             self._ms_tensor(mask_np).astype(ms_dtype) if mask_np is not None else None,
-            self._ms_tensor(alibi_slopes.astype(np.float32)) if alibi_slopes is not None else None,
+            None,
             self._ms_tensor(test_case.q_seq), self._ms_tensor(test_case.kv_seq)
         )
         

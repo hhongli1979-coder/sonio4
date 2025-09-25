@@ -25,6 +25,7 @@
 #include "internal_pyboost_runner.h"
 #include "mindspore/core/include/mindapi/ir/tensor.h"
 #include "ccsrc/ops/ms_kernels_internal/utils/attention_utils.h"
+#include "flash_attention_encoder.h"
 
 namespace ms_custom_ops {
 class FlashAttentionEncoderRunner : public InternalPyboostRunner {
@@ -33,6 +34,7 @@ class FlashAttentionEncoderRunner : public InternalPyboostRunner {
   void SetParam(int64_t head_num, float scale_value, int64_t kv_head_num, int64_t mask_type, int64_t kernel_type,
                 int64_t window_size, int64_t cache_type, const std::vector<int32_t> &q_seq_len,
                 const std::vector<int32_t> &kv_seq_len);
+  void SetCacheMode(int64_t cache_mode) { param_.cacheMode = static_cast<int32_t>(cache_mode); }
 
  protected:
   bool UpdateParam() override;

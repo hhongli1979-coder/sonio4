@@ -49,6 +49,8 @@ internal::InternalOpPtr CustomFlashAttentionEncoder::CreateKernel(const internal
   param_.windowSize = static_cast<uint32_t>(ms_inputs[kWindowSizeIdx]->GetValueWithCheck<int64_t>());
   param_.cacheType = static_cast<internal::SelfAttentionParam::CacheType>(
       ms_inputs[kCacheTypeIdx]->GetValueWithCheck<int64_t>());
+  // cache_mode: default 0 ND, 1 force NZ
+  param_.cacheMode = static_cast<int32_t>(ms_inputs[kCacheModeIdx]->GetValueWithCheck<int64_t>());
 
   MS_EXCEPTION_IF_CHECK_FAIL(ms_inputs[kQSeqLenIdx]->dtype_id() == TypeId::kNumberTypeInt32,
                              "q_seq_len must be int32");
@@ -59,6 +61,19 @@ internal::InternalOpPtr CustomFlashAttentionEncoder::CreateKernel(const internal
   param_.kv_seq_len = ms_inputs[kKVSeqLenIdx]->GetValueWithCheck<std::vector<int32_t>>();
 
   created_flag_ = true;
+  // 当cache_mode为NZ时，设置Q/K/V和输出为FRACTAL_NZ格式
+  if (param_.cacheMode == 1) {
+    auto inputs_clone = inputs_ii;
+    auto outputs_clone = outputs_ii;
+    inputs_clone[static_cast<size_t>(kQueryIdx)].SetFormat(internal::kFormatFRACTAL_NZ);
+    inputs_clone[static_cast<size_t>(kKeyIdx)].SetFormat(internal::kFormatFRACTAL_NZ);
+    inputs_clone[static_cast<size_t>(kValueIdx)].SetFormat(internal::kFormatFRACTAL_NZ);
+    inputs_clone[static_cast<size_t>(kMaskIdx)].SetFormat(internal::kFormatFRACTAL_NZ);
+    outputs_clone[static_cast<size_t>(kAttentionOutIdx)].SetFormat(internal::kFormatFRACTAL_NZ);
+    return internal::CreateFlashAttentionEncoderOp(inputs_clone, outputs_clone, param_,
+                                                   internal::kInternalFlashAttentionEncoderOpName);
+  }
+
   return internal::CreateFlashAttentionEncoderOp(inputs_ii, outputs_ii, param_,
                                                  internal::kInternalFlashAttentionEncoderOpName);
 }
