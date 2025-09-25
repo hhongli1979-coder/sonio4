@@ -1,0 +1,38 @@
+def rms_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const B : i32 = 16;
+    const C : i32 = 64;
+    const H : i32 = 16;
+    const W : i32 = 32;
+    const HW : i32 = H * W;
+    const CHW : i32 = C * HW;
+    const blockIdx : i32 = GetBlockIdx();
+    const USED_CORES : i32 = B;
+    if blockIdx < USED_CORES {
+        const batch_idx = blockIdx;
+        const sum_sq = LocalTensor(VECCALC, f32, HW);
+        const sq = LocalTensor(VECCALC, f32, HW);
+        const mean = LocalTensor(VECCALC, f32, HW);
+        const mean_eps = LocalTensor(VECCALC, f32, HW);
+        const rms = LocalTensor(VECCALC, f32, HW);
+        const scalar_vec = LocalTensor(VECCALC, f32, HW);
+        const base = batch_idx * CHW;
+        Duplicate(sum_sq, 0.0, HW);
+        for c in C {
+            const offset = base + c * HW;
+            const x_tile = LocalTensor(VECIN, x, HW, offset, HW, 1);
+            Mul(sq, x_tile, x_tile, HW);
+            Add(sum_sq, sum_sq, sq, HW);
+        }
+        Duplicate(scalar_vec, 64.0, HW);
+        Div(mean, sum_sq, scalar_vec, HW);
+        Duplicate(scalar_vec, 1e-05, HW);
+        Add(mean_eps, mean, scalar_vec, HW);
+        Sqrt(rms, mean_eps, HW);
+        for c in C {
+            const offset = base + c * HW;
+            const x_tile = LocalTensor(VECIN, x, HW, offset, HW, 1);
+            const z_tile = LocalTensor(VECOUT, z, HW, offset, HW, 1);
+            Div(z_tile, x_tile, rms, HW);
+        }
+    }
+}

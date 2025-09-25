@@ -1,0 +1,17 @@
+def sum_reduction_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const batch : i32 = 1;
+    const dim1 : i32 = 1;
+    const dim2 : i32 = 128;
+    const block_idx = GetBlockIdx();
+    const used_cores : i32 = 1;
+    if block_idx < used_cores {
+        for batch_idx in batch {
+            const z_tile = LocalTensor(VECOUT, z, dim2, batch_idx * dim2, dim2, 1);
+            Duplicate(z_tile, 0.0, dim2);
+            for row in dim1 {
+                const x_tile = LocalTensor(VECIN, x, dim2, batch_idx * dim1 * dim2 + row * dim2, dim2, 1);
+                Add(z_tile, z_tile, x_tile, dim2);
+            }
+        }
+    }
+}

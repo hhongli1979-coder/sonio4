@@ -1,0 +1,48 @@
+def tripletmarginloss_custom(anchor : GlobalTensor<f32>, positive : GlobalTensor<f32>, negative : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const dim0 : i32 = 2;
+    const dim1 : i32 = 4096;
+    const tile_size : i32 = 128;
+    const block_idx : i32 = GetBlockIdx();
+    const used_cores : i32 = 1;
+    if block_idx < used_cores {
+        mut total_loss : f32 = 0.0;
+        const diff_pos_sq_tile = LocalTensor(VECCALC, f32, tile_size);
+        const diff_pos_tile = LocalTensor(VECCALC, f32, tile_size);
+        const diff_neg_sq_tile = LocalTensor(VECCALC, f32, tile_size);
+        const diff_neg_tile = LocalTensor(VECCALC, f32, tile_size);
+        const sum_tensor = LocalTensor(VECCALC, f32, 8);
+        const workspace = LocalTensor(VECCALC, f32, 8);
+        for batch_idx in dim0 {
+            mut d_pos_sq : f32 = 0.0;
+            mut d_neg_sq : f32 = 0.0;
+            const batch_offset = batch_idx * dim1;
+            for tile_idx in dim1 / tile_size {
+                const tile_offset = batch_offset + tile_idx * tile_size;
+                const anchor_tile = LocalTensor(VECIN, anchor, tile_size, tile_offset, tile_size, 1);
+                const positive_tile = LocalTensor(VECIN, positive, tile_size, tile_offset, tile_size, 1);
+                const negative_tile = LocalTensor(VECIN, negative, tile_size, tile_offset, tile_size, 1);
+                Sub(diff_pos_tile, anchor_tile, positive_tile, tile_size);
+                Mul(diff_pos_sq_tile, diff_pos_tile, diff_pos_tile, tile_size);
+                ReduceSum(sum_tensor, diff_pos_sq_tile, workspace, tile_size);
+                const pos_sum_val : f32 = sum_tensor[0];
+                d_pos_sq = d_pos_sq + pos_sum_val;
+                Sub(diff_neg_tile, anchor_tile, negative_tile, tile_size);
+                Mul(diff_neg_sq_tile, diff_neg_tile, diff_neg_tile, tile_size);
+                ReduceSum(sum_tensor, diff_neg_sq_tile, workspace, tile_size);
+                const neg_sum_val : f32 = sum_tensor[0];
+                d_neg_sq = d_neg_sq + neg_sum_val;
+            }
+            const d_pos : f32 = sqrt(d_pos_sq);
+            const d_neg : f32 = sqrt(d_neg_sq);
+            const margin : f32 = 1.0;
+            const zero : f32 = 0.0;
+            mut loss_val : f32 = margin + d_pos - d_neg;
+            if loss_val < zero {
+                loss_val = zero;
+            }
+            total_loss = total_loss + loss_val;
+        }
+        const avg_loss : f32 = total_loss / dim0;
+        z[0] = avg_loss;
+    }
+}

@@ -1,0 +1,53 @@
+def logsoftmax_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const dim0 : i32 = 4;
+    const dim1 : i32 = 16384;
+    const TILE_SIZE : i32 = 128;
+    const block_idx = GetBlockIdx();
+    const used_cores : i32 = 4;
+    if block_idx < used_cores {
+        const num_tiles = dim1 / TILE_SIZE;
+        const acc = LocalTensor(VECCALC, f32, TILE_SIZE);
+        const tmp = LocalTensor(VECCALC, f32, TILE_SIZE);
+        const sum_acc = LocalTensor(VECCALC, f32, TILE_SIZE);
+        const max_val_vec = LocalTensor(VECCALC, f32, 8);
+        const workspace = LocalTensor(VECCALC, f32, 8);
+        const sum_val_vec = LocalTensor(VECCALC, f32, 8);
+        const exp_sum_vec = LocalTensor(VECCALC, f32, 1);
+        const log_sum_vec = LocalTensor(VECCALC, f32, 1);
+        const scalar_vec = LocalTensor(VECCALC, f32, TILE_SIZE);
+        for batch in dim0 {
+            const row_offset = batch * dim1;
+            Duplicate(acc, -3.4e+38, TILE_SIZE);
+            for tile_idx in num_tiles {
+                const offset = row_offset + tile_idx * TILE_SIZE;
+                const x_tile = LocalTensor(VECIN, x, TILE_SIZE, offset, TILE_SIZE, 1);
+                Max(acc, acc, x_tile, TILE_SIZE);
+            }
+            ReduceMax(max_val_vec, acc, workspace, TILE_SIZE);
+            const max_val = max_val_vec[0];
+            Duplicate(sum_acc, 0.0, TILE_SIZE);
+            for tile_idx in num_tiles {
+                const offset = row_offset + tile_idx * TILE_SIZE;
+                const x_tile = LocalTensor(VECIN, x, TILE_SIZE, offset, TILE_SIZE, 1);
+                Duplicate(scalar_vec, max_val, TILE_SIZE);
+                Sub(tmp, x_tile, scalar_vec, TILE_SIZE);
+                Exp(tmp, tmp, TILE_SIZE);
+                Add(sum_acc, sum_acc, tmp, TILE_SIZE);
+            }
+            ReduceSum(sum_val_vec, sum_acc, workspace, TILE_SIZE);
+            const exp_sum = sum_val_vec[0];
+            exp_sum_vec[0] = exp_sum;
+            Ln(log_sum_vec, exp_sum_vec, 1);
+            const log_sum = log_sum_vec[0];
+            for tile_idx in num_tiles {
+                const offset = row_offset + tile_idx * TILE_SIZE;
+                const x_tile = LocalTensor(VECIN, x, TILE_SIZE, offset, TILE_SIZE, 1);
+                Duplicate(scalar_vec, max_val, TILE_SIZE);
+                Sub(tmp, x_tile, scalar_vec, TILE_SIZE);
+                const z_tile = LocalTensor(VECOUT, z, TILE_SIZE, offset, TILE_SIZE, 1);
+                Duplicate(scalar_vec, log_sum, TILE_SIZE);
+                Sub(z_tile, tmp, scalar_vec, TILE_SIZE);
+            }
+        }
+    }
+}

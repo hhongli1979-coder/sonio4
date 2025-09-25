@@ -1,0 +1,59 @@
+def batch_norm_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const batch : i32 = 2;
+    const channels : i32 = 4;
+    const height : i32 = 8;
+    const width : i32 = 8;
+    const hw_size : i32 = height * width;
+    const blockIdx = GetBlockIdx();
+    const USED_CORES : i32 = 1;
+    const chw_size : i32 = channels * hw_size;
+    if blockIdx < USED_CORES {
+        const sum_accum = LocalTensor(VECCALC, f32, hw_size);
+        const square_diff = LocalTensor(VECCALC, f32, hw_size);
+        const diff_tile = LocalTensor(VECCALC, f32, hw_size);
+        const channel_means = LocalTensor(VECCALC, f32, 8);
+        const channel_stds = LocalTensor(VECCALC, f32, 8);
+        const scalar_vec = LocalTensor(VECCALC, f32, hw_size);
+        const sum_tensor = LocalTensor(VECCALC, f32, 8);
+        const workspace = LocalTensor(VECCALC, f32, 8);
+        for c in channels {
+            Duplicate(sum_accum, 0.0, hw_size);
+            for b in batch {
+                const offset = b * chw_size + c * hw_size;
+                const x_tile = LocalTensor(VECIN, x, hw_size, offset, hw_size, 1);
+                Add(sum_accum, sum_accum, x_tile, hw_size);
+            }
+            ReduceSum(sum_tensor, sum_accum, workspace, hw_size);
+            const total_sum = sum_tensor[0];
+            const mean_val = total_sum / 128.0;
+            channel_means[c] = mean_val;
+            Duplicate(sum_accum, 0.0, hw_size);
+            for b in batch {
+                const offset = b * chw_size + c * hw_size;
+                const x_tile = LocalTensor(VECIN, x, hw_size, offset, hw_size, 1);
+                Duplicate(scalar_vec, mean_val, hw_size);
+                Sub(diff_tile, x_tile, scalar_vec, hw_size);
+                Mul(square_diff, diff_tile, diff_tile, hw_size);
+                Add(sum_accum, sum_accum, square_diff, hw_size);
+            }
+            ReduceSum(sum_tensor, sum_accum, workspace, hw_size);
+            const variance_total = sum_tensor[0];
+            const variance_val = variance_total / 128.0;
+            const std_val = sqrt(variance_val + 1e-05);
+            channel_stds[c] = std_val;
+        }
+        for c in channels {
+            const mean_val = channel_means[c];
+            const std_val = channel_stds[c];
+            for b in batch {
+                const offset = b * chw_size + c * hw_size;
+                const x_tile = LocalTensor(VECIN, x, hw_size, offset, hw_size, 1);
+                const z_tile = LocalTensor(VECOUT, z, hw_size, offset, hw_size, 1);
+                Duplicate(scalar_vec, mean_val, hw_size);
+                Sub(z_tile, x_tile, scalar_vec, hw_size);
+                Duplicate(scalar_vec, std_val, hw_size);
+                Div(z_tile, z_tile, scalar_vec, hw_size);
+            }
+        }
+    }
+}

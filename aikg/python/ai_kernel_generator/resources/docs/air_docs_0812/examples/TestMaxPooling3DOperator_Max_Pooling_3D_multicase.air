@@ -1,0 +1,44 @@
+def Max_Pooling_3D_custom(x : GlobalTensor<f32>, z : GlobalTensor<f32>) {
+    const n : i32 = 1;
+    const c : i32 = 32;
+    const d : i32 = 8;
+    const h : i32 = 8;
+    const w : i32 = 8;
+    const block_idx = GetBlockIdx();
+    const used_cores : i32 = 1;
+    if block_idx < used_cores {
+        const output_d : i32 = (d + 2 * 1 - 3 * (3 - 1) - 1) / 2 + 1;
+        const output_h : i32 = (h + 2 * 1 - 3 * (3 - 1) - 1) / 2 + 1;
+        const output_w : i32 = (w + 2 * 1 - 3 * (3 - 1) - 1) / 2 + 1;
+        for batch_idx in n {
+            for ch_idx in c {
+                for out_d in output_d {
+                    for out_h in output_h {
+                        for out_w in output_w {
+                            mut max_val : f32 = -10000000000.0;
+                            for kd in 3 {
+                                for kh in 3 {
+                                    for kw in 3 {
+                                        const padded_d_pos = out_d * 2 + kd * 3;
+                                        const padded_h_pos = out_h * 2 + kh * 3;
+                                        const padded_w_pos = out_w * 2 + kw * 3;
+                                        const in_d = padded_d_pos - 1;
+                                        const in_h = padded_h_pos - 1;
+                                        const in_w = padded_w_pos - 1;
+                                        if in_d >= 0 && in_d < d && in_h >= 0 && in_h < h && in_w >= 0 && in_w < w {
+                                            const input_offset = batch_idx * c * d * h * w + ch_idx * d * h * w + in_d * h * w + in_h * w + in_w;
+                                            const val : f32 = x[input_offset];
+                                            max_val = max(max_val, val);
+                                        }
+                                    }
+                                }
+                            }
+                            const output_offset = batch_idx * c * output_d * output_h * output_w + ch_idx * output_d * output_h * output_w + out_d * output_h * output_w + out_h * output_w + out_w;
+                            z[output_offset] = max_val;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
