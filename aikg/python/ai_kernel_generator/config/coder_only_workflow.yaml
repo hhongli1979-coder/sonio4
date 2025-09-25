@@ -29,12 +29,12 @@ mandatory_llm_analysis: [verifier]
 
 limitation_info:
   required:
-    max_step: 6
-  optional:
-    repeat_limits:
-      single_agent:
-        coder: 1
-      sequences:
-        coder_verifier:
-          pattern: [coder, verifier]
-          max_repeats: 1
+    max_step: 15
+#  optional:
+#    repeat_limits:
+#      single_agent:
+#        coder: 1
+#      sequences:
+#        coder_verifier:
+#          pattern: [coder, verifier]
+#          max_repeats: 1

@@ -143,6 +143,7 @@ def setup_environment():
         os.environ['AIKG_DEEPSEEK_API_KEY'] = 'mock-key'
     else:
         os.environ['AIKG_DEEPSEEK_API_KEY'] = DEEPSEEK_API_KEY
+        os.environ['AIKG_MOONSHOT_API_KEY'] = 'sk-thj6ovIMxhPqRqcv9zd0LpukVEovD3FRUtnciG2NwwxoMW9E'
 
     # 启用验证调试模式
     os.environ['AIKG_DEBUG_VERIFY'] = '0'

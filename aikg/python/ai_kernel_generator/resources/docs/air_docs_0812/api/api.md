@@ -2,26 +2,19 @@
 ## Table of Contents
 - [Abs](#abs)
 - [Add](#add)
-- [AllocTensor](#alloctensor)
 - [Cast](#cast)
 - [Compare](#compare)
 - [CumSum](#cumsum)
-- [DataCopy](#datacopy)
-- [DeQue](#deque)
 - [Div](#div)
 - [Duplicate](#duplicate)
-- [EnQue](#enque)
 - [Exp](#exp)
-- [FreeTensor](#freetensor)
-- [Get](#get)
 - [GetBlockIdx](#getblockidx)
 - [LeakyRelu](#leakyrelu)
 - [Ln](#ln)
+- [LocalTensor](#localtensor)
 - [Max](#max)
 - [Min](#min)
 - [Mul](#mul)
-- [Pipe](#pipe)
-- [Queue](#queue)
 - [Reciprocal](#reciprocal)
 - [ReduceMax](#reducemax)
 - [ReduceMin](#reducemin)
@@ -30,43 +23,34 @@
 - [Select](#select)
 - [Sqrt](#sqrt)
 - [Sub](#sub)
-- [TBuf](#tbuf)
 - [Tanh](#tanh)
-- [load_input](#load_input)
 - [sqrt](#sqrt)
-- [store_output](#store_output)
 
 ---
 
 ## Abs
 
 ```
-Abs(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+Abs(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Add
 
 ```
-Add(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
-```
-
-## AllocTensor
-
-```
-AllocTensor(queue)
+Add(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Cast
 
 ```
-Cast(dst: 'LocalTensor[T]', src: 'LocalTensor[S]', round_mode: 'std::string', size: <function i32 at 0x784802285d80>)
+Cast(dst: 'LocalTensor[T]', src: 'LocalTensor[S]', round_mode: 'std::string', size: <function i32 at 0x7c260ea7dd80>)
     round_mode must be "Enum::RoundMode::CAST_NONE"
 ```
 
 ## Compare
 
 ```
-Compare(dst_mask: 'LocalTensor[u8]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', cmp_mode: 'std::string', size: <function i32 at 0x784802285d80>)
+Compare(dst_mask: 'LocalTensor[u8]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', cmp_mode: 'std::string', size: <function i32 at 0x7c260ea7dd80>)
     cmp_mode 只能为 "Enum::GT", "Enum::GE", "Enum::LT", "Enum::LE", "Enum::EQ", "Enum::NE" 之一
 ```
 
@@ -77,187 +61,141 @@ CumSum(dst: 'LocalTensor[T]', lastRow: 'LocalTensor[T]', src: 'LocalTensor[T]', 
     cumsum_info = (1, len)
 ```
 
-## DataCopy
-
-```
-DataCopy(dst, src, params)
-    ND->NZ 16x16 打包；整数参数时为线性拷贝；仅写入有效元素并标记写掩码
-```
-
-## DeQue
-
-```
-DeQue(queue)
-```
-
 ## Div
 
 ```
-Div(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+Div(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Duplicate
 
 ```
-Duplicate(dst: 'LocalTensor[T]', value: 'T', size: <function i32 at 0x784802285d80>)
-```
-
-## EnQue
-
-```
-EnQue(queue, tensor)
+Duplicate(dst: 'LocalTensor[T]', value: 'T', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Exp
 
 ```
-Exp(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
-```
-
-## FreeTensor
-
-```
-FreeTensor(queue, tensor)
-```
-
-## Get
-
-```
-Get(tbuf)
+Exp(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## GetBlockIdx
 
 ```
-GetBlockIdx() -> int
-    Get the current block index 0-15
+GetBlockIdx() -> <function i32 at 0x7c260ea7dd80>
+    Get the current block
+    以用只有16个核，blockIdx范围是0-15
 ```
 
 ## LeakyRelu
 
 ```
-LeakyRelu(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', scalar: 'T', size: <function i32 at 0x784802285d80>)
+LeakyRelu(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', scalar: 'T', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Ln
 
 ```
-Ln(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+Ln(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
+```
+
+## LocalTensor
+
+```
+LocalTensor(position: pyair.impl.vector_impl.Postion, *args) -> Any
+    两种规格
+    1. LocalTensor(VECCALC, dtype, buffer_len)
+        用于计算的临时buffer，buffer_len 需要是编译期常量
+        一般在最开始定义，后续的计算都可以使用
+    2. LocalTensor(VECIN/VECOUT, global_tensor, copy_lens, offset, buffer_len, buffer_num)
+        用于和GlobalTensor交互的API，buffer_len 需要是编译期常量，copy_lens是实际copy的长度，offset是GlobalTensor的偏移位置，buffer_num是buffer数量（目前只能是1）
+        VECIN 会自动把GlobalTensor的数据copy到LocalTensor
+        VECOUT 可以作为中间计算步骤的dst，可以多次写入，声明周期内最后一次写入后，会自动把LocalTensor的数据copy到GlobalTensor
+        一般在循环体内定义，生命周期和内存自动申请，释放，数据自动copy有关
+    buffer_size = buffer_len * element_size 必须是32字节的整数倍
+    buffer_len 为1 就不能使用本api，直接使用src_global[src_idx] 读取单个数据，使用dst_global[dst_idx] = value 写入单个数据
 ```
 
 ## Max
 
 ```
-Max(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+Max(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Min
 
 ```
-Min(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+Min(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Mul
 
 ```
-Mul(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
-```
-
-## Pipe
-
-```
-Pipe()
-```
-
-## Queue
-
-```
-Queue(queue_id, dtype, buffer_num, size)
-    queue_id must be one of [VECIN, VECOUT]
-    size must be 16 倍数
+Mul(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Reciprocal
 
 ```
-Reciprocal(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+Reciprocal(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## ReduceMax
 
 ```
-ReduceMax(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', work_tensor: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+ReduceMax(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', work_tensor: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
+    work_tensor 大小是 32bytes
 ```
 
 ## ReduceMin
 
 ```
-ReduceMin(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', work_tensor: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+ReduceMin(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', work_tensor: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
+    work_tensor 大小是 32bytes
 ```
 
 ## ReduceSum
 
 ```
-ReduceSum(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', work_tensor: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+ReduceSum(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', work_tensor: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
+    work_tensor 大小是 32bytes
 ```
 
 ## Relu
 
 ```
-Relu(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+Relu(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Select
 
 ```
-Select(dst: 'LocalTensor[T]', mask: 'LocalTensor[u8]', src_true: 'LocalTensor[T]', src_false: 'LocalTensor[T]', sel_mode: 'std::string', size: <function i32 at 0x784802285d80>)
+Select(dst: 'LocalTensor[T]', mask: 'LocalTensor[u8]', src_true: 'LocalTensor[T]', src_false: 'LocalTensor[T]', sel_mode: 'std::string', size: <function i32 at 0x7c260ea7dd80>)
     sel_mode 只能为 "Enum::SEL_MODE_0"
 ```
 
 ## Sqrt
 
 ```
-Sqrt(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
+Sqrt(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Sub
 
 ```
-Sub(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
-```
-
-## TBuf
-
-```
-TBuf(dtype, size)
+Sub(dst: 'LocalTensor[T]', src0: 'LocalTensor[T]', src1: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## Tanh
 
 ```
-Tanh(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x784802285d80>)
-```
-
-## load_input
-
-```
-load_input(queue: "Queue[('VECIN', 'dtype', 1)]", global_tensor: 'GlobalTensor[dtype]', offset: <function i32 at 0x784802285d80>, tile_size: <function i32 at 0x784802285d80>, dtype: <function i32 at 0x784802285d80>) -> 'LocalTensor[dtype] | dtype'
-    将 AllocTensor -> DataCopy -> EnQue -> DeQue 合并为单个函数调用
-    dtype 为类型模板参数，需要queue，global_tensor的dtype一致
+Tanh(dst: 'LocalTensor[T]', src: 'LocalTensor[T]', size: <function i32 at 0x7c260ea7dd80>)
 ```
 
 ## sqrt
 
 ```
-sqrt(x: <function f32 at 0x784802286170>) -> <function f32 at 0x784802286170>
-```
-
-## store_output
-
-```
-store_output(queue: "Queue[('VECOUT', 'dtype', 1)]", global_tensor: 'GlobalTensor[dtype]', offset: <function i32 at 0x784802285d80>, vecout_tensor: 'LocalTensor[dtype] | dtype', tile_size: <function i32 at 0x784802285d80>, dtype: <function i32 at 0x784802285d80>)
-    vecout_tensor必须是通过AllocTensor(VECTOUT_queue)的VECOUT tensor
-    组合api：EnQue -> DeQue -> DataCopy -> FreeTensor
-    单个元素写入GlobalTensor don't use this api，please directly z[[0]] = val
+sqrt(x: <function f32 at 0x7c260ea7e170>) -> <function f32 at 0x7c260ea7e170>
+    仅支持f32类型
 ```
 
