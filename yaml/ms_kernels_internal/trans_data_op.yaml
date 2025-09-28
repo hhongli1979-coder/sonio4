@@ -6,6 +6,9 @@ trans_data:
     transdata_type:
       dtype: int  
       default: 0  # 0: FRACTAL_NZ_TO_ND, 1: ND_TO_FRACTAL_NZ
+    out_crops:
+      dtype: tensor
+      default: None  # Optional: [height, width] tensor for FRACTAL_NZ_TO_ND shape recovery
   returns:
     output:
       dtype: tensor

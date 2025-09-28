@@ -77,6 +77,9 @@ class InternalKernelMod : public KernelMod {
   internal::OutputsAddrList internal_outputs_addr_;
   internal::WsAddrList internal_wss_addr_;
 
+ protected:
+  std::vector<size_t> nz_output_indices_;
+
  private:
   std::shared_ptr<profiler::Profiler> ascend_profiler_{nullptr};
   void GetOrGenerateTiling(const std::vector<KernelTensor *> &inputs, const std::vector<KernelTensor *> &outputs);
@@ -90,7 +93,6 @@ class InternalKernelMod : public KernelMod {
   TilingCacheItemPtr last_item_{nullptr};
   TilingCacheItemPtr not_cached_item_{nullptr};
   std::vector<size_t> recreate_cared_indices_;
-  std::vector<size_t> nz_output_indices_;
   std::string fullname_;
   static SimpleSpinLock lock_;
   aclmdlRICaptureStatus capture_status_{ACL_MODEL_RI_CAPTURE_STATUS_NONE};

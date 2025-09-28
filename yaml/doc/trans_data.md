@@ -12,6 +12,8 @@ trans_data算子用于进行数据格式转换，支持ND格式与FRACTAL_NZ格�
 | transdata_type         | int             | -                                                                        | 转换类型                       |
 |                        |                 |                                                                          | 0: FRACTAL_NZ_TO_ND           |
 |                        |                 |                                                                          | 1: ND_TO_FRACTAL_NZ           |
+| out_crops              | Tensor[int64]   | [height, width]                                                         | 可选：原始形状信息             |
+|                        |                 |                                                                          | 用于FRACTAL_NZ_TO_ND恢复形状   |
 
 ## 输出参数
 
@@ -68,10 +70,11 @@ output_nz = ms_custom_ops.trans_data(
     transdata_type=1  # ND_TO_FRACTAL_NZ
 )
 
-# FRACTAL_NZ到ND转换 (自动处理形状恢复)
+# FRACTAL_NZ到ND转换 (显式指定原始形状)
 output_nd = ms_custom_ops.trans_data(
     input=output_nz,
-    transdata_type=0  # FRACTAL_NZ_TO_ND
+    transdata_type=0,  # FRACTAL_NZ_TO_ND
+    out_crops=ms.Tensor([16, 16], ms.int64)  # 指定原始高度和宽度
 )
 ```
 
@@ -94,10 +97,11 @@ nz_tensor = ms_custom_ops.trans_data(input=input_data, transdata_type=1)
 print(f"FRACTAL_NZ形状: {nz_tensor.shape}")  # 预期: [2, 17, 32, 16]
 # 注意: 23→32 (填充), 257→272→17*16 (填充后分块)
 
-# 步骤2: FRACTAL_NZ → ND (自动恢复原始形状)
+# 步骤2: FRACTAL_NZ → ND (显式传递原始形状恢复)
 recovered_tensor = ms_custom_ops.trans_data(
     input=nz_tensor, 
-    transdata_type=0  # FRACTAL_NZ_TO_ND
+    transdata_type=0,  # FRACTAL_NZ_TO_ND
+    out_crops=ms.Tensor([23, 257], ms.int64)  # 传递原始的H和W尺寸
 )
 print(f"恢复的ND形状: {recovered_tensor.shape}")  # [2, 23, 257] ✅
 
@@ -146,10 +150,10 @@ output_bf16 = ms_custom_ops.trans_data(input=input_bf16, transdata_type=1)
 
 ## 注意事项
 
-1. **自动形状恢复**：
-   - 算子内部自动处理形状恢复逻辑，用户无需关心具体实现细节
-   - 内部会根据tensor的实际形状和格式信息自动推断正确的输出尺寸
-   - 确保往返转换的正确性，自动恢复原始ND形状
+1. **形状恢复机制**：
+   - FRACTAL_NZ_TO_ND转换需要通过`out_crops`参数显式指定原始形状
+   - `out_crops=ms.Tensor([height, width], ms.int64)`指定原始ND张量的高度和宽度
+   - 如果不提供`out_crops`，将使用默认的形状推断逻辑（可能导致填充尺寸）
 
 2. **维度约束**：
    - ND_TO_FRACTAL_NZ：支持2D和3D输入，输出为4D

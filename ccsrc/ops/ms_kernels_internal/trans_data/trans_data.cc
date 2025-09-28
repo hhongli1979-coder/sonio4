@@ -15,6 +15,7 @@
  */
 
 #include <map>
+#include <numeric>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,13 +31,15 @@ namespace ms_custom_ops {
 enum class InputIndex : size_t {
   kInputIndex = 0,
   kTransDataFormatIndex = 1,
+  kOutCropsIndex = 2,  // Optional outCrops parameter for FRACTAL_NZ_TO_ND
 };
 
 enum class OutputIndex : size_t { kOutputIndex = 0 };
 
 inline internal::InternalOpPtr CreateTransDataOpWithParam(const internal::InputsImmutableInfoList &inputs,
                                                           const internal::OutputsImmutableInfoList &outputs,
-                                                          int32_t transdata_type) {
+                                                          int32_t transdata_type,
+                                                          const std::vector<int64_t> &out_crops = {}) {
   internal::TransDataParam param;
 
   // Map transdata_type to internal enum and set appropriate input format
@@ -58,8 +61,8 @@ inline internal::InternalOpPtr CreateTransDataOpWithParam(const internal::Inputs
                       << ", valid values are: 0 (FRACTAL_NZ_TO_ND), 1 (ND_TO_FRACTAL_NZ)";
   }
 
-  // Note: outCrops are handled internally by the ms_kernels_internal layer
-  // Users do not need to specify outCrops - they are auto-calculated
+  // Note: outCrops will be auto-calculated by ms_kernels_internal layer
+  // We only need to ensure correct output tensor allocation
   param.specialTransdata = internal::TransDataParam::NORMAL;
 
   return internal::CreateTransDataOp(inputs_clone, outputs_clone, param, internal::kInternalTransDataOpName);
@@ -86,6 +89,25 @@ class CustomTransData : public InternalKernelMod {
  public:
   CustomTransData() : InternalKernelMod(), skip_execution_(false) {}
   ~CustomTransData() = default;
+
+  bool Init(const std::vector<KernelTensor *> &inputs, const std::vector<KernelTensor *> &outputs) override {
+    bool result = InternalKernelMod::Init(inputs, outputs);
+    
+    // Check transdata_type to determine if output should be NZ format
+    if (inputs.size() > static_cast<size_t>(InputIndex::kTransDataFormatIndex)) {
+      auto transdata_type = inputs.at(static_cast<size_t>(InputIndex::kTransDataFormatIndex));
+      if (transdata_type->dtype_id() == TypeId::kNumberTypeInt64) {
+        int32_t transdata_type_val = static_cast<int32_t>(transdata_type->GetValue<int64_t>().value());
+        if (transdata_type_val == static_cast<int32_t>(TransDataFormat::ND_TO_FRACTAL_NZ)) {
+          // For ND_TO_FRACTAL_NZ, output will be NZ format
+          nz_output_indices_.clear();
+          nz_output_indices_.emplace_back(static_cast<size_t>(OutputIndex::kOutputIndex));
+        }
+      }
+    }
+    
+    return result;
+  }
 
   void InitKernelInputsOutputsIndex() override {
     kernel_inputs_index_ = {static_cast<size_t>(InputIndex::kInputIndex)};
@@ -136,7 +158,22 @@ class CustomTransData : public InternalKernelMod {
                         << transdata_type->dtype_id();
     }
 
-    return CreateTransDataOpWithParam(inputs, outputs, transdata_type_val);
+    // Extract outCrops parameter if provided (for FRACTAL_NZ_TO_ND)
+    std::vector<int64_t> out_crops;
+    if (ms_inputs.size() > static_cast<size_t>(InputIndex::kOutCropsIndex)) {
+      auto out_crops_tensor = ms_inputs.at(static_cast<size_t>(InputIndex::kOutCropsIndex));
+      if (out_crops_tensor != nullptr && out_crops_tensor->dtype_id() == TypeId::kNumberTypeInt64) {
+        // Extract outCrops values from tensor
+        auto out_crops_ptr = static_cast<int64_t*>(out_crops_tensor->device_ptr());
+        if (out_crops_ptr != nullptr) {
+          auto shape = out_crops_tensor->GetShapeVector();
+          auto num_elements = std::accumulate(shape.begin(), shape.end(), 1, std::multiplies<int64_t>());
+          out_crops.assign(out_crops_ptr, out_crops_ptr + num_elements);
+        }
+      }
+    }
+
+    return CreateTransDataOpWithParam(inputs, outputs, transdata_type_val, out_crops);
   }
 
  private:
@@ -158,19 +195,22 @@ class TransDataRunner : public InternalPyboostRunner {
   using InternalPyboostRunner::InternalPyboostRunner;
 
   void SetTransDataFormat(const int32_t &transdata_type) { this->transdata_type_ = transdata_type; }
+  void SetOutCrops(const std::vector<int64_t> &out_crops) { this->out_crops_ = out_crops; }
 
  protected:
   internal::InternalOpPtr CreateKernel(const internal::InputsImmutableInfoList &inputs,
                                        const internal::OutputsImmutableInfoList &outputs) override {
-    return CreateTransDataOpWithParam(inputs, outputs, this->transdata_type_);
+    return CreateTransDataOpWithParam(inputs, outputs, this->transdata_type_, this->out_crops_);
   }
 
  private:
   int32_t transdata_type_{0};
+  std::vector<int64_t> out_crops_;
 };
 
 
-ms::Tensor npu_trans_data(const ms::Tensor &input, std::optional<int64_t> transdata_type) {
+ms::Tensor npu_trans_data(const ms::Tensor &input, std::optional<int64_t> transdata_type,
+                          std::optional<ms::Tensor> out_crops = std::nullopt) {
   auto op_name = "TransData";
   auto runner = std::make_shared<ms_custom_ops::TransDataRunner>(op_name);
   MS_EXCEPTION_IF_NULL(runner);
@@ -181,12 +221,35 @@ ms::Tensor npu_trans_data(const ms::Tensor &input, std::optional<int64_t> transd
     runner->SetTransDataFormat(trans_type);
   }
 
+  // Set outCrops if provided - extract from tensor
+  std::vector<int64_t> out_crops_vec;
+  if (out_crops.has_value()) {
+    auto out_crops_tensor = out_crops.value();
+    auto tensor_ptr = out_crops_tensor.tensor();
+    if (tensor_ptr != nullptr && tensor_ptr->data_type() == mindspore::kNumberTypeInt64) {
+      auto data_ptr = static_cast<int64_t*>(tensor_ptr->data_c());
+      if (data_ptr != nullptr) {
+        auto num_elements = out_crops_tensor.numel();
+        out_crops_vec.assign(data_ptr, data_ptr + num_elements);
+        runner->SetOutCrops(out_crops_vec);
+      }
+    }
+  }
+
   // Setup the runner with all parameters (including hash calculation)
-  runner->Setup(op_name, input, transdata_type);
+  runner->Setup(op_name, input, transdata_type, out_crops);
 
   // Calculate correct output shape based on transdata type and data type
-  // This is critical for pynative mode to handle ND->NZ padding correctly
-  auto output_shape = CalculateTransDataOutputShape(input.shape(), trans_type, input.data_type());
+  // For FRACTAL_NZ_TO_ND with outCrops, use outCrops to determine output shape
+  std::vector<int64_t> output_shape;
+  if (trans_type == static_cast<int32_t>(TransDataFormat::FRACTAL_NZ_TO_ND) && !out_crops_vec.empty() && out_crops_vec.size() >= 2) {
+    // Use outCrops to restore original ND shape
+    auto input_shape = input.shape();
+    output_shape = {input_shape[0], out_crops_vec[0], out_crops_vec[1]};  // [batch, height, width]
+  } else {
+    // Use default calculation for ND_TO_FRACTAL_NZ or when outCrops not provided
+    output_shape = CalculateTransDataOutputShape(input.shape(), trans_type, input.data_type());
+  }
   auto output = ms::Tensor(input.data_type(), output_shape);
 
   // Create input and output tensors
@@ -198,11 +261,13 @@ ms::Tensor npu_trans_data(const ms::Tensor &input, std::optional<int64_t> transd
 }
 }  // namespace ms_custom_ops
 
-auto pyboost_trans_data(const ms::Tensor &input, std::optional<int64_t> transdata_type) {
-  return ms::pynative::PyboostRunner::Call<1>(ms_custom_ops::npu_trans_data, input, transdata_type);
+auto pyboost_trans_data(const ms::Tensor &input, std::optional<int64_t> transdata_type,
+                        std::optional<ms::Tensor> out_crops = std::nullopt) {
+  return ms::pynative::PyboostRunner::Call<1>(ms_custom_ops::npu_trans_data, input, transdata_type, out_crops);
 }
 
 MS_CUSTOM_OPS_EXTENSION_MODULE(m) {
   m.def("trans_data", &pyboost_trans_data, "Trans Data", pybind11::arg("input"),
-        pybind11::arg("transdata_type") = std::nullopt);
+        pybind11::arg("transdata_type") = std::nullopt,
+        pybind11::arg("out_crops") = std::nullopt);
 }

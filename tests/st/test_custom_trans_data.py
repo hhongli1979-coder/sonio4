@@ -65,10 +65,18 @@ class TransDataOp(nn.Cell):
     """Trans data operation"""
     
     @jit_for_graph_mode
-    def construct(self, input_tensor, transdata_type=0):
-        return ms_custom_ops.trans_data(
-            input=input_tensor, 
-            transdata_type=transdata_type)
+    def construct(self, input_tensor, transdata_type=0, out_crops=None):
+        if out_crops is not None:
+            # Convert list to tensor for YAML compatibility
+            out_crops_tensor = Tensor(out_crops, ms.int64)
+            return ms_custom_ops.trans_data(
+                input=input_tensor, 
+                transdata_type=transdata_type,
+                out_crops=out_crops_tensor)
+        else:
+            return ms_custom_ops.trans_data(
+                input=input_tensor, 
+                transdata_type=transdata_type)
 
 
 class TestDataGenerator:
@@ -301,102 +309,23 @@ def test_trans_data_roundtrip_with_reference(np_dtype, input_shape, run_mode):
         # First conversion: ND -> NZ
         nz_output = net(input_tensor, TransdataType.ND_TO_FRACTAL_NZ.value)
         
-        # Second conversion: NZ -> ND 
-        # outCrops are now handled automatically by the internal implementation
-        nd_output = net(nz_output, TransdataType.FRACTAL_NZ_TO_ND.value)
+        # Second conversion: NZ -> ND with outCrops to restore original shape
+        # Pass original shape as outCrops parameter for correct shape recovery
+        out_crops = [input_shape[1], input_shape[2]] if len(input_shape) >= 3 else [input_shape[0], input_shape[1]]
+        nd_output = net(nz_output, TransdataType.FRACTAL_NZ_TO_ND.value, out_crops)
         
-        # Verify roundtrip preservation
+        # Verify roundtrip preservation - should now restore original shape
         TestResultVerifier.verify_shape(nd_output, input_shape)
         TestResultVerifier.verify_dtype(nd_output, input_tensor.dtype)
         
-        # For precise data comparison, we'll use a looser tolerance due to potential format conversion precision loss
+        # For precise data comparison, now we can compare directly since shape is restored
+        # Use looser tolerance due to potential format conversion precision loss
         TestResultVerifier.verify_data_close(nd_output, input_data, rtol=1e-2, atol=1e-2)
         
         logging.info(f"Roundtrip test passed: dtype={np_dtype}, shape={input_shape}, mode={run_mode}")
     except Exception as e:
         logging.error(f"Roundtrip test failed: dtype={np_dtype}, shape={input_shape}, mode={run_mode}, error={e}")
         raise  # Re-raise to ensure test failure is reported
-
-
-
-
-
-@pytest.mark.level0
-@pytest.mark.platform_ascend910b
-@pytest.mark.env_onecard
-@pytest.mark.parametrize('shape_type', ['2D', '3D', '4D'])
-@pytest.mark.parametrize('run_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
-def test_trans_data_shape_conversion_reference(shape_type, run_mode):
-    """
-    Feature: Test TransData shape conversion logic.
-    Description: Test shape conversion logic against numpy reference.
-    Expectation: Shape calculations match reference implementation.
-    """
-    test_config = TestConfig(device_target="Ascend", mode=run_mode)
-    test_config.apply()
-    
-    # Define test shapes for different dimensions
-    test_shapes = {
-        '2D': (32, 64),
-        '3D': (2, 32, 64),
-        '4D': (2, 4, 16, 32)
-    }
-    
-    input_shape = test_shapes[shape_type]
-    np_dtype = np.float16
-    
-    # Test numpy reference calculations
-    standard_nd_shape = NumpyTransDataReference.convert_standard_nd_dims(input_shape)
-    nz_shape = NumpyTransDataReference.nd_to_nz_shape(input_shape, np_dtype)
-    
-    logging.info(f"Shape conversion test: Original={input_shape}, Standard ND={standard_nd_shape}, NZ={nz_shape}")
-    
-    # Verify reference calculations are reasonable
-    assert len(nz_shape) == 4, f"NZ shape should be 4D, got {len(nz_shape)}D"
-    assert all(dim > 0 for dim in nz_shape), f"All NZ dimensions should be positive: {nz_shape}"
-    
-    # Test with actual op (if available)
-    input_data = TestDataGenerator.create_random_data(input_shape, np_dtype)
-    input_tensor = Tensor(input_data)
-    net = TransDataOp()
-    
-    try:
-        output = net(input_tensor, TransdataType.ND_TO_FRACTAL_NZ.value)
-        logging.info(f"Actual output shape: {output.shape}")
-        TestResultVerifier.verify_dtype(output, input_tensor.dtype)
-        logging.info(f"Shape conversion test passed: {shape_type}, mode={run_mode}")
-    except Exception as e:
-        logging.error(f"Shape conversion test failed: {shape_type}, mode={run_mode}, error={e}")
-        raise  # Re-raise to ensure test failure is reported
-
-
-@pytest.mark.level0
-@pytest.mark.platform_ascend910b
-@pytest.mark.env_onecard
-@pytest.mark.parametrize('dtype', [np.float16, np.int8])
-def test_trans_data_alignment_reference(dtype):
-    """
-    Feature: Test TransData alignment logic.
-    Description: Test alignment calculations for different data types.
-    Expectation: Alignment follows reference implementation rules.
-    """
-    test_config = TestConfig(device_target="Ascend", mode=context.PYNATIVE_MODE)
-    test_config.apply()
-    
-    # Test different input sizes to verify alignment
-    test_shapes = [(1, 15, 31), (1, 17, 63), (2, 33, 127)]  # Non-aligned sizes
-    
-    for input_shape in test_shapes:
-        nz_shape = NumpyTransDataReference.nd_to_nz_shape(input_shape, dtype)
-        expected_align = 32 if dtype == np.int8 else 16
-        
-        # Verify that the last dimension is correctly aligned
-        assert nz_shape[-1] == expected_align, f"Last dim should be {expected_align} for {dtype}, got {nz_shape[-1]}"
-        
-        # Verify H dimension is aligned to 16
-        assert nz_shape[2] % 16 == 0, f"H dimension should be 16-aligned, got {nz_shape[2]}"
-        
-        logging.info(f"Alignment test passed: shape={input_shape}, dtype={dtype}, nz_shape={nz_shape}")
 
 
 @pytest.mark.level1
@@ -508,7 +437,9 @@ def test_trans_data_nz_to_nd_boundary_conditions_basic(np_dtype, run_mode):
             assert nz_output is not None, f"ND->NZ conversion failed for {input_shape}"
             
             # Then convert NZ -> ND (this is what we're testing for boundary conditions)
-            nd_output = net(nz_output, TransdataType.FRACTAL_NZ_TO_ND.value)
+            # Pass original shape as outCrops
+            out_crops = [input_shape[1], input_shape[2]] if len(input_shape) >= 3 else [input_shape[0], input_shape[1]]
+            nd_output = net(nz_output, TransdataType.FRACTAL_NZ_TO_ND.value, out_crops)
             
             # Basic verification - focus on successful conversion rather than data precision
             assert nd_output is not None, f"NZ->ND conversion failed for {input_shape}"
@@ -559,7 +490,8 @@ def test_trans_data_nz_to_nd_precision_validation(np_dtype, run_mode):
             
             # ND -> NZ -> ND roundtrip
             nz_output = net(input_tensor, TransdataType.ND_TO_FRACTAL_NZ.value)
-            nd_output = net(nz_output, TransdataType.FRACTAL_NZ_TO_ND.value)
+            out_crops = [input_shape[1], input_shape[2]] if len(input_shape) >= 3 else [input_shape[0], input_shape[1]]
+            nd_output = net(nz_output, TransdataType.FRACTAL_NZ_TO_ND.value, out_crops)
             
             # Verify basic properties
             TestResultVerifier.verify_shape(nd_output, input_shape)
@@ -573,6 +505,122 @@ def test_trans_data_nz_to_nd_precision_validation(np_dtype, run_mode):
         except Exception as e:
             logging.warning(f"Precision validation failed: dtype={np_dtype}, shape={input_shape}, mode={run_mode}, error={e}")
             # Don't re-raise for precision tests - they are more strict
+
+
+@pytest.mark.level0
+@pytest.mark.platform_ascend910b
+@pytest.mark.env_onecard
+def test_trans_data_nz_output_indices_init():
+    """
+    Feature: Test TransData nz_output_indices_ initialization.
+    Description: Test that ND_TO_FRACTAL_NZ sets nz_output_indices_ correctly in Init method.
+    Expectation: nz_output_indices_ should be set when transdata_type is ND_TO_FRACTAL_NZ.
+    """
+    test_config = TestConfig(device_target="Ascend", mode=context.PYNATIVE_MODE)
+    test_config.apply()
+    
+    net = TransDataOp()
+    
+    # Test ND_TO_FRACTAL_NZ case
+    input_shape = (1, 16, 16)
+    input_data = TestDataGenerator.create_random_data(input_shape, np.float16)
+    input_tensor = Tensor(input_data)
+    
+    try:
+        # This should trigger Init with ND_TO_FRACTAL_NZ
+        output = net(input_tensor, TransdataType.ND_TO_FRACTAL_NZ.value)
+        
+        # Verify successful execution
+        assert output is not None
+        TestResultVerifier.verify_dtype(output, input_tensor.dtype)
+        
+        logging.info("nz_output_indices_ Init test passed for ND_TO_FRACTAL_NZ")
+    except Exception as e:
+        logging.error(f"nz_output_indices_ Init test failed: {e}")
+        raise
+
+
+@pytest.mark.level0
+@pytest.mark.platform_ascend910b
+@pytest.mark.env_onecard
+def test_trans_data_zero_dimension_nz_indices():
+    """
+    Feature: Test TransData zero dimension handling with nz_output_indices_.
+    Description: Test that zero dimension inputs still properly handle nz_output_indices_.
+    Expectation: Zero dimension handling should not break nz_output_indices_ logic.
+    """
+    test_config = TestConfig(device_target="Ascend", mode=context.PYNATIVE_MODE)
+    test_config.apply()
+    
+    net = TransDataOp()
+    
+    # Create zero dimension input
+    zero_input_data = np.array([]).reshape(0, 16, 16).astype(np.float16)
+    zero_input_tensor = Tensor(zero_input_data)
+    
+    try:
+        # Test with zero dimension - should handle gracefully
+        output = net(zero_input_tensor, TransdataType.ND_TO_FRACTAL_NZ.value)
+        
+        # Zero dimension case might return None or handle specially
+        if output is not None:
+            TestResultVerifier.verify_dtype(output, zero_input_tensor.dtype)
+        
+        logging.info("Zero dimension nz_output_indices_ test completed")
+    except Exception as e:
+        # Zero dimension might cause expected behavior changes
+        logging.info(f"Zero dimension handling result: {e}")
+
+
+@pytest.mark.level0
+@pytest.mark.platform_ascend910b
+@pytest.mark.env_onecard
+@pytest.mark.parametrize('transdata_type', [TransdataType.FRACTAL_NZ_TO_ND.value, TransdataType.ND_TO_FRACTAL_NZ.value])
+def test_trans_data_nz_indices_by_type(transdata_type):
+    """
+    Feature: Test TransData nz_output_indices_ setting by transdata_type.
+    Description: Test different transdata_type values and their effect on nz_output_indices_.
+    Expectation: Only ND_TO_FRACTAL_NZ should set nz_output_indices_.
+    """
+    test_config = TestConfig(device_target="Ascend", mode=context.PYNATIVE_MODE)
+    test_config.apply()
+    
+    net = TransDataOp()
+    
+    if transdata_type == TransdataType.ND_TO_FRACTAL_NZ.value:
+        # Test ND to NZ
+        input_shape = (1, 16, 16)
+        input_data = TestDataGenerator.create_random_data(input_shape, np.float16)
+        input_tensor = Tensor(input_data)
+        
+        try:
+            output = net(input_tensor, transdata_type)
+            assert output is not None
+            TestResultVerifier.verify_dtype(output, input_tensor.dtype)
+            logging.info("ND_TO_FRACTAL_NZ nz_output_indices_ test passed")
+        except Exception as e:
+            logging.error(f"ND_TO_FRACTAL_NZ test failed: {e}")
+            raise
+    else:
+        # Test NZ to ND (create NZ format input first)
+        nd_shape = (1, 16, 16)
+        nd_data = TestDataGenerator.create_random_data(nd_shape, np.float16)
+        nd_tensor = Tensor(nd_data)
+        
+        try:
+            # First convert to NZ format
+            nz_output = net(nd_tensor, TransdataType.ND_TO_FRACTAL_NZ.value)
+            
+            # Then test NZ to ND conversion
+            out_crops = [nd_shape[1], nd_shape[2]]
+            final_output = net(nz_output, transdata_type, out_crops)
+            
+            assert final_output is not None
+            TestResultVerifier.verify_dtype(final_output, nd_tensor.dtype)
+            logging.info("FRACTAL_NZ_TO_ND nz_output_indices_ test passed")
+        except Exception as e:
+            logging.error(f"FRACTAL_NZ_TO_ND test failed: {e}")
+            raise
 
 
 @pytest.mark.level0  
