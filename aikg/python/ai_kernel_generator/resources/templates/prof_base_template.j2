@@ -199,7 +199,7 @@ def run_base_implementations():
     }
     with open("base_profile_result.json", "w") as f:
         json.dump(result_data, f, indent=2)
-    print(f"[{{ op_name }}] Base execution time: {execution_time_ms:.4f} ms")
+    print(f"[{{ op_name }}] Base execution time: {execution_time_us:.4f} us")
     {% else %}
     # 非triton实现，使用传统循环计时
     # 运行框架实现

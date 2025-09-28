@@ -341,7 +341,7 @@ def run_generation_implementations():
     }
     with open("generation_profile_result.json", "w") as f:
         json.dump(result_data, f, indent=2)
-    print(f"[{{ op_name }}] Generation execution time: {execution_time_ms:.4f} ms")
+    print(f"[{{ op_name }}] Generation execution time: {execution_time_us:.4f} us")
     {% endif %}
 
 if __name__ == "__main__":
