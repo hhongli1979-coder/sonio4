@@ -16,8 +16,6 @@
 
 #include <map>
 #include <numeric>
-#include <string>
-#include <utility>
 #include <vector>
 #include "ccsrc/utils/utils.h"
 #include "ccsrc/base/ms_kernels_internal/graphmode/internal_kernel_mod.h"
@@ -163,12 +161,9 @@ class CustomTransData : public InternalKernelMod {
     if (ms_inputs.size() > static_cast<size_t>(InputIndex::kOutCropsIndex)) {
       auto out_crops_tensor = ms_inputs.at(static_cast<size_t>(InputIndex::kOutCropsIndex));
       if (out_crops_tensor != nullptr && out_crops_tensor->dtype_id() == TypeId::kNumberTypeInt64) {
-        // Extract outCrops values from tensor
-        auto out_crops_ptr = static_cast<int64_t*>(out_crops_tensor->device_ptr());
-        if (out_crops_ptr != nullptr) {
-          auto shape = out_crops_tensor->GetShapeVector();
-          auto num_elements = std::accumulate(shape.begin(), shape.end(), 1, std::multiplies<int64_t>());
-          out_crops.assign(out_crops_ptr, out_crops_ptr + num_elements);
+        auto out_crops_opt = out_crops_tensor->GetValue<std::vector<int64_t>>();
+        if (out_crops_opt.has_value()) {
+          out_crops = out_crops_opt.value();
         }
       }
     }
