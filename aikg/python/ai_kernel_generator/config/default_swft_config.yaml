@@ -1,12 +1,12 @@
 # Model preset configuration
 agent_model_config:
-  designer: deepseek_r1_default
-  coder: deepseek_r1_default
-  conductor: deepseek_r1_default
-  api_generator: deepseek_r1_default
-  example_compressor: deepseek_r1_default
-  feature_extractor: deepseek_r1_default
-  default: deepseek_r1_default
+  designer: vllm_deepseek_v31_default
+  coder: vllm_deepseek_v31_default
+  conductor: vllm_deepseek_v31_default
+  api_generator: vllm_deepseek_v31_default
+  example_compressor: vllm_deepseek_v31_default
+  feature_extractor: vllm_deepseek_v31_default
+  default: vllm_deepseek_v31_default
 
 # Log configuration
 log_dir: "~/aikg_logs"
