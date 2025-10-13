@@ -63,6 +63,19 @@
 - **数据访问**: load/store → tl.load/tl.store with mask
 - **计算实现**: 自然语言描述 → tl.函数 (如tl.maximum, tl.dot)
 - **循环结构**: pipeline_range → for循环 with tl.cdiv
+{% if backend == "cuda" %}
+如果sketch中包含num_stages和num_warps等信息，不要将其作为函数参数直接传入，应该像下面这样使用
+```
+@triton.autotune(
+    configs=[
+        triton.Config({}, num_stages=3, num_warps=4),
+    ],
+    key=[]
+)
+@triton.jit
+def kernel
+```
+{% endif %}
 {% elif dsl == "swft" %}
 - **并行映射**: num_cores → core_num, tile_size → block_size
 - **循环结构**: pipeline_range → gm.for_range

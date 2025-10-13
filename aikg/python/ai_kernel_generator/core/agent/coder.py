@@ -87,6 +87,7 @@ class Coder(AgentBase):
             "task_desc": self.task_desc,
             "framework": self.framework,
             "dsl": self.dsl,
+            "backend": self.backend,
             "func_name": self.func_name,
             "format_instructions": self.format_instructions,
 
