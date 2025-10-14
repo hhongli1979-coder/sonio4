@@ -97,9 +97,8 @@ if __name__ != "__main__":
 if __name__ == "__main__":
     print("Testing TileLang patches...")
     success = patch_tilelang_compiler()
-    
+
     if success:
         print("✓ TileLang compiler patch applied successfully!")
     else:
         print("✗ Failed to apply TileLang compiler patch (tilelang may not be installed)")
-

@@ -168,7 +168,7 @@ class KernelVerifier:
     def _detect_dynamic_shape(self) -> bool:
         """
         检测框架代码是否包含动态shape函数
-        
+
         Returns:
             bool: True if contains get_inputs_dyn_list, False otherwise
         """
