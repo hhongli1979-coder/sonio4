@@ -15,6 +15,7 @@ from ai_kernel_generator.utils.environment_check import check_env_for_task
 
 os.environ['AIKG_DATA_COLLECT'] = 'on'
 
+
 @pytest.mark.level2
 @pytest.mark.torch
 @pytest.mark.cuda_c
