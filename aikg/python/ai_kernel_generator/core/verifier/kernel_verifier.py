@@ -126,6 +126,14 @@ class KernelVerifier:
                     "import triton",
                     "import triton.language as tl"
                 ]
+        elif self.dsl == "tilelang_npuir":
+            if self.framework == "torch":
+                import_lines = [
+                    "import torch",
+                    "import torch_npu",
+                    "import tilelang",
+                    "import tilelang.language as T"
+                ]
         elif self.dsl == "swft":
             import_lines = [
                 "from swft.core import *",
