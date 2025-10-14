@@ -11,7 +11,7 @@ def _init_env():
         os.environ["ASCEND_CUSTOM_OPP_PATH"] = env_path + ":" + origin_env_path
     else:
         os.environ["ASCEND_CUSTOM_OPP_PATH"] = env_path
-    
+
     if os.getenv("ASDOPS_LOG_LEVEL") is None:
         os.environ["ASDOPS_LOG_LEVEL"] = "ERROR"
     if os.getenv("ASDOPS_LOG_TO_STDOUT") is None:
@@ -49,7 +49,7 @@ try:
 except ImportError:
     pass
 
-# Add ops from gen_ops_prim if available  
+# Add ops from gen_ops_prim if available
 try:
     from . import gen_ops_prim
     if hasattr(gen_ops_prim, '__all__'):
@@ -59,3 +59,6 @@ try:
         __all__.extend([name for name in dir(gen_ops_prim) if not name.startswith('_')])
 except ImportError:
     pass
+
+
+from .swft import *
