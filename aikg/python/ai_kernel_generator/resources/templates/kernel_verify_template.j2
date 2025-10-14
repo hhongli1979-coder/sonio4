@@ -47,7 +47,9 @@ MS_TO_NP_DTYPE_MAP = {
 }
 {% endif %}
 
-{% if "triton" in dsl %}
+{% if "triton" in dsl and impl_model_name %}
+from {{ op_name }}_triton import {{ impl_model_name }}
+{% elif  "triton" in dsl%}
 from {{ op_name }}_triton import {{ impl_func_name }}
 {% elif dsl == "swft" %}
 from {{ op_name }}_swft import {{ impl_func_name }}
@@ -379,12 +381,16 @@ def verify_implementations():
 
     def verify_single_case(inputs):
         """验证单个案例的公共逻辑"""
-        {% if backend == "ascend" %}
-        torch.npu.manual_seed(0)
+        {% if framework == "torch"%}
+        torch.manual_seed(0)
         {% endif %}
-        
+
         # 运行框架实现
         framework_output = framework_model(*inputs)
+
+        {% if backend == "ascend" and framework == "torch" %}
+        torch.npu.manual_seed(0)
+        {% endif %}
         
         {% if dsl == "swft" %}
         # 运行SWFT实现
@@ -398,6 +404,11 @@ def verify_implementations():
         
         # 加载SWFT输出
         impl_output = load_binary_data(data_dir, framework_output)
+        {% elif "triton" in dsl and impl_model_name %}
+        # 运行Triton实现
+        model = {{ impl_model_name }}(*init_params)
+        model = model.to(device)
+        impl_output = model(*inputs)
         {% elif dsl in ["triton", "cuda_c", "cpp"] %}
         # 运行Triton实现
         impl_output = {{ impl_func_name }}(*inputs)
@@ -466,7 +477,8 @@ def verify_implementations():
         print(f"验证动态shape案例 {case_idx + 1}/{len(inputs_list)}")
         
         # 使用timeout装饰器包装整个验证过程
-        @with_timeout({{ timeout }})
+        timeout = {{ timeout }}
+        @with_timeout(timeout)
         def verify_case():
             return verify_single_case(inputs)
         
@@ -488,7 +500,8 @@ def verify_implementations():
     {% endif %}
     
     # 使用timeout装饰器包装整个验证过程
-    @with_timeout({{ timeout }})
+    timeout = {{ timeout }}
+    @with_timeout(timeout)
     def verify_case():
         return verify_single_case(inputs)
     

@@ -53,6 +53,7 @@ class KernelVerifier:
                  backend: BackendType = "cuda",
                  arch: ArchType = "a100",
                  impl_func_name: Optional[str] = None,
+                 impl_model_name: Optional[str] = None,
                  config: Optional[Dict[str, Any]] = None):
         """
         初始化Kernel验证器。
@@ -67,6 +68,7 @@ class KernelVerifier:
             backend (BackendType): 计算设备后端，可选值包括 "cuda", "ascend"
             arch (ArchType): 硬件架构，可选值包括 "a100", "v100", "ascend910b4", "ascend310p3"
             impl_func_name (str, optional): 实现函数名，默认为op_name_dsl_framework
+            impl_model_name (str, optional): 实现模型名, 默认为None
         """
         self.op_name = op_name
         self.framework_code = framework_code
@@ -75,6 +77,7 @@ class KernelVerifier:
         self.backend = backend.lower()
         self.arch = arch.lower()
         self.task_id = task_id
+        self.impl_model_name = impl_model_name
 
         # 从config中获取log_dir
         if config:
@@ -204,6 +207,7 @@ class KernelVerifier:
             dsl=self.dsl,
             device_id=device_id,
             impl_func_name=self.impl_func_name,
+            impl_model_name=self.impl_model_name,
             backend=self.backend,
             arch=self.arch,
             is_dynamic_shape=is_dynamic_shape,
@@ -226,7 +230,7 @@ class KernelVerifier:
             os.chdir(verify_dir)
             python_cmd = ["python", f"verify_{self.op_name}.py"]
             # 使用run_command但禁用timeout，让验证脚本无限制运行
-            return run_command(python_cmd, f"verify_{self.op_name}", timeout=None)
+            return run_command(python_cmd, f"verify_{self.op_name}", timeout=timeout*2)
         finally:
             try:
                 os.chdir(original_cwd)
@@ -260,6 +264,7 @@ class KernelVerifier:
             dsl=self.dsl,
             device_id=device_id,
             impl_func_name=self.impl_func_name,
+            impl_model_name=self.impl_model_name,
             backend=self.backend,
             arch=self.arch,
             warmup_times=warmup_times,
