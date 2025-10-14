@@ -15,6 +15,7 @@ usage()
   echo "    -h Help"
 }
 
+
 # check and set options
 process_options()
 {
