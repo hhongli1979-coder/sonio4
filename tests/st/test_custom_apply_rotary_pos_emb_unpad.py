@@ -159,7 +159,7 @@ def run(net, seqLens, num_head_q, num_head_k, hidden_dim, max_seq_len, query_dty
     np.testing.assert_allclose(out_key_np, golden_key, rtol=1e-2, atol=1e-2)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.platform_ascend310p
@@ -183,7 +183,7 @@ def test_rope_float16_unpad_special(query_dtype, cos_dtype, cos_format, batch_si
     run(net, seqlens, num_head, num_head, hidden_dim, max_seq_len, query_dtype, np.int32)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.platform_ascend310p
@@ -206,7 +206,7 @@ def test_rope_float16_unpad(query_dtype, cos_dtype, cos_format, batch_size, seq_
     seqlens=np.array(seq_len, np.int32)
     run(net, seqlens, num_head, num_head, hidden_dim, max_seq_len, query_dtype, np.int32)
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.parametrize('query_dtype', [bfloat16])

@@ -53,7 +53,7 @@ class QuantBatchMatmulNet(ms.nn.Cell):
                                       transpose_x1, transpose_x2, x2_format, output_dtype)
         return out
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.parametrize('exec_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
@@ -80,7 +80,7 @@ def test_custom_quant_batch_matmul_basic(exec_mode, dtype):
     assert np.allclose(expected, output.astype(ms.float32).asnumpy(), 0.01)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 def test_custom_quant_batch_matmul_bfp16_nz():
@@ -117,7 +117,7 @@ def test_custom_quant_batch_matmul_bfp16_nz():
     assert np.allclose(expected, output.astype(ms.float32).asnumpy(), 0.01)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.parametrize('exec_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
@@ -150,7 +150,7 @@ def test_custom_quant_batch_matmul_pertoken(exec_mode, dtype):
     assert np.allclose(expected, output.astype(ms.float32).asnumpy(), 0.01)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.parametrize('exec_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])
@@ -183,7 +183,7 @@ def test_custom_quant_batch_matmul_with_transpose(exec_mode):
     assert np.allclose(expected, output.astype(ms.float32).asnumpy(), 0.01)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.parametrize('exec_mode', [context.GRAPH_MODE, context.PYNATIVE_MODE])

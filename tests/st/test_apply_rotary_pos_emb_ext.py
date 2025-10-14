@@ -212,7 +212,7 @@ def run(
     np.testing.assert_allclose(golden_key_emb, custom_key_emb, rtol=1e-2, atol=1e-2)
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.platform_ascend310p

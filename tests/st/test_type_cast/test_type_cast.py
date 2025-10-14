@@ -51,7 +51,7 @@ def test_custom_type_cast_int8_to_qint4x2(exec_mode):
     np.testing.assert_allclose(x_int4.asnumpy(), x_int8.asnumpy())
 
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.env_onecard
 @pytest.mark.platform_ascend910b
 @pytest.mark.platform_ascend310p

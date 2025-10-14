@@ -242,7 +242,7 @@ def paged_cache_load_function(num_tokens, num_heads, head_size_k, head_size_v, b
     value_out_compare = custom_compare(value_out_np, value_golden, dtype2)
     assert value_out_compare, "value_out compare failed"
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('dtype1', [ms.float16, ms.int8, ms.bfloat16])
@@ -265,7 +265,7 @@ def test_paged_cache_load_nd_with_seq_starts(dtype1, dtype2, context_mode, input
     paged_cache_load_function(num_tokens, num_heads, head_size_k, head_size_v, block_size, num_blocks, dtype1, dtype2,
                               format_type, cu_seq_lens, has_seq_starts)
 
-@pytest.mark.level0
+@pytest.mark.level1
 @pytest.mark.platform_ascend910b
 @pytest.mark.env_onecard
 @pytest.mark.parametrize('dtype1', [ms.float16, ms.int8, ms.bfloat16])
