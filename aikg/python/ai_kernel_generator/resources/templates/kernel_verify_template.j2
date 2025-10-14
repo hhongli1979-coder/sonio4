@@ -52,6 +52,11 @@ from {{ op_name }}_triton import {{ impl_func_name }}
 {% elif dsl == "tilelang_npuir" %}
 import tilelang
 tilelang.cache.clear_cache()
+try:
+    from ai_kernel_generator.utils.tilelang_compile_patch import apply_tilelang_patches
+    apply_tilelang_patches()
+except ImportError:
+    pass
 from {{ op_name }}_tilelang_npuir import {{ impl_func_name }}
 {% elif dsl == "swft" %}
 from {{ op_name }}_swft import {{ impl_func_name }}
