@@ -145,7 +145,7 @@ def run_grid_sample(net, exec_mode, input_dtype, grid_dtype, align_corners, padd
 @pytest.mark.parametrize("c", [1536, 8])
 @pytest.mark.parametrize("h_in,w_in", [(24, 24)])
 @pytest.mark.parametrize("h_out,w_out", [(1024, 1)])
-def test_rope_v3_interleave(exec_mode, input_dtype, grid_dtype, align_corners, padding_mode, interpolation_mode, n, c, h_in, w_in, h_out, w_out):
+def test_grid_sample(exec_mode, input_dtype, grid_dtype, align_corners, padding_mode, interpolation_mode, n, c, h_in, w_in, h_out, w_out):
     """
     Feature:aclnnGridSample kernel.
     Description: test for GridSampleExt ops.
