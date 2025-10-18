@@ -184,12 +184,16 @@ def _transform_data_to_ctypes_ascend(data,
         if isinstance(d, int):
             data_ctypes.append(ctypes.c_int(d))
         elif isinstance(d, np.ndarray):
-            ascend_tensor_obj = akgAscendLaunch.AscendTensorObjStruct()
+            #-----------------modify begin------------------
+            ascend_tensor_obj = akgAscendLaunch.AscendTensorObjStructPyTorch()
+            #-----------------modify end------------------
             data_addr = d.ctypes.data_as(ctypes.c_void_p)
             shape_addr = data_shape.ctypes.data_as(ctypes.c_void_p)
             is_output = data_idx in output_idx_set
             is_dynamic = False #now we consider static shape first;
-            ascend_tensor_obj.buffer_info = d
+             #-----------------modify begin------------------
+            ascend_tensor_obj.tensor_info = d
+            #-----------------modify end------------------
             ascend_tensor_obj.shape_info = data_shape
             ascend_tensor_obj.nbytes = data_bytes
             ascend_tensor_obj.is_output = is_output
@@ -380,10 +384,6 @@ def profiling_analyse(arch):
 
 def _run_ascend_kernel(akg_mlir_driver, is_dyn_shape, input_for_mod, kernel_name,
                     output_indexes, desc, profiling_trails, expect, replace_dso):
-    ascend_path = os.getenv("ASCEND_HOME_PATH", "")
-    if ascend_path == "":
-        raise Exception("ASCEND_HOME_PATH is not sett, source <ascend-toolkit>/set_env.sh first")
-    os.environ['RT_LIB'] = os.path.join(ascend_path, 'lib64')
     akg_mlir_driver.run_ascend()
     # Run executable and profiling
     if replace_dso:
