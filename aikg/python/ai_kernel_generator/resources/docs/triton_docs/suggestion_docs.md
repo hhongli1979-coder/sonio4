@@ -99,6 +99,30 @@ exp_data = tl.exp(stable_data)
 **Ascend后端**
 - 禁止 `tl.where` → 使用if-else
 
+### 切片操作规范
+Triton不支持Python风格的直接切片语法（如`b[0]`或`b[i:j]`），需使用专用API：
+- **单元素提取**：使用`tl.get_element(b, [index])`或单次load
+- **单元素插入**：使用`tl.insert_slice()`或单次store
+- **长切片读取**：使用`tl.extract_slice(b, [offset], [size], [stride])`或load
+
+**重要限制**：禁止对`tl.arange`生成的张量进行`get_element()`操作
+- `tl.arange`并非实际创建的张量，而是编译时的索引表达式
+- 如需获取其中的数值，应直接计算而非提取
+```python
+# 错误示例
+offsets = base + tl.arange(0, BLOCK_SIZE)
+value = tl.get_element(offsets, [i])  # 禁止！
+
+# 正确示例
+value = base + i  # 直接计算
+
+# 其他正确用法示例
+element = tl.get_element(tensor, [0])  # 1D实际张量
+element = tl.get_element(tensor, [i, j])  # 2D实际张量
+sub_tensor = tl.extract_slice(tensor, [0], [32], [1])  # 提取切片
+output = tl.insert_slice(output, sub_tensor, [offset], [size], [1])  # 插入切片
+```
+
 ### tl.constexpr 正确用法
 - **仅在内核参数中使用**: `BLOCK_SIZE: tl.constexpr`
 - **不可在host侧使用**: 启动函数中不可用tl.constexpr
@@ -118,6 +142,10 @@ Ascend 后端对`tl.where`生成的复杂指针运算支持不完全。复杂条
 **Ascend后端**
 - BLOCK_SIZE必须小于65536，并且线程块所占内存必须符合硬件限制
 - 若shape过大，单次切分后超过硬件缓存，并且BLOCK_SIZE超过限制，可以对循环进行多次切分
+
+### Grid设置规范
+- **维度限制**：grid必须是tuple类型，最多3维，如`(x,)`、`(x, y)`或`(x, y, z)`
+- **大小限制**：各维度乘积不超过65535，即`x * y * z <= 65535`
 
 ## 5. 调试与排查清单
 
