@@ -258,4 +258,15 @@ def AKGAffineDataCopyGeneration : Pass<"akg-affine-data-copy-generate", "func::F
   ];
 }
 
+def ArithOnlyElementwiseTensorize
+    : Pass<"arith-only-elementwise-tensorize", "mlir::func::FuncOp"> {
+  let summary = "Remove elementwise affine.for using arith-only tensor ops";
+  let description = [{
+    Replace simple parallel elementwise affine.for loops with bufferization.to_tensor
+    and tensor-level arith ops (no linalg). Also redirects a subsequent
+    bufferization.to_tensor of the loop's output buffer to the computed tensor result.
+  }];
+  let constructor = "mlir::affine::createArithOnlyElementwiseTensorizePass()";
+}
+
 #endif // AKG_MLIR_DIALECT_AFFINE_PASSES

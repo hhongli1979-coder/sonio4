@@ -79,6 +79,7 @@ void createAscendOptPipelineImpl(OpPassManager &pm, const AscendOptPipelineOptio
     nestedFunctionPM.addPass(memref::createFoldMemRefAliasOpsPass());
     nestedFunctionPM.addPass(createAKGLoopFusionPass());
     nestedFunctionPM.addPass(createCanonicalizerPass());
+    nestedFunctionPM.addPass(mlir::affine::createArithOnlyElementwiseTensorizePass());
   }
 }
 }  // namespace
