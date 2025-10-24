@@ -1,0 +1,25 @@
+# GraphPlan CPU Mock 测试配置
+# 用于在没有GPU/NPU和真实LLM API的环境下测试流程
+
+# 模型配置（mock模式下不会真正调用）
+agent_model_config:
+  graph_plan: vllm_deepseek_r1_default
+  conductor: vllm_deepseek_r1_default
+
+# 日志配置
+log_dir: "~/aikg_logs"
+
+# 工作流配置
+workflow_config_path: "python/ai_kernel_generator/experimental/graph_plan/graph_plan_workflow.yaml"
+
+# 验证配置
+verify_timeout: 60  # CPU验证超时时间（秒）
+
+# GraphPlan 特殊配置
+graph_plan:
+  # 启用Mock LLM模式（跳过真实LLM调用）
+  use_mock_llm: true
+
+# 策略说明：
+# 策略文档自动从 strategies/cpu/ 目录加载所有.md文件
+
