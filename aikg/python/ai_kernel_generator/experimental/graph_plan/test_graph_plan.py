@@ -2,8 +2,8 @@
 # Copyright 2025 Huawei Technologies Co., Ltd
 
 """
-GraphPlan 功能测试
-测试 GraphPlanAgent 和 GraphPlanTask 的完整流程
+GraphPlan 功能测试 - Ascend 后端
+测试 GraphPlanAgent 和 GraphPlanTask 在 Ascend910B4 上的完整流程
 """
 
 import asyncio
@@ -25,161 +25,66 @@ from ai_kernel_generator.config.config_validator import load_config
 
 
 # ============================================================================
-# 不同后端的 task_desc 定义
+# Ascend 后端测试代码
 # ============================================================================
-
-TASK_DESC_CPU = """
-import torch
-
-def elemwise_fusion_example(a, b, c):
-    '''简单的elementwise操作，适合融合优化'''
-    # 加法
-    x = a + b
-    # 乘法
-    y = x * c
-    # ReLU
-    z = torch.relu(y)
-    return z
-
-# 测试
-N, M = 1024, 512
-a = torch.randn(N, M)
-b = torch.randn(N, M)
-c = torch.randn(N, M)
-result = elemwise_fusion_example(a, b, c)
-print(f"Result shape: {result.shape}")
-"""
-
-TASK_DESC_CUDA = """
-import torch
-
-class Model(torch.nn.Module):
-    '''简单的elementwise操作，适合融合优化（CUDA A100）'''
-    def __init__(self):
-        super().__init__()
-    
-    def forward(self, a, b, c):
-        # 加法
-        x = a + b
-        # 乘法
-        y = x * c
-        # ReLU
-        z = torch.relu(y)
-        return z
-
-def get_init_inputs():
-    return []
-
-def get_inputs():
-    N, M = 1024, 512
-    a = torch.randn(N, M)
-    b = torch.randn(N, M)
-    c = torch.randn(N, M)
-    return [a, b, c]
-"""
 
 TASK_DESC_ASCEND = """
 import torch
 import torch_npu
 
 class Model(torch.nn.Module):
-    '''简单的elementwise操作，适合融合优化（Ascend910B4）'''
     def __init__(self):
         super().__init__()
     
-    def forward(self, a, b, c):
-        # 加法
-        x = a + b
-        # 乘法
-        y = x * c
-        # ReLU
-        z = torch.relu(y)
-        return z
+    def forward(self, x, weight, bias):
+        t1 = x * 2.0
+        t2 = t1 + bias
+        t3 = torch.sigmoid(t2)
+        t4 = torch.sum(t3, dim=-1, keepdim=True)
+        t5 = torch.matmul(x, weight)
+        t6 = torch.relu(t5)
+        output = torch.mean(t6, dim=-1)
+        return output
 
 def get_init_inputs():
     return []
 
 def get_inputs():
-    N, M = 1024, 512
-    a = torch.randn(N, M)
-    b = torch.randn(N, M)
-    c = torch.randn(N, M)
-    return [a, b, c]
+    x = torch.randn(1000, 8192)
+    weight = torch.randn(8192, 8192)
+    bias = torch.randn(8192)
+    return [x, weight, bias]
 """
 
 
 # ============================================================================
-# 后端配置映射
+# 测试函数
 # ============================================================================
 
-BACKEND_CONFIGS = {
-    'cpu': {
-        'config_file': './python/ai_kernel_generator/experimental/graph_plan/graph_plan_config_cpu.yaml',
-        'backend': 'cpu',
-        'arch': 'x86_64',
-        'dsl': 'cpp',
-        'framework': 'torch',
-        'op_name': 'elemwise_fusion_test',
-        'task_desc': TASK_DESC_CPU,
-        'test_name': 'CPU 真实 LLM 模式',
-    },
-    'cuda': {
-        'config_file': './python/ai_kernel_generator/experimental/graph_plan/graph_plan_config_cuda.yaml',
-        'backend': 'cuda',
-        'arch': 'a100',
-        'dsl': 'triton',
-        'framework': 'torch',
-        'op_name': 'elemwise_fusion_cuda',
-        'task_desc': TASK_DESC_CUDA,
-        'test_name': 'CUDA A100 真实 LLM 模式',
-    },
-    'ascend': {
-        'config_file': './python/ai_kernel_generator/experimental/graph_plan/graph_plan_config_ascend.yaml',
-        'backend': 'ascend',
-        'arch': 'ascend910b4',
-        'dsl': 'triton',
-        'framework': 'torch',
-        'op_name': 'elemwise_fusion_ascend',
-        'task_desc': TASK_DESC_ASCEND,
-        'test_name': 'Ascend910B4 真实 LLM 模式',
-    },
-}
-
-
-# ============================================================================
-# 通用测试函数
-# ============================================================================
-
-async def run_graph_plan_test(backend_key: str):
+async def test_graph_plan_ascend():
     """
-    通用的 GraphPlan 测试函数
-    
-    Args:
-        backend_key: 后端类型 ('cpu', 'cuda', 'ascend')
+    GraphPlan Ascend910B4 后端测试
+    测试复杂多算子组合的优化能力
     
     Returns:
         bool: 测试是否成功
     """
-    if backend_key not in BACKEND_CONFIGS:
-        raise ValueError(f"不支持的后端: {backend_key}")
-    
-    cfg = BACKEND_CONFIGS[backend_key]
-    
     print("\n" + "="*80)
-    print(f"GraphPlanTask 测试 - {cfg['test_name']}")
+    print("GraphPlanTask 测试 - Ascend910B4 真实 LLM 模式")
     print("="*80)
     
     # 从配置文件加载配置（标准流程）
-    config = load_config(config_path=cfg['config_file'])
+    config_file = './python/ai_kernel_generator/experimental/graph_plan/graph_plan_config_ascend.yaml'
+    config = load_config(config_path=config_file)
     
     print("\n配置:")
-    print(f"  - 配置文件: {os.path.basename(cfg['config_file'])}")
+    print(f"  - 配置文件: {os.path.basename(config_file)}")
     print(f"  - 使用真实 LLM: {not config.get('graph_plan', {}).get('use_mock_llm', False)}")
     print(f"  - LLM Model: {config.get('agent_model_config', {}).get('graph_plan', 'N/A')}")
-    print(f"  - Backend: {cfg['backend']}")
-    print(f"  - Arch: {cfg['arch']}")
-    print(f"  - Framework: {cfg['framework']}")
-    print(f"  - DSL: {cfg['dsl']}")
+    print(f"  - Backend: ascend")
+    print(f"  - Arch: ascend910b4")
+    print(f"  - Framework: torch")
+    print(f"  - DSL: triton")
 
     # 创建设备池
     device_pool = DevicePool([0])
@@ -188,15 +93,15 @@ async def run_graph_plan_test(backend_key: str):
     task_id = str(uuid.uuid4())[:8]
     print(f"\n创建 GraphPlanTask (task_id: {task_id})...")
     task = GraphPlanTask(
-        op_name=cfg['op_name'],
-        task_desc=cfg['task_desc'],
+        op_name='complex_fusion_ascend',
+        task_desc=TASK_DESC_ASCEND,
         task_id=task_id,
-        backend=cfg['backend'],
-        arch=cfg['arch'],
-        dsl=cfg['dsl'],
+        backend='ascend',
+        arch='ascend910b4',
+        dsl='triton',
         config=config,
         device_pool=device_pool,
-        framework=cfg['framework']
+        framework='torch'
     )
 
     # 运行任务
@@ -242,19 +147,11 @@ async def run_graph_plan_test(backend_key: str):
 
 def main():
     """主函数"""
-    import argparse
-    
-    parser = argparse.ArgumentParser(description='GraphPlan 功能测试')
-    parser.add_argument('--backend', type=str, default='cpu', 
-                       choices=['cpu', 'cuda', 'ascend'],
-                       help='测试后端: cpu, cuda 或 ascend (默认: cpu)')
-    args = parser.parse_args()
-    
     print("\n" + "#"*80)
-    print("# GraphPlan 功能测试")
+    print("# GraphPlan Ascend910B4 功能测试")
     print("#"*80)
     
-    success = asyncio.run(run_graph_plan_test(args.backend))
+    success = asyncio.run(test_graph_plan_ascend())
     
     print("\n" + "#"*80)
     if success:
