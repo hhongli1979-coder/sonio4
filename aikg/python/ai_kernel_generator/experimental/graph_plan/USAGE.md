@@ -29,7 +29,9 @@ GraphPlan 是 AIKG 的实验性子图规划优化组件，利用 LLM 分析深�
 
 **重要**: 测试使用标准的 `load_config()` 函数从 YAML 配置文件加载配置，遵循 AIKG 的标准流程。
 
-### 1. CPU 后端测试（真实 LLM 模式）
+所有测试使用统一的通用函数 `run_graph_plan_test(backend_key)`，只需通过 `--backend` 参数选择后端。
+
+### 1. CPU 后端测试
 
 ```bash
 cd aikg
@@ -42,9 +44,27 @@ python python/ai_kernel_generator/experimental/graph_plan/test_graph_plan.py
 python python/ai_kernel_generator/experimental/graph_plan/test_graph_plan.py --backend cpu
 ```
 
-配置文件: `graph_plan_config_cpu.yaml`
+- 配置文件: `graph_plan_config_cpu.yaml`
+- LLM 模型: `sflow_qwen_32b`
+- 架构: `x86_64`
+- DSL: `cpp`
 
-### 2. Ascend 后端测试（真实 LLM 模式）
+### 2. CUDA 后端测试
+
+```bash
+cd aikg
+source env.sh
+
+# 运行 CUDA A100 测试
+python python/ai_kernel_generator/experimental/graph_plan/test_graph_plan.py --backend cuda
+```
+
+- 配置文件: `graph_plan_config_cuda.yaml`
+- LLM 模型: `sflow_qwen_32b`
+- 架构: `a100`
+- DSL: `triton`
+
+### 3. Ascend 后端测试
 
 ```bash
 cd aikg
@@ -54,15 +74,17 @@ source env.sh
 python python/ai_kernel_generator/experimental/graph_plan/test_graph_plan.py --backend ascend
 ```
 
-配置文件: `graph_plan_config_ascend.yaml`
+- 配置文件: `graph_plan_config_ascend.yaml`
+- LLM 模型: `vllm_deepseek_v31_default`
+- 架构: `ascend910b4`
+- DSL: `triton`
 
 **注意**: 
-- CPU 和 Ascend 测试都使用真实 LLM 进行代码分析和优化建议生成
-- CPU 测试使用 `sflow_qwen_32b` 模型
-- Ascend 测试使用 `vllm_deepseek_v31_default` 模型
+- 所有测试都使用真实 LLM 进行代码分析和优化建议生成
 - 测试需要：
   - LLM API 可访问
-  - Ascend 测试还需要在具有 Ascend NPU 的环境中运行（用于 verifier）
+  - CUDA 测试需要 NVIDIA GPU（A100/V100）
+  - Ascend 测试需要 Ascend NPU（910B4）
 
 ## 配置文件说明
 
@@ -76,29 +98,25 @@ python python/ai_kernel_generator/experimental/graph_plan/test_graph_plan.py --b
 - 策略文档路径
 
 ### graph_plan_config_cpu.yaml
-CPU 测试配置，包含：
-```yaml
-agent_model_config:
-  graph_plan: sflow_qwen_32b
-  conductor: sflow_qwen_32b
-workflow_config_path: "experimental/graph_plan/graph_plan_workflow.yaml"
-docs_dir:
-  graphplanagent: "experimental/graph_plan/strategies"
-graph_plan:
-  use_mock_llm: false
-```
+CPU 测试配置（`sflow_qwen_32b` 模型）
+
+### graph_plan_config_cuda.yaml
+CUDA 测试配置（`sflow_qwen_32b` 模型，A100 架构）
 
 ### graph_plan_config_ascend.yaml
-Ascend 测试配置，包含：
+Ascend 测试配置（`vllm_deepseek_v31_default` 模型，Ascend910B4 架构）
+
+**配置文件结构**（所有配置遵循相同结构）：
 ```yaml
 agent_model_config:
-  graph_plan: vllm_deepseek_v31_default
-  conductor: vllm_deepseek_v31_default
+  graph_plan: <model_name>
+  conductor: <model_name>
 workflow_config_path: "experimental/graph_plan/graph_plan_workflow.yaml"
 docs_dir:
   graphplanagent: "experimental/graph_plan/strategies"
 graph_plan:
   use_mock_llm: false
+verify_timeout: <timeout_seconds>
 ```
 
 ### graph_plan_workflow.yaml
@@ -112,17 +130,25 @@ graph_plan → verifier → finish
 策略文档按架构组织：
 ```
 strategies/
+├── registry.py
 ├── cpu/
 │   └── elemwise_fusion.md
-├── ascend910b4/
+├── a100/
 │   └── elemwise_fusion.md
-└── {其他架构}/
-    └── {策略文档}.md
+└── ascend910b4/
+    └── elemwise_fusion.md
 ```
 
 添加新策略：
 1. 在对应架构目录下创建 `.md` 文件
 2. 策略会在运行时自动加载
+
+### 代码重构设计
+
+测试代码采用统一的架构：
+- **task_desc 定义**: `TASK_DESC_CPU`, `TASK_DESC_CUDA`, `TASK_DESC_ASCEND` - 不同后端的测试代码
+- **后端配置映射**: `BACKEND_CONFIGS` 字典 - 统一管理所有后端的配置
+- **通用测试函数**: `run_graph_plan_test(backend_key)` - 所有后端共用同一个测试逻辑
 
 ## 工作流程
 
@@ -171,20 +197,13 @@ def get_inputs():
 
 ## LLM 模式说明
 
-所有测试都使用真实 LLM 模式：
+所有测试都使用真实 LLM 模式（`use_mock_llm: false`）：
 
-### CPU 测试
-- 配置: `graph_plan_config_cpu.yaml`
-- 模型: `sflow_qwen_32b`
-- `use_mock_llm: false`
-- 调用真实 LLM API 进行代码分析
-
-### Ascend 测试
-- 配置: `graph_plan_config_ascend.yaml`
-- 模型: `vllm_deepseek_v31_default`
-- `use_mock_llm: false`
-- 调用真实 LLM API 进行代码分析
-- 需要确保 LLM 服务可访问
+| 后端 | 配置文件 | LLM 模型 | 架构 | DSL |
+|------|---------|---------|------|-----|
+| CPU | `graph_plan_config_cpu.yaml` | `sflow_qwen_32b` | `x86_64` | `cpp` |
+| CUDA | `graph_plan_config_cuda.yaml` | `sflow_qwen_32b` | `a100` | `triton` |
+| Ascend | `graph_plan_config_ascend.yaml` | `vllm_deepseek_v31_default` | `ascend910b4` | `triton` |
 
 ## 扩展支持
 
@@ -215,11 +234,16 @@ mkdir -p strategies/{new_arch}/
 ### Q: 使用的是什么 LLM 模型？
 A: 
 - **CPU 测试**: 使用 `sflow_qwen_32b` 模型
+- **CUDA 测试**: 使用 `sflow_qwen_32b` 模型
 - **Ascend 测试**: 使用 `vllm_deepseek_v31_default` 模型
-- 两者都是真实 LLM，进行实际的代码分析和优化建议生成
+- 所有测试都是真实 LLM，进行实际的代码分析和优化建议生成
 
-### Q: 如何验证 Ascend 后端？
-A: 需要在具有 Ascend NPU 的机器上运行，并安装 `torch_npu` 或 `mindspore` 等框架。同时需要确保 LLM 服务可访问。
+### Q: 如何验证不同后端？
+A: 
+- **CPU**: 任何机器都可以运行，需要安装 PyTorch
+- **CUDA**: 需要 NVIDIA GPU（A100/V100），安装 PyTorch with CUDA
+- **Ascend**: 需要 Ascend NPU（910B4），安装 `torch_npu` 或 `mindspore`
+- 所有后端都需要确保 LLM 服务可访问
 
 ### Q: 策略文档的作用？
 A: 策略文档会被注入到 LLM 的提示词中，指导 LLM 如何分析代码和生成优化建议。
