@@ -3,8 +3,8 @@
 
 # 模型配置（mock模式下不会真正调用）
 agent_model_config:
-  graph_plan: vllm_deepseek_r1_default
-  conductor: vllm_deepseek_r1_default
+  graph_plan: vllm_deepseek_v31_default
+  conductor: vllm_deepseek_v31_default
 
 # 日志配置
 log_dir: "~/aikg_logs"
