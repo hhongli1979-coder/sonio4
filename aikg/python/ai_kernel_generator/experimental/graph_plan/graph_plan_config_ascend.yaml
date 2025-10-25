@@ -21,8 +21,16 @@ verify_timeout: 300  # Ascend验证超时时间（秒）
 
 # GraphPlan 特殊配置
 graph_plan:
-  # 启用的策略
-  enabled_strategies: ["elemwise_fusion"]
+  # 启用的策略（按需增减）
+  enabled_strategies: [
+    "elemwise_fusion",
+    "reduction_fusion",
+    "epilogue_fusion",
+    "matmul_epilogue",
+    "horizontal_batch_fusion",
+    "permute_optimization",
+    "loop_fusion"
+  ]
 
 # 策略说明：
 # 策略文档自动从 strategies/ascend910b4/ 目录加载所有.md文件

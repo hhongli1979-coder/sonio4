@@ -22,7 +22,16 @@ verify_timeout: 300  # CUDA 验证超时时间（秒）
 # GraphPlan 特殊配置
 graph_plan:
   # 启用的策略（按需增减）
-  enabled_strategies: ["elemwise_fusion", "reduction_fusion", "epilogue_fusion", "matmul_epilogue", "horizontal_batch_fusion"]
+  enabled_strategies: [
+    "elemwise_fusion",
+    "reduction_fusion", 
+    "epilogue_fusion",
+    "matmul_epilogue",
+    "horizontal_batch_fusion",
+    "permute_optimization",
+    "loop_fusion",
+    "conv_extended_epilogue"
+  ]
 
 # 说明：
 # - backend: cuda, arch: a100, framework: torch, dsl: triton（由测试代码传入）

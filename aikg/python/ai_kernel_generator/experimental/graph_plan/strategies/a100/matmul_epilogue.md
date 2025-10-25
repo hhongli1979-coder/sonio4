@@ -9,6 +9,7 @@
 - arch: a100
 
 ## 典型 Matmul Epilogue 模式
+以下列举常见模式，其他 matmul epilogue 组合由 Agent 自行判断：
 
 ### 1. Matmul + Bias + Activation
 ```python
@@ -36,7 +37,7 @@ Y = X @ W + residual  # residual 与 X 同 shape
 
 ## 融合条件
 1. **单消费者**: matmul 输出只被 epilogue 使用一次
-2. **逐元素操作**: bias/activation/scale 等
+2. **逐元素操作**: bias/activation/scale 等（其他逐元素操作由 Agent 自行判断）
 3. **shape 兼容**: epilogue 输入与 matmul 输出 shape 一致或可广播
 4. **无规约**: epilogue 不包含 sum/mean 等规约操作
 

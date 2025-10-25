@@ -9,14 +9,15 @@
 - arch: a100
 
 ## 模板算子类型
-- **matmul/bmm**: `torch.matmul`, `@`, `torch.bmm`
-- **conv**: `torch.conv2d`, `torch.conv3d`
+以下列举常见类型，其他模板算子由 Agent 自行判断：
+- **matmul/bmm**: `torch.matmul`, `@`, `torch.bmm` 等
+- **conv**: `torch.conv2d`, `torch.conv3d` 等
 - **其他模板**: 由 Inductor 模板系统覆盖的算子
 
 ## Epilogue 融合条件（基于 Inductor scheduler.py）
 1. **单消费者**: epilogue 节点只被模板输出使用一次
 2. **无别名/突变**: 无 inplace 修改
-3. **逐元素操作**: bias add, activation, elementwise mul/add
+3. **逐元素操作**: bias add, activation, elementwise mul/add 等（其他逐元素操作由 Agent 自行判断）
 4. **config.epilogue_fusion = True**: 全局开关启用
 
 ## 典型融合模式

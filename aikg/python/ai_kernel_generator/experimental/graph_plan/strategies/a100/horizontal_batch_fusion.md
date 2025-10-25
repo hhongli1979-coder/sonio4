@@ -104,47 +104,7 @@ y3 = x3 @ W3
 
 ---
 
-## 3. Split-Cat 优化
-
-### 定义
-识别 `split → getitem → cat` 模式，用 slice/view 代替。
-
-### 模式 1: Split-Cat 消除
-```python
-# 原始代码
-chunks = torch.split(x, split_size, dim=1)
-y = torch.cat([chunks[0], chunks[2], chunks[4]], dim=1)
-
-# 优化建议: 用 slice 代替
-y = torch.cat([
-    x[:, 0:split_size],
-    x[:, 2*split_size:3*split_size],
-    x[:, 4*split_size:5*split_size]
-], dim=1)
-```
-
-### 模式 2: Unbind-Stack 消除
-```python
-# 原始代码
-tensors = torch.unbind(x, dim=0)
-y = torch.stack([tensors[0], tensors[2]], dim=0)
-
-# 优化建议: 用 slice 代替
-y = x[[0, 2], ...]
-```
-
-### 融合条件
-1. **split/unbind 后立即 cat/stack**: 中间无复杂操作
-2. **索引连续**: getitem 索引可以合并为 slice
-3. **维度一致**: split 和 cat 在同一维度
-
-### 融合收益
-- **避免材料化**: split/unbind 不需要实际执行
-- **减少拷贝**: 用 view 代替 copy
-
----
-
-## 4. Cat + Pointwise 融合
+## 3. Cat + Pointwise 融合
 
 ### 定义
 `cat` 后紧跟 pointwise 操作时，可将 cat 融合到 pointwise kernel。
@@ -208,17 +168,6 @@ y3 = x3 @ W3 + b3
 # LLM_HINT_END
 ```
 
-### Split-Cat 优化
-```python
-# LLM_HINT_START
-# 优化建议: Split-Cat 优化
-# split → cat 可用 slice 代替，避免材料化
-chunks = torch.split(x, split_size, dim=1)
-y = torch.cat([chunks[0], chunks[2]], dim=1)
-# 建议改为: y = torch.cat([x[:, 0:split_size], x[:, 2*split_size:3*split_size]], dim=1)
-# LLM_HINT_END
-```
-
 ### Cat + Pointwise
 ```python
 # LLM_HINT_START
@@ -234,7 +183,6 @@ y = torch.relu(tmp)
 ## 参考实现位置（PyTorch Inductor）
 - `torch/_inductor/choices.py`: `can_fuse_horizontal()`
 - `torch/_inductor/fx_passes/group_batch_fusion.py`: Batch/Group fusion 实现
-- `torch/_inductor/fx_passes/split_cat.py`: Split-Cat 优化 pass
 - `torch/_inductor/lowering.py`: `cat()` 中的 pointwise 融合逻辑
 - `torch/_inductor/config.py`: `score_fusion_memory_threshold`, `max_pointwise_cat_inputs`
 

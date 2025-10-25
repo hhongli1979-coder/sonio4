@@ -9,7 +9,8 @@
 - arch: a100
 
 ## 可融合的规约类型
-- **规约算子**: sum, mean, max, min, prod, any, all
+以下列举常见类型，其他规约模式由 Agent 自行判断：
+- **规约算子**: sum, mean, max, min, prod, any, all 等
 - **规约前的逐元素**: 乘缩放、加偏置、激活等
 - **规约后的轻量逐元素**: 除以常数（mean）、clamp 等
 

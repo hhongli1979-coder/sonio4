@@ -9,10 +9,11 @@
 - arch: a100
 
 ## 可融合的算子类型
-- **逐元素二元运算**: add, sub, mul, div, pow
-- **逐元素一元运算**: neg, abs, sqrt, exp, log, sin, cos, tanh, sigmoid
-- **激活函数**: relu, gelu, silu, swiglu, leaky_relu
-- **其他逐元素操作**: clamp, where, maximum, minimum
+以下列举常见类型，其他逐元素运算由 Agent 自行判断：
+- **逐元素二元运算**: add, sub, mul, div, pow 等
+- **逐元素一元运算**: neg, abs, sqrt, exp, log, sin, cos, tanh, sigmoid 等
+- **激活函数**: relu, gelu, silu, swiglu, leaky_relu 等
+- **其他逐元素操作**: clamp, where, maximum, minimum 等
 - **广播兼容的操作**: 只要广播后 shape 一致即可融合
 
 ## 融合条件（基于 Inductor scheduler.py: can_fuse）
