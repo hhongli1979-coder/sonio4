@@ -50,12 +50,8 @@ class GraphPlanAgent(AgentBase):
         }
         super().__init__(context=context, config=config)
 
-        # 载入Jinja2模板（从graph_plan目录直接加载）
-        from jinja2 import Template
-        from pathlib import Path
-        template_path = Path(__file__).parent / "graph_plan.j2"
-        with open(template_path, 'r', encoding='utf-8') as f:
-            self.plan_prompt = Template(f.read())
+        # 使用标准的 load_template 方法加载模板（返回 langchain PromptTemplate）
+        self.plan_prompt = self.load_template("graph_plan/graph_plan.j2")
 
     async def run(self, task_info: Dict[str, Any]) -> Tuple[str, str, str]:
         from .strategies.registry import load_strategies
@@ -152,9 +148,21 @@ def get_inputs():
 
             new_code = None
             try:
-                parsed = json.loads(content)
+                # 移除可能的 markdown 代码块标记
+                content_cleaned = content.strip()
+                if content_cleaned.startswith("```json"):
+                    content_cleaned = content_cleaned[7:]  # 移除 ```json
+                if content_cleaned.startswith("```"):
+                    content_cleaned = content_cleaned[3:]  # 移除 ```
+                if content_cleaned.endswith("```"):
+                    content_cleaned = content_cleaned[:-3]  # 移除末尾的 ```
+                content_cleaned = content_cleaned.strip()
+                
+                # 解析 JSON
+                parsed = json.loads(content_cleaned)
                 new_code = parsed.get("code", None)
-            except Exception:
+            except Exception as e:
+                logger.warning(f"Failed to parse LLM output as JSON: {e}, using raw content")
                 # 如果不是JSON，就直接当作代码
                 new_code = content
 

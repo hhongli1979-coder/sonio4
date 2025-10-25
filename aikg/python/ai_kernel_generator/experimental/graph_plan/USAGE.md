@@ -27,7 +27,7 @@ GraphPlan 是 AIKG 的实验性子图规划优化组件，利用 LLM 分析深�
 
 ## 快速开始
 
-### 1. CPU 后端测试（Mock 模式）
+### 1. CPU 后端测试（真实 LLM 模式）
 
 ```bash
 cd /Users/qiaolina/yiyanzhi/code/akg/aikg/python/ai_kernel_generator/experimental/graph_plan
@@ -44,16 +44,17 @@ python test_graph_plan.py --backend cpu
 ```bash
 cd /Users/qiaolina/yiyanzhi/code/akg/aikg/python/ai_kernel_generator/experimental/graph_plan
 
-# 运行 Ascend910B4 测试（使用真实 LLM）
+# 运行 Ascend910B4 测试
 python test_graph_plan.py --backend ascend
 ```
 
 **注意**: 
-- CPU 测试使用 Mock 模式（跳过真实 LLM 调用），适合快速验证流程
-- Ascend 测试使用真实 LLM 进行代码分析和优化建议生成
-- Ascend 测试需要：
-  - LLM API 可访问（如 vllm_deepseek_r1_default）
-  - 在具有 Ascend NPU 的环境中运行（用于 verifier）
+- CPU 和 Ascend 测试都使用真实 LLM 进行代码分析和优化建议生成
+- CPU 测试使用 `sflow_qwen_32b` 模型
+- Ascend 测试使用 `vllm_deepseek_r1_default` 模型
+- 测试需要：
+  - LLM API 可访问
+  - Ascend 测试还需要在具有 Ascend NPU 的环境中运行（用于 verifier）
 
 ## 配置文件说明
 
@@ -64,8 +65,8 @@ python test_graph_plan.py --backend ascend
 - 验证超时设置
 - 策略文档路径
 
-### graph_plan_config_cpu_mock.yaml
-CPU Mock 测试配置，启用 `use_mock_llm: true`
+### graph_plan_config_cpu.yaml
+CPU 测试配置，使用真实 LLM（sflow_qwen_32b）
 
 ### graph_plan_config_ascend.yaml
 Ascend 测试配置，针对 Ascend910B4 架构，使用真实 LLM
@@ -140,17 +141,20 @@ def get_inputs():
 
 ## LLM 模式说明
 
-### CPU 测试 - Mock 模式
-- 配置: `graph_plan_config_cpu_mock.yaml`
-- `use_mock_llm: true`
-- 跳过真实 LLM 调用，返回预定义代码
-- 适合快速验证流程
+所有测试都使用真实 LLM 模式：
 
-### Ascend 测试 - 真实 LLM 模式
-- 配置: `graph_plan_config_ascend.yaml`
+### CPU 测试
+- 配置: `graph_plan_config_cpu.yaml`
+- 模型: `sflow_qwen_32b`
 - `use_mock_llm: false`
 - 调用真实 LLM API 进行代码分析
-- 需要确保 LLM 服务可访问（如 vllm_deepseek_r1_default）
+
+### Ascend 测试
+- 配置: `graph_plan_config_ascend.yaml`
+- 模型: `vllm_deepseek_r1_default`
+- `use_mock_llm: false`
+- 调用真实 LLM API 进行代码分析
+- 需要确保 LLM 服务可访问
 
 ## 扩展支持
 
@@ -178,13 +182,11 @@ mkdir -p strategies/{new_arch}/
 
 ## 常见问题
 
-### Q: Mock 模式和真实模式有什么区别？
+### Q: 使用的是什么 LLM 模型？
 A: 
-- **Mock 模式** (CPU 测试): 跳过 LLM 调用，返回预定义的代码，用于快速验证流程
-- **真实模式** (Ascend 测试): 调用 LLM API 进行实际的代码分析和优化建议生成
-
-### Q: 为什么 CPU 用 Mock，Ascend 用真实 LLM？
-A: CPU 测试主要用于验证流程逻辑，Mock 模式更快更稳定。Ascend 测试面向实际应用场景，使用真实 LLM 可以获得更准确的优化建议。
+- **CPU 测试**: 使用 `sflow_qwen_32b` 模型
+- **Ascend 测试**: 使用 `vllm_deepseek_r1_default` 模型
+- 两者都是真实 LLM，进行实际的代码分析和优化建议生成
 
 ### Q: 如何验证 Ascend 后端？
 A: 需要在具有 Ascend NPU 的机器上运行，并安装 `torch_npu` 或 `mindspore` 等框架。同时需要确保 LLM 服务可访问。

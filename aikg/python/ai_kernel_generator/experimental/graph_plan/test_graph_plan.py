@@ -24,12 +24,12 @@ from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ai_kernel_generator.experimental.graph_plan import GraphPlanTask
 
 
-async def test_graph_plan_cpu_mock():
+async def test_graph_plan_cpu():
     """
-    测试 GraphPlanTask 在 CPU + Mock LLM 模式下的完整流程
+    测试 GraphPlanTask 在 CPU + 真实 LLM 模式下的完整流程
     """
     print("\n" + "="*80)
-    print("GraphPlanTask 测试 - CPU Mock 模式")
+    print("GraphPlanTask 测试 - CPU 真实 LLM 模式")
     print("="*80)
     
     # 准备测试代码（使用torch，因为torch支持cpu后端）
@@ -55,11 +55,11 @@ result = elemwise_fusion_example(a, b, c)
 print(f"Result shape: {result.shape}")
 """
 
-    # 配置（使用Mock模式）
+    # 配置（使用真实LLM）
     config = {
         "agent_model_config": {
-            "graph_plan": "vllm_deepseek_r1_default",
-            "conductor": "vllm_deepseek_r1_default"
+            "graph_plan": "sflow_qwen_32b",
+            "conductor": "sflow_qwen_32b"
         },
         "log_dir": "~/aikg_logs",
         "workflow_config_path": os.path.join(
@@ -71,13 +71,14 @@ print(f"Result shape: {result.shape}")
         },
         "verify_timeout": 60,
         "graph_plan": {
-            "use_mock_llm": True,  # 使用Mock模式跳过LLM调用
+            "use_mock_llm": False,  # 使用真实LLM进行代码分析
             "enabled_strategies": ["elemwise_fusion"]
         }
     }
     
     print("\n配置:")
-    print(f"  - Mock LLM: {config['graph_plan']['use_mock_llm']}")
+    print(f"  - 使用真实 LLM: {not config['graph_plan']['use_mock_llm']}")
+    print(f"  - LLM Model: {config['agent_model_config']['graph_plan']}")
     print(f"  - Backend: cpu")
     print(f"  - Arch: x86_64")
     print(f"  - Framework: torch")
@@ -275,7 +276,7 @@ def main():
     print("#"*80)
     
     if args.backend == 'cpu':
-        success = asyncio.run(test_graph_plan_cpu_mock())
+        success = asyncio.run(test_graph_plan_cpu())
     elif args.backend == 'ascend':
         success = asyncio.run(test_graph_plan_ascend())
     else:

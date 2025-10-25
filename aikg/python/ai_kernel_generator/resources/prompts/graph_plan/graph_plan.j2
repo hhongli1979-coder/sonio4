@@ -18,14 +18,19 @@
 {{ strategy_doc }}
 ```
 
-## 规则要求
+## 规则要求（非常重要！）
 
 1. **保持语义不变**: 除非策略明确允许，否则不要改变代码的语义和执行逻辑
-2. **插入优化提示**: 在可融合的代码段前后插入 `# LLM_HINT_START` 和 `# LLM_HINT_END` 注释块，并在下方注释里提供对应的融合意见， LLM_HINT_* 必须是单独一行
+2. **插入优化提示**: 在可融合的代码段前后插入 `# LLM_HINT_START` 和 `# LLM_HINT_END` 注释块，并在它们之间用单行注释（`#`开头）提供对应的融合意见，LLM_HINT_* 必须是单独一行
 3. **遵循策略**: 优先考虑策略文档中描述的优化方式（如 elementwise 融合）
 4. **保持可执行**: 生成的代码必须是可执行的，如果无法确定某些信息，保持原代码不变，仅添加注释
-5. **完整输出**: 必须输出完整的代码，包括所有必要的函数定义（Model类、get_init_inputs、get_inputs等）
+5. **完整输出（必须！）**: 必须输出完整的代码，包括：
+   - import 语句（如 `import torch`, `import torch.nn as nn`）
+   - **Model 类定义**（继承 `torch.nn.Module` 或对应框架的基类）
+   - **get_init_inputs() 函数**（返回 Model 初始化参数列表）
+   - **get_inputs() 函数**（返回测试输入数据列表）
 6. **提示/推理**: Shape、Dtype等相关信息如果能推理出来就注释，如果是动态shape就用变量表示，例如 [s0, s1] 等
+7. **代码结构**: 将原始代码的逻辑放到 Model 类的 forward 方法中，保持测试数据生成逻辑
 
 ## 示例：融合后的代码大致样式（elemwise 融合）
 
@@ -41,10 +46,8 @@ class Model(nn.Module):
 
     def forward(self, x, y):
         # LLM_HINT_START
-        """
-        优化建议：elementwise 融合
-        x + y 与后续 ReLU 可融合为单个 kernel
-        """
+        # 优化建议：elementwise 融合
+        # x + y 与后续 ReLU 可融合为单个 kernel
         z = x + y  # shape: [128, 256], dtype: float32
         out = torch.relu(z)  # shape: [128, 256], dtype: float32
         # LLM_HINT_END
@@ -64,11 +67,14 @@ def get_inputs():
 **必须严格按照以下 JSON 格式输出（仅一个字段），不要有任何多余内容：**
 
 ```json
-{"code": "...上面展示的完整Python代码..."}
+{"code": "import torch\nimport torch.nn as nn\n\nclass Model(nn.Module):\n    def __init__(self):\n        super().__init__()\n    \n    def forward(self, x, y):\n        # LLM_HINT_START\n        ...\n        # LLM_HINT_END\n        return z\n\ndef get_init_inputs():\n    return []\n\ndef get_inputs():\n    ...\n    return [x, y]"}
 ```
 
-- 仅允许 key `"code"`
-- 值是字符串，包含完整、可运行、带 LLM_HINT 注释的代码
-- 代码中的换行使用 `\n`，引号需转义
+**关键要求：**
+- 仅输出一个 JSON 对象，key 为 `"code"`
+- 值是字符串，包含完整的、可直接运行的 Python 代码
+- 代码中的换行使用 `\n`，引号需转义（例如 `\"` 或使用单引号）
+- **必须包含**: import 语句、Model 类、get_init_inputs() 函数、get_inputs() 函数
+- **不要**在 code 字符串值中包含 markdown 代码块标记（不要有 \`\`\`python 或 \`\`\`）
 - 不要输出其他字段或额外解释
 
