@@ -1,0 +1,27 @@
+# GraphPlan Ascend 配置
+# 用于在 Ascend NPU 上测试 GraphPlan 流程（真实 LLM 模式）
+
+# 模型配置
+agent_model_config:
+  graph_plan: vllm_deepseek_r1_default
+  conductor: vllm_deepseek_r1_default
+
+# 日志配置
+log_dir: "~/aikg_logs"
+
+# 工作流配置
+workflow_config_path: "python/ai_kernel_generator/experimental/graph_plan/graph_plan_workflow.yaml"
+
+# 验证配置
+verify_timeout: 300  # Ascend验证超时时间（秒）
+
+# GraphPlan 特殊配置
+graph_plan:
+  # 使用真实LLM进行代码分析和优化建议生成
+  use_mock_llm: false
+  # 启用的策略
+  enabled_strategies: ["elemwise_fusion"]
+
+# 策略说明：
+# 策略文档自动从 strategies/ascend910b4/ 目录加载所有.md文件
+
