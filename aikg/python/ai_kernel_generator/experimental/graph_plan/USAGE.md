@@ -114,8 +114,6 @@ agent_model_config:
 workflow_config_path: "experimental/graph_plan/graph_plan_workflow.yaml"
 docs_dir:
   graphplanagent: "experimental/graph_plan/strategies"
-graph_plan:
-  use_mock_llm: false
 verify_timeout: <timeout_seconds>
 ```
 
@@ -197,7 +195,7 @@ def get_inputs():
 
 ## LLM 模式说明
 
-所有测试都使用真实 LLM 模式（`use_mock_llm: false`）：
+所有测试均使用真实 LLM：
 
 | 后端 | 配置文件 | LLM 模型 | 架构 | DSL |
 |------|---------|---------|------|-----|

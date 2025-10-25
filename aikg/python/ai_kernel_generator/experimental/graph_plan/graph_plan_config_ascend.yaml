@@ -21,8 +21,6 @@ verify_timeout: 300  # Ascend验证超时时间（秒）
 
 # GraphPlan 特殊配置
 graph_plan:
-  # 使用真实LLM进行代码分析和优化建议生成
-  use_mock_llm: false
   # 启用的策略
   enabled_strategies: ["elemwise_fusion"]
 
