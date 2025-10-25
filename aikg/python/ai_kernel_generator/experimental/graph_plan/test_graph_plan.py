@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 from ai_kernel_generator import get_project_root
 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ai_kernel_generator.experimental.graph_plan import GraphPlanTask
+from ai_kernel_generator.config.config_validator import load_config
 
 
 async def test_graph_plan_cpu():
@@ -55,30 +56,13 @@ result = elemwise_fusion_example(a, b, c)
 print(f"Result shape: {result.shape}")
 """
 
-    # 配置（使用真实LLM）
-    config = {
-        "agent_model_config": {
-            "graph_plan": "sflow_qwen_32b",
-            "conductor": "sflow_qwen_32b"
-        },
-        "log_dir": "~/aikg_logs",
-        "workflow_config_path": os.path.join(
-            get_project_root(),
-            "experimental/graph_plan/graph_plan_workflow.yaml"
-        ),
-        "docs_dir": {
-            "graphplanagent": "experimental/graph_plan/strategies"
-        },
-        "verify_timeout": 60,
-        "graph_plan": {
-            "use_mock_llm": False,  # 使用真实LLM进行代码分析
-            "enabled_strategies": ["elemwise_fusion"]
-        }
-    }
+    # 从配置文件加载配置（标准流程）
+    config = load_config(config_path="./python/ai_kernel_generator/experimental/graph_plan/graph_plan_config_cpu.yaml")
     
     print("\n配置:")
-    print(f"  - 使用真实 LLM: {not config['graph_plan']['use_mock_llm']}")
-    print(f"  - LLM Model: {config['agent_model_config']['graph_plan']}")
+    print(f"  - 配置文件: graph_plan_config_cpu.yaml")
+    print(f"  - 使用真实 LLM: {not config.get('graph_plan', {}).get('use_mock_llm', False)}")
+    print(f"  - LLM Model: {config.get('agent_model_config', {}).get('graph_plan', 'N/A')}")
     print(f"  - Backend: cpu")
     print(f"  - Arch: x86_64")
     print(f"  - Framework: torch")
@@ -177,29 +161,13 @@ def get_inputs():
     return [a, b, c]
 """
 
-    # 配置（使用真实LLM）
-    config = {
-        "agent_model_config": {
-            "graph_plan": "vllm_deepseek_r1_default",
-            "conductor": "vllm_deepseek_r1_default"
-        },
-        "log_dir": "~/aikg_logs",
-        "workflow_config_path": os.path.join(
-            get_project_root(),
-            "experimental/graph_plan/graph_plan_workflow.yaml"
-        ),
-        "docs_dir": {
-            "graphplanagent": "experimental/graph_plan/strategies"
-        },
-        "verify_timeout": 300,
-        "graph_plan": {
-            "use_mock_llm": False,  # 使用真实LLM进行代码分析
-            "enabled_strategies": ["elemwise_fusion"]
-        }
-    }
+    # 从配置文件加载配置（标准流程）
+    config = load_config(config_path="./python/ai_kernel_generator/experimental/graph_plan/graph_plan_config_ascend.yaml")
     
     print("\n配置:")
-    print(f"  - 使用真实 LLM: {not config['graph_plan']['use_mock_llm']}")
+    print(f"  - 配置文件: graph_plan_config_ascend.yaml")
+    print(f"  - 使用真实 LLM: {not config.get('graph_plan', {}).get('use_mock_llm', False)}")
+    print(f"  - LLM Model: {config.get('agent_model_config', {}).get('graph_plan', 'N/A')}")
     print(f"  - Backend: ascend")
     print(f"  - Arch: ascend910b4")
     print(f"  - Framework: torch")

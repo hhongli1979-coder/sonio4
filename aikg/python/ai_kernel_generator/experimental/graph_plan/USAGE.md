@@ -27,49 +27,79 @@ GraphPlan 是 AIKG 的实验性子图规划优化组件，利用 LLM 分析深�
 
 ## 快速开始
 
+**重要**: 测试使用标准的 `load_config()` 函数从 YAML 配置文件加载配置，遵循 AIKG 的标准流程。
+
 ### 1. CPU 后端测试（真实 LLM 模式）
 
 ```bash
-cd /Users/qiaolina/yiyanzhi/code/akg/aikg/python/ai_kernel_generator/experimental/graph_plan
+cd aikg
+source env.sh
 
 # 运行 CPU 测试（默认）
-python test_graph_plan.py
+python python/ai_kernel_generator/experimental/graph_plan/test_graph_plan.py
 
 # 或明确指定 CPU 后端
-python test_graph_plan.py --backend cpu
+python python/ai_kernel_generator/experimental/graph_plan/test_graph_plan.py --backend cpu
 ```
+
+配置文件: `graph_plan_config_cpu.yaml`
 
 ### 2. Ascend 后端测试（真实 LLM 模式）
 
 ```bash
-cd /Users/qiaolina/yiyanzhi/code/akg/aikg/python/ai_kernel_generator/experimental/graph_plan
+cd aikg
+source env.sh
 
 # 运行 Ascend910B4 测试
-python test_graph_plan.py --backend ascend
+python python/ai_kernel_generator/experimental/graph_plan/test_graph_plan.py --backend ascend
 ```
+
+配置文件: `graph_plan_config_ascend.yaml`
 
 **注意**: 
 - CPU 和 Ascend 测试都使用真实 LLM 进行代码分析和优化建议生成
 - CPU 测试使用 `sflow_qwen_32b` 模型
-- Ascend 测试使用 `vllm_deepseek_r1_default` 模型
+- Ascend 测试使用 `vllm_deepseek_v31_default` 模型
 - 测试需要：
   - LLM API 可访问
   - Ascend 测试还需要在具有 Ascend NPU 的环境中运行（用于 verifier）
 
 ## 配置文件说明
 
+**配置加载方式**: 使用标准的 `load_config()` 函数从 YAML 文件加载，与其他 AIKG 测试保持一致。
+
 ### graph_plan_config.yaml
-主配置文件，包含：
+通用配置模板，包含：
 - LLM 模型配置
 - 工作流路径
 - 验证超时设置
 - 策略文档路径
 
 ### graph_plan_config_cpu.yaml
-CPU 测试配置，使用真实 LLM（sflow_qwen_32b）
+CPU 测试配置，包含：
+```yaml
+agent_model_config:
+  graph_plan: sflow_qwen_32b
+  conductor: sflow_qwen_32b
+workflow_config_path: "experimental/graph_plan/graph_plan_workflow.yaml"
+docs_dir:
+  graphplanagent: "experimental/graph_plan/strategies"
+graph_plan:
+  use_mock_llm: false
+```
 
 ### graph_plan_config_ascend.yaml
-Ascend 测试配置，针对 Ascend910B4 架构，使用真实 LLM
+Ascend 测试配置，包含：
+```yaml
+agent_model_config:
+  graph_plan: vllm_deepseek_v31_default
+  conductor: vllm_deepseek_v31_default
+workflow_config_path: "experimental/graph_plan/graph_plan_workflow.yaml"
+docs_dir:
+  graphplanagent: "experimental/graph_plan/strategies"
+graph_plan:
+  use_mock_llm: false
+```
 
 ### graph_plan_workflow.yaml
 工作流定义：
@@ -151,7 +181,7 @@ def get_inputs():
 
 ### Ascend 测试
 - 配置: `graph_plan_config_ascend.yaml`
-- 模型: `vllm_deepseek_r1_default`
+- 模型: `vllm_deepseek_v31_default`
 - `use_mock_llm: false`
 - 调用真实 LLM API 进行代码分析
 - 需要确保 LLM 服务可访问
@@ -185,7 +215,7 @@ mkdir -p strategies/{new_arch}/
 ### Q: 使用的是什么 LLM 模型？
 A: 
 - **CPU 测试**: 使用 `sflow_qwen_32b` 模型
-- **Ascend 测试**: 使用 `vllm_deepseek_r1_default` 模型
+- **Ascend 测试**: 使用 `vllm_deepseek_v31_default` 模型
 - 两者都是真实 LLM，进行实际的代码分析和优化建议生成
 
 ### Q: 如何验证 Ascend 后端？
