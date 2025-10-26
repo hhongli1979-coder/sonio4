@@ -171,6 +171,35 @@ def get_inputs():
 
 
 # ============================================================================
+# CPU 后端测试代码
+# ============================================================================
+
+TASK_DESC_CPU = """
+import torch
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, y):
+        # 简单的elementwise操作序列，适合CPU
+        a = x + y
+        b = torch.relu(a)
+        c = b * 2.0
+        d = torch.sigmoid(c)
+        return d
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(128, 256)
+    y = torch.randn(128, 256)
+    return [x, y]
+"""
+
+
+# ============================================================================
 # 测试函数（CUDA）
 # ============================================================================
 
@@ -248,6 +277,86 @@ async def test_graph_plan_cuda():
         traceback.print_exc()
         return False
 
+
+# ============================================================================
+# 测试函数（CPU）
+# ============================================================================
+
+async def test_graph_plan_cpu():
+    """
+    GraphPlan CPU 后端测试（真实 LLM 模式）
+    返回:
+        bool: 测试是否成功
+    """
+    print("\n" + "="*80)
+    print("GraphPlanTask 测试 - CPU 真实 LLM 模式")
+    print("="*80)
+
+    # 从配置文件加载配置
+    config_file = './python/ai_kernel_generator/experimental/graph_plan/graph_plan_config_cpu.yaml'
+    config = load_config(config_path=config_file)
+
+    print("\n配置:")
+    print(f"  - 配置文件: {os.path.basename(config_file)}")
+    print(f"  - LLM Model: {config.get('agent_model_config', {}).get('graph_plan', 'N/A')}")
+    print(f"  - Backend: cpu")
+    print(f"  - Arch: x86_64")
+    print(f"  - Framework: torch")
+    print(f"  - DSL: cpp")
+
+    # 创建设备池（CPU不需要真实设备）
+    device_pool = DevicePool([0])
+
+    # 创建任务
+    task_id = str(uuid.uuid4())[:8]
+    print(f"\n创建 GraphPlanTask (task_id: {task_id})...")
+    task = GraphPlanTask(
+        op_name='simple_fusion_cpu',
+        task_desc=TASK_DESC_CPU,
+        task_id=task_id,
+        backend='cpu',
+        arch='x86_64',
+        dsl='cpp',
+        config=config,
+        device_pool=device_pool,
+        framework='torch'
+    )
+
+    # 运行任务
+    print("\n" + "-"*80)
+    print("开始运行工作流...")
+    print("-"*80)
+
+    try:
+        op_name, success, task_info = await task.run()
+
+        print("\n" + "="*80)
+        print("任务执行完成")
+        print("="*80)
+        print(f"算子名称: {op_name}")
+        print(f"执行状态: {'✅ 成功' if success else '❌ 失败'}")
+
+        if "graph_plan_code" in task_info:
+            print("\n" + "-"*80)
+            print("GraphPlanAgent 生成的代码:")
+            print("-"*80)
+            print(task_info["graph_plan_code"])
+            print("-"*80)
+
+        if "verifier_result" in task_info:
+            print(f"\nVerifier 结果: {task_info['verifier_result']}")
+
+        return success
+
+    except Exception as e:
+        print("\n" + "="*80)
+        print(f"❌ 任务执行失败: {e}")
+        print("="*80)
+        import traceback
+        traceback.print_exc()
+        return False
+
+
 # ============================================================================
 # 主函数
 # ============================================================================
@@ -255,18 +364,25 @@ async def test_graph_plan_cuda():
 def main():
     """主函数"""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--backend", choices=["ascend", "cuda"], default="ascend")
+    parser.add_argument("--backend", choices=["ascend", "cuda", "cpu"], default="ascend")
     args = parser.parse_args()
 
     print("\n" + "#"*80)
-    title = "GraphPlan Ascend910B4 功能测试" if args.backend == "ascend" else "GraphPlan CUDA A100 功能测试"
+    title_map = {
+        "ascend": "GraphPlan Ascend910B4 功能测试",
+        "cuda": "GraphPlan CUDA A100 功能测试",
+        "cpu": "GraphPlan CPU 功能测试"
+    }
+    title = title_map.get(args.backend, "GraphPlan 功能测试")
     print(f"# {title}")
     print("#"*80)
 
     if args.backend == "ascend":
         success = asyncio.run(test_graph_plan_ascend())
-    else:
+    elif args.backend == "cuda":
         success = asyncio.run(test_graph_plan_cuda())
+    else:  # cpu
+        success = asyncio.run(test_graph_plan_cpu())
     
     print("\n" + "#"*80)
     if success:

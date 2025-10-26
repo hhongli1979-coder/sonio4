@@ -5,6 +5,7 @@ import json
 from typing import Dict, Any, Tuple
 
 from ai_kernel_generator.core.agent.agent_base import AgentBase
+from ai_kernel_generator.utils.hardware_utils import get_hardware_doc
 
 
 class GraphPlanAgent(AgentBase):
@@ -76,6 +77,13 @@ class GraphPlanAgent(AgentBase):
             for name, content in strategies.items()
         ]) if strategies else "无可用策略文档"
 
+        # 获取硬件信息
+        try:
+            hardware_docs = get_hardware_doc(self.backend, self.arch)
+        except Exception as e:
+            logger.warning(f"获取硬件文档失败: {e}，将使用空字符串")
+            hardware_docs = ""
+
         # 始终调用真实 LLM
         input_data = {
             "op_name": self.op_name,
@@ -85,6 +93,8 @@ class GraphPlanAgent(AgentBase):
             "arch": self.arch,
             "original_code": framework_code,
             "strategy_doc": all_strategies_text,
+            "hardware_docs": hardware_docs,
+            "arch_name": self.arch,
             "format": "json",  # 明确要求返回JSON
         }
 

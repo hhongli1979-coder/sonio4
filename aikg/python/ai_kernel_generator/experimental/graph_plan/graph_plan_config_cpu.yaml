@@ -1,0 +1,37 @@
+# GraphPlan CPU 配置
+# 用于在 CPU 上测试 GraphPlan 流程（真实 LLM 模式）
+
+# 模型配置
+agent_model_config:
+  graph_plan: sflow_qwen_32b
+  conductor: sflow_qwen_32b
+
+# 日志配置
+log_dir: "~/aikg_logs"
+
+# 工作流配置
+workflow_config_path: "experimental/graph_plan/graph_plan_workflow.yaml"
+
+# 文档目录配置
+docs_dir:
+  graphplanagent: "experimental/graph_plan/strategies"
+
+# 验证配置
+verify_timeout: 300  # CPU 验证超时时间（秒）
+
+# GraphPlan 特殊配置
+graph_plan:
+  # 启用的策略（按需增减）
+  enabled_strategies: [
+    "elemwise_fusion",
+    "reduction_fusion", 
+    "loop_fusion",
+    "vectorization"
+  ]
+
+# 说明：
+# - backend: cpu, arch: x86_64（或其他CPU架构）, framework: torch, dsl: cpp（由测试代码传入）
+# - 注意：CPU 后端不支持 triton DSL，只支持 cpp DSL
+# - 策略文档会自动从 strategies/cpu/ 目录加载所有 .md 文件（如果存在）
+
+
