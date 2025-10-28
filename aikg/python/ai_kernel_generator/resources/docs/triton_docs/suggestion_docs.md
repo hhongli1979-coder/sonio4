@@ -147,7 +147,13 @@ Ascend 后端对`tl.where`生成的复杂指针运算支持不完全。复杂条
 - **维度限制**：grid必须是tuple类型，最多3维，如`(x,)`、`(x, y)`或`(x, y, z)`
 - **大小限制**：各维度乘积不超过65535，即`x * y * z <= 65535`
 
-**重要提示**：对于输入shape较大的算子，直接按照`BLOCK_SIZE`切分得到的grid总数可能超过65535，这在Triton-Ascend中是不支持的。解决方案是将grid设置得更小，让每个grid处理更多数据。但需要注意，由于UB（Unified Buffer）大小有限制，不能在一个grid中一次性处理所有分配的数据，而应该通过for循环分步分块处理，每次处理一部分，直到当前grid负责的数据范围全部处理完。
+#### 大shape算子的Grid处理策略
+
+对于输入shape较大的算子，直接按照`BLOCK_SIZE`切分得到的grid总数可能超过65535，这在Triton-Ascend中是不支持的。有两种解决方案：
+
+**方案1：kernel内循环处理（推荐）**
+
+将grid设置得更小，让每个grid处理更多数据。由于UB（Unified Buffer）大小有限制，不能在一个grid中一次性处理所有分配的数据，而应该通过for循环分步分块处理：
 
 ```python
 # 示例：处理大shape的向量操作
@@ -195,60 +201,85 @@ def launch_large_kernel(input_tensor):
     )
 ```
 
-## 5. 调试与排查清单
+**方案2：host侧多次启动kernel**
 
-### 内存访问问题
-- [ ] 所有load/store是否都有mask或boundary_check？
-- [ ] stride参数设置是否正确？
-- [ ] 数组索引是否越界？
+如果一次内核启动无法处理整个张量，可以在host侧将张量分成多个部分，通过多次启动内核来完成计算：
 
-### 控制流问题  
-- [ ] 是否误用了return/break/continue？
-- [ ] 复杂条件是否用mask组合实现？
-- [ ] tl.constexpr是否只在内核参数中使用？
-
-### 原子操作问题
-- [ ] 并发写入是否使用了原子操作？
-- [ ] 原子操作的数据类型是否匹配？
-
-### 性能问题
-- [ ] BLOCK_SIZE是否为2的幂？
-- [ ] 内存访问是否连续？
-- [ ] 网格大小是否合理？
-
-### 切分设置
-内核启动网格大小必须不超过65535，且线程块所占的内存必须符合硬件限制。
-
-如果当前切分超出硬件缓存，且内核启动网格大小会超过限制，可以通过以下方法改进：
-**对张量进行多次切分：**如果一次内核启动无法处理整个张量，可以将张量分成多个部分，通过多次启动内核来完成计算
 ```python
-if M > max_grid_size:
-    # 使用多批次处理大网络：在循环中多次启动内核
-    for start_row in range(0, M, max_grid_size):
-        end_row = min(start_row + max_grid_size, M)
-        batch_size = end_row - start_row
-
-        # 提取当前批次的数据
-        x_batch = x[start_row:end_row]
-
-        # 启动1D内核处理当前批次
-        grid = (batch_size, )
-        op_kernel[grid](x_batch, x_batch.stride(0), BLOCK_SIZE)
+def launch_with_batching(x, BLOCK_SIZE=1024):
+    M = x.shape[0]
+    MAX_GRID_SIZE = 65535
+    
+    if M > MAX_GRID_SIZE:
+        # 使用多批次处理
+        for start_row in range(0, M, MAX_GRID_SIZE):
+            end_row = min(start_row + MAX_GRID_SIZE, M)
+            batch_size = end_row - start_row
+            
+            # 提取当前批次的数据
+            x_batch = x[start_row:end_row]
+            
+            # 启动内核处理当前批次
+            grid = (batch_size,)
+            op_kernel[grid](x_batch, x_batch.stride(0), BLOCK_SIZE)
+    else:
+        # 单次启动即可
+        grid = (M,)
+        op_kernel[grid](x, x.stride(0), BLOCK_SIZE)
 ```
 
-## 5. 常见错误速查
+## 5. 调试与排查清单
 
-| 错误类型 | 症状 | 解决方案 |
-|---------|------|---------|
-| 越界访问 | 运行时错误或结果异常 | 添加mask或boundary_check |
-| 控制流错误 | 编译失败 | 移除return/break，使用mask |
-| 类型不匹配 | 编译警告或错误 | 检查tl.constexpr类型 |
-| 数据错位 | 计算结果错误 | 验证stride设置 |
-| 竞争条件 | 结果不确定 | 使用原子操作 |
+### 内存访问检查
+- [ ] 所有`tl.load`/`tl.store`操作是否都有`mask`或`boundary_check`保护？
+- [ ] `stride`参数设置是否正确（特别是多维数组）？
+- [ ] 指针偏移计算是否正确，有无越界风险？
+- [ ] 2D数据是否使用了`tl.make_block_ptr`优化内存访问？
 
-## 7. 开发建议
+### 控制流检查
+- [ ] 是否误用了`return`、`break`、`continue`（应使用mask控制）？
+- [ ] 复杂条件是否正确用`&`、`|`组合mask实现？
+- [ ] `tl.constexpr`是否只在kernel参数中使用（不在host侧使用）？
 
-### 代码风格
-- 添加充分的注释说明计算逻辑
-- 使用描述性的变量名
-- 保持内核函数简洁明了
+### 数据类型与精度检查
+- [ ] 标量类型转换是否使用`.to(type)`而非`tl.float16(scalar)`？
+- [ ] 归约操作是否使用高精度累加器？
+- [ ] 数值稳定性处理是否到位（如softmax减最大值、开方前检查非负）？
+
+### Grid与Block配置检查
+- [ ] Grid总大小是否不超过65535？
+- [ ] 对于大shape算子，是否采用了kernel内循环或host侧分批处理？
+- [ ] Grid维度是否为tuple类型且不超过3维？
+
+### 并发与原子操作检查
+- [ ] 多个program同时写入同一位置时是否使用了原子操作？
+- [ ] 原子操作的数据类型是否与目标指针类型匹配？
+- [ ] 是否存在数据竞争导致结果不确定？
+
+### 切片与索引检查
+- [ ] 是否避免了Python风格的直接切片（如`b[0]`、`b[i:j]`）？
+- [ ] 是否对`tl.arange`生成的张量误用了`tl.get_element`？
+- [ ] 切片操作是否使用了正确的API（`tl.get_element`、`tl.extract_slice`等）？
+
+### 性能优化检查
+- [ ] 内存访问是否连续（避免跨步访问）？
+- [ ] 是否充分利用了块内并行？
+- [ ] 复杂算子是否考虑拆分为多个简单kernel？
+
+## 6. 常见错误速查
+
+| 错误类型 | 典型症状 | 常见原因 | 解决方案 |
+|---------|---------|---------|---------|
+| 内存越界访问 | 运行时错误、结果异常、随机崩溃 | load/store缺少mask或boundary_check | 添加正确的mask或boundary_check保护 |
+| Grid超限 | 编译失败或运行时错误 | grid总大小超过65535 | 使用kernel内循环或host侧分批处理 |
+| 控制流错误 | 编译失败、语法错误 | 使用了return/break/continue | 移除禁用语句，使用mask控制流程 |
+| 切片语法错误 | 编译失败 | 使用了`b[0]`或`b[i:j]`直接切片 | 使用`tl.get_element`或`tl.extract_slice` |
+| tl.arange索引错误 | 编译失败 | 对`tl.arange`结果使用`get_element` | 直接计算索引值而非提取 |
+| 类型转换错误 | 编译警告或错误 | 使用`tl.float16(scalar)`转换 | 改用`scalar.to(tl.float16)` |
+| constexpr误用 | 编译失败 | 在host侧使用tl.constexpr | 仅在kernel参数中使用tl.constexpr |
+| Stride设置错误 | 计算结果错误、数据错位 | stride参数计算或传递错误 | 验证stride设置，检查tensor.stride() |
+| 数值不稳定 | 结果为NaN或Inf | softmax/sqrt等操作溢出 | 减去最大值、检查非负、使用float32 |
+| 数据竞争 | 结果不确定、每次运行不同 | 多program并发写入同一位置 | 使用tl.atomic_add等原子操作 |
+| BLOCK_SIZE过大 | 编译失败或运行时错误 | BLOCK_SIZE超过65536或硬件限制 | 减小BLOCK_SIZE，使用循环处理 |
+| tl.where偏移计算 | 编译失败（Ascend后端） | 在内存偏移中使用tl.where | 改用if-else静态分支处理 |
+| 性能低下 | 运行缓慢 | 内存访问不连续、切分不合理 | 优化内存布局、调整BLOCK_SIZE、使用block_ptr |
