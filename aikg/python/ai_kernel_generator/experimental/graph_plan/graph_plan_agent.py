@@ -14,7 +14,11 @@ class GraphPlanAgent(AgentBase):
     GraphPlanAgent（继承 AgentBase）
 
     - 输入：framework code 与 task_info
-    - 输出：在代码中注入 LLM_HINT 注释块，不改变语义（策略允许时可轻微顺序调整）
+    - 输出：生成带 PART[N] 标记的融合代码（code0）以及每个 PART 的独立代码
+    - 工作流：
+      1. 使用 split_prompt 生成带 PART[N]: LLM_HINT_START/END 标记的 code0
+      2. 解析 PART 标记，识别融合单元
+      3. 使用 part_prompt 为每个 PART 生成独立的可执行代码
     - 接口：run(task_info) -> (result_json, prompt, reasoning)
     """
 
@@ -52,8 +56,7 @@ class GraphPlanAgent(AgentBase):
         }
         super().__init__(context=context, config=config)
 
-        # 加载三个模板：原始模板、split模板（生成code0）、part模板（拆分单个PART）
-        self.plan_prompt = self.load_template("graph_plan/graph_plan.j2")
+        # 加载两个模板：split模板（生成带PART标记的code0）、part模板（拆分单个PART）
         self.split_prompt = self.load_template("graph_plan/graph_plan_split.j2")
         self.part_prompt = self.load_template("graph_plan/graph_plan_split_part.j2")
 
