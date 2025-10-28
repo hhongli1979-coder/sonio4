@@ -35,11 +35,9 @@
    - 例如：`t1 = x * 2.0  # t1.shape=(1000, 8192), t1.dtype=float32`
 
 3. **融合策略**：
-   - 根据策略文档识别可融合的算子组
-   - 常见融合模式：
-     * Elementwise 融合（mul, add, sigmoid, relu等）
-     * Matmul + Epilogue（matmul + relu/add等）
-     * Reduction 融合（sum, mean等）
+   - **严格根据上述策略文档**识别可融合的算子组
+   - 只考虑策略文档中明确提到的融合模式
+   - 不要基于通用知识添加策略文档中未提及的融合
    - 每个 PART 应该是一个合理的融合单元
 
 4. **保持语义不变**：
@@ -54,6 +52,8 @@
 
 ## 示例：带 PART 标记的代码
 
+以下是一个示例格式（具体融合策略取决于上述策略文档）：
+
 ```python
 import torch
 import torch_npu
@@ -62,33 +62,28 @@ class Model(torch.nn.Module):
     def __init__(self):
         super().__init__()
     
-    def forward(self, x, weight, bias):
+    def forward(self, x, bias):
         # PART[1]: LLM_HINT_START
         # kernel_name: aikg_fused_part_1
-        # 融合 elementwise 算子 (mul, add, sigmoid)
+        # 融合策略：根据策略文档确定
+        # （此处仅为格式示例，实际融合内容依赖策略文档）
         t1 = x * 2.0  # t1.shape=(1000, 8192), t1.dtype=float32
         t2 = t1 + bias  # t2.shape=(1000, 8192), t2.dtype=float32
         t3 = torch.sigmoid(t2)  # t3.shape=(1000, 8192), t3.dtype=float32
         # PART[1]: LLM_HINT_END
         
-        # PART[2]: LLM_HINT_START
-        # kernel_name: aikg_fused_part_2
-        # matmul 和 relu 融合为 epilogue
-        t5 = torch.matmul(t3, weight)  # t5.shape=(1000, 8192), t5.dtype=float32
-        t6 = torch.relu(t5)  # t6.shape=(1000, 8192), t6.dtype=float32
-        # PART[2]: LLM_HINT_END
-        
-        return t6
+        return t3
 
 def get_init_inputs():
     return []
 
 def get_inputs():
     x = torch.randn(1000, 8192)
-    weight = torch.randn(8192, 8192)
     bias = torch.randn(8192)
-    return [x, weight, bias]
+    return [x, bias]
 ```
+
+**重要**: 上述示例仅展示 PART 标记的格式，具体融合哪些算子必须严格遵循策略文档。
 
 ## 重要提醒：输出格式
 
