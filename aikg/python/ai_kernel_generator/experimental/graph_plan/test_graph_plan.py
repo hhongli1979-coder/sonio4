@@ -252,7 +252,7 @@ class Model(torch.nn.Module):
         result2 = torch.relu(y + b1[:512])
         result2 = torch.mean(result2, dim=1)
         
-        output = result1 + result2 * 0.1
+        output = result1[:, :512] + result2
         return output
 
 def get_init_inputs():
@@ -286,7 +286,7 @@ class Model(torch.nn.Module):
         
         y2 = x.permute(0, 2, 1)
         z2 = torch.matmul(y2, weight)
-        result2 = torch.relu(z2 + bias.unsqueeze(0))
+        result2 = torch.relu(z2)
         result2 = torch.mean(result2, dim=-1)
         
         output = result1 + result2 * 0.1

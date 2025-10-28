@@ -22,11 +22,9 @@ verify_timeout: 300  # CPU 验证超时时间（秒）
 # GraphPlan 特殊配置
 graph_plan:
   # 启用的策略（按需增减）
+  # 注意：只列出 strategies/cpu/ 目录下实际存在的 .md 文件
   enabled_strategies: [
-    "elemwise_fusion",
-    "reduction_fusion", 
-    "loop_fusion",
-    "vectorization"
+    "elemwise_fusion"
   ]
 
 # 说明：
