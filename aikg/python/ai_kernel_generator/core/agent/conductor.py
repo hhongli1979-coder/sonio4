@@ -286,7 +286,7 @@ class Conductor(AgentBase):
             history_for_analysis = []
             for attempt in self.history_attempts:
                 history_for_analysis.append({
-                    'code': attempt['code'][:1000],
+                    'code': attempt['code'][:2000],
                     'suggestion': attempt['suggestion'][:500]
                 })
 

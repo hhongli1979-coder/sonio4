@@ -229,8 +229,8 @@ def large_vector_kernel(
 # 启动方式
 def launch_large_kernel(input_tensor):
     n_elements = input_tensor.numel()
-    BLOCK_SIZE = * # 设置为合适的每次处理的值，充分利用ub
-    MAX_GRID_SIZE = * # 设置为ai core的整数倍，小于65535的值
+    BLOCK_SIZE = 4096 # 设置为合适的每次处理的值，充分利用ub
+    MAX_GRID_SIZE = 120 # 设置为ai core的整数倍，小于65535的值
     
     # 计算每个grid需要处理的元素数
     ELEMENTS_PER_GRID = triton.cdiv(n_elements, MAX_GRID_SIZE)
@@ -253,9 +253,10 @@ def launch_large_kernel(input_tensor):
 如果一次内核启动无法处理整个张量，可以在host侧将张量分成多个部分，通过多次启动内核来完成计算：
 
 ```python
-def launch_with_batching(x, BLOCK_SIZE=1024):
+def launch_with_batching(x):
     M = x.shape[0]
-    MAX_GRID_SIZE = 65535
+    BLOCK_SIZE = 8192 # 设置为合适的每次处理的值，充分利用ub
+    MAX_GRID_SIZE = 40 # 设置为ai core的整数倍，小于65535的值
     
     if M > MAX_GRID_SIZE:
         # 使用多批次处理
