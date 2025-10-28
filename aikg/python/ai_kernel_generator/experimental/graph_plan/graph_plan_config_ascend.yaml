@@ -26,7 +26,7 @@ graph_plan:
     "elemwise_fusion",
     "reduction_fusion",
     "epilogue_fusion",
-    "matmul_epilogue",
+    #"matmul_epilogue",
     "horizontal_batch_fusion",
     "permute_optimization",
     "loop_fusion"

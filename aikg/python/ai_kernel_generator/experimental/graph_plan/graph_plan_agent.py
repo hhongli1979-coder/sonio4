@@ -127,6 +127,22 @@ class GraphPlanAgent(AgentBase):
             f"### 策略: {name}\n{content}" 
             for name, content in strategies.items()
         ]) if strategies else "无可用策略文档"
+        
+        # 生成启用和禁用的策略列表
+        enabled_strategies_list = list(strategies.keys()) if strategies else []
+        
+        # 获取所有可用策略（从目录读取）
+        from pathlib import Path
+        strategy_dir = Path(__file__).parent / "strategies" / self.arch
+        all_available_strategies = []
+        if strategy_dir.exists():
+            all_available_strategies = [f.stem for f in strategy_dir.glob("*.md")]
+        
+        disabled_strategies_list = [s for s in all_available_strategies if s not in enabled_strategies_list]
+        
+        # 格式化策略列表
+        enabled_strategies_str = ", ".join(enabled_strategies_list) if enabled_strategies_list else "无"
+        disabled_strategies_str = ", ".join(disabled_strategies_list) if disabled_strategies_list else "无"
 
         # 获取硬件信息
         try:
@@ -137,6 +153,9 @@ class GraphPlanAgent(AgentBase):
 
         # 第一次LLM调用：使用split_prompt生成code0（带PART标记）
         logger.info("=== 阶段1：生成带PART标记的融合代码（code0） ===")
+        logger.info(f"启用的策略: {enabled_strategies_str}")
+        logger.info(f"禁用的策略: {disabled_strategies_str}")
+        
         input_data = {
             "op_name": self.op_name,
             "task_desc": self.task_desc,
@@ -145,6 +164,8 @@ class GraphPlanAgent(AgentBase):
             "arch": self.arch,
             "original_code": framework_code,
             "strategy_doc": all_strategies_text,
+            "enabled_strategies": enabled_strategies_str,
+            "disabled_strategies": disabled_strategies_str,
             "hardware_docs": hardware_docs,
             "arch_name": self.arch,
             "format": "json",
