@@ -14,9 +14,9 @@ class Model(torch.nn.Module):
         t1 = x * 2.0
         t2 = t1 + bias
         t3 = torch.sigmoid(t2)
-        t4 = torch.sum(t3, dim=-1, keepdim=True)
-        t5 = torch.matmul(x, weight)
-        t6 = torch.relu(t5)
+        t4 = torch.matmul(t3, weight)
+        t5 = torch.relu(t4)
+        t6 = t5 + bias
         output = torch.mean(t6, dim=-1)
         return output
 

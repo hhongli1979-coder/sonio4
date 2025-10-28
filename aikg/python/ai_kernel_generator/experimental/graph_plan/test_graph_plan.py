@@ -41,9 +41,9 @@ class Model(torch.nn.Module):
         t1 = x * 2.0
         t2 = t1 + bias
         t3 = torch.sigmoid(t2)
-        t4 = torch.sum(t3, dim=-1, keepdim=True)
-        t5 = torch.matmul(x, weight)
-        t6 = torch.relu(t5)
+        t4 = torch.matmul(t3, weight)
+        t5 = torch.relu(t4)
+        t6 = t5 + bias
         output = torch.mean(t6, dim=-1)
         return output
 
@@ -165,19 +165,22 @@ class Model(torch.nn.Module):
         super().__init__()
     
     def forward(self, x, weight, bias):
-        # 典型序列：elementwise → matmul → epilogue
-        a = torch.tanh(x * 0.5 + 0.1)
-        y = torch.matmul(a, weight) + bias
-        out = torch.relu(y)
-        return out
+        t1 = x * 2.0
+        t2 = t1 + bias
+        t3 = torch.sigmoid(t2)
+        t4 = torch.matmul(t3, weight)
+        t5 = torch.relu(t4)
+        t6 = t5 + bias
+        output = torch.mean(t6, dim=-1)
+        return output
 
 def get_init_inputs():
     return []
 
 def get_inputs():
-    x = torch.randn(2048, 4096, device='cuda')
-    weight = torch.randn(4096, 4096, device='cuda')
-    bias = torch.randn(4096, device='cuda')
+    x = torch.randn(1000, 8192, device='cuda')
+    weight = torch.randn(8192, 8192, device='cuda')
+    bias = torch.randn(8192, device='cuda')
     return [x, weight, bias]
 """
 
@@ -193,21 +196,24 @@ class Model(torch.nn.Module):
     def __init__(self):
         super().__init__()
     
-    def forward(self, x, y):
-        # 简单的elementwise操作序列，适合CPU
-        a = x + y
-        b = torch.relu(a)
-        c = b * 2.0
-        d = torch.sigmoid(c)
-        return d
+    def forward(self, x, weight, bias):
+        t1 = x * 2.0
+        t2 = t1 + bias
+        t3 = torch.sigmoid(t2)
+        t4 = torch.matmul(t3, weight)
+        t5 = torch.relu(t4)
+        t6 = t5 + bias
+        output = torch.mean(t6, dim=-1)
+        return output
 
 def get_init_inputs():
     return []
 
 def get_inputs():
-    x = torch.randn(128, 256)
-    y = torch.randn(128, 256)
-    return [x, y]
+    x = torch.randn(1000, 8192)
+    weight = torch.randn(8192, 8192)
+    bias = torch.randn(8192)
+    return [x, weight, bias]
 """
 
 
