@@ -60,8 +60,6 @@ acc = acc / l_i
 ## 2. 性能优化
 
 ### 块大小选择策略
-- **基础**: 2的幂（256, 512, 1024）
-- **Ascend后端**: 可考虑16的倍数
 - **调优**: 平衡并行度与资源占用，避免过大或过小
 
 ### 内存访问优化
@@ -229,8 +227,8 @@ def large_vector_kernel(
 # 启动方式
 def launch_large_kernel(input_tensor):
     n_elements = input_tensor.numel()
-    BLOCK_SIZE = 4096 # 设置为合适的每次处理的值，充分利用ub
-    MAX_GRID_SIZE = 120 # 设置为ai core的整数倍，小于65535的值
+    BLOCK_SIZE = * # 设置为尽可能大的合适的每次处理的值，充分利用ub
+    MAX_GRID_SIZE = * # 设置为对应处理核的整数倍（区分vec与cube），小于65535的值
     
     # 计算每个grid需要处理的元素数
     ELEMENTS_PER_GRID = triton.cdiv(n_elements, MAX_GRID_SIZE)
@@ -255,8 +253,8 @@ def launch_large_kernel(input_tensor):
 ```python
 def launch_with_batching(x):
     M = x.shape[0]
-    BLOCK_SIZE = 8192 # 设置为合适的每次处理的值，充分利用ub
-    MAX_GRID_SIZE = 40 # 设置为ai core的整数倍，小于65535的值
+    BLOCK_SIZE = * # 设置为尽可能大的合适的每次处理的值，充分利用ub
+    MAX_GRID_SIZE = * # 设置为对应处理核的整数倍（区分vec与cube），小于65535的值
     
     if M > MAX_GRID_SIZE:
         # 使用多批次处理
@@ -278,21 +276,15 @@ def launch_with_batching(x):
 
 ## 5. 调试与排查清单
 
-### 内存访问检查
-- [ ] 所有`tl.load`/`tl.store`操作是否都有`mask`或`boundary_check`保护？
-- [ ] `stride`参数设置是否正确（特别是多维数组）？
-- [ ] 指针偏移计算是否正确，有无越界风险？
-- [ ] 2D数据是否使用了`tl.make_block_ptr`优化内存访问？
+### 内存访问问题
+- [ ] 所有load/store是否都有mask或boundary_check？
+- [ ] stride参数设置是否正确？
+- [ ] 数组索引是否越界？
 
 ### 控制流检查
-- [ ] 是否误用了`return`、`break`、`continue`（应使用mask控制）？
-- [ ] 复杂条件是否正确用`&`、`|`组合mask实现？
-- [ ] `tl.constexpr`是否只在kernel参数中使用（不在host侧使用）？
-
-### 数据类型与精度检查
-- [ ] 标量类型转换是否使用`.to(type)`而非`tl.float16(scalar)`？
-- [ ] 归约操作是否使用高精度累加器？
-- [ ] 数值稳定性处理是否到位（如softmax减最大值、开方前检查非负）？
+- [ ] 是否误用了return/break/continue？
+- [ ] 复杂条件是否用mask组合实现？
+- [ ] tl.constexpr是否只在内核参数中使用？
 
 ### Grid与Block配置检查
 - [ ] Grid总大小是否不超过65535？
@@ -300,9 +292,8 @@ def launch_with_batching(x):
 - [ ] Grid维度是否为tuple类型且不超过3维？
 
 ### 并发与原子操作检查
-- [ ] 多个program同时写入同一位置时是否使用了原子操作？
-- [ ] 原子操作的数据类型是否与目标指针类型匹配？
-- [ ] 是否存在数据竞争导致结果不确定？
+- [ ] 并发写入是否使用了原子操作？
+- [ ] 原子操作的数据类型是否匹配？
 
 ### 切片与索引检查
 - [ ] 是否避免了Python风格的直接切片（如`b[0]`、`b[i:j]`）？
