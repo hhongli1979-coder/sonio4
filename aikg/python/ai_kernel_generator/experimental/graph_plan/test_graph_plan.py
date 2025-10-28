@@ -71,7 +71,8 @@ class Model(torch.nn.Module):
         mean = torch.mean(x, dim=-1, keepdim=True)
         var = torch.var(x, dim=-1, keepdim=True)
         x_norm = (x - mean) / torch.sqrt(var + 1e-5)
-        x_scaled = x_norm * gamma + beta
+        x_scaled_tmp = x_norm * gamma
+        x_scaled = x_scaled_tmp + beta
         linear_out = torch.matmul(x_scaled, weight)
         gelu_out = linear_out * 0.5 * (1.0 + torch.tanh(0.797885 * (linear_out + 0.044715 * torch.pow(linear_out, 3))))
         return gelu_out
@@ -128,7 +129,8 @@ class Model(torch.nn.Module):
         mean = torch.mean(out, dim=0, keepdim=True)
         var = torch.var(out, dim=0, keepdim=True)
         out_norm = (out - mean) / torch.sqrt(var + 1e-5)
-        out_scaled = out_norm * gamma + beta
+        out_scaled_tmp = out_norm * gamma
+        out_scaled = out_scaled_tmp + beta
         output = torch.relu(out_scaled)
         return output
 
@@ -241,15 +243,18 @@ class Model(torch.nn.Module):
         super().__init__()
     
     def forward(self, x, w1, b1, w2, b2, w3):
-        h1 = torch.matmul(x, w1) + b1
+        h1_mm = torch.matmul(x, w1)
+        h1 = h1_mm + b1
         h1_act = torch.relu(h1)
-        h2 = torch.matmul(h1_act, w2) + b2
+        h2_mm = torch.matmul(h1_act, w2)
+        h2 = h2_mm + b2
         h2_act = torch.relu(h2)
         result1 = torch.mean(h2_act, dim=1)
         
         tmp = torch.matmul(x, w1)
         y = torch.matmul(tmp, w3)
-        result2 = torch.relu(y + b1[:512])
+        y_bias = y + b1[:512]
+        result2 = torch.relu(y_bias)
         result2 = torch.mean(result2, dim=1)
         
         output = result1[:, :512] + result2
@@ -351,15 +356,21 @@ class Model(torch.nn.Module):
     def forward(self, x1, x2, x3, x, gamma, beta):
         mean1 = torch.mean(x1, dim=-1, keepdim=True)
         var1 = torch.var(x1, dim=-1, keepdim=True)
-        y1 = (x1 - mean1) / torch.sqrt(var1 + 1e-5) * gamma + beta
+        norm1 = (x1 - mean1) / torch.sqrt(var1 + 1e-5)
+        scaled1 = norm1 * gamma
+        y1 = scaled1 + beta
         
         mean2 = torch.mean(x2, dim=-1, keepdim=True)
         var2 = torch.var(x2, dim=-1, keepdim=True)
-        y2 = (x2 - mean2) / torch.sqrt(var2 + 1e-5) * gamma + beta
+        norm2 = (x2 - mean2) / torch.sqrt(var2 + 1e-5)
+        scaled2 = norm2 * gamma
+        y2 = scaled2 + beta
         
         mean3 = torch.mean(x3, dim=-1, keepdim=True)
         var3 = torch.var(x3, dim=-1, keepdim=True)
-        y3 = (x3 - mean3) / torch.sqrt(var3 + 1e-5) * gamma + beta
+        norm3 = (x3 - mean3) / torch.sqrt(var3 + 1e-5)
+        scaled3 = norm3 * gamma
+        y3 = scaled3 + beta
         
         result1 = torch.mean(y1 + y2 + y3, dim=-1)
         
