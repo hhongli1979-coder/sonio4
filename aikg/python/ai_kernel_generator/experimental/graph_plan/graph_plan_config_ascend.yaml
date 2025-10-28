@@ -25,14 +25,10 @@ graph_plan:
   enabled_strategies: [
     "elemwise_fusion",
     "reduction_fusion",
-    # "epilogue_fusion",      # 已移除：与 matmul_epilogue 重叠，且包含不需要的 conv 融合
     # "matmul_epilogue",      # 禁用：不需要 matmul 后融合
     "horizontal_batch_fusion",
     "permute_optimization",
     "loop_fusion"
   ]
 
-# 策略说明：
-# - epilogue_fusion 与 matmul_epilogue 功能重叠，已移除避免冲突
-# - 策略文档自动从 strategies/ascend910b4/ 目录加载所有.md文件
 

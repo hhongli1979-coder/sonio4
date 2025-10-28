@@ -124,12 +124,15 @@ class GraphPlanAgent(AgentBase):
             framework=self.framework,
             config=self.config,
         )
+        logger.debug(f"[DEBUG] 加载的策略数量: {len(strategies)}")
+        logger.debug(f"[DEBUG] 策略列表: {list(strategies.keys())}")
         
         # 合并所有策略文档
         all_strategies_text = "\n\n".join([
             f"### 策略: {name}\n{content}" 
             for name, content in strategies.items()
         ]) if strategies else "无可用策略文档"
+        logger.debug(f"[DEBUG] 策略文档总长度: {len(all_strategies_text)} 字符")
         
         # 生成启用和禁用的策略列表
         enabled_strategies_list = list(strategies.keys()) if strategies else []
@@ -140,8 +143,11 @@ class GraphPlanAgent(AgentBase):
         all_available_strategies = []
         if strategy_dir.exists():
             all_available_strategies = [f.stem for f in strategy_dir.glob("*.md")]
+        logger.debug(f"[DEBUG] 策略目录: {strategy_dir}")
+        logger.debug(f"[DEBUG] 目录下所有策略: {all_available_strategies}")
         
         disabled_strategies_list = [s for s in all_available_strategies if s not in enabled_strategies_list]
+        logger.debug(f"[DEBUG] 禁用的策略: {disabled_strategies_list}")
         
         # 格式化策略列表
         enabled_strategies_str = ", ".join(enabled_strategies_list) if enabled_strategies_list else "无"
@@ -173,13 +179,19 @@ class GraphPlanAgent(AgentBase):
             "arch_name": self.arch,
             "format": "json",
         }
+        logger.debug(f"[DEBUG] LLM 输入数据键: {list(input_data.keys())}")
+        logger.debug(f"[DEBUG] 原始代码长度: {len(framework_code)} 字符")
 
         content, formatted_prompt, reasoning_content = await self.run_llm(
             self.split_prompt, input_data, self.model_config.get("graph_plan", "default")
         )
+        logger.debug(f"[DEBUG] LLM 原始输出长度: {len(content)} 字符")
+        logger.debug(f"[DEBUG] LLM 原始输出前500字符:\n{content[:500]}")
+        logger.debug(f"[DEBUG] Formatted prompt 长度: {len(formatted_prompt)} 字符")
 
         # 解析code0
         code0 = self._parse_llm_output(content, logger)
+        logger.debug(f"[DEBUG] 解析后 code0 长度: {len(code0) if code0 else 0} 字符")
         if not code0:
             logger.error("生成code0失败")
             task_info["graph_plan_code"] = ""
@@ -188,6 +200,7 @@ class GraphPlanAgent(AgentBase):
             return json.dumps(result, ensure_ascii=False), formatted_prompt, reasoning_content
         
         logger.info(f"✅ code0生成成功，长度: {len(code0)} 字符")
+        logger.debug(f"[DEBUG] code0 前1000字符:\n{code0[:1000]}")
         task_info["graph_plan_code"] = code0
         
         # ========== 阶段2：解析PART标记 ==========
@@ -195,8 +208,14 @@ class GraphPlanAgent(AgentBase):
         parts = self._parse_parts(code0)
         logger.info(f"找到 {len(parts)} 个PART: {[(p[0], p[1], p[2]) for p in parts]}")
         
+        for part_id, start_line, end_line in parts:
+            logger.debug(f"[DEBUG] PART[{part_id}] 范围: 行 {start_line} 到 {end_line} (共 {end_line - start_line + 1} 行)")
+        
         if not parts:
             logger.warning("未找到任何PART标记，跳过拆分")
+            logger.debug(f"[DEBUG] code0 中查找 PART 标记失败，检查是否包含 'PART[':")
+            logger.debug(f"[DEBUG] 'PART[' 出现次数: {code0.count('PART[')}")
+            logger.debug(f"[DEBUG] 'LLM_HINT_START' 出现次数: {code0.count('LLM_HINT_START')}")
             task_info["split_codes"] = []
             result = {"code": code0}
             return json.dumps(result, ensure_ascii=False), formatted_prompt, reasoning_content
@@ -210,6 +229,8 @@ class GraphPlanAgent(AgentBase):
             
             # 提取PART代码片段
             part_code = self._extract_part_code(code0, start_line, end_line)
+            logger.debug(f"[DEBUG] PART[{part_id}] 代码长度: {len(part_code)} 字符")
+            logger.debug(f"[DEBUG] PART[{part_id}] 代码内容:\n{part_code}")
             
             # 调用LLM生成独立代码
             part_input_data = {
@@ -219,13 +240,17 @@ class GraphPlanAgent(AgentBase):
                 "full_code": code0,
                 "part_code": part_code,
             }
+            logger.debug(f"[DEBUG] PART[{part_id}] LLM 输入数据键: {list(part_input_data.keys())}")
             
             part_content, _, _ = await self.run_llm(
                 self.part_prompt, part_input_data, self.model_config.get("graph_plan", "default")
             )
+            logger.debug(f"[DEBUG] PART[{part_id}] LLM 原始输出长度: {len(part_content)} 字符")
+            logger.debug(f"[DEBUG] PART[{part_id}] LLM 原始输出前300字符:\n{part_content[:300]}")
             
             # 解析拆分后的代码
             split_code = self._parse_llm_output(part_content, logger)
+            logger.debug(f"[DEBUG] PART[{part_id}] 解析后代码长度: {len(split_code) if split_code else 0} 字符")
             if split_code:
                 split_codes.append(split_code)
                 logger.info(f"✅ PART[{part_id}] 拆分成功，长度: {len(split_code)} 字符")
@@ -270,6 +295,9 @@ def {impl_func_name}(*args, **kwargs):
         try:
             # 移除可能的 markdown 代码块标记
             content_cleaned = content.strip()
+            logger.debug(f"[DEBUG] 原始内容是否以 ```json 开头: {content_cleaned.startswith('```json')}")
+            logger.debug(f"[DEBUG] 原始内容是否以 ``` 开头: {content_cleaned.startswith('```')}")
+            
             if content_cleaned.startswith("```json"):
                 content_cleaned = content_cleaned[7:]
             if content_cleaned.startswith("```"):
@@ -278,11 +306,18 @@ def {impl_func_name}(*args, **kwargs):
                 content_cleaned = content_cleaned[:-3]
             content_cleaned = content_cleaned.strip()
             
+            logger.debug(f"[DEBUG] 清理后的内容长度: {len(content_cleaned)} 字符")
+            logger.debug(f"[DEBUG] 清理后的内容前200字符:\n{content_cleaned[:200]}")
+            
             # 解析 JSON
             parsed = json.loads(content_cleaned)
-            return parsed.get("code", "")
+            logger.debug(f"[DEBUG] JSON 解析成功，包含字段: {list(parsed.keys())}")
+            code = parsed.get("code", "")
+            logger.debug(f"[DEBUG] 提取的 code 字段长度: {len(code)} 字符")
+            return code
         except Exception as e:
             logger.warning(f"Failed to parse LLM output as JSON: {e}, using raw content")
+            logger.debug(f"[DEBUG] JSON 解析失败，错误详情: {type(e).__name__}: {str(e)}")
             # 如果不是JSON，就直接当作代码
             return content
 
