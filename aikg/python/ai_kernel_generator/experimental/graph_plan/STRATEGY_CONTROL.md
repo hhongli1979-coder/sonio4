@@ -50,24 +50,30 @@ config = load_config(config_path='path/to/my_config.yaml')
 |---------|------|---------|
 | `elemwise_fusion` | 逐元素操作融合 | mul, add, relu, sigmoid 等连续操作 |
 | `reduction_fusion` | 规约操作融合 | sum, mean, max 等规约前后的操作 |
-| `epilogue_fusion` | 模板算子 epilogue 融合 | matmul/conv 后的 bias/activation |
+| ~~`epilogue_fusion`~~ | ~~模板算子 epilogue 融合~~ | **已废弃：与 matmul_epilogue 重叠** |
 | `matmul_epilogue` | Matmul 专用 epilogue | matmul 后的逐元素操作 |
 | `horizontal_batch_fusion` | 水平/批量融合 | 共享输入的独立操作、Cat 融合 |
 | `permute_optimization` | Permute 优化 | 消除或融合 permute/transpose |
 | `loop_fusion` | 循环层级融合 | 多个独立的 norm/reduction 操作 |
 
+**注意**：`epilogue_fusion` 已从配置中移除，因为其功能与 `matmul_epilogue` 高度重叠。如果需要 matmul 融合，请使用 `matmul_epilogue`；如果不需要 matmul 融合，两者都不要启用。
+
 ### CUDA A100 支持的策略
 
-| 策略名称 | 说明 |
-|---------|------|
-| `elemwise_fusion` | 逐元素操作融合 |
-| `epilogue_fusion` | Epilogue 融合 |
-| `matmul_epilogue` | Matmul epilogue |
-| `conv_extended_epilogue` | 卷积扩展 epilogue |
-| `horizontal_batch_fusion` | 水平/批量融合 |
-| `permute_optimization` | Permute 优化 |
-| `reduction_fusion` | 规约融合 |
-| `loop_fusion` | 循环融合 |
+| 策略名称 | 说明 | 备注 |
+|---------|------|------|
+| `elemwise_fusion` | 逐元素操作融合 | |
+| ~~`epilogue_fusion`~~ | ~~通用 Epilogue 融合~~ | **已废弃：与专用策略重叠** |
+| `matmul_epilogue` | Matmul epilogue | matmul 后融合专用 |
+| `conv_extended_epilogue` | 卷积扩展 epilogue | conv 后融合专用 |
+| `horizontal_batch_fusion` | 水平/批量融合 | |
+| `permute_optimization` | Permute 优化 | |
+| `reduction_fusion` | 规约融合 | |
+| `loop_fusion` | 循环融合 | |
+
+**注意**：`epilogue_fusion` 已从配置中移除。请使用专用策略：
+- Matmul 融合 → `matmul_epilogue`
+- Conv 融合 → `conv_extended_epilogue`
 
 ### CPU 支持的策略
 
@@ -104,7 +110,8 @@ graph_plan:
     "horizontal_batch_fusion",
     "permute_optimization",
     "loop_fusion"
-    # 注意：不包含 matmul_epilogue 和 epilogue_fusion
+    # 注意：不包含 matmul_epilogue
+    # epilogue_fusion 已废弃，不再使用
   ]
 ```
 
@@ -117,7 +124,7 @@ graph_plan:
   enabled_strategies: [
     "elemwise_fusion",
     "reduction_fusion",
-    "epilogue_fusion"
+    "matmul_epilogue"  # 使用专用的 matmul 融合策略
   ]
 ```
 

@@ -52,7 +52,7 @@ matmul_epilogue, epilogue_fusion
 
 ## 📋 使用示例
 
-### 示例 1: 禁用 matmul_epilogue
+### 示例 1: 禁用 matmul 相关融合
 
 **配置文件** (`graph_plan_config_ascend.yaml`):
 ```yaml
@@ -60,19 +60,21 @@ graph_plan:
   enabled_strategies: [
     "elemwise_fusion",
     "reduction_fusion",
-    # "matmul_epilogue",  # ← 禁用
-    # "epilogue_fusion",  # ← 禁用
+    # "matmul_epilogue",  # ← 禁用 matmul 融合
+    # "epilogue_fusion",  # ← 已废弃（与 matmul_epilogue 重叠）
     "horizontal_batch_fusion",
     "permute_optimization",
     "loop_fusion"
   ]
 ```
 
+**注意**：`epilogue_fusion` 已从默认配置中移除，因为其功能与 `matmul_epilogue` 重叠。
+
 **运行日志**:
 ```
 === 阶段1：生成带PART标记的融合代码（code0） ===
 启用的策略: elemwise_fusion, reduction_fusion, horizontal_batch_fusion, permute_optimization, loop_fusion
-禁用的策略: matmul_epilogue, epilogue_fusion
+禁用的策略: matmul_epilogue
 ```
 
 **LLM 会看到的 Prompt**:
@@ -81,7 +83,7 @@ graph_plan:
 elemwise_fusion, reduction_fusion, horizontal_batch_fusion, permute_optimization, loop_fusion
 
 ❌ 禁用的策略（严禁使用）：
-matmul_epilogue, epilogue_fusion
+matmul_epilogue
 ```
 
 **预期行为**:

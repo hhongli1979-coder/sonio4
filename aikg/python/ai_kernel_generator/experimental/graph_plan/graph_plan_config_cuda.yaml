@@ -25,16 +25,18 @@ graph_plan:
   enabled_strategies: [
     "elemwise_fusion",
     "reduction_fusion", 
-    "epilogue_fusion",
-    "matmul_epilogue",
+    # "epilogue_fusion",      # 已移除：与 matmul_epilogue 重叠
+    "matmul_epilogue",        # 保留：专门处理 matmul 后融合
     "horizontal_batch_fusion",
     "permute_optimization",
     "loop_fusion",
-    "conv_extended_epilogue"
+    "conv_extended_epilogue"  # 保留：专门处理 conv 扩展 epilogue
   ]
 
 # 说明：
 # - backend: cuda, arch: a100, framework: torch, dsl: triton（由测试代码传入）
+# - epilogue_fusion 与 matmul_epilogue 功能重叠，已移除避免冲突
+# - matmul 融合使用 matmul_epilogue，conv 融合使用 conv_extended_epilogue
 # - 策略文档会自动从 strategies/a100/ 目录加载所有 .md 文件
 
 
