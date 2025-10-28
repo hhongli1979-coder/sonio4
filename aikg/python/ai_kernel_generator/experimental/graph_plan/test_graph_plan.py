@@ -68,12 +68,10 @@ class Model(torch.nn.Module):
         super().__init__()
     
     def forward(self, x, weight, gamma, beta):
-        # LayerNorm
         mean = torch.mean(x, dim=-1, keepdim=True)
         var = torch.var(x, dim=-1, keepdim=True)
         x_norm = (x - mean) / torch.sqrt(var + 1e-5)
         x_scaled = x_norm * gamma + beta
-        # Linear + GELU
         linear_out = torch.matmul(x_scaled, weight)
         gelu_out = linear_out * 0.5 * (1.0 + torch.tanh(0.797885 * (linear_out + 0.044715 * torch.pow(linear_out, 3))))
         return gelu_out
@@ -99,13 +97,9 @@ class Model(torch.nn.Module):
         super().__init__()
     
     def forward(self, query, key, mask):
-        # Q @ K^T
         scores = torch.matmul(query, key.transpose(-2, -1))
-        # Scale
         scaled_scores = scores / 8.0
-        # Apply mask
         masked_scores = scaled_scores + mask * -1e9
-        # Softmax
         attn_weights = torch.softmax(masked_scores, dim=-1)
         return attn_weights
 
@@ -113,7 +107,7 @@ def get_init_inputs():
     return []
 
 def get_inputs():
-    query = torch.randn(32, 16, 512, 64)  # [batch, heads, seq, dim]
+    query = torch.randn(32, 16, 512, 64)
     key = torch.randn(32, 16, 512, 64)
     mask = torch.randint(0, 2, (32, 1, 1, 512)).float()
     return [query, key, mask]
@@ -129,16 +123,12 @@ class Model(torch.nn.Module):
         super().__init__()
     
     def forward(self, x, weight, gamma, beta, residual):
-        # Linear
         out = torch.matmul(x, weight)
-        # Add residual
         out = out + residual
-        # BatchNorm (simplified)
         mean = torch.mean(out, dim=0, keepdim=True)
         var = torch.var(out, dim=0, keepdim=True)
         out_norm = (out - mean) / torch.sqrt(var + 1e-5)
         out_scaled = out_norm * gamma + beta
-        # ReLU
         output = torch.relu(out_scaled)
         return output
 
@@ -164,12 +154,9 @@ class Model(torch.nn.Module):
         super().__init__()
     
     def forward(self, x, w_gate, w_up):
-        # SwiGLU: (x @ w_gate).silu() * (x @ w_up)
         gate = torch.matmul(x, w_gate)
         up = torch.matmul(x, w_up)
-        # SiLU activation
         silu_gate = gate * torch.sigmoid(gate)
-        # Element-wise multiply
         output = silu_gate * up
         return output
 
@@ -193,11 +180,9 @@ class Model(torch.nn.Module):
         super().__init__()
     
     def forward(self, x, w_qkv, gamma):
-        # RMSNorm
         rms = torch.sqrt(torch.mean(x * x, dim=-1, keepdim=True) + 1e-6)
         x_norm = x / rms
         x_scaled = x_norm * gamma
-        # QKV projection
         qkv = torch.matmul(x_scaled, w_qkv)
         return qkv
 
@@ -206,12 +191,12 @@ def get_init_inputs():
 
 def get_inputs():
     x = torch.randn(1024, 4096)
-    w_qkv = torch.randn(4096, 12288)  # 3 * hidden_dim for Q, K, V
+    w_qkv = torch.randn(4096, 12288)
     gamma = torch.randn(4096)
     return [x, w_qkv, gamma]
 """
 
-# Case 7: 复杂 Elementwise 链 (Dropout 模拟)
+# Case 7: 复杂 Elementwise 链 + Reduction Prologue 融合
 TASK_DESC_ASCEND_CASE7 = """
 import torch
 import torch_npu
@@ -220,17 +205,18 @@ class Model(torch.nn.Module):
     def __init__(self):
         super().__init__()
     
-    def forward(self, x, weight, mask, scale):
-        # Linear
-        out = torch.matmul(x, weight)
-        # Dropout (用 mask 模拟)
-        out = out * mask * scale
-        # GELU approximation
-        out = out * 0.5 * (1.0 + torch.tanh(0.797885 * (out + 0.044715 * torch.pow(out, 3))))
-        # LayerScale
-        out = out * 0.1
-        # Final reduction
-        output = torch.mean(out, dim=-1)
+    def forward(self, x, weight, mask, scale, bias):
+        out1 = torch.matmul(x, weight)
+        out1 = out1 * mask * scale
+        out1 = out1 * 0.5 * (1.0 + torch.tanh(0.797885 * (out1 + 0.044715 * torch.pow(out1, 3))))
+        out1 = out1 * 0.1
+        result1 = torch.mean(out1, dim=-1)
+        
+        y = x * scale + bias
+        z = torch.relu(y)
+        result2 = torch.sum(z, dim=-1)
+        
+        output = result1 + result2 * 0.1
         return output
 
 def get_init_inputs():
@@ -241,10 +227,11 @@ def get_inputs():
     weight = torch.randn(2048, 2048)
     mask = torch.randint(0, 2, (512, 2048)).float()
     scale = torch.tensor(1.25)
-    return [x, weight, mask, scale]
+    bias = torch.randn(2048)
+    return [x, weight, mask, scale, bias]
 """
 
-# Case 8: Fused MLP Block (两层 Linear + 激活)
+# Case 8: Fused MLP + Back-to-Back Matmul
 TASK_DESC_ASCEND_CASE8 = """
 import torch
 import torch_npu
@@ -253,15 +240,19 @@ class Model(torch.nn.Module):
     def __init__(self):
         super().__init__()
     
-    def forward(self, x, w1, b1, w2, b2):
-        # First layer: Linear + ReLU
+    def forward(self, x, w1, b1, w2, b2, w3):
         h1 = torch.matmul(x, w1) + b1
         h1_act = torch.relu(h1)
-        # Second layer: Linear + ReLU
         h2 = torch.matmul(h1_act, w2) + b2
         h2_act = torch.relu(h2)
-        # Mean pooling
-        output = torch.mean(h2_act, dim=1)
+        result1 = torch.mean(h2_act, dim=1)
+        
+        tmp = torch.matmul(x, w1)
+        y = torch.matmul(tmp, w3)
+        result2 = torch.relu(y + b1[:512])
+        result2 = torch.mean(result2, dim=1)
+        
+        output = result1 + result2 * 0.1
         return output
 
 def get_init_inputs():
@@ -273,7 +264,125 @@ def get_inputs():
     b1 = torch.randn(4096)
     w2 = torch.randn(4096, 1024)
     b2 = torch.randn(1024)
-    return [x, w1, b1, w2, b2]
+    w3 = torch.randn(4096, 512)
+    return [x, w1, b1, w2, b2, w3]
+"""
+
+# Case 9: Permute 优化 (Permute+Pointwise + Permute+Matmul)
+TASK_DESC_ASCEND_CASE9 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, weight, scale, bias):
+        y1 = x.permute(0, 2, 1)
+        z1 = y1 * scale
+        z1 = z1 + bias
+        z1 = torch.relu(z1)
+        result1 = torch.mean(z1, dim=-1)
+        
+        y2 = x.permute(0, 2, 1)
+        z2 = torch.matmul(y2, weight)
+        result2 = torch.relu(z2 + bias.unsqueeze(0))
+        result2 = torch.mean(result2, dim=-1)
+        
+        output = result1 + result2 * 0.1
+        return output
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(64, 512, 1024)
+    weight = torch.randn(512, 1024)
+    scale = torch.randn(512)
+    bias = torch.randn(512)
+    return [x, weight, scale, bias]
+"""
+
+# Case 10: Horizontal Fusion + Cat Fusion
+TASK_DESC_ASCEND_CASE10 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, a, b, c, scale):
+        y1 = x * 2.0
+        y2 = x + 1.0
+        y3 = torch.relu(x)
+        y4 = torch.sigmoid(x)
+        result1 = torch.mean(y1 + y2 + y3 + y4, dim=-1)
+        
+        tmp = torch.cat([a, b, c], dim=-1)
+        y = torch.relu(tmp)
+        z = y * scale
+        result2 = torch.sum(z, dim=-1)
+        
+        output = result1 + result2 * 0.1
+        return output
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(512, 1024)
+    a = torch.randn(512, 1024)
+    b = torch.randn(512, 1024)
+    c = torch.randn(512, 1024)
+    scale = torch.tensor(0.5)
+    return [x, a, b, c, scale]
+"""
+
+# Case 11: Loop Fusion (多个独立 LayerNorm + 多个独立规约)
+TASK_DESC_ASCEND_CASE11 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x1, x2, x3, x, gamma, beta):
+        mean1 = torch.mean(x1, dim=-1, keepdim=True)
+        var1 = torch.var(x1, dim=-1, keepdim=True)
+        y1 = (x1 - mean1) / torch.sqrt(var1 + 1e-5) * gamma + beta
+        
+        mean2 = torch.mean(x2, dim=-1, keepdim=True)
+        var2 = torch.var(x2, dim=-1, keepdim=True)
+        y2 = (x2 - mean2) / torch.sqrt(var2 + 1e-5) * gamma + beta
+        
+        mean3 = torch.mean(x3, dim=-1, keepdim=True)
+        var3 = torch.var(x3, dim=-1, keepdim=True)
+        y3 = (x3 - mean3) / torch.sqrt(var3 + 1e-5) * gamma + beta
+        
+        result1 = torch.mean(y1 + y2 + y3, dim=-1)
+        
+        mean_val = torch.mean(x, dim=-1)
+        max_val = torch.max(x, dim=-1).values
+        min_val = torch.min(x, dim=-1).values
+        sum_val = torch.sum(x, dim=-1)
+        result2 = mean_val + max_val + min_val + sum_val * 0.1
+        
+        output = result1[:256] + result2[:256]
+        return output
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x1 = torch.randn(256, 512)
+    x2 = torch.randn(256, 512)
+    x3 = torch.randn(256, 512)
+    x = torch.randn(1024, 512)
+    gamma = torch.randn(512)
+    beta = torch.randn(512)
+    return [x1, x2, x3, x, gamma, beta]
 """
 
 # 默认使用 Case 1
@@ -290,7 +399,7 @@ async def test_graph_plan_ascend(case_num=1):
     测试复杂多算子组合的优化能力
     
     Args:
-        case_num: 测试用例编号 (1-8)
+        case_num: 测试用例编号 (1-11)
     
     Returns:
         bool: 测试是否成功
@@ -303,8 +412,11 @@ async def test_graph_plan_ascend(case_num=1):
         4: ("Residual + BatchNorm + ReLU", TASK_DESC_ASCEND_CASE4),
         5: ("SwiGLU 激活函数", TASK_DESC_ASCEND_CASE5),
         6: ("RMSNorm + QKV Projection", TASK_DESC_ASCEND_CASE6),
-        7: ("复杂 Elementwise 链", TASK_DESC_ASCEND_CASE7),
-        8: ("Fused MLP Block", TASK_DESC_ASCEND_CASE8),
+        7: ("复杂 Elementwise 链 + Reduction Prologue", TASK_DESC_ASCEND_CASE7),
+        8: ("Fused MLP + Back-to-Back Matmul", TASK_DESC_ASCEND_CASE8),
+        9: ("Permute 优化 (Pointwise + Matmul)", TASK_DESC_ASCEND_CASE9),
+        10: ("Horizontal + Cat Fusion", TASK_DESC_ASCEND_CASE10),
+        11: ("Loop Fusion (LayerNorm + Reduction)", TASK_DESC_ASCEND_CASE11),
     }
     
     if case_num not in case_map:
@@ -655,10 +767,35 @@ def main():
     parser.add_argument("--backend", choices=["ascend", "cuda", "cpu"], default="ascend",
                         help="选择后端 (默认: ascend)")
     parser.add_argument("--case", type=int, default=1,
-                        help="Ascend 测试用例编号 1-8 (默认: 1)")
+                        help="Ascend 测试用例编号 1-11 (默认: 1)")
     parser.add_argument("--all-cases", action="store_true",
                         help="运行所有 Ascend 测试用例")
+    parser.add_argument("--list-cases", action="store_true",
+                        help="列出所有可用的测试用例")
     args = parser.parse_args()
+
+    # 如果请求列出测试用例
+    if args.list_cases and args.backend == "ascend":
+        print("\n" + "="*80)
+        print("Ascend910B4 可用测试用例列表")
+        print("="*80)
+        case_list = [
+            (1, "基础融合 - Elementwise + Matmul + Reduction", "elemwise_fusion, epilogue_fusion"),
+            (2, "LayerNorm + Linear + GELU", "elemwise_fusion, matmul_epilogue"),
+            (3, "Attention Score 计算", "matmul_epilogue, reduction_fusion"),
+            (4, "Residual + BatchNorm + ReLU", "epilogue_fusion, elemwise_fusion"),
+            (5, "SwiGLU 激活函数", "matmul_epilogue, elemwise_fusion"),
+            (6, "RMSNorm + QKV Projection", "elemwise_fusion, matmul_epilogue"),
+            (7, "复杂 Elementwise 链 + Reduction Prologue", "elemwise_fusion, reduction_fusion"),
+            (8, "Fused MLP + Back-to-Back Matmul", "matmul_epilogue, epilogue_fusion"),
+            (9, "Permute 优化 (Pointwise + Matmul)", "permute_optimization"),
+            (10, "Horizontal + Cat Fusion", "horizontal_batch_fusion"),
+            (11, "Loop Fusion (LayerNorm + Reduction)", "loop_fusion"),
+        ]
+        for case_num, case_name, strategies in case_list:
+            print(f"Case {case_num:2d}: {case_name:50s} [{strategies}]")
+        print("="*80 + "\n")
+        return 0
 
     print("\n" + "#"*80)
     title_map = {
@@ -673,9 +810,9 @@ def main():
     if args.backend == "ascend":
         if args.all_cases:
             # 运行所有测试用例
-            print("\n运行所有 8 个测试用例...")
+            print("\n运行所有 11 个测试用例...")
             results = []
-            for case_num in range(1, 9):
+            for case_num in range(1, 12):
                 success = asyncio.run(test_graph_plan_ascend(case_num))
                 results.append((case_num, success))
             
