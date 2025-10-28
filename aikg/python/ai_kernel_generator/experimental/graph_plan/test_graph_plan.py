@@ -29,7 +29,8 @@ from ai_kernel_generator.config.config_validator import load_config
 # Ascend 后端测试代码
 # ============================================================================
 
-TASK_DESC_ASCEND = """
+# Case 1: 基础融合 - Elementwise + Matmul + Reduction
+TASK_DESC_ASCEND_CASE1 = """
 import torch
 import torch_npu
 
@@ -57,21 +58,264 @@ def get_inputs():
     return [x, weight, bias]
 """
 
+# Case 2: LayerNorm + Linear + GELU (Transformer FFN 风格)
+TASK_DESC_ASCEND_CASE2 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, weight, gamma, beta):
+        # LayerNorm
+        mean = torch.mean(x, dim=-1, keepdim=True)
+        var = torch.var(x, dim=-1, keepdim=True)
+        x_norm = (x - mean) / torch.sqrt(var + 1e-5)
+        x_scaled = x_norm * gamma + beta
+        # Linear + GELU
+        linear_out = torch.matmul(x_scaled, weight)
+        gelu_out = linear_out * 0.5 * (1.0 + torch.tanh(0.797885 * (linear_out + 0.044715 * torch.pow(linear_out, 3))))
+        return gelu_out
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(512, 4096)
+    weight = torch.randn(4096, 4096)
+    gamma = torch.randn(4096)
+    beta = torch.randn(4096)
+    return [x, weight, gamma, beta]
+"""
+
+# Case 3: Attention Score 计算 (Q@K^T + Softmax + Mask)
+TASK_DESC_ASCEND_CASE3 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, query, key, mask):
+        # Q @ K^T
+        scores = torch.matmul(query, key.transpose(-2, -1))
+        # Scale
+        scaled_scores = scores / 8.0
+        # Apply mask
+        masked_scores = scaled_scores + mask * -1e9
+        # Softmax
+        attn_weights = torch.softmax(masked_scores, dim=-1)
+        return attn_weights
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    query = torch.randn(32, 16, 512, 64)  # [batch, heads, seq, dim]
+    key = torch.randn(32, 16, 512, 64)
+    mask = torch.randint(0, 2, (32, 1, 1, 512)).float()
+    return [query, key, mask]
+"""
+
+# Case 4: Residual + BatchNorm + ReLU
+TASK_DESC_ASCEND_CASE4 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, weight, gamma, beta, residual):
+        # Linear
+        out = torch.matmul(x, weight)
+        # Add residual
+        out = out + residual
+        # BatchNorm (simplified)
+        mean = torch.mean(out, dim=0, keepdim=True)
+        var = torch.var(out, dim=0, keepdim=True)
+        out_norm = (out - mean) / torch.sqrt(var + 1e-5)
+        out_scaled = out_norm * gamma + beta
+        # ReLU
+        output = torch.relu(out_scaled)
+        return output
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(1024, 2048)
+    weight = torch.randn(2048, 2048)
+    gamma = torch.randn(2048)
+    beta = torch.randn(2048)
+    residual = torch.randn(1024, 2048)
+    return [x, weight, gamma, beta, residual]
+"""
+
+# Case 5: SwiGLU 激活函数 (常用于 LLaMA)
+TASK_DESC_ASCEND_CASE5 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, w_gate, w_up):
+        # SwiGLU: (x @ w_gate).silu() * (x @ w_up)
+        gate = torch.matmul(x, w_gate)
+        up = torch.matmul(x, w_up)
+        # SiLU activation
+        silu_gate = gate * torch.sigmoid(gate)
+        # Element-wise multiply
+        output = silu_gate * up
+        return output
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(2048, 4096)
+    w_gate = torch.randn(4096, 11008)
+    w_up = torch.randn(4096, 11008)
+    return [x, w_gate, w_up]
+"""
+
+# Case 6: RMSNorm + QKV Projection
+TASK_DESC_ASCEND_CASE6 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, w_qkv, gamma):
+        # RMSNorm
+        rms = torch.sqrt(torch.mean(x * x, dim=-1, keepdim=True) + 1e-6)
+        x_norm = x / rms
+        x_scaled = x_norm * gamma
+        # QKV projection
+        qkv = torch.matmul(x_scaled, w_qkv)
+        return qkv
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(1024, 4096)
+    w_qkv = torch.randn(4096, 12288)  # 3 * hidden_dim for Q, K, V
+    gamma = torch.randn(4096)
+    return [x, w_qkv, gamma]
+"""
+
+# Case 7: 复杂 Elementwise 链 (Dropout 模拟)
+TASK_DESC_ASCEND_CASE7 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, weight, mask, scale):
+        # Linear
+        out = torch.matmul(x, weight)
+        # Dropout (用 mask 模拟)
+        out = out * mask * scale
+        # GELU approximation
+        out = out * 0.5 * (1.0 + torch.tanh(0.797885 * (out + 0.044715 * torch.pow(out, 3))))
+        # LayerScale
+        out = out * 0.1
+        # Final reduction
+        output = torch.mean(out, dim=-1)
+        return output
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(512, 2048)
+    weight = torch.randn(2048, 2048)
+    mask = torch.randint(0, 2, (512, 2048)).float()
+    scale = torch.tensor(1.25)
+    return [x, weight, mask, scale]
+"""
+
+# Case 8: Fused MLP Block (两层 Linear + 激活)
+TASK_DESC_ASCEND_CASE8 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, w1, b1, w2, b2):
+        # First layer: Linear + ReLU
+        h1 = torch.matmul(x, w1) + b1
+        h1_act = torch.relu(h1)
+        # Second layer: Linear + ReLU
+        h2 = torch.matmul(h1_act, w2) + b2
+        h2_act = torch.relu(h2)
+        # Mean pooling
+        output = torch.mean(h2_act, dim=1)
+        return output
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(256, 512, 1024)
+    w1 = torch.randn(1024, 4096)
+    b1 = torch.randn(4096)
+    w2 = torch.randn(4096, 1024)
+    b2 = torch.randn(1024)
+    return [x, w1, b1, w2, b2]
+"""
+
+# 默认使用 Case 1
+TASK_DESC_ASCEND = TASK_DESC_ASCEND_CASE1
+
 
 # ============================================================================
 # 测试函数
 # ============================================================================
 
-async def test_graph_plan_ascend():
+async def test_graph_plan_ascend(case_num=1):
     """
     GraphPlan Ascend910B4 后端测试
     测试复杂多算子组合的优化能力
     
+    Args:
+        case_num: 测试用例编号 (1-8)
+    
     Returns:
         bool: 测试是否成功
     """
+    # 选择测试用例
+    case_map = {
+        1: ("基础融合 - Elementwise + Matmul + Reduction", TASK_DESC_ASCEND_CASE1),
+        2: ("LayerNorm + Linear + GELU", TASK_DESC_ASCEND_CASE2),
+        3: ("Attention Score 计算", TASK_DESC_ASCEND_CASE3),
+        4: ("Residual + BatchNorm + ReLU", TASK_DESC_ASCEND_CASE4),
+        5: ("SwiGLU 激活函数", TASK_DESC_ASCEND_CASE5),
+        6: ("RMSNorm + QKV Projection", TASK_DESC_ASCEND_CASE6),
+        7: ("复杂 Elementwise 链", TASK_DESC_ASCEND_CASE7),
+        8: ("Fused MLP Block", TASK_DESC_ASCEND_CASE8),
+    }
+    
+    if case_num not in case_map:
+        print(f"❌ 无效的测试用例编号: {case_num}")
+        return False
+    
+    case_name, task_desc = case_map[case_num]
+    
     print("\n" + "="*80)
-    print("GraphPlanTask 测试 - Ascend910B4 真实 LLM 模式")
+    print(f"GraphPlanTask 测试 - Ascend910B4 真实 LLM 模式 [Case {case_num}]")
+    print(f"测试场景: {case_name}")
     print("="*80)
     
     # 从配置文件加载配置（标准流程）
@@ -93,8 +337,8 @@ async def test_graph_plan_ascend():
     task_id = str(uuid.uuid4())[:8]
     print(f"\n创建 GraphPlanTask (task_id: {task_id})...")
     task = GraphPlanTask(
-        op_name='complex_fusion_ascend',
-        task_desc=TASK_DESC_ASCEND,
+        op_name=f'fusion_case{case_num}_ascend',
+        task_desc=task_desc,
         task_id=task_id,
         backend='ascend',
         arch='ascend910b4',
@@ -407,8 +651,13 @@ async def test_graph_plan_cpu():
 
 def main():
     """主函数"""
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--backend", choices=["ascend", "cuda", "cpu"], default="ascend")
+    parser = argparse.ArgumentParser(description='GraphPlan 功能测试')
+    parser.add_argument("--backend", choices=["ascend", "cuda", "cpu"], default="ascend",
+                        help="选择后端 (默认: ascend)")
+    parser.add_argument("--case", type=int, default=1,
+                        help="Ascend 测试用例编号 1-8 (默认: 1)")
+    parser.add_argument("--all-cases", action="store_true",
+                        help="运行所有 Ascend 测试用例")
     args = parser.parse_args()
 
     print("\n" + "#"*80)
@@ -422,7 +671,33 @@ def main():
     print("#"*80)
 
     if args.backend == "ascend":
-        success = asyncio.run(test_graph_plan_ascend())
+        if args.all_cases:
+            # 运行所有测试用例
+            print("\n运行所有 8 个测试用例...")
+            results = []
+            for case_num in range(1, 9):
+                success = asyncio.run(test_graph_plan_ascend(case_num))
+                results.append((case_num, success))
+            
+            # 汇总结果
+            print("\n" + "#"*80)
+            print("# 测试结果汇总")
+            print("#"*80)
+            for case_num, success in results:
+                status = "✅ 通过" if success else "❌ 失败"
+                print(f"# Case {case_num}: {status}")
+            
+            all_success = all(success for _, success in results)
+            print("#"*80)
+            if all_success:
+                print("# ✅ 所有测试通过")
+            else:
+                print("# ❌ 部分测试失败")
+            print("#"*80 + "\n")
+            return 0 if all_success else 1
+        else:
+            # 运行单个测试用例
+            success = asyncio.run(test_graph_plan_ascend(args.case))
     elif args.backend == "cuda":
         success = asyncio.run(test_graph_plan_cuda())
     else:  # cpu
