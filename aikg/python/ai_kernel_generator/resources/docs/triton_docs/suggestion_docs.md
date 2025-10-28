@@ -147,6 +147,54 @@ Ascend 后端对`tl.where`生成的复杂指针运算支持不完全。复杂条
 - **维度限制**：grid必须是tuple类型，最多3维，如`(x,)`、`(x, y)`或`(x, y, z)`
 - **大小限制**：各维度乘积不超过65535，即`x * y * z <= 65535`
 
+**重要提示**：对于输入shape较大的算子，直接按照`BLOCK_SIZE`切分得到的grid总数可能超过65535，这在Triton-Ascend中是不支持的。解决方案是将grid设置得更小，让每个grid处理更多数据。但需要注意，由于UB（Unified Buffer）大小有限制，不能在一个grid中一次性处理所有分配的数据，而应该通过for循环分步分块处理，每次处理一部分，直到当前grid负责的数据范围全部处理完。
+
+```python
+# 示例：处理大shape的向量操作
+@triton.jit
+def large_vector_kernel(
+    input_ptr, output_ptr, n_elements,
+    BLOCK_SIZE: tl.constexpr,
+    ELEMENTS_PER_GRID: tl.constexpr,  # 每个grid负责的元素总数
+):
+    pid = tl.program_id(0)
+    
+    # 计算当前grid负责的数据范围
+    grid_start = pid * ELEMENTS_PER_GRID
+    grid_end = min(grid_start + ELEMENTS_PER_GRID, n_elements)
+    
+    # 分块处理当前grid负责的数据
+    for block_start in range(grid_start, grid_end, BLOCK_SIZE):
+        offsets = block_start + tl.arange(0, BLOCK_SIZE)
+        mask = offsets < grid_end
+        
+        # 加载、计算、存储
+        data = tl.load(input_ptr + offsets, mask=mask)
+        result = compute_function(data)
+        tl.store(output_ptr + offsets, result, mask=mask)
+
+# 启动方式
+def launch_large_kernel(input_tensor):
+    n_elements = input_tensor.numel()
+    BLOCK_SIZE = 1024
+    MAX_GRID_SIZE = 65535
+    
+    # 计算每个grid需要处理的元素数
+    ELEMENTS_PER_GRID = triton.cdiv(n_elements, MAX_GRID_SIZE)
+    # 向上取整到BLOCK_SIZE的倍数，确保循环能完整处理
+    ELEMENTS_PER_GRID = triton.cdiv(ELEMENTS_PER_GRID, BLOCK_SIZE) * BLOCK_SIZE
+    
+    # 计算实际需要的grid数量
+    grid_size = triton.cdiv(n_elements, ELEMENTS_PER_GRID)
+    
+    output_tensor = torch.empty_like(input_tensor)
+    large_vector_kernel[grid_size,](
+        input_tensor, output_tensor, n_elements,
+        BLOCK_SIZE=BLOCK_SIZE,
+        ELEMENTS_PER_GRID=ELEMENTS_PER_GRID,
+    )
+```
+
 ## 5. 调试与排查清单
 
 ### 内存访问问题
