@@ -69,6 +69,53 @@ acc = acc / l_i
 - **步幅设计**: 仔细设计stride参数，错误设置会严重影响性能
 - **数据布局**: 保持内存访问的连续性和局部性
 
+#### 连续内存的一维访问优化
+张量在内存中连续存储时，可用一维指针遍历，避免多维索引开销：
+
+```python
+# 方案1：转连续后用一维访问（推荐）
+def launch_kernel(input_tensor):
+    # 非连续张量转为连续（一次性开销）
+    if not input_tensor.is_contiguous():
+        input_tensor = input_tensor.contiguous()
+    
+    output_tensor = torch.empty_like(input_tensor)
+    n_elements = input_tensor.numel()
+    grid = (triton.cdiv(n_elements, BLOCK_SIZE),)
+    
+    elementwise_kernel[grid](input_tensor, output_tensor, n_elements, BLOCK_SIZE)
+    return output_tensor
+
+@triton.jit
+def elementwise_kernel(input_ptr, output_ptr, n_elements, BLOCK_SIZE: tl.constexpr):
+    pid = tl.program_id(0)
+    offsets = pid * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)
+    mask = offsets < n_elements
+    
+    data = tl.load(input_ptr + offsets, mask=mask)
+    result = compute(data)
+    tl.store(output_ptr + offsets, result, mask=mask)
+
+# 方案2：使用stride访问（不推荐）
+# 每次load/store都需计算stride偏移，性能较差
+@triton.jit
+def elementwise_kernel_stride(input_ptr, output_ptr, M, N, stride_m, stride_n, 
+                               BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr):
+    # 每个元素访问都有额外开销
+    ...
+```
+
+**性能分析**：
+- **`.contiguous()`转换**：一次性内存拷贝开销，后续访问高效（连续内存，缓存友好）
+- **stride访问**：每次load/store都需计算偏移，累积开销大，内存访问不连续
+- **建议**：非连续张量先调用`.contiguous()`转换，再用一维访问，整体性能更优
+
+**要点**：
+- 优先使用`.contiguous()`转换 + 一维访问
+- 连续内存访问效率远高于stride计算开销
+- `torch.empty_like()`创建的输出默认连续
+- 输入输出同形状的element-wise算子无需reshape
+
 ### 算子拆分策略
 - **复杂算子**: 拆分为多个简单kernel，避免单个kernel过于复杂
 
@@ -182,8 +229,8 @@ def large_vector_kernel(
 # 启动方式
 def launch_large_kernel(input_tensor):
     n_elements = input_tensor.numel()
-    BLOCK_SIZE = 1024
-    MAX_GRID_SIZE = 65535
+    BLOCK_SIZE = * # 设置为合适的每次处理的值，充分利用ub
+    MAX_GRID_SIZE = * # 设置为ai core的整数倍，小于65535的值
     
     # 计算每个grid需要处理的元素数
     ELEMENTS_PER_GRID = triton.cdiv(n_elements, MAX_GRID_SIZE)
