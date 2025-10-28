@@ -186,7 +186,7 @@ class GraphPlanAgent(AgentBase):
             self.split_prompt, input_data, self.model_config.get("graph_plan", "default")
         )
         logger.debug(f"[DEBUG] LLM 原始输出长度: {len(content)} 字符")
-        logger.debug(f"[DEBUG] LLM 原始输出前500字符:\n{content[:500]}")
+        logger.debug(f"[DEBUG] LLM 原始输出完整内容:\n{content}")
         logger.debug(f"[DEBUG] Formatted prompt 长度: {len(formatted_prompt)} 字符")
 
         # 解析code0
@@ -200,7 +200,7 @@ class GraphPlanAgent(AgentBase):
             return json.dumps(result, ensure_ascii=False), formatted_prompt, reasoning_content
         
         logger.info(f"✅ code0生成成功，长度: {len(code0)} 字符")
-        logger.debug(f"[DEBUG] code0 前1000字符:\n{code0[:1000]}")
+        logger.debug(f"[DEBUG] code0 完整内容:\n{code0}")
         task_info["graph_plan_code"] = code0
         
         # ========== 阶段2：解析PART标记 ==========
@@ -246,12 +246,13 @@ class GraphPlanAgent(AgentBase):
                 self.part_prompt, part_input_data, self.model_config.get("graph_plan", "default")
             )
             logger.debug(f"[DEBUG] PART[{part_id}] LLM 原始输出长度: {len(part_content)} 字符")
-            logger.debug(f"[DEBUG] PART[{part_id}] LLM 原始输出前300字符:\n{part_content[:300]}")
+            logger.debug(f"[DEBUG] PART[{part_id}] LLM 原始输出完整内容:\n{part_content}")
             
             # 解析拆分后的代码
             split_code = self._parse_llm_output(part_content, logger)
             logger.debug(f"[DEBUG] PART[{part_id}] 解析后代码长度: {len(split_code) if split_code else 0} 字符")
             if split_code:
+                logger.debug(f"[DEBUG] PART[{part_id}] 解析后完整代码:\n{split_code}")
                 split_codes.append(split_code)
                 logger.info(f"✅ PART[{part_id}] 拆分成功，长度: {len(split_code)} 字符")
             else:
@@ -307,7 +308,7 @@ def {impl_func_name}(*args, **kwargs):
             content_cleaned = content_cleaned.strip()
             
             logger.debug(f"[DEBUG] 清理后的内容长度: {len(content_cleaned)} 字符")
-            logger.debug(f"[DEBUG] 清理后的内容前200字符:\n{content_cleaned[:200]}")
+            logger.debug(f"[DEBUG] 清理后的完整内容:\n{content_cleaned}")
             
             # 解析 JSON
             parsed = json.loads(content_cleaned)
