@@ -3,8 +3,8 @@
 
 # 模型配置
 agent_model_config:
-  graph_plan: sflow_qwen_32b
-  conductor: sflow_qwen_32b
+  graph_plan: sflow_ds_v31_terminus_default
+  conductor: sflow_ds_v31_terminus_default
 
 # 日志配置
 log_dir: "~/aikg_logs"

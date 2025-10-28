@@ -44,7 +44,7 @@ class Model(torch.nn.Module):
         t4 = torch.matmul(t3, weight)
         t5 = torch.relu(t4)
         t6 = t5 + bias
-        output = torch.mean(t6, dim=-1)
+        output = torch.sum(t6, dim=-1)
         return output
 
 def get_init_inputs():
@@ -171,7 +171,7 @@ class Model(torch.nn.Module):
         t4 = torch.matmul(t3, weight)
         t5 = torch.relu(t4)
         t6 = t5 + bias
-        output = torch.mean(t6, dim=-1)
+        output = torch.sum(t6, dim=-1)
         return output
 
 def get_init_inputs():
@@ -203,7 +203,7 @@ class Model(torch.nn.Module):
         t4 = torch.matmul(t3, weight)
         t5 = torch.relu(t4)
         t6 = t5 + bias
-        output = torch.mean(t6, dim=-1)
+        output = torch.sum(t6, dim=-1)
         return output
 
 def get_init_inputs():
