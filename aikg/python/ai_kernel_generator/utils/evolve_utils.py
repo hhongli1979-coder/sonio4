@@ -78,11 +78,11 @@ def load_meta_prompts(dsl: str, parallel_num: int) -> list[str]:
     """
     try:
         # 根据DSL类型动态导入对应的meta_prompts
+        from ai_kernel_generator.utils.meta_prompts_utils import (
+            get_meta_prompts
+        )
         if dsl == "triton":
-            from ai_kernel_generator.resources.docs.triton_docs.meta_prompts import (
-                triton_meta_prompts,
-            )
-            meta_prompts = triton_meta_prompts
+            meta_prompts = get_meta_prompts(dsl)
         elif dsl == "swft":
             # 如果swft有meta_prompts，可以在这里添加
             # from ai_kernel_generator.resources.docs.swft_docs.meta_prompts import swft_meta_prompts
