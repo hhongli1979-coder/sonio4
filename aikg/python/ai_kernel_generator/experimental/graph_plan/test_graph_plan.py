@@ -118,13 +118,25 @@ async def test_graph_plan_ascend():
         print(f"算子名称: {op_name}")
         print(f"执行状态: {'✅ 成功' if success else '❌ 失败'}")
         
-        # 输出生成的代码
+        # 输出生成的融合代码（code0）
         if "graph_plan_code" in task_info:
-            print("\n" + "-"*80)
-            print("GraphPlanAgent 生成的代码:")
-            print("-"*80)
+            print("\n" + "="*80)
+            print("融合代码 (code0) - 带PART标记:")
+            print("="*80)
             print(task_info["graph_plan_code"])
-            print("-"*80)
+            print("="*80)
+        
+        # 输出拆分后的独立代码（code1, code2, ...）
+        if "split_codes" in task_info and task_info["split_codes"]:
+            split_codes = task_info["split_codes"]
+            print(f"\n找到 {len(split_codes)} 个拆分代码\n")
+            
+            for i, split_code in enumerate(split_codes, 1):
+                print("="*80)
+                print(f"拆分代码 PART[{i}] (code{i}):")
+                print("="*80)
+                print(split_code)
+                print("="*80)
         
         # 验证结果
         if "verifier_result" in task_info:
@@ -257,12 +269,25 @@ async def test_graph_plan_cuda():
         print(f"算子名称: {op_name}")
         print(f"执行状态: {'✅ 成功' if success else '❌ 失败'}")
 
+        # 输出生成的融合代码（code0）
         if "graph_plan_code" in task_info:
-            print("\n" + "-"*80)
-            print("GraphPlanAgent 生成的代码:")
-            print("-"*80)
+            print("\n" + "="*80)
+            print("融合代码 (code0) - 带PART标记:")
+            print("="*80)
             print(task_info["graph_plan_code"])
-            print("-"*80)
+            print("="*80)
+        
+        # 输出拆分后的独立代码（code1, code2, ...）
+        if "split_codes" in task_info and task_info["split_codes"]:
+            split_codes = task_info["split_codes"]
+            print(f"\n找到 {len(split_codes)} 个拆分代码\n")
+            
+            for i, split_code in enumerate(split_codes, 1):
+                print("="*80)
+                print(f"拆分代码 PART[{i}] (code{i}):")
+                print("="*80)
+                print(split_code)
+                print("="*80)
 
         if "verifier_result" in task_info:
             print(f"\nVerifier 结果: {task_info['verifier_result']}")
@@ -336,12 +361,25 @@ async def test_graph_plan_cpu():
         print(f"算子名称: {op_name}")
         print(f"执行状态: {'✅ 成功' if success else '❌ 失败'}")
 
+        # 输出生成的融合代码（code0）
         if "graph_plan_code" in task_info:
-            print("\n" + "-"*80)
-            print("GraphPlanAgent 生成的代码:")
-            print("-"*80)
+            print("\n" + "="*80)
+            print("融合代码 (code0) - 带PART标记:")
+            print("="*80)
             print(task_info["graph_plan_code"])
-            print("-"*80)
+            print("="*80)
+        
+        # 输出拆分后的独立代码（code1, code2, ...）
+        if "split_codes" in task_info and task_info["split_codes"]:
+            split_codes = task_info["split_codes"]
+            print(f"\n找到 {len(split_codes)} 个拆分代码\n")
+            
+            for i, split_code in enumerate(split_codes, 1):
+                print("="*80)
+                print(f"拆分代码 PART[{i}] (code{i}):")
+                print("="*80)
+                print(split_code)
+                print("="*80)
 
         if "verifier_result" in task_info:
             print(f"\nVerifier 结果: {task_info['verifier_result']}")

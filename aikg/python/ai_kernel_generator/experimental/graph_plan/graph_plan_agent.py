@@ -2,7 +2,8 @@
 
 import os
 import json
-from typing import Dict, Any, Tuple
+import re
+from typing import Dict, Any, Tuple, List
 
 from ai_kernel_generator.core.agent.agent_base import AgentBase
 from ai_kernel_generator.utils.hardware_utils import get_hardware_doc
@@ -51,8 +52,56 @@ class GraphPlanAgent(AgentBase):
         }
         super().__init__(context=context, config=config)
 
-        # 使用标准的 load_template 方法加载模板（返回 langchain PromptTemplate）
+        # 加载三个模板：原始模板、split模板（生成code0）、part模板（拆分单个PART）
         self.plan_prompt = self.load_template("graph_plan/graph_plan.j2")
+        self.split_prompt = self.load_template("graph_plan/graph_plan_split.j2")
+        self.part_prompt = self.load_template("graph_plan/graph_plan_split_part.j2")
+
+    def _parse_parts(self, code: str) -> List[Tuple[int, int, int]]:
+        """
+        解析代码中的PART标记
+        
+        Args:
+            code: 带PART标记的完整代码
+            
+        Returns:
+            List[(part_id, start_line, end_line), ...] 
+            例如：[(1, 10, 15), (2, 20, 25)]
+        """
+        lines = code.split('\n')
+        parts = []
+        current_part = None
+        
+        for i, line in enumerate(lines):
+            # 匹配 # PART[N]: LLM_HINT_START
+            if re.search(r'#\s*PART\[(\d+)\]:\s*LLM_HINT_START', line):
+                match = re.search(r'PART\[(\d+)\]', line)
+                if match:
+                    part_id = int(match.group(1))
+                    current_part = (part_id, i)
+            # 匹配 # PART[N]: LLM_HINT_END
+            elif re.search(r'#\s*PART\[(\d+)\]:\s*LLM_HINT_END', line):
+                if current_part:
+                    parts.append((current_part[0], current_part[1], i))
+                    current_part = None
+        
+        return parts
+
+    def _extract_part_code(self, code: str, start_line: int, end_line: int) -> str:
+        """
+        提取指定行范围的PART代码
+        
+        Args:
+            code: 完整代码
+            start_line: PART起始行（包含）
+            end_line: PART结束行（包含）
+            
+        Returns:
+            PART的代码片段（包含START和END标记）
+        """
+        lines = code.split('\n')
+        part_lines = lines[start_line:end_line + 1]
+        return '\n'.join(part_lines)
 
     async def run(self, task_info: Dict[str, Any]) -> Tuple[str, str, str]:
         from .strategies.registry import load_strategies
@@ -60,6 +109,8 @@ class GraphPlanAgent(AgentBase):
         
         logger = logging.getLogger(__name__)
 
+        # ========== 阶段1：生成带PART标记的融合代码（code0） ==========
+        
         # 输入代码来源：从 task_desc 中获取framework code
         framework_code = self.task_desc
 
@@ -84,7 +135,8 @@ class GraphPlanAgent(AgentBase):
             logger.warning(f"获取硬件文档失败: {e}，将使用空字符串")
             hardware_docs = ""
 
-        # 始终调用真实 LLM
+        # 第一次LLM调用：使用split_prompt生成code0（带PART标记）
+        logger.info("=== 阶段1：生成带PART标记的融合代码（code0） ===")
         input_data = {
             "op_name": self.op_name,
             "task_desc": self.task_desc,
@@ -95,39 +147,72 @@ class GraphPlanAgent(AgentBase):
             "strategy_doc": all_strategies_text,
             "hardware_docs": hardware_docs,
             "arch_name": self.arch,
-            "format": "json",  # 明确要求返回JSON
+            "format": "json",
         }
 
         content, formatted_prompt, reasoning_content = await self.run_llm(
-            self.plan_prompt, input_data, self.model_config.get("graph_plan", "default")
+            self.split_prompt, input_data, self.model_config.get("graph_plan", "default")
         )
 
-        new_code = None
-        try:
-            # 移除可能的 markdown 代码块标记
-            content_cleaned = content.strip()
-            if content_cleaned.startswith("```json"):
-                content_cleaned = content_cleaned[7:]
-            if content_cleaned.startswith("```"):
-                content_cleaned = content_cleaned[3:]
-            if content_cleaned.endswith("```"):
-                content_cleaned = content_cleaned[:-3]
-            content_cleaned = content_cleaned.strip()
+        # 解析code0
+        code0 = self._parse_llm_output(content, logger)
+        if not code0:
+            logger.error("生成code0失败")
+            task_info["graph_plan_code"] = ""
+            task_info["split_codes"] = []
+            result = {"code": ""}
+            return json.dumps(result, ensure_ascii=False), formatted_prompt, reasoning_content
+        
+        logger.info(f"✅ code0生成成功，长度: {len(code0)} 字符")
+        task_info["graph_plan_code"] = code0
+        
+        # ========== 阶段2：解析PART标记 ==========
+        logger.info("=== 阶段2：解析PART标记 ===")
+        parts = self._parse_parts(code0)
+        logger.info(f"找到 {len(parts)} 个PART: {[(p[0], p[1], p[2]) for p in parts]}")
+        
+        if not parts:
+            logger.warning("未找到任何PART标记，跳过拆分")
+            task_info["split_codes"] = []
+            result = {"code": code0}
+            return json.dumps(result, ensure_ascii=False), formatted_prompt, reasoning_content
+        
+        # ========== 阶段3：为每个PART生成独立代码 ==========
+        logger.info("=== 阶段3：为每个PART生成独立代码 ===")
+        split_codes = []
+        
+        for part_id, start_line, end_line in parts:
+            logger.info(f"处理 PART[{part_id}] (行 {start_line}-{end_line})")
             
-            # 解析 JSON
-            parsed = json.loads(content_cleaned)
-            new_code = parsed.get("code", None)
-        except Exception as e:
-            logger.warning(f"Failed to parse LLM output as JSON: {e}, using raw content")
-            # 如果不是JSON，就直接当作代码
-            new_code = content
-
-        new_code = new_code or ""
-
-        task_info["graph_plan_code"] = new_code
+            # 提取PART代码片段
+            part_code = self._extract_part_code(code0, start_line, end_line)
+            
+            # 调用LLM生成独立代码
+            part_input_data = {
+                "op_name": self.op_name,
+                "part_id": part_id,
+                "framework": self.framework,
+                "full_code": code0,
+                "part_code": part_code,
+            }
+            
+            part_content, _, _ = await self.run_llm(
+                self.part_prompt, part_input_data, self.model_config.get("graph_plan", "default")
+            )
+            
+            # 解析拆分后的代码
+            split_code = self._parse_llm_output(part_content, logger)
+            if split_code:
+                split_codes.append(split_code)
+                logger.info(f"✅ PART[{part_id}] 拆分成功，长度: {len(split_code)} 字符")
+            else:
+                logger.warning(f"⚠️ PART[{part_id}] 拆分失败")
+                split_codes.append(f"# ERROR: Failed to split PART[{part_id}]")
+        
+        logger.info(f"=== 完成：生成了 {len(split_codes)} 个独立代码 ===")
+        task_info["split_codes"] = split_codes
         
         # 生成DSL实现代码（wrapper调用Model）
-        # 对于GraphPlan，我们生成一个简单的wrapper，实际调用Model
         impl_func_name = f"{self.op_name}_{self.dsl}_{self.framework}"
         dsl_code = f"""# DSL Implementation (wrapper for Model)
 from {self.op_name}_{self.framework} import Model
@@ -144,8 +229,38 @@ def {impl_func_name}(*args, **kwargs):
 """
         task_info["coder_code"] = dsl_code
 
-        result = {"code": new_code}
+        result = {"code": code0, "split_codes": split_codes}
         return json.dumps(result, ensure_ascii=False), formatted_prompt, reasoning_content
+    
+    def _parse_llm_output(self, content: str, logger) -> str:
+        """
+        解析LLM输出，提取JSON中的code字段
+        
+        Args:
+            content: LLM原始输出
+            logger: 日志对象
+            
+        Returns:
+            解析后的代码字符串，失败返回空字符串
+        """
+        try:
+            # 移除可能的 markdown 代码块标记
+            content_cleaned = content.strip()
+            if content_cleaned.startswith("```json"):
+                content_cleaned = content_cleaned[7:]
+            if content_cleaned.startswith("```"):
+                content_cleaned = content_cleaned[3:]
+            if content_cleaned.endswith("```"):
+                content_cleaned = content_cleaned[:-3]
+            content_cleaned = content_cleaned.strip()
+            
+            # 解析 JSON
+            parsed = json.loads(content_cleaned)
+            return parsed.get("code", "")
+        except Exception as e:
+            logger.warning(f"Failed to parse LLM output as JSON: {e}, using raw content")
+            # 如果不是JSON，就直接当作代码
+            return content
 
 
 
