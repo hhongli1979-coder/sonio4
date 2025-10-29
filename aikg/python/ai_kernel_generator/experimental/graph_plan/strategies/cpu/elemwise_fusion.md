@@ -1,13 +1,19 @@
 # Elemwise 融合策略（简版，用于测试）
 
-目的：作为 GraphPlanAgent 的最小策略样例，标注可融合的逐元素算子组合。
+目的：作为 GraphPlanAgent 的最小策略样例，标注可融合的**纯逐元素算子**组合。
 
 适用范围：
 - framework: torch（示例），亦可扩展到 mindspore/numpy
-- backend: ascend/cuda（原则相同，但最终实现与收益评估由后端专家策略决定）
+- backend: cpu
+
+**⚠️ 重要限制**：本策略**仅适用于纯 elementwise 算子之间的融合**。
+- ✅ 适用：`x = a + b; y = x * c; z = relu(y)` (全是 elementwise)
+- ❌ 不适用：`h = matmul(x, w); y = h + b` (matmul 不是 elementwise)
+- **如果涉及 matmul/conv 等模板算子，请参考其他策略文档**
 
 基本准则：
 - 可融合对象：逐元素加减乘除、逐元素激活（relu/silu/gelu 的近似形态）、逐元素广播兼容的线性变换
+- **不可融合对象**：matmul、bmm、conv 等非 elementwise 算子
 - 融合收益倾向：
   - 尽量减少中间张量的物化
   - 减少 kernel 启动开销
@@ -21,7 +27,6 @@
 不建议融合的情形：
 - 会导致额外的非对齐访问或明显降低带宽利用
 - 需跨设备/跨内存区域拷贝
-- 会破坏已知的算子库特化（例如后续将融合到 matmul epilogue 的 bias+activation 的情况另行处理）
 
 注释约定：
 - 使用 LLM_HINT_START/END 包裹建议块

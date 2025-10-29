@@ -82,6 +82,7 @@ class Model(torch.nn.Module):
         # kernel_name: aikg_fused_part_1
         # 融合策略：根据策略文档确定
         # （此处仅为格式示例，实际融合内容依赖策略文档）
+        # （必须注明是哪个策略文档中的策略， 例如 FROM elemwise_fusion， 不允许凭空捏造策略）
         t1 = x * 2.0  # t1.shape=(1000, 8192), t1.dtype=float32
         t2 = t1 + bias  # t2.shape=(1000, 8192), t2.dtype=float32
         t3 = torch.sigmoid(t2)  # t3.shape=(1000, 8192), t3.dtype=float32

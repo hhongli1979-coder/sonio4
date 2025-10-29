@@ -1,12 +1,17 @@
 # Elementwise 融合策略（Ascend910B4）
 
 ## 目的
-识别可融合的逐元素算子序列，减少中间张量物化与 kernel 启动开销。
+识别可融合的**纯逐元素算子序列**，减少中间张量物化与 kernel 启动开销。
 
 ## 适用范围
 - framework: torch, mindspore
 - backend: ascend
 - arch: ascend910b4
+
+**⚠️ 重要限制**：本策略**仅适用于纯 elementwise 算子之间的融合**。
+- ✅ 适用：`x = a + b; y = x * c; z = relu(y)` (全是 elementwise)
+- ❌ 不适用：`h = matmul(x, w); y = h + b` (matmul 不是 elementwise)
+- **如果涉及 matmul/conv 等模板算子，请参考其他策略文档**（如 `matmul_epilogue.md`）
 
 ## 可融合的算子类型
 以下列举常见类型，其他逐元素运算由 Agent 自行判断：
@@ -15,6 +20,8 @@
 - **激活函数**: relu, gelu, silu, swiglu, leaky_relu 等
 - **其他逐元素操作**: clamp, where, maximum, minimum 等
 - **广播兼容的操作**: 只要广播后 shape 一致即可融合
+
+**注意**：matmul、bmm、conv 等**不是** elementwise 算子，不属于本策略范畴。
 
 ## 融合条件
 1. **设备一致**: 所有节点在同一 NPU 设备
@@ -25,11 +32,10 @@
 
 ## 何时不融合
 1. **共享数据分数过低**: 两节点几乎无共享输入，融合收益 < 10
-2. **打断 epilogue 融合**: 如 matmul 后的 epilogue 应优先融合，不要拆开
-3. **跨设备**: CPU ↔ NPU 张量不融合
-4. **别名/突变**: 有 inplace 操作或输出被多处修改
-5. **超过融合上限**: 融合后总节点数过多
-6. **规模过小**: 极小张量融合反而增加调度开销
+2. **跨设备**: CPU ↔ NPU 张量不融合
+3. **别名/突变**: 有 inplace 操作或输出被多处修改
+4. **超过融合上限**: 融合后总节点数过多
+5. **规模过小**: 极小张量融合反而增加调度开销
 
 ## 融合收益
 - **减少内存写回**: N 个逐元素操作融合后只写回 1 次
