@@ -396,6 +396,34 @@ def get_inputs():
     return [x1, x2, x3, x, gamma, beta]
 """
 
+TASK_DESC_ASCEND_CASE12 = """
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, scale, bias, epsilon):
+        x_scaled = x * scale
+        x_biased = x_scaled + bias
+        x_activated = torch.relu(x_biased)
+        x_squared = x_activated * x_activated
+        x_normed = x_squared / (epsilon + 1e-6)
+        output = torch.sum(x_normed, dim=-1)
+        return output
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(256, 1024)
+    scale = torch.randn(1024)
+    bias = torch.randn(1024)
+    epsilon = torch.tensor(1.0)
+    return [x, scale, bias, epsilon]
+"""
+
 # 默认使用 Case 1
 TASK_DESC_ASCEND = TASK_DESC_ASCEND_CASE1
 
@@ -410,7 +438,7 @@ async def test_graph_plan_ascend(case_num=1):
     测试复杂多算子组合的优化能力
     
     Args:
-        case_num: 测试用例编号 (1-11)
+        case_num: 测试用例编号 (1-12)
     
     Returns:
         bool: 测试是否成功
@@ -428,6 +456,7 @@ async def test_graph_plan_ascend(case_num=1):
         9: ("Permute 优化 (Pointwise + Matmul)", TASK_DESC_ASCEND_CASE9),
         10: ("Horizontal + Cat Fusion", TASK_DESC_ASCEND_CASE10),
         11: ("Loop Fusion (LayerNorm + Reduction)", TASK_DESC_ASCEND_CASE11),
+        12: ("纯 Elementwise 链 + Reduction (分离测试)", TASK_DESC_ASCEND_CASE12),
     }
     
     if case_num not in case_map:
@@ -778,7 +807,7 @@ def main():
     parser.add_argument("--backend", choices=["ascend", "cuda", "cpu"], default="ascend",
                         help="选择后端 (默认: ascend)")
     parser.add_argument("--case", type=int, default=1,
-                        help="Ascend 测试用例编号 1-11 (默认: 1)")
+                        help="Ascend 测试用例编号 1-12 (默认: 1)")
     parser.add_argument("--all-cases", action="store_true",
                         help="运行所有 Ascend 测试用例")
     parser.add_argument("--list-cases", action="store_true",
@@ -802,6 +831,7 @@ def main():
             (9, "Permute 优化 (Pointwise + Matmul)", "permute_optimization"),
             (10, "Horizontal + Cat Fusion", "horizontal_batch_fusion"),
             (11, "Loop Fusion (LayerNorm + Reduction)", "loop_fusion"),
+            (12, "纯 Elementwise 链 + Reduction (分离测试)", "elemwise_fusion only"),
         ]
         for case_num, case_name, strategies in case_list:
             print(f"Case {case_num:2d}: {case_name:50s} [{strategies}]")
@@ -821,9 +851,9 @@ def main():
     if args.backend == "ascend":
         if args.all_cases:
             # 运行所有测试用例
-            print("\n运行所有 11 个测试用例...")
+            print("\n运行所有 12 个测试用例...")
             results = []
-            for case_num in range(1, 12):
+            for case_num in range(1, 13):
                 success = asyncio.run(test_graph_plan_ascend(case_num))
                 results.append((case_num, success))
             
