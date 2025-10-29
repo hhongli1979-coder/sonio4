@@ -35,7 +35,7 @@ from ai_kernel_generator.utils.evolve_utils import (
     migrate_elites,
     select_parent_from_elite
 )
-from ai_kernel_generator.utils.handwrite_loader import HandwriteSampler
+from ai_kernel_generator.utils.handwrite_loader import HandwriteSampler, HandwriteLoader
 
 
 os.environ['AIKG_DATA_COLLECT'] = 'on'
@@ -93,6 +93,24 @@ async def evolve(
     else:
         logger.info("Island model: Disabled (simple evolution mode)")
     
+    # ========== 采样配置 ==========
+    # 手写优化建议采样数量（每次从筛选后的手写建议中采样的数量）
+    handwrite_sample_num = 2
+    
+    # Inspiration采样数量（每次从历史实现中采样的数量）
+    inspiration_sample_num = 3
+    
+    # 创建共享的HandwriteLoader实例（只创建一次，避免重复LLM调用）
+    handwrite_loader = HandwriteLoader(
+        dsl=dsl,
+        op_name=op_name,
+        task_desc=task_desc,
+        config=config
+    )
+    # 异步执行LLM筛选
+    await handwrite_loader.select_relevant_pairs()
+    logger.info(f"Shared HandwriteLoader created with {len(handwrite_loader.get_selected_pairs())} selected documents")
+    
     # 本地存储路径配置
     random_hash = uuid.uuid4().hex[:8]
     storage_dir = os.path.expanduser(f"~/aikg_evolve/{op_name}_{dsl}_{framework}_{backend}_{arch}/{random_hash}/")
@@ -125,8 +143,11 @@ async def evolve(
         # 每处理多少任务后切换岛屿
         tasks_per_island_switch = max(1, tasks_per_island)
         
-        # 为每个岛屿创建独立的HandwriteSampler
-        island_handwrite_samplers = [HandwriteSampler(dsl=dsl, sample_num=2) for _ in range(num_islands)]
+        # 为每个岛屿创建独立的HandwriteSampler，共享同一个HandwriteLoader
+        island_handwrite_samplers = [
+            HandwriteSampler(loader=handwrite_loader, sample_num=handwrite_sample_num) 
+            for _ in range(num_islands)
+        ]
         if any(sampler._total_count > 0 for sampler in island_handwrite_samplers):
             logger.info(f"Initialized {num_islands} independent HandwriteSamplers for islands, "
                        f"each with {island_handwrite_samplers[0]._total_count} data pairs")
@@ -135,8 +156,11 @@ async def evolve(
         tasks_per_island = parallel_num
         island_storage_dir = storage_dir
         
-        # 为每个个体创建独立的HandwriteSampler
-        individual_handwrite_samplers = [HandwriteSampler(dsl=dsl, sample_num=2) for _ in range(parallel_num)]
+        # 为每个个体创建独立的HandwriteSampler，共享同一个HandwriteLoader
+        individual_handwrite_samplers = [
+            HandwriteSampler(loader=handwrite_loader, sample_num=handwrite_sample_num) 
+            for _ in range(parallel_num)
+        ]
         if any(sampler._total_count > 0 for sampler in individual_handwrite_samplers):
             logger.info(f"Initialized {parallel_num} independent HandwriteSamplers for individuals, "
                        f"each with {individual_handwrite_samplers[0]._total_count} data pairs")
@@ -215,7 +239,7 @@ async def evolve(
                             all_excluded_implementations.append(parent_implementation)
 
                         sampled = sample_inspirations(stored_implementations, sample_num=min(
-                            len(stored_implementations), 3), use_tiered_sampling=True, parent_implementations=all_excluded_implementations)
+                            len(stored_implementations), inspiration_sample_num), use_tiered_sampling=True, parent_implementations=all_excluded_implementations)
                         
                         # 将父代加入灵感列表
                         if parent_implementation:
@@ -245,7 +269,7 @@ async def evolve(
                 inspirations = []
                 for pid in range(parallel_num):
                     # 使用分层采样策略，每个任务采样3个不同层级的inspiration
-                    sampled = sample_inspirations(stored_implementations, sample_num=min(len(stored_implementations), 3), use_tiered_sampling=True)
+                    sampled = sample_inspirations(stored_implementations, sample_num=min(len(stored_implementations), inspiration_sample_num), use_tiered_sampling=True)
                     inspirations.append(sampled)
 
                 meta_prompts = load_meta_prompts(dsl, parallel_num)

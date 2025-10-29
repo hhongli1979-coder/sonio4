@@ -16,12 +16,14 @@
 手写优化建议和实现加载工具
 """
 
-import os
+import asyncio
 import logging
 import random
 from pathlib import Path
 from typing import List, Dict, Any, Tuple
+
 from ai_kernel_generator import get_project_root
+from ai_kernel_generator.core.agent.selector import Selector
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +31,19 @@ logger = logging.getLogger(__name__)
 class HandwriteLoader:
     """手写优化建议和实现加载器"""
     
-    def __init__(self, dsl: str = "triton"):
+    def __init__(self, dsl: str = "triton", op_name: str = None, task_desc: str = None, config: dict = None):
         """初始化加载器
         
         Args:
             dsl: DSL类型，默认为"triton"
+            op_name: 算子名称
+            task_desc: 任务描述
+            config: 配置字典
         """
         self.dsl = dsl
+        self.op_name = op_name
+        self.task_desc = task_desc
+        self.config = config
         self.project_root = Path(get_project_root())
         
         # 手写文件路径
@@ -47,7 +55,8 @@ class HandwriteLoader:
         self.benchmark_dir = self.project_root.parent / "benchmark" / "aikgbench" / "static_shape"
         
         # 缓存所有可用的数据对
-        self._data_pairs = []
+        self._all_data_pairs = []
+        self._selected_data_pairs = []
         self._load_data_pairs()
         
     def _load_data_pairs(self) -> None:
@@ -79,10 +88,13 @@ class HandwriteLoader:
                 'triton_file': triton_file,
                 'improvement_file': improvement_file
             }
-            self._data_pairs.append(data_pair)
+            self._all_data_pairs.append(data_pair)
             logger.debug(f"Loaded data pair: {file_stem}")
         
-        logger.debug(f"Loaded {len(self._data_pairs)} hand-write data pairs")
+        logger.info(f"Loaded {len(self._all_data_pairs)} hand-write data pairs")
+        
+        # 默认使用所有数据对，筛选需要显式调用select_relevant_pairs()
+        self._selected_data_pairs = self._all_data_pairs
     
     def _find_torch_file(self, file_stem: str) -> Path:
         """在benchmark目录下递归查找对应的torch文件
@@ -102,30 +114,82 @@ class HandwriteLoader:
         
         return None
     
-    def get_all_pairs(self) -> List[Dict[str, Any]]:
-        """获取所有数据对
+    def _load_all_candidates(self) -> List[Dict[str, str]]:
+        """加载所有候选文档的完整内容
         
         Returns:
-            List[Dict]: 数据对列表
+            List[Dict]: 候选文档列表，每个包含name, torch_code, triton_code, improvement
         """
-        return self._data_pairs.copy()
+        candidates = []
+        for pair in self._all_data_pairs:
+            candidate = self.read_pair_content(pair)
+            if candidate:
+                candidates.append(candidate)
+        
+        return candidates
     
-    def get_pair_count(self) -> int:
-        """获取数据对数量
+    async def select_relevant_pairs(self) -> None:
+        """使用Selector Agent筛选相关的数据对
+        
+        注意：这是一个异步方法，需要在异步上下文中调用
+        """
+        # 检查是否提供了筛选所需的参数
+        if not (self.op_name and self.task_desc and self.config):
+            logger.warning("Missing op_name, task_desc or config, skipping selection")
+            return
+        
+        try:
+            # 加载所有候选文档的完整内容
+            candidates = self._load_all_candidates()
+            if not candidates:
+                logger.warning("No valid candidates for selection, using all pairs")
+                return
+            
+            # 创建Selector Agent
+            selector = Selector(
+                op_name=self.op_name,
+                task_desc=self.task_desc,
+                dsl=self.dsl,
+                config=self.config
+            )
+            
+            # 执行LLM筛选
+            logger.info(f"Running Selector Agent for {self.op_name}...")
+            selected_names = await selector.run(candidates)
+            
+            # 过滤出选中的数据对
+            if selected_names:
+                self._selected_data_pairs = [
+                    pair for pair in self._all_data_pairs 
+                    if pair['name'] in selected_names
+                ]
+                logger.info(f"Selected {len(self._selected_data_pairs)}/{len(self._all_data_pairs)} documents")
+            else:
+                logger.warning("No documents selected, using all pairs")
+                
+        except Exception as e:
+            logger.error(f"Failed to run Selector Agent: {e}, using all pairs")
+            self._selected_data_pairs = self._all_data_pairs
+    
+    def get_selected_pairs(self) -> List[Dict[str, Any]]:
+        """获取筛选后的数据对
+        
+        注意：每次调用都返回一个新的副本，确保线程安全
         
         Returns:
-            int: 数据对数量
+            List[Dict]: 筛选后的数据对列表（副本）
         """
-        return len(self._data_pairs)
+        return self._selected_data_pairs.copy()
     
-    def read_pair_content(self, data_pair: Dict[str, Any]) -> Tuple[str, str, str]:
+    def read_pair_content(self, data_pair: Dict[str, Any]) -> Dict[str, str]:
         """读取数据对的内容
         
         Args:
             data_pair: 数据对字典
             
         Returns:
-            Tuple[str, str, str]: (torch代码, triton代码, 优化建议)
+            Dict[str, str]: {'name': ..., 'torch_code': ..., 'triton_code': ..., 'improvement': ...}
+            如果读取失败返回None
         """
         try:
             # 读取torch文件
@@ -140,31 +204,36 @@ class HandwriteLoader:
             with open(data_pair['improvement_file'], 'r', encoding='utf-8') as f:
                 improvement_content = f.read().strip()
             
-            return torch_content, triton_content, improvement_content
+            return {
+                'name': data_pair['name'],
+                'torch_code': torch_content,
+                'triton_code': triton_content,
+                'improvement': improvement_content
+            }
         
         except Exception as e:
             logger.error(f"Failed to read pair content for {data_pair['name']}: {e}")
-            return "", "", ""
+            return None
 
 
 class HandwriteSampler:
     """手写建议采样器，用于在evolve过程中管理建议的传入"""
     
-    def __init__(self, dsl: str = "triton", sample_num: int = 2):
+    def __init__(self, loader: HandwriteLoader, sample_num: int = 2):
         """初始化采样器
         
         Args:
-            dsl: DSL类型
+            loader: HandwriteLoader实例
             sample_num: 每次采样的数量
         """
-        self.loader = HandwriteLoader(dsl)
+        self.loader = loader
         self.sample_num = sample_num
         
         # 维护已使用的建议索引列表（用于避免重复）
         self._used_indices = []
         
-        # 获取所有可用的数据对
-        self._all_pairs = self.loader.get_all_pairs()
+        # 使用筛选后的数据对
+        self._all_pairs = self.loader.get_selected_pairs()
         self._total_count = len(self._all_pairs)
         
         if self._total_count == 0:
@@ -210,15 +279,10 @@ class HandwriteSampler:
         sampled_suggestions = []
         for idx in selected_indices:
             data_pair = self._all_pairs[idx]
-            torch_code, triton_code, improvement = self.loader.read_pair_content(data_pair)
+            suggestion = self.loader.read_pair_content(data_pair)
             
-            if torch_code and triton_code and improvement:
-                sampled_suggestions.append({
-                    'name': data_pair['name'],
-                    'torch_code': torch_code,
-                    'triton_code': triton_code,
-                    'improvement': improvement
-                })
+            if suggestion:
+                sampled_suggestions.append(suggestion)
                 logger.debug(f"Sampled hand-write suggestion: {data_pair['name']}")
         
         logger.debug(f"Sampled {len(sampled_suggestions)} hand-write suggestions, "
