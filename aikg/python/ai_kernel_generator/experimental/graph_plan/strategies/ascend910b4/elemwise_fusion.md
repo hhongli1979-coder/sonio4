@@ -8,10 +8,11 @@
 - backend: ascend
 - arch: ascend910b4
 
-**⚠️ 重要限制**：本策略**仅适用于纯 elementwise 算子之间的融合**。
-- ✅ 适用：`x = a + b; y = x * c; z = relu(y)` (全是 elementwise)
-- ❌ 不适用：`h = matmul(x, w); y = h + b` (matmul 不是 elementwise)
-- **如果涉及 matmul/conv 等模板算子，请参考其他策略文档**（如 `matmul_epilogue.md`）
+**⚠️ 重要限制**：本策略**仅适用于纯 elementwise 算子之间的融合**。请认真识别哪些是 elementwise 算子。
+- ✅ 适用：`x = a + b; y = x * c; z = relu(y)` (全是 elementwise，输入输出 shape 相同)
+- ❌ 不适用：`h = matmul(x, w); y = h + b` (matmul 不是 elementwise，本策略不处理)
+- ❌ 不适用：`y = x * 2; z = torch.sum(y, dim=-1)` (sum 是 reduction，本策略不处理)
+- **本策略方案不适用于涉及 matmul/conv/reduction 等非 elementwise 算子的场景**
 
 ## 可融合的算子类型
 以下列举常见类型，其他逐元素运算由 Agent 自行判断：
@@ -21,7 +22,10 @@
 - **其他逐元素操作**: clamp, where, maximum, minimum 等
 - **广播兼容的操作**: 只要广播后 shape 一致即可融合
 
-**注意**：matmul、bmm、conv 等**不是** elementwise 算子，不属于本策略范畴。
+**注意**：以下**不是** elementwise 算子，不属于本策略范畴：
+- **模板算子**: matmul、bmm、conv 等
+- **规约算子**: sum、mean、max、min、any、all 等（涉及维度规约）
+- **形状变换**: reshape、permute、transpose 等（改变数据布局）
 
 ## 融合条件
 1. **设备一致**: 所有节点在同一 NPU 设备

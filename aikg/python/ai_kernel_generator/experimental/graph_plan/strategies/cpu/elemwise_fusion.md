@@ -6,14 +6,18 @@
 - framework: torch（示例），亦可扩展到 mindspore/numpy
 - backend: cpu
 
-**⚠️ 重要限制**：本策略**仅适用于纯 elementwise 算子之间的融合**。
-- ✅ 适用：`x = a + b; y = x * c; z = relu(y)` (全是 elementwise)
-- ❌ 不适用：`h = matmul(x, w); y = h + b` (matmul 不是 elementwise)
-- **如果涉及 matmul/conv 等模板算子，请参考其他策略文档**
+**⚠️ 重要限制**：本策略**仅适用于纯 elementwise 算子之间的融合**。请认真识别哪些是 elementwise 算子。
+- ✅ 适用：`x = a + b; y = x * c; z = relu(y)` (全是 elementwise，输入输出 shape 相同)
+- ❌ 不适用：`h = matmul(x, w); y = h + b` (matmul 不是 elementwise，本策略不处理)
+- ❌ 不适用：`y = x * 2; z = torch.sum(y, dim=-1)` (sum 是 reduction，本策略不处理)
+- **本策略方案不适用于涉及 matmul/conv/reduction 等非 elementwise 算子的场景**
 
 基本准则：
 - 可融合对象：逐元素加减乘除、逐元素激活（relu/silu/gelu 的近似形态）、逐元素广播兼容的线性变换
-- **不可融合对象**：matmul、bmm、conv 等非 elementwise 算子
+- **不可融合对象**：
+  - 模板算子：matmul、bmm、conv 等
+  - 规约算子：sum、mean、max、min 等（涉及维度规约）
+  - 形状变换：reshape、permute、transpose 等
 - 融合收益倾向：
   - 尽量减少中间张量的物化
   - 减少 kernel 启动开销
