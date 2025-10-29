@@ -21,9 +21,11 @@
 #include "akg/Dialect/Affine/Analysis/AKGLoopFusionBuilder.h"
 #include "akg/Utils/AnalysisCommon.hpp"
 
+#include <functional>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace mlir {
 namespace akg {
@@ -64,6 +66,13 @@ public:
   // Analyzes groups, performs topological sorting, and creates fusion plans.
   void plan();
 
+  // Reorders fusion plans based on topological sort.
+  // Removes completed fusion plans and sorts the remaining ones.
+  // If srcId and dstId are provided, removes plans with srcId->dstId and updates
+  // all plans that reference dstId by replacing dstId with srcId.
+  // Example: if fusion plan is 1->2, then plan 2->3 becomes 1->3.
+  void reorderPlans(unsigned numNodes, unsigned srcId = 0, unsigned dstId = 0);
+
   MemRefDependenceGraphForFusion depGraph{nullptr};
   func::FuncOp funcOp{nullptr};
   std::unordered_map<unsigned, GroupPtr> groups;
@@ -87,6 +96,20 @@ private:
    // Gets the next target group for fusion.
    // Returns the group that should be the target of the next fusion operation.
    GroupPtr getFusionTargetGroup();
+
+  // Checks if there's a dependency path between nodes in two groups.
+  // Returns true if any node in newGroup has a dependency path to any node in oldGroup.
+  bool checkDependencyBetweenGroups(const GroupPtr newGroup, const GroupPtr oldGroup) const;
+
+  // Determines the fusion order between two groups.
+  // Returns a pair of (sourceGroup, destinationGroup) indicating the fusion order.
+  std::pair<GroupPtr, GroupPtr> determineFusionOrder(
+      const GroupPtr oldGroup, const GroupPtr newGroup);
+
+  // Handles intersection points between two groups in the fusion plan.
+  // Finds common reachable groups and redirects fusion plans accordingly.
+  // Returns true if intersection points were found and handled, false otherwise.
+  bool handleIntersectionPoints(const GroupPtr oldGroup, const GroupPtr newGroup);
 
   std::unordered_set<unsigned> finished;
   std::vector<unsigned> topoSortNodeIds;
