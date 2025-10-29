@@ -87,3 +87,24 @@ output = h + bias  # op_type_list: [elem]
 x_scaled = x * 2.0  # op_type_list: [elem]
 output = torch.sum(x_scaled, dim=-1)  # op_type_list: [reduce] (不是 elem)
 ```
+
+#### all_elem_fusion 反例 3：不要拆分连续的 elementwise 操作
+```python
+# 错误：将连续的 elementwise 拆成多个 PART
+# PART[1]: LLM_HINT_START
+x1 = input * 2.0  # op_type_list: [elem]
+x2 = x1 + bias  # op_type_list: [elem]
+# PART[1]: LLM_HINT_END
+
+# PART[2]: LLM_HINT_START
+output = torch.relu(x2)  # op_type_list: [elem]
+# PART[2]: LLM_HINT_END
+
+# 正确：应该将所有连续的 elementwise 操作融合到一个 PART
+# PART[1]: LLM_HINT_START
+# include_op_types: [elem, elem, elem]
+x1 = input * 2.0  # op_type_list: [elem]
+x2 = x1 + bias  # op_type_list: [elem]
+output = torch.relu(x2)  # op_type_list: [elem]
+# PART[1]: LLM_HINT_END
+```

@@ -3,8 +3,8 @@
 
 # 模型配置
 agent_model_config:
-  graph_plan: vllm_deepseek_v31_default
-  conductor: vllm_deepseek_v31_default
+  graph_plan: sflow_kimi_k2_instruct_default
+  conductor: sflow_kimi_k2_instruct_default
 
 # 日志配置
 log_dir: "~/aikg_logs"
@@ -24,11 +24,11 @@ graph_plan:
   # 启用的策略（按需增减）
   enabled_strategies: [
     "elemwise_fusion",
-    "reduction_fusion",
+    # "reduction_fusion",
     # "matmul_epilogue",      # 禁用：不需要 matmul 后融合
-    "horizontal_batch_fusion",
-    "permute_optimization",
-    "loop_fusion"
+    # "horizontal_batch_fusion",
+    # "permute_optimization",
+    # "loop_fusion"
   ]
 
 
