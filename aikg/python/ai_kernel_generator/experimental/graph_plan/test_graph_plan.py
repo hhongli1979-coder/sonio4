@@ -404,13 +404,16 @@ class Model(torch.nn.Module):
     def __init__(self):
         super().__init__()
     
-    def forward(self, x, scale, bias, epsilon):
+    def forward(self, x, scale, bias):
         x_scaled = x * scale
         x_biased = x_scaled + bias
         x_activated = torch.relu(x_biased)
-        x_squared = x_activated * x_activated
-        x_normed = x_squared / (epsilon + 1e-6)
-        output = torch.sum(x_normed, dim=-1)
+        
+        x_sum = torch.sum(x_activated, dim=-1, keepdim=True)
+        
+        x_normed = x_activated / (x_sum + 1e-6)
+        x_adjusted = x_normed * 2.0
+        output = torch.sigmoid(x_adjusted)
         return output
 
 def get_init_inputs():
@@ -420,8 +423,7 @@ def get_inputs():
     x = torch.randn(256, 1024)
     scale = torch.randn(1024)
     bias = torch.randn(1024)
-    epsilon = torch.tensor(1.0)
-    return [x, scale, bias, epsilon]
+    return [x, scale, bias]
 """
 
 # 默认使用 Case 1
