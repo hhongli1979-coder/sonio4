@@ -199,9 +199,7 @@ class GraphPlanAgent(AgentBase):
             return json.dumps(result, ensure_ascii=False), formatted_prompt, reasoning_content
         
         logger.info(f"✅ code0生成成功，长度: {len(code0)} 字符")
-        # logger.info(f"[DEBUG] code0 完整内容:\n{code0}")
-        print(f"code0: {code0}")
-        import pdb;pdb.set_trace()
+        logger.info(f"[DEBUG] code0 完整内容:\n{code0}")
         task_info["graph_plan_code"] = code0
         
         # ========== 阶段2：解析PART标记 ==========
