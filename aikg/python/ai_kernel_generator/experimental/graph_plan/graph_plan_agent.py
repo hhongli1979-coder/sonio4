@@ -201,6 +201,7 @@ class GraphPlanAgent(AgentBase):
         logger.info(f"✅ code0生成成功，长度: {len(code0)} 字符")
         logger.info(f"[DEBUG] code0 完整内容:\n{code0}")
         task_info["graph_plan_code"] = code0
+        import pdb;pdb.set_trace()
         
         # ========== 阶段2：解析PART标记 ==========
         logger.info("=== 阶段2：解析PART标记 ===")

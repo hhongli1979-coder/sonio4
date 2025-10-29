@@ -29,10 +29,6 @@ def get_op_name():
 
 
 def get_task_desc():
-    """
-    获取任务描述（框架代码）
-    这是一个简单的 Elementwise + Matmul + Reduction 融合示例
-    """
     return '''
 import torch
 import torch_npu
