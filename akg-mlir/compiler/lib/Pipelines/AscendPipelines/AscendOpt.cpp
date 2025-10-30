@@ -72,10 +72,11 @@ void createAscendOptPipelineImpl(OpPassManager &pm, const AscendOptPipelineOptio
 
     pm.addPass(createCanonicalizerPass());
     pm.addPass(createMemrefCopyToLoopsPass());
-    pm.addPass(createMatchAndMarkReductionOpsPass());
+    
 
     OpPassManager &nestedFunctionPM = pm.nest<func::FuncOp>();
     nestedFunctionPM.addPass(createConvertLinalgToAffineLoopsPass());
+    nestedFunctionPM.addPass(createMatchAndMarkReductionOpsPass());
     nestedFunctionPM.addPass(affine::createAffineLoopNormalizePass());
     nestedFunctionPM.addPass(createCSEPass());
     nestedFunctionPM.addPass(createCanonicalizerPass());
