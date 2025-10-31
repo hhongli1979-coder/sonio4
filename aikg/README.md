@@ -28,7 +28,8 @@
       - [Step 4: Optional Tools Configuration](#step-4-optional-tools-configuration)
         - [Similarity Detection Dependencies](#similarity-detection-dependencies)
   - [▶️ 5. Tutorial Examples](#️-5-tutorial-examples)
-  - [📐 6. Design Documentation](#-6-design-documentation)
+  - [🌐 6. Client-Server Architecture](#-6-client-server-architecture)
+  - [📐 7. Design Documentation](#-7-design-documentation)
     - [Core Framework](#core-framework)
     - [Core Components](#core-components)
     - [Backend Support](#backend-support)
@@ -147,10 +148,47 @@ Below are common examples in the `examples/` directory:
 | `run_mindspore_triton_parallel.py` | Parallel multi-operator example (MindSpore + Triton, Ascend 910B4). |
 | `run_numpy_swft_relu.py` | SWFT ReLU example (Ascend 310P3). |
 | `run_numpy_swft_swiglu.py` | SWFT SwiGLU example (Ascend 310P3). |
+| `run_server.py` | AIKG Server startup script for client-server architecture |
+| `client_server_example.py` | Example demonstrating client-server usage |
 
 For more getting started steps and parameter notes, please refer to the [Tutorial](./docs/Tutorial.md).
 
-## 📐 6. Design Documentation
+## 🌐 6. Client-Server Architecture
+
+AIKG now supports a client-server architecture for distributed kernel generation. This allows clients to submit tasks to a remote server without needing to install the full AIKG environment locally.
+
+### Server Setup
+```bash
+# Start the AIKG server
+cd /path/to/aikg
+source env.sh
+python examples/run_server.py --host 0.0.0.0 --port 8000
+```
+
+### Client Usage
+```python
+from ai_kernel_generator.client.aikg_client import AIKGClient
+
+# Initialize client
+client = AIKGClient("http://your-server:8000")
+
+# Submit a task
+task_id = client.submit_task(
+    op_name="relu",
+    task_desc="...",
+    dsl="triton",
+    framework="torch", 
+    backend="cuda",
+    arch="a100"
+)
+
+# Wait for completion
+result = client.wait_for_completion(task_id)
+```
+
+For more information about the client-server architecture, please refer to [Client-Server Documentation](./docs/client_server.md).
+
+## 📐 7. Design Documentation
 
 > We recommend reading the [Task Orchestration Plan Configuration](./docs/TaskOrchestrationPlan.md) first for the overall task plan and entry points; workflow details are in [Workflow](./docs/Workflow.md) and documentation specs are in [Doc-Driven Integration](./docs/DocDrivenIntegration.md).
 
