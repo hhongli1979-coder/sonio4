@@ -28,6 +28,7 @@
 #include "akg/Dialect/Affine/Transforms/AffineHandleBoundaryIfExtract.h"
 #include "akg/Dialect/Affine/Transforms/AffineHandleBoundaryIfRestore.h"
 #include "akg/Dialect/Affine/Transforms/AffineIteratorConversion.h"
+#include "akg/Dialect/Affine/Transforms/ArithOnlyElementwiseTensorize.h"
 #include "akg/Dialect/Affine/Transforms/AffineLoopReorder.h"
 #include "akg/Dialect/Affine/Transforms/AKGLoopFusion.h"
 #include "akg/Dialect/Affine/Transforms/AffineMemoryPromotion.h"
