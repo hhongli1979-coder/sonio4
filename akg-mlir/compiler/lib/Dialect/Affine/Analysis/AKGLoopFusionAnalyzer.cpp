@@ -18,7 +18,11 @@
 #include "akg/Dialect/Affine/Analysis/AKGLoopFusionBuilder.h"
 #include "akg/Utils/AKGGlobalVars.hpp"
 
+#include <algorithm>
+#include <limits>
 #include <queue>
+#include <set>
+#include <unordered_map>
 
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SetVector.h"
@@ -57,10 +61,24 @@ namespace akg {
 // Process: Start with nodes having no incoming edges (A), then B,C, finally D
 // Output: [(A,B), (A,C), (B,D), (C,D)] in topological order
 static std::vector<FusionPlan> topologicalSort(const std::vector<FusionPlan> &dependencies, unsigned numNodes) {
+  // Remove duplicate edges based on fusedBand.from and fusedBand.to
+  std::set<std::pair<unsigned, unsigned>> seenEdges;
+  std::vector<FusionPlan> uniqueDependencies;
+  for (const auto &plan : dependencies) {
+    if (plan.fusedBand.from == plan.fusedBand.to) {
+      continue;  // Skip self-loops
+    }
+    auto edgeKey = std::make_pair(plan.fusedBand.from, plan.fusedBand.to);
+    if (seenEdges.find(edgeKey) == seenEdges.end()) {
+      seenEdges.insert(edgeKey);
+      uniqueDependencies.push_back(plan);
+    }
+  }
+
   std::vector<unsigned> inDegree(numNodes + 1, 0);
   
   // Calculate in-degree for each node by counting incoming edges
-  for (const auto &edge : dependencies) {
+  for (const auto &edge : uniqueDependencies) {
     unsigned to = edge.fusedBand.to;
     inDegree[to]++;
   }
@@ -83,7 +101,7 @@ static std::vector<FusionPlan> topologicalSort(const std::vector<FusionPlan> &de
     zeroInDegreeNodes.pop();
 
     // Process all outgoing edges from this node
-    for (const auto &edge : dependencies) {
+    for (const auto &edge : uniqueDependencies) {
       if (edge.fusedBand.from == node) {
         sortedEdges.push_back(edge);
         unsigned to = edge.fusedBand.to;
@@ -123,59 +141,227 @@ std::vector<LoopTransform> FusionAnalyzer::inferLoopTransforms(const GroupPtr ta
   return res;
 }
 
+bool FusionAnalyzer::checkDependencyBetweenGroups(const GroupPtr newGroup, const GroupPtr oldGroup) const {
+  for (auto newId : newGroup->nodesId) {
+    for (auto oldId : oldGroup->nodesId) {
+      bool hasDependency = depGraph.hasDependencePath(newId, oldId);
+      if (hasDependency && newId != oldId) {
+        llvm::outs() << newId << " and " << oldId << " hasDependency\n";
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Helper function to find all reachable groups from a starting group through fusion plans
+// Returns a map from reachable group ID to the shortest path length
+static std::unordered_map<unsigned, unsigned> findReachableGroups(
+    unsigned startGroupId, const std::vector<FusionPlan> &plans) {
+  std::unordered_map<unsigned, unsigned> reachable; // groupId -> path length
+  std::queue<std::pair<unsigned, unsigned>> queue; // (groupId, pathLength)
+  reachable[startGroupId] = 0;
+  queue.push({startGroupId, 0});
+
+  while (!queue.empty()) {
+    auto [currentGroup, pathLen] = queue.front();
+    queue.pop();
+
+    for (const auto &plan : plans) {
+      if (plan.fusedGroup.from == currentGroup) {
+        unsigned nextGroup = plan.fusedGroup.to;
+        // If we haven't visited this group or found a shorter path
+        if (reachable.find(nextGroup) == reachable.end() || reachable[nextGroup] > pathLen + 1) {
+          reachable[nextGroup] = pathLen + 1;
+          queue.push({nextGroup, pathLen + 1});
+        }
+      }
+    }
+  }
+  return reachable;
+}
+
+std::pair<GroupPtr, GroupPtr> FusionAnalyzer::determineFusionOrder(
+    const GroupPtr oldGroup, const GroupPtr newGroup) {
+  std::string oldTemplateString = oldGroup->getGroupTemplateString();
+  std::string newTemplateString = newGroup->getGroupTemplateString();
+  llvm::outs() << "oldGroup " << oldGroup->groupId << " groupTemplate " << oldTemplateString
+               << ", new group " << newGroup->groupId << " groupTemplate " << newTemplateString << "\n";
+  
+  if (oldGroup->groupTemplate == OperatorTemplate::Reduce) {
+    return std::make_pair(newGroup, oldGroup);
+  }
+  if (newGroup->groupTemplate == OperatorTemplate::Reduce) {
+    return std::make_pair(oldGroup, newGroup);
+  }
+
+  bool oldHasChild = false;
+  bool newHasChild = false;
+  for (auto prevPlan : fusionPlans) {
+    if (prevPlan.fusedGroup.from == oldGroup->groupId) {
+      oldHasChild = true;
+    }
+    if (prevPlan.fusedGroup.from == newGroup->groupId) {
+      newHasChild = true;
+    }
+  }
+
+  if (oldHasChild && !newHasChild) {
+    // Example: old: A->B, B->C, new: A->D, output: D->B
+    llvm::outs() << "Only old group has child\n";
+    return std::make_pair(newGroup, oldGroup);
+  } else if(!oldHasChild && newHasChild) {
+    // Example: old: A->B, new: A->C, C->D, output: B->C
+    llvm::outs() << "Only new group has child\n";
+    return std::make_pair(oldGroup, newGroup);
+  }
+
+  // Default: Avoid fusing child nodes into parent nodes
+  return std::make_pair(newGroup, oldGroup);
+}
+
+bool FusionAnalyzer::handleIntersectionPoints(const GroupPtr oldGroup, const GroupPtr newGroup) {
+  // Find all reachable groups from oldGroup and newGroup
+  auto oldReachable = findReachableGroups(oldGroup->groupId, fusionPlans);
+  auto newReachable = findReachableGroups(newGroup->groupId, fusionPlans);
+
+  // Find intersection points (common reachable groups)
+  std::vector<unsigned> intersectionPoints;
+  for (const auto &[groupId, pathLen] : oldReachable) {
+    if (groupId != oldGroup->groupId && newReachable.find(groupId) != newReachable.end()) {
+      intersectionPoints.push_back(groupId);
+    }
+  }
+
+  // If no intersection points, return false
+  if (intersectionPoints.empty()) {
+    return false;
+  }
+
+  // Lambda function to redirect shorter path to longer path's starting group
+  auto redirectFusionPlanToTarget = [&](unsigned intersectionId,
+                                        const std::unordered_map<unsigned, unsigned> &reachable,
+                                        unsigned pathLen,
+                                        GroupPtr targetGroup) -> bool {
+    for (auto it = fusionPlans.begin(); it != fusionPlans.end(); ++it) {
+      if (it->fusedGroup.to == intersectionId) {
+        auto fromIt = reachable.find(it->fusedGroup.from);
+        if (fromIt != reachable.end() && fromIt->second == pathLen - 1) {
+          llvm::outs() << "Modifying plan from group " << it->fusedGroup.from 
+                        << " -> " << it->fusedGroup.to 
+                        << " to " << it->fusedGroup.from << " -> " << targetGroup->groupId << "\n";
+          it->fusedGroup.to = targetGroup->groupId;
+          auto group = depGraph.getGroup(it->fusedGroup.from);
+          auto targetGroupNodeId = depGraph.getNodeId(targetGroup->getLeadingFor());
+          if (group != nullptr) {
+            it->fusedBand.to = targetGroupNodeId;
+          }
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  // Find the shortest path length to intersection points
+  unsigned minOldPathLen = std::numeric_limits<unsigned>::max();
+  unsigned minNewPathLen = std::numeric_limits<unsigned>::max();
+  
+  for (unsigned intersectionId : intersectionPoints) {
+    unsigned oldPathLen = oldReachable[intersectionId];
+    unsigned newPathLen = newReachable[intersectionId];
+    
+    llvm::outs() << "Found intersection point: group " << intersectionId 
+                  << ", oldGroup path length: " << oldPathLen 
+                  << ", newGroup path length: " << newPathLen << "\n";
+
+    // Redirect shorter path to longer path's starting group
+    if (oldPathLen < newPathLen) {
+      redirectFusionPlanToTarget(intersectionId, oldReachable, oldPathLen, newGroup);
+    } else if (newPathLen < oldPathLen) {
+      redirectFusionPlanToTarget(intersectionId, newReachable, newPathLen, oldGroup);
+    }
+    
+    // Track minimum path lengths
+    if (oldPathLen < minOldPathLen) {
+      minOldPathLen = oldPathLen;
+    }
+    if (newPathLen < minNewPathLen) {
+      minNewPathLen = newPathLen;
+    }
+  }
+  
+  // Update oldGroup's to field to point to the group with shorter path
+  if (minOldPathLen != std::numeric_limits<unsigned>::max() && 
+      minNewPathLen != std::numeric_limits<unsigned>::max()) {
+    GroupPtr targetGroup = (minNewPathLen < minOldPathLen) ? newGroup : oldGroup;
+    
+    // Find and update all fusion plans that point to oldGroup
+    for (auto it = fusionPlans.begin(); it != fusionPlans.end(); ++it) {
+      if (it->fusedGroup.to == oldGroup->groupId) {
+        llvm::outs() << "Updating oldGroup's to: from group " << it->fusedGroup.from 
+                      << " -> " << it->fusedGroup.to 
+                      << " to " << it->fusedGroup.from << " -> " << targetGroup->groupId << "\n";
+        it->fusedGroup.to = targetGroup->groupId;
+        auto group = depGraph.getGroup(it->fusedGroup.from);
+        auto targetGroupNodeId = depGraph.getNodeId(targetGroup->getLeadingFor());
+        if (group != nullptr) {
+          it->fusedBand.to = targetGroupNodeId;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 void FusionAnalyzer::checkAndFixMultiOut(FusionPlan &fusePlan) {
-  for (auto oldPlan : fusionPlans) {
+  // Use iterator-based loop to safely handle deletion
+  for (auto it = fusionPlans.begin(); it != fusionPlans.end(); ++it) {
+    auto &oldPlan = *it;
     // Check if a for loop is fused into different for loops
     bool multiOut = oldPlan.fusedGroup.from == fusePlan.fusedGroup.from;
+
     if (multiOut) {
-      llvm::outs() << "Convert multiout pc plan to sib plan\n";
       llvm::outs() << "Original Plan node " << fusePlan.fusedBand.from << " to " << fusePlan.fusedBand.to << "\n";
+      llvm::outs() << "Old Plan node " << oldPlan.fusedBand.from << " to " << oldPlan.fusedBand.to << "\n";
 
-      auto orderGroups = [&]() -> std::pair<GroupPtr, GroupPtr> {
-        auto oldGroup = depGraph.getGroup(oldPlan.fusedGroup.to);
-        auto newGroup = depGraph.getGroup(fusePlan.fusedGroup.to);
-        std::string oldTemplateString = oldGroup->getGroupTemplateString();
-        std::string newTemplateString = newGroup->getGroupTemplateString();
-        llvm::outs() << "oldGroup " << oldPlan.fusedGroup.to << " groupTemplate " << oldTemplateString
-                     << ", new group " << fusePlan.fusedGroup.to << " groupTemplate " << newTemplateString << "\n";
-        if (oldGroup->groupTemplate == OperatorTemplate::Reduce) {
-          return std::make_pair(newGroup, oldGroup);
-        }
-        if (newGroup->groupTemplate == OperatorTemplate::Reduce) {
-          return std::make_pair(oldGroup, newGroup);
-        }
-        for (auto prevPlan : fusionPlans) {
-          if (prevPlan.fusedGroup.from == oldGroup->groupId) {
-            llvm::outs() << "Old group has child\n";
-            return std::make_pair(newGroup, oldGroup);
-          }
-          if (prevPlan.fusedGroup.from == newGroup->groupId) {
-            llvm::outs() << "New group has child\n";
-            return std::make_pair(oldGroup, newGroup);
-          }
-        }
-        // default
-        return std::make_pair(newGroup, oldGroup);
-      };
+      // Handle duplicate plan case
+      if (oldPlan.fusedGroup.to == fusePlan.fusedGroup.to) {
+        llvm::outs() << "Duplicate：removing oldPlan node " << oldPlan.fusedBand.from << " -> " << oldPlan.fusedBand.to << "\n";
+        it = fusionPlans.erase(it);
+        break;
+      }
 
-      auto [srcGroup, dstGroup] = orderGroups();
+      llvm::outs() << "Convert multiout pc plan to sib plan\n";
+      // Get group references
+      auto oldGroup = depGraph.getGroup(oldPlan.fusedGroup.to);
+      auto newGroup = depGraph.getGroup(fusePlan.fusedGroup.to);
 
+      if (handleIntersectionPoints(oldGroup, newGroup)) {
+        break;
+      }
+
+      // Handle non-dependency case
+      auto [srcGroup, dstGroup] = determineFusionOrder(oldGroup, newGroup);
       fusePlan.fusedGroup.from = srcGroup->groupId;
       fusePlan.fusedGroup.to = dstGroup->groupId;
-
       fusePlan.fusedBand.from = depGraph.getNodeId(srcGroup->getLeadingFor());
       fusePlan.fusedBand.to = depGraph.getNodeId(dstGroup->getLeadingFor());
-      llvm::outs() << "Pre-fusion group " << srcGroup->groupId << " to " << dstGroup->groupId << "\n";
 
+      oldPlan.fusedGroup.to = srcGroup->groupId;
+      oldPlan.fusedBand.to = depGraph.getNodeId(srcGroup->getLeadingFor());
+    
       // link all source group to dst group
       for (size_t i = 0; i < fusionPlans.size(); ++i) {
         if (fusionPlans[i].fusedGroup.to == srcGroup->groupId) {
-          llvm::outs() << "Update!!!\n";
+          llvm::outs() << "Update fusePlan!!!\n";
+          llvm::outs() << "Old plan node " << fusionPlans[i].fusedBand.from << " -> " << fusionPlans[i].fusedBand.to << "\n";
           fusionPlans[i].fusedGroup.to = dstGroup->groupId;
           fusionPlans[i].fusedBand.to = fusePlan.fusedBand.to;
+          llvm::outs() << "Updated plan node " << fusionPlans[i].fusedBand.from << " -> " << fusionPlans[i].fusedBand.to << "\n";
         }
       }
-
+    
       llvm::outs() << "New Plan node " << fusePlan.fusedBand.from << " to " << fusePlan.fusedBand.to << "\n";
       fusePlan.fusionType = "V";
       break;
@@ -310,6 +496,41 @@ void FusionAnalyzer::plan() {
     llvm::outs() << "Sort plan: node " << p.fusedBand.from << " to " << p.fusedBand.to << "\n";
   }
   fusionPlans = sortedPlan;
+}
+
+void FusionAnalyzer::reorderPlans(unsigned numNodes, unsigned srcId, unsigned dstId) {
+  // Update plans that reference the destination node
+  for (auto &plan : fusionPlans) {
+    if (plan.fusedBand.from == dstId) {
+      llvm::outs() << "  Updating plan: " << plan.fusedBand.from << "->" << plan.fusedBand.to 
+                   << " to " << srcId << "->" << plan.fusedBand.to << "\n";
+      plan.fusedBand.from = srcId;
+    }
+    if (plan.fusedBand.to == dstId) {
+      llvm::outs() << "  Updating plan: " << plan.fusedBand.from << "->" << plan.fusedBand.to 
+                   << " to " << plan.fusedBand.from << "->" << srcId << "\n";
+      plan.fusedBand.to = srcId;
+    }
+  }
+  
+  // Remove the completed fusion plan (srcId->dstId)
+  fusionPlans.erase(
+    std::remove_if(fusionPlans.begin(), fusionPlans.end(),
+      [srcId, dstId](const FusionPlan &plan) {
+        return plan.fusedBand.from == srcId && plan.fusedBand.to == dstId;
+      }),
+    fusionPlans.end());
+
+
+  // Re-sort the remaining plans
+  if (!fusionPlans.empty()) {
+    auto sortedPlan = topologicalSort(fusionPlans, numNodes);
+    llvm::outs() << "Reordered fusion plans after fusion:\n";
+    for (auto p : sortedPlan) {
+      llvm::outs() << "Sort plan: node " << p.fusedBand.from << " to " << p.fusedBand.to << "\n";
+    }
+    fusionPlans = sortedPlan;
+  }
 }
 
 
