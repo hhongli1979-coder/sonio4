@@ -35,9 +35,9 @@ class TestBase(object):
 
     def set_profiling(self, enable):
         self.enable_profiling = enable
-    
+
     def set_repeat_times(self, repeat_times):
-        self.repeat_times = repeat_times    
+        self.repeat_times = repeat_times
 
     def params_init(self, case_name, case_path, max_retry=3):
         self.casename = case_name
@@ -59,9 +59,15 @@ class TestBase(object):
         self._log.info("TestBase:{0} Setup case".format(self.casename))
         return True
 
+    def setup_class(self):
+        return self.setup()
+
     def teardown(self):
         self._log.info("TestBase:{0} Teardown".format(self.casename))
         return
+
+    def teardown_class(self):
+        return self.teardown()
 
     def run_cases(self, cases, target, level="level0", profiling=False, repeat_times=1000):
         return self.run_test_arg_func(cases, level, target=target, profiling=profiling, repeat_times=repeat_times)
@@ -364,7 +370,7 @@ class TestBase(object):
         self._log.info(self.case_result)
         '''
         use assert in the common_run function:
-        Because the common_run function in the use cases does not verify the return value, the result cannot be 
+        Because the common_run function in the use cases does not verify the return value, the result cannot be
         printed normally after the program ends, so the execution result needs to be judged in the common_run function.
         '''
         if (not self.case_result) and raise_exception:
