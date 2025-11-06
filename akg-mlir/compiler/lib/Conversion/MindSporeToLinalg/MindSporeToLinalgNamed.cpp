@@ -159,36 +159,6 @@ static LogicalResult invMatchAndRewriteHelper(Operation *op, PatternRewriter &re
   return success();
 }
 
-static SmallVector<ReassociationExprs> getExpandMap(SmallVector<int64_t> axes, int64_t expandInputRank,
-                                                    int64_t expandOutputRank, PatternRewriter &rewriter) {
-  int64_t posAtInput = 0;
-  SmallVector<ReassociationExprs> reassociation_map = {};
-  ReassociationExprs expand_strategy;
-  for (int64_t i = 0; i < expandOutputRank; i++) {
-    expand_strategy.push_back(rewriter.getAffineDimExpr(i));
-    if (!llvm::is_contained(axes, i)) {
-      posAtInput += 1;
-      if (posAtInput != expandInputRank) {  // not the last unreduced dimension
-        reassociation_map.push_back(expand_strategy);
-        expand_strategy = {};
-      }
-    }
-  }
-  reassociation_map.push_back(expand_strategy);
-  return reassociation_map;
-}
-
-static Value createExpandShapeOp(Operation *op, PatternRewriter &rewriter, Value expandSrc, Value expandDst,
-                                 uint64_t axis) {
-  SmallVector<int64_t> dims = {static_cast<int64_t>(axis)};
-  int64_t expandInputRank = cast<ShapedType>(expandSrc.getType()).getRank();
-  int64_t expandOutputRank = cast<ShapedType>(expandDst.getType()).getRank();
-  auto reassociation = getExpandMap(dims, expandInputRank, expandOutputRank, rewriter);
-  Value expandShapeOp =
-    rewriter.create<tensor::ExpandShapeOp>(op->getLoc(), expandDst.getType(), expandSrc, reassociation);
-  return expandShapeOp;
-}
-
 // Returns the constant initial value for a given reduction operation. The
 // attribute type varies depending on the element type required.
 static TypedAttr createInitialValueForReduceOp(Operation *op, Type elementTy, PatternRewriter &rewriter) {
@@ -283,35 +253,50 @@ static LogicalResult reduceMatchAndRewriteHelper(Operation *op, uint64_t axis, P
   auto elementTy = resultTy.getElementType();
   Value input = op->getOperand(0);
 
+  int64_t keepElems = resultTy.getNumElements();
+  SmallVector<int64_t> axes;
+  for (int64_t i = 0; i < inputTy.getRank(); i++) {
+    int64_t dim = inputTy.getDimSize(i);
+    if (keepElems == 1 || dim > 1) {
+      axes.push_back(i);
+    } else {
+      keepElems /= dim;
+    }
+  }
   SmallVector<int64_t> reduceShape;
   SmallVector<Value> dynDims;
-  for (unsigned i = 0; i < inputTy.getRank(); i++) {
-    if (axis != i) {
+  for (int64_t i = 0; i < inputTy.getRank(); i++) {
+    if (!llvm::is_contained(axes, i)) {
       reduceShape.push_back(inputTy.getDimSize(i));
       if (inputTy.isDynamicDim(i)) dynDims.push_back(rewriter.create<tensor::DimOp>(loc, input, i));
     }
   }
   // First fill the output buffer with the init value.
-  auto emptyTensor = rewriter.create<tensor::EmptyOp>(loc, reduceShape, elementTy, dynDims).getResult();
+  auto emptyTensor = rewriter.create<tensor::EmptyOp>(loc, reduceShape, elementTy, dynDims);
   auto fillValueAttr = createInitialValueForReduceOp(op, elementTy, rewriter);
   if (!fillValueAttr) return rewriter.notifyMatchFailure(op, "No initial value found for reduction operation");
 
-  auto fillValue = rewriter.create<arith::ConstantOp>(loc, fillValueAttr);
+  auto fillValue = rewriter.create<arith::ConstantOp>(loc, elementTy, fillValueAttr.cast<TypedAttr>());
   auto filledTensor = rewriter.create<linalg::FillOp>(loc, ValueRange{fillValue}, ValueRange{emptyTensor}).result();
 
   bool didEncounterError = false;
-  auto reduceOp = rewriter.create<linalg::ReduceOp>(
-    loc, input, filledTensor, axis, [&](OpBuilder &nestedBuilder, Location nestedLoc, ValueRange blockArgs) {
-      auto result = createLinalgBodyCalculationForReduceOp(op, blockArgs, elementTy, rewriter);
-      if (result) didEncounterError = true;
+  auto reduceOp =
+    rewriter.create<linalg::ReduceOp>(loc, ValueRange{input}, ValueRange{filledTensor}, axes,
+                                      [&](OpBuilder &nestedBuilder, Location nestedLoc, ValueRange blockArgs) {
+                                        Value result = createLinalgBodyCalculationForReduceOp(
+                                          op, blockArgs, elementTy, static_cast<PatternRewriter &>(nestedBuilder));
+                                        if (!result) didEncounterError = true;
+                                        nestedBuilder.create<linalg::YieldOp>(nestedLoc, result);
+                                      });
+  if (didEncounterError) return rewriter.notifyMatchFailure(op, "unable to create linalg.generic body for reduce op");
 
-      nestedBuilder.create<linalg::YieldOp>(loc, result);
-    });
-
-  auto expandShapeOp = createExpandShapeOp(op, rewriter, reduceOp.getOperation()->getResult(0), op->getResult(0), axis);
-  rewriter.replaceOp(op, expandShapeOp);
-
-  if (!didEncounterError) return rewriter.notifyMatchFailure(op, "unable to create linalg.generic body for reduce op");
+  Value Scalar = reduceOp.getResult(0);
+  if (scalar.getType() != resultTy) {
+    int64_t targetRank = resultTy.getRank();
+    SmallVector<Value> ones(targetRank, rewriter.create<arith::ConstantIndexOp>(loc, 1));
+    Value shape = rewriter.create<tensor::FromElementsOp>(loc, ones);
+    Scalar = rewriter.create<tensor::ReshapeOp>(loc, resultTy, scalar, shape);
+  }
   return success();
 }
 
