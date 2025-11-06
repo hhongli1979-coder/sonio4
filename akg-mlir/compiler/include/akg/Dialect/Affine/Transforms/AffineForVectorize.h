@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-#ifndef AKG_DIALECT_AFFINE_TRANSFORMS_AFFINEFORVECTORIZe_H_
-#define AKG_DIALECT_AFFINE_TRANSFORMS_AFFINEFORVECTORIZe_H_
+#ifndef AKG_DIALECT_AFFINE_TRANSFORMS_AFFINEFORVECTORIZE_H_
+#define AKG_DIALECT_AFFINE_TRANSFORMS_AFFINEFORVECTORIZE_H_
 
 #include <memory>
 
@@ -27,9 +27,9 @@
 namespace mlir {
 namespace affine {
 
-std::unique_ptr<OperationPass<func::FuncOp>> createAffineForVectPass();
+std::unique_ptr<OperationPass<mlir::func::FuncOp>> createAffineForVectPass();
 
 }  // namespace affine
 }  // namespace mlir
 
-#endif  // AKG_DIALECT_AFFINE_TRANSFORMS_AFFINEFORVECTORIZe_H_
+#endif  // AKG_DIALECT_AFFINE_TRANSFORMS_AFFINEFORVECTORIZE_H_
