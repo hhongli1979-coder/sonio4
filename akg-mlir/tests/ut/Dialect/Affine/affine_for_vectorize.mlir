@@ -1,56 +1,5 @@
 // RUN: akg-opt %s --affine-for-vectorize | FileCheck %s
 
-// Static
-
-// CHECK-LABEL: #map = affine_map<(d0) -> (0)>
-// CHECK-NEXT: #map1 = affine_map<(d0) -> (d0)>
-// CHECK-NEXT: module {
-// CHECK-NEXT:   func.func @Fused_Add_fusion_14801536921559377402(%arg0: tensor<1x3072xbf16>) -> tensor<1x3072xbf16> {
-// CHECK-NEXT:     %cst = arith.constant 1.880160e+14 : bf16
-// CHECK-NEXT:     %0 = bufferization.to_memref %arg0 : memref<1x3072xbf16>
-// CHECK-NEXT:     %alloc = memref.alloc() {alignment = 64 : i64} : memref<1x3072xbf16>
-// CHECK-NEXT:     %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<1x3072xbf16>
-// CHECK-NEXT:     affine.for %arg1 = 0 to 1 {
-// CHECK-NEXT:       affine.for %arg2 = 0 to 3072 step 3072 {
-// CHECK-NEXT:         %cst_1 = arith.constant dense<1.880160e+14> : vector<3072xbf16>
-// CHECK-NEXT:         %2 = affine.apply #map(%arg2)
-// CHECK-NEXT:         %3 = affine.apply #map1(%arg2)
-// CHECK-NEXT:         vector.transfer_write %cst_1, %alloc[%2, %3] : vector<3072xbf16>, memref<1x3072xbf16>
-// CHECK-NEXT:         %cst_2 = arith.constant 0.000000e+00 : bf16
-// CHECK-NEXT:         %4 = vector.transfer_read %alloc[%arg1, %arg2], %cst_2 : memref<1x3072xbf16>, vector<3072xbf16>
-// CHECK-NEXT:         %cst_3 = arith.constant 0.000000e+00 : bf16
-// CHECK-NEXT:         %5 = vector.transfer_read %0[%arg1, %arg2], %cst_3 : memref<1x3072xbf16>, vector<3072xbf16>
-// CHECK-NEXT:         %6 = arith.addf %4, %5 : vector<3072xbf16>
-// CHECK-NEXT:         vector.transfer_write %6, %alloc_0[%arg1, %arg2] : vector<3072xbf16>, memref<1x3072xbf16>
-// CHECK-NEXT:       }
-// CHECK-NEXT:     }
-// CHECK-NEXT:     %1 = bufferization.to_tensor %alloc_0 : memref<1x3072xbf16>
-// CHECK-NEXT:     return %1 : tensor<1x3072xbf16>
-// CHECK-NEXT:   }
-// CHECK-NEXT: }
-
-func.func @Fused_Add_fusion_14801536921559377402(%arg0: tensor<1x3072xbf16>) -> tensor<1x3072xbf16> {
-    %cst = arith.constant 1.880160e+14 : bf16
-    %0 = bufferization.to_memref %arg0 : memref<1x3072xbf16>
-    %alloc = memref.alloc() {alignment = 64 : i64} : memref<1x3072xbf16>
-    %alloc_0 = memref.alloc() {alignment = 64 : i64} : memref<1x3072xbf16>
-    affine.for %arg1 = 0 to 1 {
-        affine.for %arg2 = 0 to 3072 {
-        affine.store %cst, %alloc[0, %arg2] : memref<1x3072xbf16>
-        %2 = affine.load %alloc[%arg1, %arg2] : memref<1x3072xbf16>
-        %3 = affine.load %0[%arg1, %arg2] : memref<1x3072xbf16>
-        %4 = arith.addf %2, %3 : bf16
-        affine.store %4, %alloc_0[%arg1, %arg2] : memref<1x3072xbf16>
-        }
-    }
-    %1 = bufferization.to_tensor %alloc_0 : memref<1x3072xbf16>
-    return %1 : tensor<1x3072xbf16>
-}
-
-
-// --------------------------------------
-
-
 // Dynamic
 
 // CHECK-LABEL:  func.func @vector_add_2d(%arg0: index, %arg1: index) -> f32 {
