@@ -172,6 +172,11 @@ def _check_llm_api(config_path=None, config=None):
 
         print(f"🔍 检查模型: {model_name}")
 
+        # CLI工具（cursor, codex, copilot等）不需要API配置
+        if _is_cli_model(model_name):
+            print("ℹ️ CLI工具模型，无需API配置")
+            continue
+
         # 获取实际的API地址（考虑环境变量覆盖）
         actual_api_base = _get_actual_api_base(model_name, model_config)
         if not actual_api_base:
@@ -179,7 +184,7 @@ def _check_llm_api(config_path=None, config=None):
             all_ok = False
             continue
 
-        # 检查API密钥（只有非本地服务才需要）
+        # 检查API密钥（只有非本地服务和非CLI工具才需要）
         if not model_name.startswith(('ollama_', 'vllm_')):
             api_key_env = model_config.get('api_key_env')
             if api_key_env:
@@ -201,6 +206,10 @@ def _check_llm_api(config_path=None, config=None):
             all_ok = False
 
     return all_ok
+
+
+def _is_cli_model(model_name):
+    return model_name.startswith('cli_')
 
 
 def _get_actual_api_base(model_name, model_config):
