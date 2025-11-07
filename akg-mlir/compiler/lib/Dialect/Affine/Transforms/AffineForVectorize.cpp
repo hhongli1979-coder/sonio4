@@ -38,12 +38,6 @@
 
 #define DEBUG_TYPE "affine-for-vectorize"
 
-#ifdef __cppcheck__
-#ifndef MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID
-#define MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Type)
-#endif
-#endif
-
 using namespace mlir;          // NOLINT(build/namespaces)
 using namespace mlir::affine;  // NOLINT(build/namespaces)
 
@@ -111,7 +105,6 @@ static VectorizationStrategy build1DStrategy(AffineForOp loop,
 class AffineForVectPass
     : public PassWrapper<AffineForVectPass, OperationPass<func::FuncOp>> {
  public:
- MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AffineForVectPass)
   Option<int64_t> defaultVF{
       *this,
       "default-vf",
@@ -158,6 +151,13 @@ class AffineForVectPass
 };
 
 }  // namespace
+
+#ifdef __cppcheck__
+#ifndef MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID
+#define MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Type)
+#endif
+#endif
+MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AffineForVectPass)
 
 // ---------------------------------------------------------------------------
 // Factory
