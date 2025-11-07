@@ -112,8 +112,9 @@ class AffineForVectPass
       llvm::cl::init(512)};
 
   AffineForVectPass() = default;
-  AffineForVectPass(const AffineForVectPass &other)
-      : PassWrapper(other), defaultVF(other.defaultVF) {}
+  AffineForVectPass(const AffineForVectPass &other) : PassWrapper(other) {
+    defaultVF = other.defaultVF;
+  }
 
   StringRef getArgument() const override { return "affine-for-vectorize"; }
   StringRef getDescription() const override {
