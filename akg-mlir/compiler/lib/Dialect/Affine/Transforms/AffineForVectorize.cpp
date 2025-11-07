@@ -69,8 +69,7 @@ static bool isInnermostLoop(AffineForOp loop) {
 }
 
 /// Decide vector factor; return {VF, skipFlag}
-static std::pair<int64_t, bool> decideVectorFactor(AffineForOp loop,
-                                                   int64_t defaultVF) {
+static std::pair<int64_t, bool> decideVectorFactor(AffineForOp loop, int64_t defaultVF) {
   if (loop.getStep() != 1) return {0, true};
 
   // Constant upper bound
@@ -87,8 +86,7 @@ static std::pair<int64_t, bool> decideVectorFactor(AffineForOp loop,
 }
 
 /// Build 1-D VectorizationStrategy
-static VectorizationStrategy build1DStrategy(AffineForOp loop,
-                                             int64_t vecSize) {
+static VectorizationStrategy build1DStrategy(AffineForOp loop, int64_t vecSize) {
   VectorizationStrategy s;
   s.vectorSizes = {vecSize};
   s.loopToVectorDim[loop] = 0;
@@ -102,8 +100,7 @@ static VectorizationStrategy build1DStrategy(AffineForOp loop,
 /// -------------------------------------------------------------------------
 /// Pass
 /// -------------------------------------------------------------------------
-class AffineForVectPass
-    : public PassWrapper<AffineForVectPass, OperationPass<func::FuncOp>> {
+class AffineForVectPass : public PassWrapper<AffineForVectPass, OperationPass<func::FuncOp>> {
  public:
   Option<int64_t> defaultVF{
       *this,
@@ -145,7 +142,7 @@ class AffineForVectPass
 
       VectorizationStrategy strategy = build1DStrategy(loop, vf);
       std::vector<SmallVector<AffineForOp, 2>> nest{
-          SmallVector<AffineForOp, 2>{loop}};  //  两个空格后接注释
+          SmallVector<AffineForOp, 2>{loop}};
       if (failed(vectorizeAffineLoopNest(nest, strategy)))
         loop.emitRemark(DEBUG_TYPE) << "vectorization failed";
     }
