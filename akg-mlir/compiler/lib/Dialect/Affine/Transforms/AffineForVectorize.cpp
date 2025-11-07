@@ -1,25 +1,9 @@
-/**
- * Copyright 2025 Huawei Technologies Co., Ltd
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
 //===----------------------------------------------------------------------===//
 // AffineForVectorize.cpp
 //
-// Vectorize all innermost affine.for loops:
+// Vectorize every innermost affine.for loop:
 //   • If the upper bound is a constant and > 1: VF = upper-bound
-//   • Otherwise                              : VF = --default-vf (default 512)
+//   • Otherwise                               : VF = --default-vf (default 512)
 //
 // Supports iter_args reductions; detect and skip broadcast-write
 // (otherwise the verifier will complain).
@@ -38,100 +22,77 @@
 
 #define DEBUG_TYPE "affine-for-vectorize"
 
-using mlir::BlockArgument;
-using mlir::DialectRegistry;
-using mlir::LogicalResult;
-using mlir::OpFoldResult;
-using mlir::StringRef;
-using mlir::Value;
-using mlir::failure;
-using mlir::success;
-
-using mlir::affine::AffineDialect;
-using mlir::affine::AffineForOp;
-using mlir::affine::AffineStoreOp;
-using mlir::affine::LoopReduction;
-using mlir::affine::VectorizationStrategy;
-using mlir::affine::isLoopParallel;
-using mlir::affine::vectorizeAffineLoopNest;
-
-using mlir::func::FuncOp;
-
-using mlir::vector::VectorDialect;
+using namespace mlir;
+using namespace mlir::affine;
 
 namespace {
 
 /// -------------------------------------------------------------------------
 /// helper: If any AffineStoreOp's index map operands do NOT contain the
-/// induction var, it will generate a broadcast-write. Return false in that case.
+///         induction variable, it will produce a broadcast-write; return false.
 /// -------------------------------------------------------------------------
 static bool allStoresUseIV(AffineForOp loop) {
   Value iv = loop.getInductionVar();
-  bool ok = true;
+  bool ok  = true;
   loop.walk([&](AffineStoreOp st) {
-    auto mapOpnds = st.getMapOperands();  // Adapt to the new API
-    if (llvm::none_of(mapOpnds, [&](Value v) { return v == iv; })) {
+    auto mapOpnds = st.getMapOperands();   // Adapted to the new API
+    if (llvm::none_of(mapOpnds, [&](Value v) { return v == iv; }))
       ok = false;
-    }
   });
   return ok;
 }
 
-/// Check if the loop is innermost
+/// Check if innermost
 static bool isInnermostLoop(AffineForOp loop) {
   bool hasNested = false;
   loop.walk([&](AffineForOp nested) {
-    if (nested != loop) {
+    if (nested != loop)
       hasNested = true;
-    }
   });
   return !hasNested;
 }
 
 /// Decide vector factor; return {VF, skipFlag}
-static std::pair<int64_t, bool> decideVectorFactor(AffineForOp loop, int64_t defaultVF) {
-  if (loop.getStep() != 1) {
+static std::pair<int64_t, bool>
+decideVectorFactor(AffineForOp loop, int64_t defaultVF) {
+  if (loop.getStep() != 1)
     return {0, true};
-  }
 
   // Constant upper bound
   if (loop.hasConstantUpperBound()) {
     int64_t ub = loop.getConstantUpperBound();
-    if (ub > 1) {
+    if (ub > 1)
       return {ub, false};
-    }
-    if (ub == 1 && allStoresUseIV(loop)) {
+    if (ub == 1 && allStoresUseIV(loop))
       return {defaultVF, false};
-    }
     return {0, true};
   }
 
   // Dynamic upper bound
-  if (!allStoresUseIV(loop)) {
+  if (!allStoresUseIV(loop))
     return {0, true};
-  }
   return {defaultVF, false};
 }
 
-/// Build a 1-D VectorizationStrategy
+/// Build 1-D VectorizationStrategy
 static VectorizationStrategy build1DStrategy(AffineForOp loop, int64_t vecSize) {
-  VectorizationStrategy strategy;
-  strategy.vectorSizes = {vecSize};
-  strategy.loopToVectorDim[loop] = 0;
+  VectorizationStrategy s;
+  s.vectorSizes           = {vecSize};
+  s.loopToVectorDim[loop] = 0;
 
   SmallVector<LoopReduction, 2> reductions;
-  if (isLoopParallel(loop, &reductions) && !reductions.empty()) {
-    strategy.reductionLoops[loop] = reductions;
-  }
-  return strategy;
+  if (isLoopParallel(loop, &reductions) && !reductions.empty())
+    s.reductionLoops[loop] = reductions;
+  return s;
 }
 
 /// -------------------------------------------------------------------------
 /// Pass
 /// -------------------------------------------------------------------------
-class AffineForVectPass : public PassWrapper<AffineForVectPass, OperationPass<FuncOp>> {
-  // cpplint: access specifier should be indented +1 level (2 spaces).
- public:
+class AffineForVectPass
+    : public PassWrapper<AffineForVectPass,
+                         OperationPass<func::FuncOp>> {
+public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AffineForVectPass)
 
   Option<int64_t> defaultVF{
@@ -141,7 +102,8 @@ class AffineForVectPass : public PassWrapper<AffineForVectPass, OperationPass<Fu
 
   AffineForVectPass() = default;
 
-  AffineForVectPass(const AffineForVectPass &other) : PassWrapper(other) {
+  AffineForVectPass(const AffineForVectPass &other)
+      : PassWrapper(other) {
     defaultVF = other.defaultVF;
   }
 
@@ -152,41 +114,39 @@ class AffineForVectPass : public PassWrapper<AffineForVectPass, OperationPass<Fu
   }
 
   void getDependentDialects(DialectRegistry &registry) const override {
-    registry.insert<AffineDialect, VectorDialect, mlir::func::FuncDialect>();
+    registry.insert<AffineDialect, vector::VectorDialect, func::FuncDialect>();
   }
 
   void runOnOperation() override {
-    FuncOp funcOp = getOperation();
+    func::FuncOp funcOp = getOperation();
 
     SmallVector<AffineForOp> leafLoops;
     funcOp.walk([&](AffineForOp forOp) {
-      if (isInnermostLoop(forOp)) {
+      if (isInnermostLoop(forOp))
         leafLoops.push_back(forOp);
-      }
     });
 
     for (AffineForOp loop : leafLoops) {
       auto [vf, skip] = decideVectorFactor(loop, defaultVF);
       if (skip || vf <= 0) {
-        loop.emitRemark(DEBUG_TYPE) << "skip: not vectorizable";  // keep informative remark
+        loop.emitRemark(DEBUG_TYPE) << "skip: not vectorizable";
         continue;
       }
 
-      VectorizationStrategy vecStrategy = build1DStrategy(loop, vf);
-      std::vector<SmallVector<AffineForOp, 2>> nest{
-          SmallVector<AffineForOp, 2>{loop}};
-      if (failed(vectorizeAffineLoopNest(nest, vecStrategy))) {
+      VectorizationStrategy strat = build1DStrategy(loop, vf);
+      std::vector<SmallVector<AffineForOp, 2>> nest{ SmallVector<AffineForOp, 2>{loop}};
+      if (failed(vectorizeAffineLoopNest(nest, strat)))
         loop.emitRemark(DEBUG_TYPE) << "vectorization failed";
-      }
     }
   }
 };
 
-}  // namespace
+} // namespace
 
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
-std::unique_ptr<OperationPass<FuncOp>> mlir::affine::createAffineForVectPass() {
+std::unique_ptr<OperationPass<func::FuncOp>>
+mlir::affine::createAffineForVectPass() {
   return std::make_unique<AffineForVectPass>();
 }
