@@ -52,7 +52,9 @@ static bool allStoresUseIV(AffineForOp loop) {
   bool ok = true;
   loop.walk([&](AffineStoreOp st) {
     auto mapOpnds = st.getMapOperands();  // Adapted to the new API
-    if (llvm::none_of(mapOpnds, [&](Value v) { return v == iv; })) ok = false;
+    if (llvm::none_of(mapOpnds, [&](Value v) { return v == iv; })) {
+      ok = false;
+    }
   });
   return ok;
 }
@@ -102,8 +104,7 @@ static VectorizationStrategy build1DStrategy(AffineForOp loop,
 /// -------------------------------------------------------------------------
 class AffineForVectPass
     : public PassWrapper<AffineForVectPass, OperationPass<func::FuncOp>> {
- public:  // 注意：恰好 2 个空格缩进，且后面不留空行
-  // cppcheck-suppress unknownMacro
+ public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AffineForVectPass)
 
   Option<int64_t> defaultVF{
