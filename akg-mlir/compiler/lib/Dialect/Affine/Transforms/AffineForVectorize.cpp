@@ -113,6 +113,7 @@ class AffineForVectPass
 
   AffineForVectPass() = default;
   AffineForVectPass(const AffineForVectPass &other) : PassWrapper(other) {
+    // cppcheck-suppress useInitializationList
     defaultVF = other.defaultVF;
   }
 
