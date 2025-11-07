@@ -1,3 +1,19 @@
+/**
+ * Copyright 2025 Huawei Technologies Co., Ltd
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+ 
 //===----------------------------------------------------------------------===//
 // AffineForVectorize.cpp
 //
@@ -22,8 +38,10 @@
 
 #define DEBUG_TYPE "affine-for-vectorize"
 
-using namespace mlir;
-using namespace mlir::affine;
+// NOLINTNEXTLINE(build/namespaces)
+using namespace mlir;          // NOLINT(build/namespaces)
+// NOLINTNEXTLINE(build/namespaces)
+using namespace mlir::affine;  // NOLINT(build/namespaces)
 
 namespace {
 
@@ -75,7 +93,8 @@ decideVectorFactor(AffineForOp loop, int64_t defaultVF) {
 }
 
 /// Build 1-D VectorizationStrategy
-static VectorizationStrategy build1DStrategy(AffineForOp loop, int64_t vecSize) {
+static VectorizationStrategy build1DStrategy(AffineForOp loop,
+                                             int64_t      vecSize) {
   VectorizationStrategy s;
   s.vectorSizes           = {vecSize};
   s.loopToVectorDim[loop] = 0;
@@ -92,56 +111,58 @@ static VectorizationStrategy build1DStrategy(AffineForOp loop, int64_t vecSize) 
 class AffineForVectPass
     : public PassWrapper<AffineForVectPass,
                          OperationPass<func::FuncOp>> {
-public:
-  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AffineForVectPass)
+  public:  // +1 空格缩进符合 cpplint
 
-  Option<int64_t> defaultVF{
-      *this, "default-vf",
-      llvm::cl::desc("Vector factor used when ub is dynamic or equal to 1"),
-      llvm::cl::init(512)};
+    // cppcheck-suppress unknownMacro
+    MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AffineForVectPass)
 
-  AffineForVectPass() = default;
+    Option<int64_t> defaultVF{
+        *this, "default-vf",
+        llvm::cl::desc("Vector factor used when ub is dynamic or equal to 1"),
+        llvm::cl::init(512)};
 
-  AffineForVectPass(const AffineForVectPass &other)
-      : PassWrapper(other) {
-    defaultVF = other.defaultVF;
-  }
+    AffineForVectPass() = default;
 
-  StringRef getArgument() const override { return "affine-for-vectorize"; }
-  StringRef getDescription() const override {
-    return "Vectorize each innermost affine.for loop (1-D). "
-           "For dynamic trip count or ub==1, use --default-vf.";
-  }
-
-  void getDependentDialects(DialectRegistry &registry) const override {
-    registry.insert<AffineDialect, vector::VectorDialect, func::FuncDialect>();
-  }
-
-  void runOnOperation() override {
-    func::FuncOp funcOp = getOperation();
-
-    SmallVector<AffineForOp> leafLoops;
-    funcOp.walk([&](AffineForOp forOp) {
-      if (isInnermostLoop(forOp))
-        leafLoops.push_back(forOp);
-    });
-
-    for (AffineForOp loop : leafLoops) {
-      auto [vf, skip] = decideVectorFactor(loop, defaultVF);
-      if (skip || vf <= 0) {
-        loop.emitRemark(DEBUG_TYPE) << "skip: not vectorizable";
-        continue;
-      }
-
-      VectorizationStrategy strat = build1DStrategy(loop, vf);
-      std::vector<SmallVector<AffineForOp, 2>> nest{ SmallVector<AffineForOp, 2>{loop}};
-      if (failed(vectorizeAffineLoopNest(nest, strat)))
-        loop.emitRemark(DEBUG_TYPE) << "vectorization failed";
+    AffineForVectPass(const AffineForVectPass &other) : PassWrapper(other) {
+      defaultVF = other.defaultVF;
     }
-  }
+
+    StringRef getArgument() const override { return "affine-for-vectorize"; }
+    StringRef getDescription() const override {
+      return "Vectorize each innermost affine.for loop (1-D). "
+             "For dynamic trip count or ub==1, use --default-vf.";
+    }
+
+    void getDependentDialects(DialectRegistry &registry) const override {
+      registry.insert<AffineDialect, vector::VectorDialect, func::FuncDialect>();
+    }
+
+    void runOnOperation() override {
+      func::FuncOp funcOp = getOperation();
+
+      SmallVector<AffineForOp> leafLoops;
+      funcOp.walk([&](AffineForOp forOp) {
+        if (isInnermostLoop(forOp))
+          leafLoops.push_back(forOp);
+      });
+
+      for (AffineForOp loop : leafLoops) {
+        auto [vf, skip] = decideVectorFactor(loop, defaultVF);
+        if (skip || vf <= 0) {
+          loop.emitRemark(DEBUG_TYPE) << "skip: not vectorizable";
+          continue;
+        }
+
+        VectorizationStrategy strategy = build1DStrategy(loop, vf);
+        std::vector<SmallVector<AffineForOp, 2>> nest{
+            SmallVector<AffineForOp, 2>{loop}};  //  两个空格后接注释
+        if (failed(vectorizeAffineLoopNest(nest, strategy)))
+          loop.emitRemark(DEBUG_TYPE) << "vectorization failed";
+      }
+    }
 };
 
-} // namespace
+}  // namespace
 
 // ---------------------------------------------------------------------------
 // Factory
