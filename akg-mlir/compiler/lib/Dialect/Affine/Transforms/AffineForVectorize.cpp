@@ -152,13 +152,6 @@ class AffineForVectPass
 
 }  // namespace
 
-#ifdef __cppcheck__
-#ifndef MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID
-#define MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Type)
-#endif
-#endif
-MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AffineForVectPass)
-
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
