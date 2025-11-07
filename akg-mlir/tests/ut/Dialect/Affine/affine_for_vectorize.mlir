@@ -4,6 +4,7 @@
 
 // CHECK-LABEL: #map = affine_map<(d0) -> (0)>
 // CHECK-NEXT:  #map1 = affine_map<(d0) -> (d0)>
+// CHECK-NEXT:  module{
 // CHECK-NEXT:   func.func @Fused_Add_fusion_14801536921559377402(%arg0: tensor<1x3072xbf16>) -> tensor<1x3072xbf16> {
 // CHECK-NEXT:     %cst = arith.constant 1.880160e+14 : bf16
 // CHECK-NEXT:     %0 = bufferization.to_memref %arg0 : memref<1x3072xbf16>
@@ -25,6 +26,7 @@
 // CHECK-NEXT:     }
 // CHECK-NEXT:     %1 = bufferization.to_tensor %alloc_0 : memref<1x3072xbf16>
 // CHECK-NEXT:     return %1 : tensor<1x3072xbf16>
+// CHECK-NEXT:   }
 // CHECK-NEXT:   }
 
 func.func @Fused_Add_fusion_14801536921559377402(%arg0: tensor<1x3072xbf16>) -> tensor<1x3072xbf16> {
