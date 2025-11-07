@@ -38,6 +38,13 @@
 
 #define DEBUG_TYPE "affine-for-vectorize"
 
+#ifdef __cppcheck__
+#ifndef MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID
+#define MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(Type)
+#endif
+#endif
+MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AffineForVectPass)
+
 using namespace mlir;          // NOLINT(build/namespaces)
 using namespace mlir::affine;  // NOLINT(build/namespaces)
 
@@ -51,7 +58,7 @@ static bool allStoresUseIV(AffineForOp loop) {
   Value iv = loop.getInductionVar();
   bool ok = true;
   loop.walk([&](AffineStoreOp st) {
-    auto mapOpnds = st.getMapOperands();  // Adapted to the new API
+    auto mapOpnds = st.getMapOperands();
     if (llvm::none_of(mapOpnds, [&](Value v) { return v == iv; })) {
       ok = false;
     }
@@ -105,8 +112,6 @@ static VectorizationStrategy build1DStrategy(AffineForOp loop,
 class AffineForVectPass
     : public PassWrapper<AffineForVectPass, OperationPass<func::FuncOp>> {
  public:
-  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AffineForVectPass)
-
   Option<int64_t> defaultVF{
       *this,
       "default-vf",
@@ -114,7 +119,6 @@ class AffineForVectPass
       llvm::cl::init(512)};
 
   AffineForVectPass() = default;
-
   AffineForVectPass(const AffineForVectPass& other) : PassWrapper(other) {
     defaultVF = other.defaultVF;
   }
