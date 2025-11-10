@@ -26,6 +26,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "akg/Dialect/Affine/Transforms/AffineForVectorize.h"
+#include "akg/Dialect/Affine/Passes.h"
 
 #include "mlir/Dialect/Affine/IR/AffineMemoryOpInterfaces.h"
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
@@ -37,6 +38,12 @@
 #include "llvm/Support/Debug.h"
 
 #define DEBUG_TYPE "affine-for-vectorize"
+
+namespace mlir {
+#define GEN_PASS_DECL_AFFINEFORVECTPASS   // 宣告生成基类（前向声明）
+#define GEN_PASS_DEF_AFFINEFORVECTPASS    // 生成基类实现 & factory
+#include "akg/Dialect/Affine/Passes.h.inc"
+} // namespace mlir
 
 using namespace mlir;          // NOLINT(build/namespaces)
 using namespace mlir::affine;  // NOLINT(build/namespaces)
@@ -99,17 +106,8 @@ static VectorizationStrategy build1DStrategy(AffineForOp loop, int64_t vecSize) 
 
 class AffineForVectPass : public PassWrapper<AffineForVectPass, OperationPass<func::FuncOp>> {
  public:
-  Option<int64_t> defaultVF{
-      *this,
-      "default-vf",
-      llvm::cl::desc("Vector factor used when ub is dynamic or equal to 1"),
-      llvm::cl::init(512)};
-
   AffineForVectPass() = default;
-  AffineForVectPass(const AffineForVectPass &other) : PassWrapper(other) {
-    // cppcheck-suppress useInitializationList
-    defaultVF = other.defaultVF;
-  }
+  AffineForVectPass(const AffineForVectPass &) = default;
 
   StringRef getArgument() const override { return "affine-for-vectorize"; }
   StringRef getDescription() const override {
