@@ -84,7 +84,7 @@ class AgentBase(ABC):
         except FileNotFoundError:
             raise FileNotFoundError(f"文件不存在: {file_path}")
         except UnicodeDecodeError:
-            raise UnicodeDecodeError(f"文件编码错误: {file_path}, 编码: {encoding}")
+            raise Exception(f"文件编码错误: {file_path}, 编码: {encoding}")
         except Exception as e:
             raise Exception(f"文件读取失败: {file_path}, 错误: {str(e)}")
 

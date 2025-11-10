@@ -69,12 +69,18 @@ class ResultProcessor:
             if len(field_names) == 1:
                 field_name = field_names[0]
                 field_value = getattr(parsed_result, field_name, '') or ''
-                if field_value:
+                # 检查字段名是否包含"code"
+                if "code" in field_name.lower() and field_value:
                     # 统一存储为{agent_name}_code格式
                     task_info_key = f"{agent_name}_code"
                     task_info[task_info_key] = field_value
                     # 添加到保存列表
                     params_to_save.append(("code", field_value))
+                elif field_value:
+                    # 如果字段名不包含"code"，仍然保存字段但返回False
+                    logger.error(f"Agent '{agent_name}' has single output field '{field_name}' which does not contain 'code'. "
+                                 f"Please name the field with 'code'.")
+                    return False
 
             # 如果有多个字段，处理每个字段
             elif len(field_names) > 1:
