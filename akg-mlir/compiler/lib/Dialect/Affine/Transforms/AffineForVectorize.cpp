@@ -43,7 +43,7 @@ namespace mlir {
 #define GEN_PASS_DECL_AFFINEFORVECTPASS
 #define GEN_PASS_DEF_AFFINEFORVECTPASS
 #include "akg/Dialect/Affine/Passes.h.inc"
-} // namespace mlir
+}  // namespace mlir
 
 using namespace mlir;          // NOLINT(build/namespaces)
 using namespace mlir::affine;  // NOLINT(build/namespaces)
