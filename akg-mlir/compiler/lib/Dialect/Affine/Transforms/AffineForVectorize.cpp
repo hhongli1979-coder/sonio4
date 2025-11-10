@@ -40,8 +40,8 @@
 #define DEBUG_TYPE "affine-for-vectorize"
 
 namespace mlir {
-#define GEN_PASS_DECL_AFFINEFORVECTPASS   // 宣告生成基类（前向声明）
-#define GEN_PASS_DEF_AFFINEFORVECTPASS    // 生成基类实现 & factory
+#define GEN_PASS_DECL_AFFINEFORVECTPASS
+#define GEN_PASS_DEF_AFFINEFORVECTPASS
 #include "akg/Dialect/Affine/Passes.h.inc"
 } // namespace mlir
 
