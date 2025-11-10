@@ -104,7 +104,8 @@ static VectorizationStrategy build1DStrategy(AffineForOp loop, int64_t vecSize) 
   return s;
 }
 
-class AffineForVectPass : public PassWrapper<AffineForVectPass, OperationPass<func::FuncOp>> {
+class AffineForVectPass
+    : public mlir::impl::AffineForVectPassBase<AffineForVectPass> {
  public:
   AffineForVectPass() = default;
   AffineForVectPass(const AffineForVectPass &) = default;
