@@ -1,0 +1,1 @@
+"""AIKG Client module for client-server architecture"""

@@ -14,5 +14,9 @@ pytest
 pytest-asyncio
 tiktoken
 torch
+faiss-cpu
 sentence-transformers
 einops
+fastapi
+uvicorn
+pydantic
