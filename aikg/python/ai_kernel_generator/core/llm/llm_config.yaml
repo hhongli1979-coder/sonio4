@@ -333,4 +333,10 @@ sflow_qwen3_embedding_0.6b:
   dimensions: 512
 
 # 默认embedding配置
-default_embedding_preset: "sflow_qwen3_embedding_8b"  
+default_embedding_preset: "sflow_qwen3_embedding_8b"
+
+
+deepseek:
+  api_base: "https://api.deepseek.com"
+  model: "deepseek-reasoner"
+  api_key_env: "AIKG_DEEPSEEK_API_KEY"
