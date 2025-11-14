@@ -90,6 +90,8 @@ void createAscendOptPipelineImpl(OpPassManager &pm, const mlir::AscendOptPipelin
     if (const char *v = std::getenv("TILINGFUNC"); v && std::string(v) == "1") {
       nestedFusionPM.addPass(mlir::affine::createTilingFuncPass());
     }
+    nestedFusionPM.addPass(mlir::createLowerAffinePass());
+    // nestedFusionPM.addPass(mlir::affine::createAffineTensorizePass());
   }
 }
 }  // namespace

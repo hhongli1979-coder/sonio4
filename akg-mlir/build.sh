@@ -221,6 +221,10 @@ AKG_CMAKE_ALREADY_BUILD=1 \
   AKG_CMAKE_BUILD_DIR=${BUILD_DIR} \
   AKG_ENABLE_BINDINGS_PYTHON=${ENABLE_BINDINGS_PYTHON} \
   python3 setup.py bdist_wheel
+
+rm akg.egg-info -rf
+pip uninstall akg --break-system-packages -y
+pip install dist/akg-2.0.0-cp313-cp313-linux_x86_64.whl --break-system-packages
 set -
 
 echo "---------------- AKG: build end ----------------"
