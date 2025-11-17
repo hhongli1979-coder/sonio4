@@ -1,5 +1,5 @@
 /**
- * Copyright 2023-2024 Huawei Technologies Co., Ltd
+ * Copyright 2023-2025 Huawei Technologies Co., Ltd
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -289,6 +289,13 @@ def AffineForVectPass : Pass<"affine-for-vectorize", "mlir::func::FuncOp"> {
 def TilingFunc : Pass<"tiling-func", "mlir::func::FuncOp"> {
   let summary = "This pass applies tiling to operations on tensors, dynamically processing tiles";
   let constructor = "mlir::affine::createTilingFuncPass()";
+
+def FoldTensorEmpty : Pass<"fold-tensor-empty", "func::FuncOp"> {
+let summary = "Fold tensor empty";
+  let constructor = "mlir::createFoldTensorEmptyPass()";
+  let dependentDialects = [
+    "tensor::TensorDialect",
+  ];
 }
 
 #endif // AKG_MLIR_DIALECT_AFFINE_PASSES

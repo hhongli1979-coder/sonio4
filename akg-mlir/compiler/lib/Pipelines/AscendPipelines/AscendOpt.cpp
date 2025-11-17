@@ -91,7 +91,6 @@ void createAscendOptPipelineImpl(OpPassManager &pm, const mlir::AscendOptPipelin
       nestedFusionPM.addPass(mlir::affine::createTilingFuncPass());
     }
     nestedFusionPM.addPass(mlir::createLowerAffinePass());
-    // nestedFusionPM.addPass(mlir::affine::createAffineTensorizePass());
   }
 }
 }  // namespace
