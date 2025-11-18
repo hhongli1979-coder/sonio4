@@ -43,18 +43,25 @@ def relu_kernel(
     tl.store(output_ptr + offsets, output, mask=mask)
 
 
-def relu_triton_cuda_torch(x):
-    x = x.contiguous()
-    n_elements = x.numel()
-    output = torch.empty_like(x, device=x.device)
+class ModelNew(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
 
-    BLOCK_SIZE = 1024
-    grid = (triton.cdiv(n_elements, BLOCK_SIZE),)
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """
+        Triton ReLU
+        """
+        x = x.contiguous()
+        n_elements = x.numel()
+        output = torch.empty_like(x, device=x.device)
 
-    # 启动kernel
-    relu_kernel[grid](
-        x, output, n_elements,
-        BLOCK_SIZE=BLOCK_SIZE,
-    )
+        BLOCK_SIZE = 1024
+        grid = (triton.cdiv(n_elements, BLOCK_SIZE),)
 
-    return output
+        # 启动kernel
+        relu_kernel[grid](
+            x, output, n_elements,
+            BLOCK_SIZE=BLOCK_SIZE,
+        )
+
+        return output
