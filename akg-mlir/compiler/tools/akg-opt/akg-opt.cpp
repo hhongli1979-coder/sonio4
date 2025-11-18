@@ -24,6 +24,7 @@
 #include "akg/Dialect/MindSpore/IR/MindSporeOps.h"
 #include "akg/Dialect/MindSpore/Passes.h"
 #include "bishengir/Dialect/HACC/IR/HACC.h"
+#include "bishengir/Dialect/HFusion/IR/HFusion.h"
 #include "akg/Dialect/SCF/Passes.h"
 #include "akg/Pipelines/InitAllPipelines.h"
 #include "akg/Transforms/Passes.h"
@@ -76,6 +77,7 @@ int main(int argc, char **argv) {
   registry.insert<mlir::fusion::FusionDialect>();
   registry.insert<mlir::mindspore::MindSporeDialect>();
   registry.insert<mlir::hacc::HACCDialect>();
+  registry.insert<mlir::hfusion::HFusionDialect>();
   registerLLVMDialectTranslation(registry);
 
   registerMLIRContextCLOptions();

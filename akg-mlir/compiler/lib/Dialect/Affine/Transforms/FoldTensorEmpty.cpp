@@ -20,6 +20,7 @@
 #include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "mlir/Dialect/Tensor/Transforms/Transforms.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
+#include "bishengir/Dialect/HFusion/IR/HFusion.h"
 
 namespace mlir {
 #define GEN_PASS_DECL_FOLDTENSOREMPTY
@@ -32,12 +33,36 @@ using namespace mlir;
 namespace {
 class FoldTensorEmpty : public impl::FoldTensorEmptyBase<FoldTensorEmpty> {
   void runOnOperation() override;
+
+/// tensor.empty does not define any tensor contents, so an unpack
+/// can be folded away.
+struct ExtractSliceWithLoadOp : public OpRewritePattern<tensor::ExtractSliceOp> {
+  using OpRewritePattern<tensor::ExtractSliceOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(tensor::ExtractSliceOp extractSliceOp,
+                                PatternRewriter &rewriter) const override {
+    // Check for tensor.extract_slice source.
+    auto emptyOp = extractSliceOp.getSource().getDefiningOp<tensor::EmptyOp>();
+    if (emptyOp)
+      return failure();
+
+    // Replace the unpack directly with its destination.
+    auto loc = extractSliceOp.getLoc();
+    auto emptyTensor = rewriter.create<tensor::EmptyOp>(loc, extractSliceOp.getResultType().getShape(),
+        extractSliceOp.getResultType().getElementType());
+    auto loadOp = rewriter.create<hfusion::LoadOp>(loc, ValueRange{extractSliceOp.getResult()}, ValueRange{emptyTensor});
+    rewriter.replaceOp(extractSliceOp, loadOp);
+
+    return success();
+  }
+};
 };
 } // namespace
 
 void FoldTensorEmpty::runOnOperation() {
   MLIRContext *context = &getContext();
   RewritePatternSet patterns(context);
+  patterns.add<ExtractSliceWithLoadOp>(patterns.getContext(), /*benefit=*/1);
   tensor::populateFoldTensorEmptyPatterns(patterns);
   // if (failed(applyPatternsGreedily(getOperation(), std::move(patterns))))
   if (failed(applyPatternsAndFoldGreedily(getOperation(), std::move(patterns))))

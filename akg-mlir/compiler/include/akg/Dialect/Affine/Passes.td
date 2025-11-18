@@ -295,6 +295,7 @@ let summary = "Fold tensor empty";
   let constructor = "mlir::createFoldTensorEmptyPass()";
   let dependentDialects = [
     "tensor::TensorDialect",
+    "hfusion::HFusionDialect",
   ];
 }
 
