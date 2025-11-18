@@ -6,6 +6,7 @@ agent_model_config:
   api_generator: vllm_deepseek_v31_default
   sketch: vllm_deepseek_v31_default
   selector: vllm_deepseek_v31_default
+  test_case_generator: vllm_deepseek_v31_default
 
 # Log configuration
 log_dir: "~/aikg_logs"
@@ -27,3 +28,5 @@ profile_settings:
 # Verification configuration
 verify_timeout: 300  # Timeout for verification in seconds (default 5 minutes)
 
+# Multi-case testing configuration
+enable_multi_case_test: false  # Enable multi-case testing (runs after single-case verification passes)

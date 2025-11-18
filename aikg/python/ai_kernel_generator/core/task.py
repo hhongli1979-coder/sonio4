@@ -23,6 +23,7 @@ from ai_kernel_generator.core.utils import check_task_config, check_task_type
 from ai_kernel_generator.core.agent.conductor import Conductor
 from ai_kernel_generator.core.agent.coder import Coder
 from ai_kernel_generator.core.agent.designer import Designer
+from ai_kernel_generator.core.agent.test_case_generator import TestCaseGenerator
 from ai_kernel_generator.core.verifier.kernel_verifier import KernelVerifier
 from ai_kernel_generator.utils.workflow_manager import WorkflowManager
 from ai_kernel_generator.utils.collector import get_collector
@@ -251,15 +252,33 @@ class Task:
                                 self.verifier.run,
                                 self.conductor.task_info, current_step, device_id
                             )
+                            # 如果单 case 验证通过，检查是否需要多 case 验证
+                            if verify_res and self._should_run_multi_case_test():
+                                logger.info(f"[{self.op_name}] 单 case 验证通过，开始多 case 验证...")
+                                # 多 case 验证使用同一个 step（同一轮验证）
+                                multi_verify_res, multi_verify_log = await self._run_multi_case_verification(device_id, current_step)
+                                
+                                # 如果多 case 验证失败，视为整体验证失败
+                                if not multi_verify_res:
+                                    logger.warning(f"[{self.op_name}] 多 case 验证失败，视为验证失败")
+                                    verify_res = False
+                                    verify_log = f"单 case 验证通过，但多 case 验证失败:\n{multi_verify_log}"
+                            
+                            # profile功能：只有在所有验证都通过后才执行（用原始输入测性能）
                             profile_res = {}
                             if verify_res and self.task_type == "profile" and self.backend in ["ascend", "cuda"]:
+                                logger.info(f"[{self.op_name}] 所有验证通过，开始性能测试（使用原始输入）...")
                                 profile_settings = self.config.get("profile_settings", {})
                                 profile_res = await loop.run_in_executor(
                                     None,
                                     self.verifier.run_profile,
                                     current_step, device_id, profile_settings
                                 )
-
+                            
+                            # 只有所有验证都通过后，才复制到 passed_cases
+                            if verify_res:
+                                self._save_to_passed_cases_sync(current_step)
+                            
                             self.conductor.record_agent_execution(
                                 agent_name="verifier",
                                 result=str(verify_res),
@@ -315,3 +334,134 @@ class Task:
         except Exception as e:
             logger.error(f"Task {self.task_id} failed: {e}")
             return self.op_name, False, self.conductor.task_info
+    
+    def _save_to_passed_cases_sync(self, current_step: int):
+        """
+        将验证通过的文件复制到 passed_cases 目录
+        
+        Args:
+            current_step: 当前步骤（用于构建目录名）
+        """
+        try:
+            import shutil
+            from pathlib import Path
+            
+            log_dir = self.config.get('log_dir', '')
+            if not log_dir:
+                return
+            
+            # 构建源目录路径
+            expanded_log_dir = os.path.expanduser(log_dir)
+            unique_dir_name = f"I{self.verifier.task_id}_S{current_step:02d}_verify"
+            src_dir = os.path.join(expanded_log_dir, self.op_name, unique_dir_name)
+            
+            # 构建目标目录路径
+            dst_dir = Path(log_dir) / "passed_cases" / self.op_name / unique_dir_name
+            
+            # 复制目录
+            if os.path.exists(src_dir):
+                shutil.copytree(src_dir, dst_dir, dirs_exist_ok=True)
+                logger.info(f"[{self.op_name}] 验证文件已保存到: {dst_dir}")
+            else:
+                logger.warning(f"[{self.op_name}] 源目录不存在: {src_dir}")
+        
+        except Exception as e:
+            logger.warning(f"[{self.op_name}] 保存到 passed_cases 失败: {e}")
+    
+    def _should_run_multi_case_test(self) -> bool:
+        """
+        判断是否需要运行多 case 测试
+        
+        Returns:
+            bool: 是否需要运行多 case 测试
+        """
+        enable_test = self.config.get('enable_multi_case_test', False)
+        if enable_test:
+            logger.info(f"[{self.op_name}] 多 case 测试已启用，将在单 case 验证通过后运行")
+        else:
+            logger.debug(f"[{self.op_name}] 多 case 测试未启用")
+        return enable_test
+    
+    async def _run_multi_case_verification(self, device_id: int, verify_step: int) -> tuple[bool, str]:
+        """
+        运行多 case 验证
+        
+        Args:
+            device_id: 设备 ID
+            
+        Returns:
+            tuple[bool, str]: (验证结果, 错误日志)
+        """
+        try:
+            # 1. 创建 TestCaseGenerator
+            test_gen = TestCaseGenerator(
+                op_name=self.op_name,
+                task_desc=self.task_desc,
+                framework=self.framework,
+                dsl=self.dsl,
+                config=self.config
+            )
+            
+            # 1.1 准备输入数据（包含之前的错误信息）
+            task_info_with_error = self.conductor.task_info.copy()
+            # 获取之前的多 case 验证错误（如果有）
+            previous_error = self.conductor.task_info.get("multi_case_error", "")
+            task_info_with_error["previous_error"] = previous_error
+            
+            # 2. 生成多 case task_desc
+            new_task_desc, prompt, reasoning = await test_gen.run(task_info_with_error)
+            
+            logger.info(f"[{self.op_name}] 多 case task_desc 生成完成")
+            
+            # 2.1 记录 TestCaseGenerator 的执行结果（保存 prompt 和返回值）
+            self.conductor.record_agent_execution(
+                agent_name="test_case_generator",
+                result=new_task_desc,
+                prompt=prompt,
+                reasoning=reasoning
+            )
+            
+            # 3. 使用新 task_desc 创建临时 verifier 进行验证
+            # 注意：KernelVerifier 已经支持动态 shape 测试（通过 get_inputs_dyn_list）
+            multi_case_verifier = KernelVerifier(
+                op_name=self.op_name,
+                framework_code=new_task_desc,  # 使用新的 task_desc
+                task_id=f"{self.verifier.task_id}_multicase",
+                framework=self.framework,
+                dsl=self.dsl,
+                backend=self.backend,
+                arch=self.arch,
+                impl_func_name=self.verifier.impl_func_name,
+                config=self.config
+            )
+            
+            # 使用与单 case 验证相同的 step（同一轮验证）
+            loop = asyncio.get_running_loop()
+            multi_verify_res, multi_verify_log = await loop.run_in_executor(
+                None,
+                multi_case_verifier.run,
+                self.conductor.task_info,
+                verify_step,  # 使用单 case 验证的 step
+                device_id
+            )
+            
+            # 4. 返回验证结果
+            if multi_verify_res:
+                logger.info(f"[{self.op_name}] 多 case 验证通过 ✓")
+                # 清除之前的错误信息
+                self.conductor.task_info["multi_case_error"] = ""
+                return True, ""
+            else:
+                logger.warning(f"[{self.op_name}] 多 case 验证失败")
+                # 保存错误信息到 task_info，供下次迭代使用
+                self.conductor.task_info["multi_case_error"] = multi_verify_log
+                return False, multi_verify_log
+        
+        except Exception as e:
+            error_msg = str(e)
+            logger.error(f"[{self.op_name}] 多 case 验证过程异常: {error_msg}")
+            import traceback
+            error_detail = traceback.format_exc()
+            # 保存异常信息到 task_info，供下次迭代使用
+            self.conductor.task_info["multi_case_error"] = f"多 case 验证异常: {error_msg}\n{error_detail}"
+            return False, f"多 case 验证异常: {error_msg}\n{error_detail}"

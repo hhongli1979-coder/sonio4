@@ -209,6 +209,7 @@ class Designer(AgentBase):
             "meta_prompts": task_info.get("meta_prompts", ""),
             "handwrite_suggestions": task_info.get("handwrite_suggestions", []),
             "evolve_first_round": evolve_first_round,  # 控制是否显示available_tiling
+            "enable_multi_case_test": self.config.get("enable_multi_case_test", False),  # 多 case 配置
         }
 
         # 执行LLM生成前更新context，确保正确性

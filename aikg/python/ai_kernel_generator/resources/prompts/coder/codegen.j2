@@ -256,8 +256,54 @@ def construct(self, input_tensor, ...):
 {% endif %}
 ```
 
+{% if enable_multi_case_test %}
+6. **Shape适用范围Assert检查（重要）**：
+   从草图中的"设计适用范围"说明提取约束条件，在 {{ func_name }} 函数开头添加assert。
+   
+   **约束范围原则**：
+   - 最大值不应超过 `max(65536, 原始输入的最大维度值)`
+   - 例如：原始输入是 (1024, 4096)，则最大值建议不超过 max(65536, 4096) = 65536
+   - 例如：原始输入是 (128000, 512)，则最大值建议不超过 max(65536, 128000) = 128000
+   
+   **步骤**：
+   - 查找草图注释中的"设计适用范围"部分（如有）
+   - 提取shape范围（如 128 <= M <= 8192）
+   - 提取约束条件（如是否需要整除、是否有mask等）
+   - 在host函数中添加相应的assert语句
+   - 遵循最大值约束原则
+   
+   ```python
+   def {{ func_name }}(...):
+       # 从输入张量获取shape参数
+       M, N, K = ...
+       
+       # 根据草图中的"设计适用范围"添加assert
+       # 示例：草图说明 "输入shape: 128 <= M <= 8192, N <= 4096"
+       assert 128 <= M <= 8192, f"M ({M}) must be in range [128, 8192]"
+       assert N <= 4096, f"N ({N}) must be <= 4096"
+       assert M % 64 == 0, f"M ({M}) divisible by 64 (no mask)"
+       
+       # Grid大小检查（Ascend限制）
+       BLOCK_M = 128  # 根据实际配置
+       grid = (triton.cdiv(M, BLOCK_M), triton.cdiv(N, BLOCK_N))
+       assert grid[0] * grid[1] < 65536, f"Grid size exceeds Ascend limit"
+       ...
+   ```
+   
+   **原则**：
+   - 从草图提取具体数值，如"M应在128到8192之间" → `assert 128 <= M <= 8192`
+   - 考虑边界处理，若不使用 mask：必须说明整除约束（如 `M % 64 == 0`）
+   - **Grid大小检查**：计算grid并用assert检查 `< 65536`（Ascend限制）
+     * **禁止用min限制**：不要写 `grid = (min(xxx, 65535),)` ← 静默限制，错误！
+     * **直接assert报错**：应该写 `assert grid_size < 65536` ← 超出范围直接报错
+   - **关键**：assert条件和错误消息中的数值必须一致
+     * 正确：`assert M >= 128, f"M ({M}) must be >= 128"`
+     * 错误：`assert M >= 64, f"M must be >= 128"` ← 矛盾！
+   - 最小值需>=max(BLOCK_SIZE)，否则大配置失效；
+{% endif %}
+
 {% if "triton_cuda" in dsl or "triton_ascend" in dsl %}
-6. 卷积类算子生成注意事项：
+7. 卷积类算子生成注意事项：
 请注意！！如果检测到给出的任务是卷积类的算子任务，为了保证ModelNew的卷积核权重与当前任务代码的卷积核权重一致，需要在ModelNew的`__init__`中通过固定随机种子构建参数：
 ```python
 {% if framework == "torch" %}
