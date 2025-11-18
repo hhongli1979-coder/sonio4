@@ -15,43 +15,64 @@
 """
 Triton-CUDA到Triton-Ascend转换示例
 
-使用参考数据验证的转换流程：
-1. GPU侧：生成参考数据（inputs + outputs）
-2. 传输数据到NPU机器
-3. NPU侧：使用参考数据验证AIKG生成的代码
+配置并调用工具函数实现自动转换。
 
 使用方法：
-    # GPU机器上生成参考数据
-    python tools/generate_cuda_reference.py <triton_cuda_file> --op-name <op_name>
+    # 1. 配置本文件中的参数
     
-    # 传输数据
+    # 2. GPU机器上运行（自动生成参考数据）
+    python examples/run_cuda_to_ascend_conversion.py
+    
+    # 3. 传输数据到NPU机器
     scp -r ~/triton_cuda_output user@npu-machine:~/
     
-    # NPU机器上运行此脚本
+    # 4. NPU机器上运行（自动执行AIKG转换）
     python examples/run_cuda_to_ascend_conversion.py
 """
 
-from ai_kernel_generator.config.config_validator import load_config
-from ai_kernel_generator.core.async_pool.device_pool import DevicePool
-from ai_kernel_generator.core.async_pool.task_pool import TaskPool
-from ai_kernel_generator.core.task import Task
-from ai_kernel_generator.utils.environment_check import check_env_for_task
+import sys
 import asyncio
-import os
+import tempfile
+from pathlib import Path
 
-def get_op_name():
-    """算子名称（需与GPU侧生成的参考数据一致）"""
-    return 'aikg_19_ReLU'  # 默认格式：aikg_文件名
+# 添加tools目录到路径
+sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 
+# 导入工具函数
+from cuda_to_ascend_utils import (
+    check_cuda_available,
+    check_npu_available,
+    run_cuda_pipeline,
+    run_npu_pipeline,
+    extract_op_name
+)
 
-def get_task_desc():
-    """
-    任务描述：直接包含Triton-CUDA代码
-    
-    注意：这里直接提供Triton-CUDA代码作为输入
-    AIKG会根据这个代码生成对应的Triton-Ascend版本
-    """
-    return '''
+# ==================== 配置区域 ====================
+
+# Triton-CUDA文件路径（绝对路径）
+# 如果为None，则使用下面的TASK_DESC
+TRITON_CUDA_FILE = None
+
+# 算子名称（如果为None，则使用 aikg_文件名）
+OP_NAME = 'aikg_19_ReLU'
+
+# 参考数据目录
+REFERENCE_DIR = "~/triton_cuda_output"
+
+# SCP配置（可选）
+USE_SCP = False
+SCP_TARGET = "user@npu-server:~/triton_cuda_output"
+SCP_PASSWORD = None
+
+# AIKG配置
+AIKG_CONFIG = "triton_ascend"
+BACKEND = "ascend"
+ARCH = "ascend910b4"
+FRAMEWORK = "torch"
+WORKFLOW = "default_workflow"
+
+# Triton-CUDA代码（如果TRITON_CUDA_FILE为None时使用）
+TASK_DESC = '''
 import torch
 import torch.nn as nn
 
@@ -87,67 +108,103 @@ def get_init_inputs():
     return []  # No special initialization inputs needed
 '''
 
+# ==================== 配置区域结束 ====================
 
-async def run_cuda_to_ascend_conversion():
-    """运行CUDA到Ascend的转换任务"""
-    op_name = get_op_name()
-    task_desc = get_task_desc()
 
-    task_pool = TaskPool()
-    device_pool = DevicePool([0])
+def main():
+    """主函数：自动检测环境并调用相应函数"""
+    print("\n" + "="*60)
+    print("Triton-CUDA到Triton-Ascend自动转换工具")
+    print("="*60)
     
-    # 加载配置并启用参考数据模式
-    config = load_config("triton_ascend", backend="ascend")
+    # 确定算子名称
+    op_name = OP_NAME
+    if not op_name and TRITON_CUDA_FILE:
+        op_name = extract_op_name(TRITON_CUDA_FILE)
     
-    # 启用参考数据验证
-    config['use_reference_data'] = True
-    reference_dir = os.path.expanduser("~/triton_cuda_output")
-    config['reference_dir'] = reference_dir
+    print(f"\n配置信息:")
+    print(f"  算子名称: {op_name}")
+    print(f"  参考数据目录: {REFERENCE_DIR}")
+    if TRITON_CUDA_FILE:
+        print(f"  Triton-CUDA文件: {TRITON_CUDA_FILE}")
+    else:
+        print(f"  Triton-CUDA文件: (使用TASK_DESC)")
     
-    reference_file = os.path.join(reference_dir, op_name, f"{op_name}.pt")
+    # 检测环境
+    print(f"\n检测运行环境...")
+    is_cuda = check_cuda_available()
+    is_npu = check_npu_available()
     
-    print(f"[INFO] 算子名称: {op_name}")
-    print(f"[INFO] 参考数据模式: 已启用")
-    print(f"[INFO] 参考数据目录: {reference_dir}")
-    print(f"[INFO] 预期参考文件: {reference_file}")
-    print(f"[INFO] 参考文件存在: {os.path.exists(reference_file)}")
-    print("-" * 60)
-
-    check_env_for_task("torch", "ascend", "triton_ascend", config)
-
-    task = Task(
-        op_name=op_name,
-        task_desc=task_desc,
-        task_id="cuda_to_ascend_0",
-        dsl="triton_ascend",
-        backend="ascend",
-        arch="ascend910b4",
-        config=config,
-        device_pool=device_pool,
-        framework="torch",
-        workflow="default_workflow"
-    )
-
-    task_pool.create_task(task.run)
-    results = await task_pool.wait_all()
+    print(f"  CUDA可用: {is_cuda}")
+    print(f"  NPU可用: {is_npu}")
     
-    print("-" * 60)
-    for op_name, result, task_info in results:
-        if result:
-            print(f"[SUCCESS] 任务 {op_name} 转换成功")
-            print(f"\n生成的Triton-Ascend代码:")
-            print("=" * 60)
-            print(task_info.get('coder_code', ''))
-            print("=" * 60)
+    # 处理临时文件
+    temp_file = None
+    triton_file = TRITON_CUDA_FILE
+    
+    if not triton_file:
+        # 从TASK_DESC创建临时文件
+        print("\n[INFO] 从TASK_DESC创建临时文件")
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False, 
+                                         prefix=f'{op_name}_') as f:
+            f.write(TASK_DESC)
+            temp_file = f.name
+            triton_file = temp_file
+        print(f"[INFO] 临时文件: {temp_file}")
+    
+    try:
+        # 根据环境执行相应流程
+        if is_cuda and not is_npu:
+            # CUDA环境：生成参考数据
+            print("\n" + "="*60)
+            print("CUDA环境 - 调用 run_cuda_pipeline()")
+            print("="*60)
+            success = run_cuda_pipeline(
+                triton_file, op_name, REFERENCE_DIR, 
+                USE_SCP, SCP_TARGET, SCP_PASSWORD
+            )
+            
+        elif is_npu and not is_cuda:
+            # NPU环境：运行AIKG转换
+            print("\n" + "="*60)
+            print("NPU环境 - 调用 run_npu_pipeline()")
+            print("="*60)
+            success = asyncio.run(run_npu_pipeline(
+                op_name, REFERENCE_DIR, AIKG_CONFIG, 
+                BACKEND, ARCH, FRAMEWORK, WORKFLOW
+            ))
+            
+        elif is_cuda and is_npu:
+            print("\n[WARN] 同时检测到CUDA和NPU环境")
+            print("[INFO] 默认执行CUDA流程")
+            success = run_cuda_pipeline(
+                triton_file, op_name, REFERENCE_DIR,
+                USE_SCP, SCP_TARGET, SCP_PASSWORD
+            )
+            
         else:
-            print(f"[FAILED] 任务 {op_name} 转换失败")
-            error_log = task_info.get('verifier_error', 'Unknown error')
-            print(f"\n错误信息:")
-            print("=" * 60)
-            print(error_log)
-            print("=" * 60)
+            print("\n[ERROR] 未检测到CUDA或NPU环境")
+            success = False
+        
+        # 输出结果
+        print("\n" + "="*60)
+        if success:
+            print("✅ 流程执行成功")
+        else:
+            print("❌ 流程执行失败")
+        print("="*60 + "\n")
+        
+        return 0 if success else 1
+        
+    finally:
+        # 清理临时文件
+        if temp_file:
+            try:
+                import os
+                os.unlink(temp_file)
+            except:
+                pass
 
 
 if __name__ == "__main__":
-    asyncio.run(run_cuda_to_ascend_conversion())
-
+    sys.exit(main())
