@@ -383,6 +383,15 @@ class KernelVerifier:
         # 使用模板变量
         logger.debug(f"[{self.op_name}] 开始渲染模板...")
         try:
+            # 获取参考数据配置
+            use_reference_data = self.config.get('use_reference_data', False)
+            reference_file = None
+            if use_reference_data:
+                reference_dir = self.config.get('reference_dir', '~/triton_cuda_output')
+                reference_dir = os.path.expanduser(reference_dir)
+                reference_file = os.path.join(reference_dir, self.op_name, f"{self.op_name}.pt")
+                logger.info(f"[{self.op_name}] 参考数据模式已启用: {reference_file}")
+            
             rendered_code = template.render(
                 op_name=self.op_name,
                 framework=self.framework,
@@ -393,6 +402,9 @@ class KernelVerifier:
                 arch=self.arch,
                 is_dynamic_shape=is_dynamic_shape,
                 timeout=self.config.get('verify_timeout', 300),
+                # 参考数据相关配置
+                use_reference_data=use_reference_data,
+                reference_file=reference_file,
                 # Adapter生成的代码
                 framework_imports=self._prepare_code_lines(framework_imports),
                 framework_model_import=self._prepare_code_lines(framework_model_import),
