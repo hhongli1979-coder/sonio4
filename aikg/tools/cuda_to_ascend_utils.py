@@ -222,19 +222,20 @@ def run_cuda_pipeline(triton_cuda_file, op_name, output_dir, use_scp=False, scp_
 
 # ==================== NPU侧流程 ====================
 
-async def run_npu_pipeline(op_name, reference_dir, aikg_config="triton_ascend", backend="ascend", 
-                          arch="ascend910b4", framework="torch", workflow="default_workflow"):
+async def run_npu_pipeline(op_name, reference_dir, dsl="triton_ascend", backend="ascend", 
+                          arch="ascend910b4", framework="torch", workflow="default_workflow", config_path=None):
     """
     运行NPU侧流程：AIKG转换
     
     Args:
         op_name: 算子名称（如果为None，则扫描所有）
         reference_dir: 参考数据目录
-        aikg_config: AIKG配置
+        dsl: AIKG配置（DSL类型，用于选择默认配置）
         backend: 后端
         arch: 架构
         framework: 框架
         workflow: 工作流
+        config_path: 自定义配置文件路径，如果为None则使用默认配置
         
     Returns:
         bool: 是否成功
@@ -294,7 +295,7 @@ async def run_npu_pipeline(op_name, reference_dir, aikg_config="triton_ascend", 
         print(f"处理算子: {current_op_name}")
         print(f"{'='*60}")
         success = await run_single_op_conversion(
-            current_op_name, reference_dir, aikg_config, backend, arch, framework, workflow
+            current_op_name, reference_dir, dsl, backend, arch, framework, workflow, config_path
         )
         if not success:
             all_success = False
@@ -302,18 +303,19 @@ async def run_npu_pipeline(op_name, reference_dir, aikg_config="triton_ascend", 
     return all_success
 
 
-async def run_single_op_conversion(op_name, reference_dir, aikg_config, backend, arch, framework, workflow):
+async def run_single_op_conversion(op_name, reference_dir, dsl, backend, arch, framework, workflow, config_path=None):
     """
     运行单个算子的转换
     
     Args:
         op_name: 算子名称
         reference_dir: 参考数据目录
-        aikg_config: AIKG配置
+        dsl: AIKG配置（DSL类型，用于选择默认配置）
         backend: 后端
         arch: 架构
         framework: 框架
         workflow: 工作流
+        config_path: 自定义配置文件路径，如果为None则使用默认配置
         
     Returns:
         bool: 是否成功
@@ -332,13 +334,12 @@ async def run_single_op_conversion(op_name, reference_dir, aikg_config, backend,
     
     # 加载配置
     print(f"\n[Step 1] 加载AIKG配置")
-    config = load_config(aikg_config, backend=backend)
+    config = load_config(config_path=config_path, dsl=dsl, backend=backend)
     
     # 启用参考数据模式
     config['use_reference_data'] = True
     config['reference_dir'] = str(ref_dir)
     
-    print(f"  配置: {aikg_config}")
     print(f"  参考数据目录: {reference_dir}")
     print(f"  参考数据文件: {ref_file}")
     print(f"  参考数据模式: 已启用")
@@ -355,7 +356,7 @@ async def run_single_op_conversion(op_name, reference_dir, aikg_config, backend,
     # 创建任务
     print(f"\n[Step 2] 创建AIKG转换任务")
     print(f"  算子: {op_name}")
-    print(f"  DSL: triton_ascend")
+    print(f"  DSL: {dsl}")
     print(f"  架构: {arch}")
     
     device_pool = DevicePool([0])
@@ -364,7 +365,7 @@ async def run_single_op_conversion(op_name, reference_dir, aikg_config, backend,
         op_name=op_name,
         task_desc=task_desc,
         task_id=f"convert_{op_name}",
-        dsl="triton_ascend",
+        dsl=dsl,
         backend=backend,
         arch=arch,
         framework=framework,

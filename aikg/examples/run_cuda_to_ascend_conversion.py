@@ -65,7 +65,10 @@ SCP_TARGET = "user@npu-server:~/triton_cuda_output"
 SCP_PASSWORD = None
 
 # AIKG配置
-AIKG_CONFIG = "triton_ascend"
+# 方式1：直接指定配置文件路径（推荐）
+CONFIG_PATH = None  # 例如: "./python/ai_kernel_generator/config/vllm_triton_ascend_evolve_config.yaml"
+# 方式2：使用默认配置（当CONFIG_PATH为None时使用）
+DSL = "triton_ascend"  # DSL类型，用于选择默认配置
 BACKEND = "ascend"
 ARCH = "ascend910b4"
 FRAMEWORK = "torch"
@@ -74,38 +77,51 @@ WORKFLOW = "default_workflow"
 # Triton-CUDA代码（如果TRITON_CUDA_FILE为None时使用）
 TASK_DESC = '''
 import torch
+import triton
+import triton.language as tl
 import torch.nn as nn
 
-
-class Model(nn.Module):
-    """
-    ReLU激活函数模型
-    """
-    def __init__(self):
-        super(Model, self).__init__()
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        计算ReLU激活函数
-        Args:
-            x: 输入张量
-        Returns:
-            ReLU激活后的张量
-        """
-        return torch.relu(x)
-
-
-batch_size = 16
-dim = 16384
-
+batch_size = 4096
+dim = 393216
 
 def get_inputs():
-    x = torch.randn(batch_size, dim, dtype=torch.float16, device='cuda')
+    x = torch.rand(batch_size, dim)
     return [x]
 
-
 def get_init_inputs():
-    return []  # No special initialization inputs needed
+    return []
+
+@triton.jit
+def aikg_kernelbench_19_ReLU_kernel(
+    input_ptr, output_ptr, n_elements,
+    BLOCK_SIZE: tl.constexpr,
+):
+    pid = tl.program_id(0)
+    offsets = pid * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)
+    mask = offsets < n_elements
+
+    data = tl.load(input_ptr + offsets, mask=mask, other=0.0)
+    result = tl.where(data > 0, data, 0.0)
+    
+    tl.store(output_ptr + offsets, result, mask=mask)
+
+class Model(nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        n_elements = x.numel()
+        output = torch.empty_like(x)
+
+        BLOCK_SIZE = 1024
+        grid = (triton.cdiv(n_elements, BLOCK_SIZE),)
+        
+        aikg_kernelbench_19_ReLU_kernel[grid](
+            x, output, n_elements,
+            BLOCK_SIZE=BLOCK_SIZE,
+        )
+        
+        return output
 '''
 
 # ==================== 配置区域结束 ====================
@@ -170,8 +186,8 @@ def main():
             print("NPU环境 - 调用 run_npu_pipeline()")
             print("="*60)
             success = asyncio.run(run_npu_pipeline(
-                op_name, REFERENCE_DIR, AIKG_CONFIG, 
-                BACKEND, ARCH, FRAMEWORK, WORKFLOW
+                op_name, REFERENCE_DIR, DSL, 
+                BACKEND, ARCH, FRAMEWORK, WORKFLOW, CONFIG_PATH
             ))
             
         elif is_cuda and is_npu:
