@@ -1,23 +1,22 @@
-"""
-Triton-CUDA到Triton-Ascend转换工具函数库
-
-这个文件只定义函数，不执行任何代码。
-可以被其他脚本导入使用。
-
-主要功能：
-1. 生成GPU参考数据
-2. 环境检测（CUDA/NPU）
-3. NPU侧AIKG转换
-4. SCP数据传输
-"""
+# Copyright 2025 Huawei Technologies Co., Ltd
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import sys
-import asyncio
 import subprocess
 from pathlib import Path
 import torch
 
-# 导入项目已有的根目录函数
 from ai_kernel_generator import get_project_root
 
 
@@ -406,4 +405,3 @@ async def run_single_op_conversion(op_name, reference_dir, dsl, backend, arch, f
         print(error_log)
         print("="*60)
         return False
-

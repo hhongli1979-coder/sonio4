@@ -35,11 +35,8 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-# 添加tools目录到路径
-sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
-
 # 导入工具函数
-from cuda_to_ascend_utils import (
+from ai_kernel_generator.utils.cuda_to_ascend_utils import (
     check_cuda_available,
     check_npu_available,
     run_cuda_pipeline,
@@ -65,8 +62,8 @@ SCP_TARGET = "user@npu-server:~/triton_cuda_output"
 SCP_PASSWORD = None
 
 # AIKG配置
-# 方式1：直接指定配置文件路径（推荐）
-CONFIG_PATH = None  # 例如: "./python/ai_kernel_generator/config/vllm_triton_ascend_evolve_config.yaml"
+# 方式1：直接指定配置文件路径
+CONFIG_PATH = "./python/ai_kernel_generator/config/vllm_triton_ascend_evolve_config.yaml"
 # 方式2：使用默认配置（当CONFIG_PATH为None时使用）
 DSL = "triton_ascend"  # DSL类型，用于选择默认配置
 BACKEND = "ascend"
@@ -205,9 +202,9 @@ def main():
         # 输出结果
         print("\n" + "="*60)
         if success:
-            print("✅ 流程执行成功")
+            print("流程执行成功")
         else:
-            print("❌ 流程执行失败")
+            print("流程执行失败")
         print("="*60 + "\n")
         
         return 0 if success else 1
