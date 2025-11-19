@@ -75,7 +75,7 @@ BLOCK_SIZE = 128, PARALLEL_NUM = 8
 {{ meta_prompts }}
 {% endif %}
 
-{% if enable_multi_case_test %}
+{% if enable_llm_range_inference %}
 ## 设计适用范围说明
 如果任务描述包含具体shape（如M=1024），在草图注释中说明本设计的适用输入范围：
 - **仔细分析**：不仅考虑显式的 shape 约束，还要分析隐含的逻辑约束

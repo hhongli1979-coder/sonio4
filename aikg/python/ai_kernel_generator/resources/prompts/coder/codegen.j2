@@ -256,7 +256,7 @@ def construct(self, input_tensor, ...):
 {% endif %}
 ```
 
-{% if enable_multi_case_test %}
+{% if enable_llm_range_inference %}
 6. **Shape适用范围Assert检查（重要）**：
    从草图中的"设计适用范围"说明提取约束条件，在 {{ func_name }} 函数开头添加assert。
    

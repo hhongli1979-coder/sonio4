@@ -375,7 +375,7 @@ class Task:
         Returns:
             bool: 是否需要运行多 case 测试
         """
-        enable_test = self.config.get('enable_multi_case_test', False)
+        enable_test = self.config.get('enable_llm_range_inference', False)
         if enable_test:
             logger.info(f"[{self.op_name}] 多 case 测试已启用，将在单 case 验证通过后运行")
         else:

@@ -29,4 +29,4 @@ profile_settings:
 verify_timeout: 300  # Timeout for verification in seconds (default 5 minutes)
 
 # Multi-case testing configuration
-enable_multi_case_test: false  # Enable multi-case testing (runs after single-case verification passes)
+enable_llm_range_inference: false  # Enable LLM range inference mode (LLM infers parameter ranges and generates test cases)

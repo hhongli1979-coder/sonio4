@@ -384,7 +384,7 @@ class Coder(AgentBase):
                 "error_log": task_info.get('verifier_error', '')[:5000],
                 "api_docs_suitable": api_docs_suitable,
                 "dsl_examples": dsl_examples,
-                "enable_multi_case_test": self.config.get("enable_multi_case_test", False)  # 多 case 配置
+                "enable_llm_range_inference": self.config.get("enable_llm_range_inference", False)  # LLM推理模式
             }
 
             # 执行LLM生成前更新context，确保正确性
