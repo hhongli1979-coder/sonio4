@@ -180,6 +180,88 @@ static FailureOr<Value> buildSubview1D(OpBuilder &b,
   return FailureOr<Value>(sub);
 }
 
+static tensor::ExtractSliceOp buildExtractSlice(OpBuilder &b,
+                                                Location loc,
+                                                Value src,
+                                                ValueRange indices,
+                                                unsigned sliceLen = 0) {
+  auto srcTy = src.getType().dyn_cast<RankedTensorType>();
+  if (!srcTy || !srcTy.hasStaticShape()) {
+    llvm::errs() << "wrong in extract slice op: " << src << "\n";
+  }
+  unsigned rank = srcTy.getRank();
+  if (rank == 0) {
+    llvm::errs() << "wrong in extract slice op 0\n";
+  }
+
+  SmallVector<OpFoldResult> offs;
+  SmallVector<OpFoldResult> szs;
+  SmallVector<OpFoldResult> strides(rank, b.getIndexAttr(1));
+  bool dynOff = false;
+  for (unsigned i = 0; i < rank - 1; ++i) {
+    if (srcTy.getDimSize(i) == 1) {
+      offs.push_back(b.getIndexAttr(0));
+    } else if (i < indices.size()) {
+      offs.push_back(indices[i]);
+      dynOff = true;
+    } else {
+      offs.push_back(b.getIndexAttr(0));
+    }
+    szs.push_back(b.getIndexAttr(1));
+  }
+
+  offs.push_back(b.getIndexAttr(0));
+  int64_t fullLen = srcTy.getShape().back();
+  int64_t len = sliceLen ? static_cast<int64_t>(sliceLen) : fullLen;
+  szs.push_back(b.getIndexAttr(len));
+
+  auto resTy = RankedTensorType::get({len}, srcTy.getElementType());
+  auto sliceOp = b.create<tensor::ExtractSliceOp>(loc, resTy, src, offs, szs, strides);
+  // auto sub = b.create<memref::SubViewOp>(loc, resTy, src, offs, szs, strides).getResult();
+  return sliceOp;
+}
+
+static tensor::InsertSliceOp buildInsertSlice(OpBuilder &b,
+                                               Location loc,
+                                               Value input,
+                                               Value src,
+                                               ValueRange indices,
+                                               unsigned sliceLen = 0) {
+  auto srcTy = src.getType().dyn_cast<RankedTensorType>();
+  if (!srcTy || !srcTy.hasStaticShape()) {
+    llvm::errs() << "wrong in insert slice op\n";
+    llvm::errs() << src << "\n";
+  }
+  unsigned rank = srcTy.getRank();
+  if (rank == 0) {
+    llvm::errs() << "wrong in insert slice op 0\n";
+  }
+
+  SmallVector<OpFoldResult> offs;
+  SmallVector<OpFoldResult> szs;
+  SmallVector<OpFoldResult> strides(rank, b.getIndexAttr(1));
+  bool dynOff = false;
+  for (unsigned i = 0; i < rank - 1; ++i) {
+    if (srcTy.getDimSize(i) == 1) {
+      offs.push_back(b.getIndexAttr(0));
+    } else if (i < indices.size()) {
+      offs.push_back(indices[i]);
+      dynOff = true;
+    } else {
+      offs.push_back(b.getIndexAttr(0));
+    }
+    szs.push_back(b.getIndexAttr(1));
+  }
+
+  offs.push_back(b.getIndexAttr(0));
+  int64_t fullLen = srcTy.getShape().back();
+  int64_t len = sliceLen ? static_cast<int64_t>(sliceLen) : fullLen;
+  szs.push_back(b.getIndexAttr(len));
+
+  auto insertSliceOp = b.create<tensor::InsertSliceOp>(loc, input, src, offs, szs, strides);
+  return insertSliceOp;
+}
+
 //==============================================================================
 // Create tensor constant for broadcasting scalar / vector
 //==============================================================================
@@ -248,24 +330,53 @@ static mlir::LogicalResult upgradeScalarConstant(arith::ConstantOp cst,
 
 static FailureOr<Operation *> tensorizeOneOp(Operation *, TensorizeState &);
 
+static FailureOr<Operation *> handleMemrefAlloc(memref::AllocOp allocOp,
+                                                TensorizeState &s) {
+  Value oldMemRef = allocOp.getResult();
+  auto memRefType = llvm::dyn_cast<MemRefType>(oldMemRef.getType());
+  auto tensorType = RankedTensorType::get(memRefType.getShape(), memRefType.getElementType());
+  auto toT = s.builder.create<tensor::EmptyOp>(allocOp.getLoc(), memRefType.getShape(), memRefType.getElementType());
+
+  s.track(toT);
+  s.addMap(allocOp.getResult(), toT.getResult());
+  s.cover(allocOp);
+  return FailureOr<Operation *>(toT.getOperation());
+}
+
+#if 0
+static FailureOr<Operation *> handleFunc(func::FuncOp funcOp,
+                                         TensorizeState &s) {
+  Value oldMemRef = funcOp.getResult();
+  auto memRefType = llvm::dyn_cast<MemRefType>(oldMemRef.getType());
+  auto tensorType = RankedTensorType::get(memRefType.getShape(), memRefType.getElementType());
+  auto toT = s.builder.create<func::FuncOp>(funcOp.getLoc(), memRefType.getShape(), memRefType.getElementType());
+
+  s.track(toT);
+  s.addMap(allocOp.getResult(), toT.getResult());
+  s.cover(allocOp);
+  return FailureOr<Operation *>(toT.getOperation());
+}
+#endif
+
+static FailureOr<Operation *> handleReturnOp(func::ReturnOp returnOp,
+                                             TensorizeState &s) {
+  SmallVector<Value> returnValues;
+  for (auto &returnOperand : returnOp->getOpOperands()) {
+    Value tSrc = s.valueMap.lookupOrNull(returnOperand.get());
+    returnValues.push_back(tSrc ? tSrc : returnOperand.get());
+  }
+  returnOp.getOperandsMutable().assign(returnValues);
+  return FailureOr<Operation *>(returnOp.getOperation());
+}
+
 static FailureOr<Operation *> handleTransferRead(vector::TransferReadOp rd,
                                                  TensorizeState &s) {
+  Value tSrc = s.valueMap.lookupOrNull(rd.getSource());
+  if (!tSrc) {
+    tSrc = rd.getSource();
+  }
   unsigned sliceLen = rd.getVectorType().getNumElements();
-  auto svOr = buildSubview1D(s.builder, rd.getLoc(), rd.getSource(), rd.getIndices(), sliceLen);
-  if (mlir::failed(svOr)) {
-    return mlir::failure();
-  }
-  auto tty = memrefToTensorType(llvm::cast<MemRefType>((*svOr).getType()));
-  if (!tty) {
-    return mlir::failure();
-  }
-
-  auto toT = s.builder.create<bufferization::ToTensorOp>(
-                rd.getLoc(),
-                tty,
-                *svOr,
-                /*restrict=*/true,
-                /*writable=*/true);
+  auto toT = buildExtractSlice(s.builder, rd.getLoc(), tSrc, rd.getIndices(), sliceLen);
 
   s.track(toT);
   s.addMap(rd.getResult(), toT.getResult());
@@ -276,20 +387,11 @@ static FailureOr<Operation *> handleTransferRead(vector::TransferReadOp rd,
 static FailureOr<Operation *> handleTransferWrite(vector::TransferWriteOp wr,
                                                   TensorizeState &s) {
   unsigned sliceLen = wr.getVectorType().getNumElements();
-  auto svOr = buildSubview1D(s.builder, wr.getLoc(), wr.getSource(), wr.getIndices(), sliceLen);
-  if (mlir::failed(svOr)) {
-    return mlir::failure();
-  }
-  auto tty = memrefToTensorType(llvm::cast<MemRefType>((*svOr).getType()));
-  if (!tty) {
-    return mlir::failure();
-  }
-
   Value vec = wr.getVector();
   Value tVal = s.valueMap.lookupOrNull(vec);
   if (!tVal) {
     if (auto cst = vec.getDefiningOp<arith::ConstantOp>()) {
-      auto tcst = createTensorConstant(cst, tty, s.builder);
+      auto tcst = createTensorConstant(cst, tVal.getType().dyn_cast<RankedTensorType>(), s.builder);
       if (mlir::failed(tcst)) {
         return mlir::failure();
       }
@@ -297,16 +399,21 @@ static FailureOr<Operation *> handleTransferWrite(vector::TransferWriteOp wr,
       tVal = tcst->getResult();
     }
   }
+
+#if 0
   if (!tVal || tVal.getType() != tty) {
     return mlir::failure();
   }
+#endif
 
-  auto toMem = s.builder.create<bufferization::ToMemrefOp>(wr.getLoc(), (*svOr).getType(), tVal);
-  auto cp = s.builder.create<memref::CopyOp>(wr.getLoc(), toMem, *svOr);
-  s.track(toMem);
-  s.track(cp);
+  Value tSrc = s.valueMap.lookupOrNull(wr.getSource());
+  if (!tSrc) {
+    tSrc = wr.getSource();
+  }
+  auto toT = buildInsertSlice(s.builder, wr.getLoc(), tVal, tSrc, wr.getIndices(), sliceLen);
+  s.track(toT);
   s.cover(wr);
-  return FailureOr<Operation *>(cp.getOperation());
+  return FailureOr<Operation *>(toT.getOperation());
 }
 
 static FailureOr<Operation *> cloneElemOp(Operation *op,
@@ -409,6 +516,17 @@ static FailureOr<Operation *> handleElemOp(Operation *op, TensorizeState &s) {
 }
 
 static FailureOr<Operation *> tensorizeOneOp(Operation *op, TensorizeState &s) {
+  if (auto allocOp = llvm::dyn_cast<memref::AllocOp>(op)) {
+    return handleMemrefAlloc(allocOp, s);
+  }
+  if (auto funcOp = llvm::dyn_cast<func::FuncOp>(op)) {
+    llvm::errs() << "try to handdle func::funcOp\n";
+    // return handleFunc(funcOp, s);
+  }
+  if (auto returnOp = llvm::dyn_cast<func::ReturnOp>(op)) {
+    llvm::errs() << "try to handdle func::ReturnOp\n";
+    return handleReturnOp(returnOp, s);
+  }
   if (auto rd = llvm::dyn_cast<vector::TransferReadOp>(op)) {
     return handleTransferRead(rd, s);
   }
@@ -436,6 +554,43 @@ struct VectorTransferTensorizePass
 
   void runOnOperation() override {
     func::FuncOp fn = getOperation();
+
+    auto funcType = fn.getFunctionType();
+
+    SmallVector<Type> argTypes;
+    for (const auto &it : llvm::enumerate(funcType.getInputs())) {
+      Type argType = it.value();
+      if (auto memrefType = llvm::dyn_cast<MemRefType>(argType)) {
+        argTypes.push_back(memrefToTensorType(memrefType));
+        continue;
+      }
+      argTypes.push_back(argType);
+    }
+    SmallVector<Type> retTypes;
+    for (Type resultType : funcType.getResults()) {
+#if 0
+      if (isa<TensorType>(resultType))
+        return funcOp->emitError() << "cannot bufferize bodiless function "
+                                   << "that returns a tensor";
+#endif
+      if (auto memrefType = llvm::dyn_cast<MemRefType>(resultType)) {
+        retTypes.push_back(memrefToTensorType(memrefType));
+        continue;
+      }
+      retTypes.push_back(resultType);
+    }
+    fn.setType(mlir::FunctionType::get(fn.getContext(), argTypes, retTypes));
+    for (mlir::Block &block : fn.getBody()) {
+      for (mlir::BlockArgument &bbArg : block.getArguments()) {
+        auto memRefType = llvm::dyn_cast<MemRefType>(bbArg.getType());
+        llvm::errs() << bbArg << ": " << memRefType << "\n";
+        if (memRefType) {
+          bbArg.setType(memrefToTensorType(memRefType));
+          llvm::errs() << bbArg << ": " << memrefToTensorType(memRefType) << "\n";
+        }
+      }
+    }
+
     TensorizeState s(fn.getContext());
 
     // === Main tensorization loop ==========================================
