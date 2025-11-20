@@ -12,12 +12,49 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+"""
+Triton-CUDA到Triton-Ascend转换工具模块
+
+提供完整的工具链用于将Triton-CUDA算子转换为Triton-Ascend算子：
+1. GPU侧：生成参考数据（固定seed=0）
+2. 数据传输：支持SCP自动传输
+3. NPU侧：使用AIKG进行自动转换，并通过参考数据验证
+4. 批量处理：支持目录扫描和批量转换
+
+使用示例：
+    from ai_kernel_generator.utils.cuda_to_ascend_utils import (
+        run_cuda_pipeline, run_npu_pipeline
+    )
+    
+    # GPU侧生成参考数据
+    success = run_cuda_pipeline("kernel.py", "my_op", "~/output")
+    
+    # NPU侧执行转换
+    success = await run_npu_pipeline("my_op", "~/output", 
+                                     config_path="config.yaml")
+"""
+
+import os
 import sys
 import subprocess
 from pathlib import Path
-import torch
 
 from ai_kernel_generator import get_project_root
+
+
+def get_device_id(default=0):
+    """
+    统一获取设备ID
+    
+    从环境变量DEVICE_ID读取设备ID，如果未设置则使用默认值。
+    
+    Args:
+        default: 默认设备ID，默认为0
+        
+    Returns:
+        int: 设备ID
+    """
+    return int(os.getenv("DEVICE_ID", default))
 
 
 # ==================== GPU侧：参考数据生成 ====================
@@ -26,12 +63,23 @@ def generate_reference(module_file: str, op_name: str, output_dir: str = "~/trit
     """
     生成CUDA参考数据
     
+    在GPU上运行Triton-CUDA算子，生成参考输出数据用于后续验证。
+    使用固定随机种子（seed=0）确保可复现性。
+    
     Args:
-        module_file: 算子模块文件路径 (包含Model类和get_inputs函数)
+        module_file: 算子模块文件路径 (包含Model类、get_inputs和get_init_inputs函数)
         op_name: 算子名称
-        output_dir: 输出目录
+        output_dir: 输出目录，默认为 ~/triton_cuda_output
+        
+    Raises:
+        RuntimeError: 如果CUDA不可用
+        
+    生成文件:
+        {output_dir}/{op_name}/{op_name}.pt - 参考数据
+        {output_dir}/{op_name}/{op_name}_triton_cuda.py - 原始代码
     """
     # 检查CUDA
+    import torch
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA不可用，请在GPU机器上运行")
     
@@ -107,7 +155,12 @@ def generate_reference(module_file: str, op_name: str, output_dir: str = "~/trit
 # ==================== 环境检测 ====================
 
 def check_cuda_available():
-    """检查是否在CUDA环境"""
+    """
+    检查是否在CUDA环境
+    
+    Returns:
+        bool: 如果CUDA可用返回True，否则返回False
+    """
     try:
         import torch
         return torch.cuda.is_available()
@@ -116,7 +169,14 @@ def check_cuda_available():
 
 
 def check_npu_available():
-    """检查是否在NPU环境"""
+    """
+    检查是否在NPU环境
+    
+    通过执行npu-smi命令检测NPU是否可用。
+    
+    Returns:
+        bool: 如果NPU可用返回True，否则返回False
+    """
     try:
         result = subprocess.run(['npu-smi', 'info'], 
                               capture_output=True, 
@@ -129,7 +189,15 @@ def check_npu_available():
 # ==================== 辅助函数 ====================
 
 def extract_op_name(file_path):
-    """从文件路径提取算子名称：aikg_文件名"""
+    """
+    从文件路径提取算子名称
+    
+    Args:
+        file_path: 文件路径
+        
+    Returns:
+        str: 算子名称，格式为 aikg_{文件名}
+    """
     filename = Path(file_path).stem
     return f"aikg_{filename}"
 
@@ -162,8 +230,19 @@ def scp_transfer_data(output_dir, target, password=None):
         subprocess.run(scp_cmd, check=True, capture_output=True, text=True, timeout=300)
         print("[SUCCESS] 数据传输完成")
         return True
-    except Exception:
-        print("[WARN] 数据传输失败，请手动传输:")
+    except subprocess.CalledProcessError as e:
+        print(f"[WARN] SCP命令执行失败: {e}")
+        print("[INFO] 请手动传输:")
+        print(f"  scp -r {ref_dir} {target}")
+        return False
+    except subprocess.TimeoutExpired:
+        print("[WARN] SCP传输超时（300秒）")
+        print("[INFO] 请手动传输:")
+        print(f"  scp -r {ref_dir} {target}")
+        return False
+    except FileNotFoundError:
+        print("[WARN] 未找到scp命令，请确保已安装")
+        print("[INFO] 请手动传输:")
         print(f"  scp -r {ref_dir} {target}")
         return False
 
@@ -222,7 +301,8 @@ def run_cuda_pipeline(triton_cuda_file, op_name, output_dir, use_scp=False, scp_
 # ==================== NPU侧流程 ====================
 
 async def run_npu_pipeline(op_name, reference_dir, dsl="triton_ascend", backend="ascend", 
-                          arch="ascend910b4", framework="torch", workflow="default_workflow", config_path=None):
+                          arch="ascend910b4", framework="torch", workflow="default_workflow", 
+                          config_path=None, device_ids=None):
     """
     运行NPU侧流程：AIKG转换
     
@@ -235,13 +315,27 @@ async def run_npu_pipeline(op_name, reference_dir, dsl="triton_ascend", backend=
         framework: 框架
         workflow: 工作流
         config_path: 自定义配置文件路径，如果为None则使用默认配置
+        device_ids: 设备ID列表，如果为None则从环境变量DEVICE_ID获取单个设备(默认为0)
+                   可以是单个设备[0]或多个设备[0,1,2,3]用于并行处理
         
     Returns:
         bool: 是否成功
     """
+    from ai_kernel_generator.core.async_pool.task_pool import TaskPool
+    from ai_kernel_generator.core.async_pool.device_pool import DevicePool
+    
+    # 获取设备ID列表
+    if device_ids is None:
+        # 从环境变量获取单个设备ID
+        device_ids = [get_device_id()]
+    elif isinstance(device_ids, int):
+        # 如果传入的是单个整数，转换为列表
+        device_ids = [device_ids]
+    
     print("\n" + "="*60)
     print("NPU环境检测成功 - 执行AIKG转换流程")
     print("="*60)
+    print(f"[INFO] 使用设备列表: {device_ids}")
     
     # 检查参考数据目录
     ref_dir = Path(reference_dir).expanduser()
@@ -287,22 +381,44 @@ async def run_npu_pipeline(op_name, reference_dir, dsl="triton_ascend", backend=
         
         print(f"[INFO] 共找到 {len(op_names)} 个算子")
     
-    # 对每个算子运行转换
-    all_success = True
-    for current_op_name in op_names:
-        print(f"\n{'='*60}")
-        print(f"处理算子: {current_op_name}")
-        print(f"{'='*60}")
-        success = await run_single_op_conversion(
-            current_op_name, reference_dir, dsl, backend, arch, framework, workflow, config_path
+    # 创建任务池和设备池
+    task_pool = TaskPool()
+    device_pool = DevicePool(device_ids)
+    
+    # 对每个算子创建异步任务
+    for idx, current_op_name in enumerate(op_names):
+        print(f"\n[INFO] 创建任务 {idx + 1}/{len(op_names)}: {current_op_name}")
+        task_pool.create_task(
+            run_single_op_conversion,
+            current_op_name, reference_dir, dsl, backend, arch, framework, 
+            workflow, config_path, device_pool
         )
-        if not success:
+    
+    # 等待所有任务完成
+    print(f"\n[INFO] 开始执行 {len(op_names)} 个转换任务...")
+    results = await task_pool.wait_all()
+    
+    # 处理结果
+    all_success = True
+    success_count = 0
+    for idx, (op_name_result, success, task_info) in enumerate(results):
+        if success:
+            success_count += 1
+            print(f"\n[SUCCESS] 任务 {idx + 1}/{len(results)}: {op_name_result} 转换成功")
+        else:
             all_success = False
+            print(f"\n[ERROR] 任务 {idx + 1}/{len(results)}: {op_name_result} 转换失败")
+    
+    # 打印总结
+    print("\n" + "="*60)
+    print(f"转换完成: {success_count}/{len(results)} 成功")
+    print("="*60)
     
     return all_success
 
 
-async def run_single_op_conversion(op_name, reference_dir, dsl, backend, arch, framework, workflow, config_path=None):
+async def run_single_op_conversion(op_name, reference_dir, dsl, backend, arch, framework, 
+                                   workflow, config_path, device_pool):
     """
     运行单个算子的转换
     
@@ -315,9 +431,10 @@ async def run_single_op_conversion(op_name, reference_dir, dsl, backend, arch, f
         framework: 框架
         workflow: 工作流
         config_path: 自定义配置文件路径，如果为None则使用默认配置
+        device_pool: 设备池对象
         
     Returns:
-        bool: 是否成功
+        Tuple[str, bool, dict]: (算子名称, 是否成功, 任务信息)
     """
     # 使用项目根目录函数
     aikg_root = Path(get_project_root())
@@ -329,79 +446,79 @@ async def run_single_op_conversion(op_name, reference_dir, dsl, backend, arch, f
     
     from ai_kernel_generator.core.task import Task
     from ai_kernel_generator.config.config_validator import load_config
-    from ai_kernel_generator.core.async_pool.device_pool import DevicePool
     
-    # 加载配置
-    print(f"\n[Step 1] 加载AIKG配置")
-    config = load_config(config_path=config_path, dsl=dsl, backend=backend)
-    
-    # 启用参考数据模式
-    config['use_reference_data'] = True
-    config['reference_dir'] = str(ref_dir)
-    
-    print(f"  参考数据目录: {reference_dir}")
-    print(f"  参考数据文件: {ref_file}")
-    print(f"  参考数据模式: 已启用")
-    
-    # 读取保存的Triton-CUDA代码作为任务描述
-    if triton_cuda_saved.exists():
-        with open(triton_cuda_saved, 'r', encoding='utf-8') as f:
-            task_desc = f.read()
-        print(f"  Triton-CUDA代码已加载")
-    else:
-        print(f"[ERROR] 未找到Triton-CUDA文件: {triton_cuda_saved}")
-        return False
-    
-    # 创建任务
-    print(f"\n[Step 2] 创建AIKG转换任务")
-    print(f"  算子: {op_name}")
-    print(f"  DSL: {dsl}")
-    print(f"  架构: {arch}")
-    
-    device_pool = DevicePool([0])
-    
-    task = Task(
-        op_name=op_name,
-        task_desc=task_desc,
-        task_id=f"convert_{op_name}",
-        dsl=dsl,
-        backend=backend,
-        arch=arch,
-        framework=framework,
-        config=config,
-        device_pool=device_pool,
-        workflow=workflow
-    )
-    
-    # 运行转换
-    print(f"\n[Step 3] 运行AIKG转换（这可能需要几分钟）")
-    print("-" * 60)
-    
-    op_name_result, success, task_info = await task.run()
-    
-    print("-" * 60)
-    
-    # 检查结果
-    if success:
-        print(f"\n[SUCCESS] 转换成功！")
-        print(f"\n生成的Triton-Ascend代码:")
-        print("="*60)
-        print(task_info.get('coder_code', ''))
-        print("="*60)
+    try:
+        # 加载配置
+        print(f"\n{'='*60}")
+        print(f"处理算子: {op_name}")
+        print(f"{'='*60}")
+        print(f"[Step 1] 加载AIKG配置")
+        config = load_config(config_path=config_path, dsl=dsl, backend=backend)
         
-        # 保存生成的代码
-        output_file = project_root / "output" / f"{op_name}_triton_ascend.py"
-        output_file.parent.mkdir(parents=True, exist_ok=True)
-        with open(output_file, 'w') as f:
-            f.write(task_info.get('coder_code', ''))
-        print(f"\n[INFO] 代码已保存到: {output_file}")
+        # 启用参考数据模式
+        config['use_reference_data'] = True
+        config['reference_dir'] = str(ref_dir)
         
-        return True
-    else:
-        print(f"\n[ERROR] 转换失败")
-        error_log = task_info.get('verifier_error', 'Unknown error')
-        print(f"\n错误信息:")
-        print("="*60)
-        print(error_log)
-        print("="*60)
-        return False
+        print(f"  参考数据目录: {reference_dir}")
+        print(f"  参考数据文件: {ref_file}")
+        print(f"  参考数据模式: 已启用")
+        
+        # 读取保存的Triton-CUDA代码作为任务描述
+        if triton_cuda_saved.exists():
+            with open(triton_cuda_saved, 'r', encoding='utf-8') as f:
+                task_desc = f.read()
+            print(f"  Triton-CUDA代码已加载")
+        else:
+            error_msg = f"未找到Triton-CUDA文件: {triton_cuda_saved}"
+            print(f"[ERROR] {error_msg}")
+            return op_name, False, {'verifier_error': error_msg}
+        
+        # 创建任务
+        print(f"\n[Step 2] 创建AIKG转换任务")
+        print(f"  算子: {op_name}")
+        print(f"  DSL: {dsl}")
+        print(f"  架构: {arch}")
+        
+        task = Task(
+            op_name=op_name,
+            task_desc=task_desc,
+            task_id=f"convert_{op_name}",
+            dsl=dsl,
+            backend=backend,
+            arch=arch,
+            framework=framework,
+            config=config,
+            device_pool=device_pool,
+            workflow=workflow
+        )
+        
+        # 运行转换
+        print(f"\n[Step 3] 运行AIKG转换（这可能需要几分钟）")
+        print("-" * 60)
+        
+        op_name_result, success, task_info = await task.run()
+        
+        print("-" * 60)
+        
+        # 检查结果
+        if success:
+            print(f"\n[SUCCESS] {op_name} 转换成功！")
+            
+            # 保存生成的代码
+            output_file = project_root / "output" / f"{op_name}_triton_ascend.py"
+            output_file.parent.mkdir(parents=True, exist_ok=True)
+            with open(output_file, 'w', encoding='utf-8') as f:
+                f.write(task_info.get('coder_code', ''))
+            print(f"[INFO] 代码已保存到: {output_file}")
+            
+            return op_name_result, success, task_info
+        else:
+            print(f"\n[ERROR] {op_name} 转换失败")
+            error_log = task_info.get('verifier_error', 'Unknown error')
+            print(f"错误信息: {error_log[:200]}...")  # 只打印前200字符
+            return op_name_result, success, task_info
+            
+    except Exception as e:
+        error_msg = f"转换过程发生异常: {str(e)}"
+        print(f"\n[ERROR] {op_name}: {error_msg}")
+        return op_name, False, {'verifier_error': error_msg}

@@ -71,6 +71,12 @@ ARCH = "ascend910b4"
 FRAMEWORK = "torch"
 WORKFLOW = "default_workflow"
 
+# 设备配置
+# 单设备: DEVICE_IDS = [0]
+# 多设备: DEVICE_IDS = [0, 1, 2, 3]  # 并行使用4个NPU设备
+# None: 从环境变量DEVICE_ID获取，默认为0
+DEVICE_IDS = None
+
 # Triton-CUDA代码（如果TRITON_CUDA_FILE为None时使用）
 TASK_DESC = '''
 import torch
@@ -184,7 +190,7 @@ def main():
             print("="*60)
             success = asyncio.run(run_npu_pipeline(
                 op_name, REFERENCE_DIR, DSL, 
-                BACKEND, ARCH, FRAMEWORK, WORKFLOW, CONFIG_PATH
+                BACKEND, ARCH, FRAMEWORK, WORKFLOW, CONFIG_PATH, DEVICE_IDS
             ))
             
         elif is_cuda and is_npu:
