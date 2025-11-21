@@ -50,6 +50,105 @@
 ### 算子任务描述
 {{ task_desc }}
 
+{% if enable_hint_mode and has_param_space %}
+---
+
+### 参数适用范围
+
+**注意**：Designer在设计草图的"设计适用范围"注释中已经说明了参数范围和约束条件。
+
+**编码要求（必须遵守）**：
+1. **支持hint范围**：生成的代码必须支持hint指定的所有参数值
+2. **范围外拦截**：通过assert检查，范围外的输入必须报错
+3. **约束条件检查**：如果有整除约束、Grid限制等，必须添加对应的assert
+4. **分维度Assert检查（关键！）**：
+   - 必须对原始输入的每个维度分别生成assert
+   - 示例：输入是二维 `(batch_size, dim)`
+     * 必须分别检查：`assert 8 <= batch_size <= 64` 和 `assert 16 <= dim <= 65536`
+     * 识别到2的幂次需要检查: `assert B > 0 and (B & (B - 1)) == 0`
+     * 不要只写总元素数检查：`assert 128 <= n_elements <= 4194304`
+   - 从"设计适用范围"注释中提取每个维度的范围，分别生成assert
+
+从设计草图的"设计适用范围"注释中提取参数范围和约束条件，在生成的代码中添加assert检查。
+
+{% if framework == "torch" %}
+```python
+# 示例：假设输入是二维 x.shape = (B, N)
+# 设计草图的"设计适用范围"注释：B in [8, 64], N in [16, 65536]
+
+class ModelNew(nn.Module):
+    def forward(self, x, ...):
+        # 1. 提取原始维度参数（对每个维度分别检查）
+        B, N = x.shape  # 提取原始的两个维度
+        
+        # 2. ========== Assert检查（必须！）==========
+        # 对每个维度分别检查范围
+        assert 8 <= B <= 64, f"B ({B}) must be in [8, 64]"
+        assert 16 <= N <= 65536, f"N ({N}) must be in [16, 65536]"
+        
+        # 2的幂次检查（如果写了2的幂次范围，则需要检查）
+        import math
+        assert B > 0 and (B & (B - 1)) == 0, f"B ({B}) must be a power of 2"
+        # 或者使用：assert math.log2(B).is_integer(), f"B ({B}) must be a power of 2"
+        
+        # 整除约束检查（如果Designer说明不使用mask）
+        # assert B % 8 == 0, f"B ({B}) must be divisible by 8"
+        
+        # Grid大小检查（Ascend限制）
+        BLOCK_SIZE = 128
+        grid = (triton.cdiv(B * N, BLOCK_SIZE),)
+        assert grid[0] < 65536, f"Grid size {grid[0]} exceeds Ascend limit (65536)"
+        
+        # 调用kernel
+        return kernel(...)
+```
+{% elif framework == "mindspore" %}
+```python
+# 示例：假设输入是二维 x.shape = (B, N)
+# 设计草图的"设计适用范围"注释：B in [8, 64], N in [16, 65536]
+
+class ModelNew(nn.Cell):
+    def construct(self, x, ...):
+        # 1. 提取原始维度参数（对每个维度分别检查）
+        B, N = x.shape  # 提取原始的两个维度
+        
+        # 2. ========== Assert检查（必须！）==========
+        # 对每个维度分别检查范围
+        assert 8 <= B <= 64, f"B ({B}) must be in [8, 64]"
+        assert 16 <= N <= 65536, f"N ({N}) must be in [16, 65536]"
+        
+        # 2的幂次检查（如果写了2的幂次范围，则需要检查）
+        import math
+        assert B > 0 and (B & (B - 1)) == 0, f"B ({B}) must be a power of 2"
+        # 或者使用：assert math.log2(B).is_integer(), f"B ({B}) must be a power of 2"
+        
+        # 整除约束检查（如果需要）
+        # assert B % 8 == 0, f"B ({B}) must be divisible by 8"
+        
+        # Grid大小检查
+        BLOCK_SIZE = 128
+        grid = (triton.cdiv(B * N, BLOCK_SIZE),)
+        assert grid[0] < 65536, f"Grid size {grid[0]} exceeds limit"
+        
+        # 调用kernel
+        return kernel(...)
+```
+{% endif %}
+
+**重要**：
+- **分维度Assert**：对原始输入的每个维度分别生成assert，不要只检查总元素数
+  * 二维输入 `(B, N)` → 分别写 `assert 8 <= B <= 64` 和 `assert 16 <= N <= 65536`
+  * 三维输入 `(B, H, W)` → 分别写三个assert检查
+- **范围覆盖**：assert必须准确反映hint指定的范围，范围内的所有值都要支持
+- **范围外拦截**：范围外的输入必须被assert拦截并报错，不能静默失败
+- **约束检查**：根据Designer的"设计适用范围"说明添加对应的assert
+  * 整除约束（不使用mask）：`assert B % 8 == 0`
+  * 2的幂次约束：`assert B > 0 and (B & (B - 1)) == 0` 或 `assert math.log2(B).is_integer()`
+- **消息一致**：assert条件和错误消息必须一致（如 `assert B >= 8, f"B ({B}) must be >= 8"`）
+
+---
+{% endif %}
+
 {% if sketch %}
 ### 设计草图
 以下是为此算子设计的实现草图，请严格按照此草图生成{{dsl}}代码
@@ -278,10 +377,16 @@ def construct(self, input_tensor, ...):
        M, N, K = ...
        
        # 根据草图中的"设计适用范围"添加assert
-       # 示例：草图说明 "输入shape: 128 <= M <= 8192, N <= 4096"
+       # 示例1：草图说明 "输入shape: 128 <= M <= 8192, N <= 4096"
        assert 128 <= M <= 8192, f"M ({M}) must be in range [128, 8192]"
        assert N <= 4096, f"N ({N}) must be <= 4096"
-       assert M % 64 == 0, f"M ({M}) divisible by 64 (no mask)"
+       assert M % 64 == 0, f"M ({M}) must be divisible by 64 (no mask)"
+       
+       # 示例2：草图说明 "M in [16, 65536]（2的幂次）"
+       import math
+       assert 16 <= M <= 65536, f"M ({M}) must be in range [16, 65536]"
+       assert M & (M - 1) == 0, f"M ({M}) must be power of 2"
+       # 或使用：assert math.log2(M).is_integer(), f"M ({M}) must be power of 2"
        
        # Grid大小检查（Ascend限制）
        BLOCK_M = 128  # 根据实际配置
