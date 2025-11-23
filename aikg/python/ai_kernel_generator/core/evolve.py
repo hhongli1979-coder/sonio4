@@ -50,8 +50,8 @@ async def evolve(
     backend: str,
     arch: str,
     config: dict,
-    device_pool: DevicePool,
     task_pool: TaskPool,
+    device_pool: DevicePool = None,
     max_rounds: int = 1,
     parallel_num: int = 1,
     # 岛屿模型参数（可选）
@@ -71,7 +71,7 @@ async def evolve(
         backend: 后端名称（如"ascend", "cuda"）
         arch: 架构名称（如"ascend910b4", "a100"）
         config: 配置字典
-        device_pool: 设备池
+        device_pool: 设备池（可选，用于向后兼容）
         task_pool: 任务池
         max_rounds: 最大进化轮数
         parallel_num: 每轮并行任务数
@@ -86,6 +86,20 @@ async def evolve(
     """
     # 确定是否启用岛屿模型
     use_islands = num_islands > 1 and elite_size > 0
+
+    # 兼容逻辑：如果有 device_pool，自动注册到全局 WorkerManager
+    temp_worker = None
+    if device_pool:
+        from ai_kernel_generator.core.worker.local_worker import LocalWorker
+        from ai_kernel_generator.core.worker.manager import get_worker_manager
+        
+        # 创建临时 LocalWorker 并注册
+        temp_worker = LocalWorker(device_pool, backend=backend)
+        capacity = len(device_pool.devices) if hasattr(device_pool, 'devices') else 1
+        await get_worker_manager().register(
+            temp_worker, backend=backend, arch=arch, 
+            capacity=capacity
+        )
 
     logger.info(f"Starting evolve process for {op_name}")
     logger.info(f"Configuration: {dsl} on {backend}/{arch} using {framework}")
@@ -304,7 +318,6 @@ async def evolve(
                         arch=arch,
                         dsl=dsl,
                         config=config,
-                        device_pool=device_pool,
                         framework=framework,
                         task_type="profile",
                         workflow="default_workflow",
@@ -329,7 +342,6 @@ async def evolve(
                     arch=arch,
                     dsl=dsl,
                     config=config,
-                    device_pool=device_pool,
                     framework=framework,
                     task_type="profile",
                     workflow="default_workflow",
