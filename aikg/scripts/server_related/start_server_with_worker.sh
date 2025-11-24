@@ -5,7 +5,7 @@
 set -e
 
 SERVER_PORT=${1:-8000}
-WORKER_URL=${2:-http://localhost:9001}
+WORKER_URL=${2:-${AIKG_WORKER_URL:-http://localhost:9001}}
 BACKEND=${3:-cuda}
 ARCH=${4:-a100}
 CAPACITY=${5:-1}

@@ -388,7 +388,7 @@ await task.run()
 python examples/run_torch_evolve_triton.py --worker local
 
 # Remote 模式
-export WORKER_URL=http://localhost:9001
+export AIKG_WORKER_URL=http://localhost:9001
 python examples/run_torch_evolve_triton.py --worker remote
 ```
 

@@ -18,8 +18,7 @@ import argparse
 # 导入evolve函数和必要的模块
 from ai_kernel_generator.core.evolve import evolve
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
-from ai_kernel_generator.core.worker.remote_worker import RemoteWorker
-from ai_kernel_generator.core.worker.manager import get_worker_manager, register_local_worker
+from ai_kernel_generator.core.worker.manager import register_local_worker, register_remote_worker
 from ai_kernel_generator.config.config_validator import load_config
 from ai_kernel_generator.utils.environment_check import check_env_for_task
 from ai_kernel_generator.tools.single_evolve_runner import EvolveConfig, print_evolve_config, print_evolution_result
@@ -111,8 +110,11 @@ async def run_torch_evolve_triton(worker_mode="local", worker_url=None):
     print(f"\n{'='*60}")
     print(f"Worker 模式: {worker_mode.upper()}")
     if worker_mode == "remote":
-        worker_url = worker_url or os.getenv("WORKER_URL", "http://localhost:9001")
-        print(f"Remote Worker URL: {worker_url}")
+        worker_url = worker_url or os.getenv("AIKG_WORKER_URL")
+        if worker_url:
+            print(f"Remote Worker URL: {worker_url}")
+        else:
+            print(f"Remote Worker URL: 将从环境变量 AIKG_WORKER_URL 读取")
     print(f"{'='*60}\n")
 
     # 初始化资源池
@@ -121,20 +123,13 @@ async def run_torch_evolve_triton(worker_mode="local", worker_url=None):
     # 根据 worker_mode 设置 worker
     if worker_mode == "remote":
         # Remote 模式：注册 RemoteWorker 到 WorkerManager
-        worker_url = worker_url or os.getenv("WORKER_URL", "http://localhost:9001")
-        print(f"🔗 注册 RemoteWorker: {worker_url}")
-        
-        worker_manager = get_worker_manager()
-        remote_worker = RemoteWorker(worker_url)
-        
-        # 注册 worker（capacity 根据实际需求设置）
-        await worker_manager.register(
-            remote_worker,
+        print(f"🔗 注册 RemoteWorker")
+        await register_remote_worker(
             backend=config.backend,
             arch=config.arch,
-            capacity=len(config.device_list) if config.device_list else 1
+            worker_url=worker_url
         )
-        print(f"✅ RemoteWorker 已注册到 WorkerManager\n")
+        print()
     else:
         # Local 模式：注册 LocalWorker 到 WorkerManager
         print(f"🔗 注册 LocalWorker: devices={config.device_list}")
@@ -143,7 +138,7 @@ async def run_torch_evolve_triton(worker_mode="local", worker_url=None):
             backend=config.backend,
             arch=config.arch
         )
-        print(f"✅ LocalWorker 已注册到 WorkerManager\n")
+        print()
 
     # 加载配置并检查环境
     loaded_config = load_config(config_path=config.config_path)
@@ -191,7 +186,7 @@ if __name__ == "__main__":
   python run_torch_evolve_triton.py
   
   # 使用远程 Worker（通过环境变量）
-  export WORKER_URL=http://localhost:9001
+  export AIKG_WORKER_URL=http://localhost:9001
   python run_torch_evolve_triton.py --worker remote
   
   # 使用远程 Worker（指定 URL）
@@ -208,7 +203,7 @@ if __name__ == "__main__":
         "--worker-url",
         type=str,
         default=None,
-        help="远程 Worker Service 的 URL（仅 remote 模式需要）。也可通过环境变量 WORKER_URL 设置"
+        help="远程 Worker Service 的 URL（仅 remote 模式需要）。也可通过环境变量 AIKG_WORKER_URL 设置"
     )
     
     args = parser.parse_args()
@@ -218,10 +213,14 @@ if __name__ == "__main__":
     print("=" * 60)
     
     if args.worker == "remote":
-        worker_url = args.worker_url or os.getenv("WORKER_URL", "http://localhost:9001")
-        print(f"\n⚠️  Remote Worker 模式")
-        print(f"   确保远程 Worker Service 正在运行: {worker_url}")
-        print(f"   如果使用 SSH 隧道，确保隧道已建立")
+        worker_url = args.worker_url or os.getenv("AIKG_WORKER_URL")
+        if worker_url:
+            print(f"\n⚠️  Remote Worker 模式")
+            print(f"   确保远程 Worker Service 正在运行: {worker_url}")
+            print(f"   如果使用 SSH 隧道，确保隧道已建立")
+        else:
+            print(f"\n⚠️  Remote Worker 模式")
+            print(f"   请设置环境变量 AIKG_WORKER_URL 或使用 --worker-url 参数")
         print()
     
     asyncio.run(run_torch_evolve_triton(worker_mode=args.worker, worker_url=args.worker_url))

@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Set
 import asyncio
 import logging
+import os
 from .interface import WorkerInterface
 
 logger = logging.getLogger(__name__)
@@ -142,4 +143,71 @@ async def register_local_worker(device_ids: List[int], backend: str, arch: str, 
         capacity=len(device_ids)
     )
     logger.info(f"✅ Registered LocalWorker: backend={backend}, arch={arch}, devices={device_ids}")
+
+async def register_remote_worker(backend: str, arch: str, worker_url: Optional[str] = None, capacity: Optional[int] = None, tags: Set[str] = None) -> None:
+    """
+    便捷函数：创建并注册 RemoteWorker 到全局 WorkerManager。
+    如果未提供 worker_url，将从环境变量 AIKG_WORKER_URL 读取。
+    如果未提供 capacity，将自动从 remote worker 的 status 接口查询实际设备数量。
+    
+    Args:
+        backend: 后端类型 (cuda/ascend/cpu)
+        arch: 硬件架构 (a100/ascend910b4等)
+        worker_url: Remote Worker Service 的 URL（可选，默认从环境变量 AIKG_WORKER_URL 读取）
+        capacity: 并发能力（通常对应设备卡数）。如果为 None，将自动从 remote worker 查询
+        tags: 可选的标签集合
+    
+    Example:
+        # 从环境变量读取 worker_url，自动获取 capacity
+        export AIKG_WORKER_URL=http://localhost:9001
+        await register_remote_worker(backend="cuda", arch="a100")
+        
+        # 显式指定 worker_url 和 capacity
+        await register_remote_worker(
+            backend="cuda", 
+            arch="a100", 
+            worker_url="http://localhost:9001",
+            capacity=2
+        )
+    """
+    import httpx
+    from .remote_worker import RemoteWorker
+    
+    if worker_url is None:
+        worker_url = os.getenv("AIKG_WORKER_URL")
+        if worker_url is None:
+            raise ValueError(
+                "worker_url 未提供且环境变量 AIKG_WORKER_URL 未设置。\n"
+                "请提供 worker_url 参数或设置环境变量：\n"
+                "  export AIKG_WORKER_URL=http://localhost:9001"
+            )
+    
+    # 如果 capacity 未指定，从 remote worker 查询实际设备数量
+    if capacity is None:
+        try:
+            status_url = f"{worker_url.rstrip('/')}/api/v1/status"
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                response = await client.get(status_url)
+                response.raise_for_status()
+                status = response.json()
+                devices = status.get("devices", [])
+                if isinstance(devices, list) and len(devices) > 0:
+                    capacity = len(devices)
+                    logger.info(f"从 remote worker 查询到 {capacity} 个设备: {devices}")
+                else:
+                    capacity = 1
+                    logger.warning(f"无法从 remote worker 获取设备信息，使用默认 capacity=1")
+        except Exception as e:
+            capacity = 1
+            logger.warning(f"查询 remote worker status 失败: {e}，使用默认 capacity=1")
+    
+    remote_worker = RemoteWorker(worker_url)
+    await _GLOBAL_MANAGER.register(
+        remote_worker,
+        backend=backend,
+        arch=arch,
+        tags=tags,
+        capacity=max(1, capacity)
+    )
+    logger.info(f"✅ Registered RemoteWorker: backend={backend}, arch={arch}, url={worker_url}, capacity={capacity}")
 

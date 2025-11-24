@@ -2,7 +2,7 @@
 # 检查 Client-Server-Worker 端到端环境是否就绪
 
 SERVER_URL=${1:-http://localhost:8000}
-WORKER_URL=${2:-http://localhost:9001}
+WORKER_URL=${2:-${AIKG_WORKER_URL:-http://localhost:9001}}
 
 echo "=========================================="
 echo "检查 Client-Server-Worker 环境"

@@ -2,7 +2,7 @@ import os
 import pytest
 from ai_kernel_generator.core.task import Task
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
-from ai_kernel_generator.core.worker.manager import register_local_worker
+from ai_kernel_generator.core.worker.manager import register_local_worker, register_remote_worker
 from ..utils import (
     get_kernelbench_op_name, get_kernelbench_task_desc, add_op_prefix,
     generate_beautiful_test_report, get_device_id
@@ -31,10 +31,18 @@ async def test_bench_triton_cuda():
     # device_pool = DevicePool([device_id])  # 旧写法
     config = load_config(config_path="./python/ai_kernel_generator/config/vllm_triton_cuda_coderonly_config.yaml")
 
-    check_env_for_task(framework, backend, dsl, config)
+    # 根据环境变量判断使用哪种 worker
+    worker_url = os.getenv("AIKG_WORKER_URL")
+    use_remote_worker = worker_url is not None
 
-    # 新写法：注册 LocalWorker
-    await register_local_worker([device_id], backend=backend, arch=arch)
+    # Remote 模式跳过硬件检查
+    check_env_for_task(framework, backend, dsl, config, skip_hardware_check=use_remote_worker)
+
+    # 根据环境变量注册对应的 Worker
+    if use_remote_worker:
+        await register_remote_worker(backend=backend, arch=arch, worker_url=worker_url)
+    else:
+        await register_local_worker([device_id], backend=backend, arch=arch)
 
     benchmark_name = get_kernelbench_op_name([19], framework=framework, level=level)
 
@@ -83,10 +91,18 @@ async def test_bench_triton_cuda_level_2():
     # device_pool = DevicePool([device_id])  # 旧写法
     config = load_config(config_path="./python/ai_kernel_generator/config/vllm_triton_cuda_coderonly_config.yaml")
 
-    check_env_for_task(framework, backend, dsl, config)
+    # 根据环境变量判断使用哪种 worker
+    worker_url = os.getenv("AIKG_WORKER_URL")
+    use_remote_worker = worker_url is not None
 
-    # 新写法：注册 LocalWorker
-    await register_local_worker([device_id], backend=backend, arch=arch)
+    # Remote 模式跳过硬件检查
+    check_env_for_task(framework, backend, dsl, config, skip_hardware_check=use_remote_worker)
+
+    # 根据环境变量注册对应的 Worker
+    if use_remote_worker:
+        await register_remote_worker(backend=backend, arch=arch, worker_url=worker_url)
+    else:
+        await register_local_worker([device_id], backend=backend, arch=arch)
 
     benchmark_name = get_kernelbench_op_name([63], framework=framework, level=level)
 

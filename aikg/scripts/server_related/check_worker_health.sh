@@ -1,7 +1,7 @@
 #!/bin/bash
 # 检查 Worker Service 健康状态
 
-WORKER_URL=${1:-http://localhost:9001}
+WORKER_URL=${1:-${AIKG_WORKER_URL:-http://localhost:9001}}
 
 echo "Checking Worker Service at: $WORKER_URL"
 echo "=========================================="
