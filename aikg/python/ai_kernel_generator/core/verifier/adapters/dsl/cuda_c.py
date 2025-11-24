@@ -56,7 +56,7 @@ class DSLAdapterCudaC(DSLAdapter):
         device_id: int,
         framework_adapter: Any,
         op_name: str,
-        data_dir: Optional[str] = None,
+                  data_dir: Optional[str] = None, 
         framework_output: Optional[str] = None,
     ) -> str:
         """Invoke the instantiated CUDA C ModelNew."""
@@ -80,7 +80,7 @@ class DSLAdapterCudaC(DSLAdapter):
         op_name: str,
         case_idx: int = 0,
         framework_model: Optional[str] = None,
-        framework_adapter: Optional[Any] = None,
+                      framework_adapter: Optional[Any] = None,
         device_id: Optional[int] = None,
     ) -> str:
         """Return code string to benchmark CUDA C implementation."""
