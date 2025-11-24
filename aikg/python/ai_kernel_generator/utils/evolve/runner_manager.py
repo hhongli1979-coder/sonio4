@@ -551,7 +551,9 @@ def run_single_task_subprocess(task_file: Path, output_dir: Path, index: int, to
 
     try:
         env = os.environ.copy()
-        tools_dir = Path(get_project_root()) / "tools"
+        # get_project_root() 返回 python/ai_kernel_generator，需要向上两级到达真正的项目根目录
+        project_root = Path(get_project_root()).parent.parent
+        tools_dir = project_root / "tools"
         single_evolve_script = tools_dir / "run_single_evolve.py"
 
         if not tools_dir.exists():
