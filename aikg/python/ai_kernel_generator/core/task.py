@@ -97,6 +97,26 @@ class Task:
         # 兼容旧代码：如果提供了device_pool，创建私有Worker
         self._private_worker = None
         if self.device_pool:
+            import warnings
+            warnings.warn(
+                "⚠️  [DEPRECATED] 直接传递 device_pool 给 Task() 是旧写法，将在未来版本移除。\n"
+                "推荐的新写法：\n"
+                "  1. 注册 LocalWorker 到 WorkerManager（一行代码）：\n"
+                "     from ai_kernel_generator.core.worker.manager import register_local_worker\n"
+                "     \n"
+                "     await register_local_worker([0], backend='cuda', arch='a100')\n"
+                "  2. 创建 Task 时不传 device_pool：\n"
+                "     task = Task(\n"
+                "         ...,\n"
+                "         # device_pool=device_pool,  # 不再传递\n"
+                "         ...\n"
+                "     )\n"
+                "参考示例：examples/run_torch_npu_triton_single.py",
+                DeprecationWarning,
+                stacklevel=2
+            )
+            logger.warning("⚠️  检测到使用旧的 device_pool 参数，请参考日志中的警告信息迁移到新写法")
+            
             from ai_kernel_generator.core.worker.local_worker import LocalWorker
             self._private_worker = LocalWorker(self.device_pool, backend=self.backend)
 

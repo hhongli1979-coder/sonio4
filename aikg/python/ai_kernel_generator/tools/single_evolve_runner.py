@@ -22,9 +22,9 @@ import yaml
 
 from ai_kernel_generator import get_project_root
 from ai_kernel_generator.config.config_validator import load_config
-from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
 from ai_kernel_generator.core.evolve import evolve
+from ai_kernel_generator.core.worker.manager import register_local_worker
 from ai_kernel_generator.utils.environment_check import check_env_for_task
 
 
@@ -417,7 +417,13 @@ async def run_custom_evolve(op_name: str = None, task_desc: str = None, evolve_c
 
     # 初始化资源
     task_pool = TaskPool(max_concurrency=evolve_config.parallel_num)
-    device_pool = DevicePool(evolve_config.device_list)
+    
+    # 新写法：一行代码注册 LocalWorker
+    await register_local_worker(
+        evolve_config.device_list, 
+        backend=evolve_config.backend, 
+        arch=evolve_config.arch
+    )
 
     config = load_config(config_path=evolve_config.config_path)
     check_env_for_task(evolve_config.framework, evolve_config.backend, evolve_config.dsl, config)
@@ -432,7 +438,6 @@ async def run_custom_evolve(op_name: str = None, task_desc: str = None, evolve_c
         backend=evolve_config.backend,
         arch=evolve_config.arch,
         config=config,
-        device_pool=device_pool,
         task_pool=task_pool,
         max_rounds=evolve_config.max_rounds,
         parallel_num=evolve_config.parallel_num,

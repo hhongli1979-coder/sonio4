@@ -18,9 +18,8 @@ import argparse
 # 导入evolve函数和必要的模块
 from ai_kernel_generator.core.evolve import evolve
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
-from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ai_kernel_generator.core.worker.remote_worker import RemoteWorker
-from ai_kernel_generator.core.worker.manager import get_worker_manager
+from ai_kernel_generator.core.worker.manager import get_worker_manager, register_local_worker
 from ai_kernel_generator.config.config_validator import load_config
 from ai_kernel_generator.utils.environment_check import check_env_for_task
 from ai_kernel_generator.tools.single_evolve_runner import EvolveConfig, print_evolve_config, print_evolution_result
@@ -118,7 +117,6 @@ async def run_torch_evolve_triton(worker_mode="local", worker_url=None):
 
     # 初始化资源池
     task_pool = TaskPool(max_concurrency=config.parallel_num)
-    device_pool = None
     
     # 根据 worker_mode 设置 worker
     if worker_mode == "remote":
@@ -137,13 +135,15 @@ async def run_torch_evolve_triton(worker_mode="local", worker_url=None):
             capacity=len(config.device_list) if config.device_list else 1
         )
         print(f"✅ RemoteWorker 已注册到 WorkerManager\n")
-        
-        # Remote 模式不传 device_pool，让 evolve 从 WorkerManager 获取 worker
-        device_pool = None
     else:
-        # Local 模式：创建本地 DevicePool
-        device_pool = DevicePool(config.device_list)
-        print(f"✅ 使用本地 DevicePool: devices={config.device_list}\n")
+        # Local 模式：注册 LocalWorker 到 WorkerManager
+        print(f"🔗 注册 LocalWorker: devices={config.device_list}")
+        await register_local_worker(
+            config.device_list,
+            backend=config.backend,
+            arch=config.arch
+        )
+        print(f"✅ LocalWorker 已注册到 WorkerManager\n")
 
     # 加载配置并检查环境
     loaded_config = load_config(config_path=config.config_path)
@@ -168,7 +168,6 @@ async def run_torch_evolve_triton(worker_mode="local", worker_url=None):
         backend=config.backend,
         arch=config.arch,
         config=loaded_config,
-        device_pool=device_pool,  # Local 模式传 device_pool，Remote 模式传 None
         task_pool=task_pool,
         max_rounds=config.max_rounds,
         parallel_num=config.parallel_num,

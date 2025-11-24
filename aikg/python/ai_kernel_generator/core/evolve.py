@@ -90,6 +90,26 @@ async def evolve(
     # 兼容逻辑：如果有 device_pool，自动注册到全局 WorkerManager
     temp_worker = None
     if device_pool:
+        import warnings
+        warnings.warn(
+            "⚠️  [DEPRECATED] 直接传递 device_pool 给 evolve() 是旧写法，将在未来版本移除。\n"
+            "推荐的新写法：\n"
+            "  1. 注册 LocalWorker 到 WorkerManager（一行代码）：\n"
+            "     from ai_kernel_generator.core.worker.manager import register_local_worker\n"
+            "     \n"
+            "     await register_local_worker([0, 1, 2, 3], backend='cuda', arch='a100')\n"
+            "  2. 调用 evolve 时不传 device_pool：\n"
+            "     await evolve(\n"
+            "         ...,\n"
+            "         device_pool=None,  # 不再传递\n"
+            "         ...\n"
+            "     )\n"
+            "参考示例：examples/run_torch_evolve_triton.py",
+            DeprecationWarning,
+            stacklevel=2
+        )
+        logger.warning("⚠️  检测到使用旧的 device_pool 参数，请参考日志中的警告信息迁移到新写法")
+        
         from ai_kernel_generator.core.worker.local_worker import LocalWorker
         from ai_kernel_generator.core.worker.manager import get_worker_manager
         

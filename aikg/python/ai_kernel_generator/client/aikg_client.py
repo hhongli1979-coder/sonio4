@@ -16,7 +16,7 @@ class AIKGClient:
                    job_type: str = "single",
                    backend: str = "cuda", 
                    arch: str = "a100", 
-                   dsl: str = "triton",
+                   dsl: str = "triton_cuda",
                    framework: str = "torch",
                    **kwargs) -> str:
         """

@@ -112,3 +112,34 @@ _GLOBAL_MANAGER = WorkerManager()
 def get_worker_manager() -> WorkerManager:
     return _GLOBAL_MANAGER
 
+async def register_local_worker(device_ids: List[int], backend: str, arch: str, tags: Set[str] = None) -> None:
+    """
+    便捷函数：创建并注册 LocalWorker 到全局 WorkerManager。
+    
+    Args:
+        device_ids: 设备ID列表，例如 [0] 或 [0, 1, 2, 3]
+        backend: 后端类型 (cuda/ascend/cpu)
+        arch: 硬件架构 (a100/ascend910b4等)
+        tags: 可选的标签集合
+    
+    Example:
+        # 单卡
+        await register_local_worker([0], backend="cuda", arch="a100")
+        
+        # 多卡
+        await register_local_worker([0, 1, 2, 3], backend="cuda", arch="a100")
+    """
+    from .local_worker import LocalWorker
+    from ..async_pool.device_pool import DevicePool
+    
+    device_pool = DevicePool(device_ids)
+    local_worker = LocalWorker(device_pool, backend=backend)
+    await _GLOBAL_MANAGER.register(
+        local_worker,
+        backend=backend,
+        arch=arch,
+        tags=tags,
+        capacity=len(device_ids)
+    )
+    logger.info(f"✅ Registered LocalWorker: backend={backend}, arch={arch}, devices={device_ids}")
+

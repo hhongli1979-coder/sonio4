@@ -142,7 +142,7 @@ async def test_local_worker_real_triton_cuda_relu():
     os.makedirs(log_dir, exist_ok=True)
     config['log_dir'] = log_dir
     
-    # Create a LocalWorker
+    # Create a LocalWorker (test_worker.py 需要直接使用 DevicePool 测试 Worker)
     device_pool = DevicePool([device_id])
     worker = LocalWorker(device_pool, backend=backend)
     
@@ -204,6 +204,7 @@ async def test_local_worker_real_triton_cuda_relu_profile():
     os.makedirs(log_dir, exist_ok=True)
     config['log_dir'] = log_dir
     
+    # test_worker.py 需要直接使用 DevicePool 测试 Worker
     device_pool = DevicePool([device_id])
     worker = LocalWorker(device_pool, backend=backend)
     
@@ -292,6 +293,7 @@ async def test_remote_worker_via_local_service():
     
     # Use LocalWorker directly to simulate what RemoteWorker would do via HTTP
     # In a real scenario, RemoteWorker would make HTTP calls to the Worker Service
+    # test_worker.py 需要直接使用 DevicePool 测试 Worker
     device_pool = DevicePool([device_id])
     worker = LocalWorker(device_pool, backend=backend)
     

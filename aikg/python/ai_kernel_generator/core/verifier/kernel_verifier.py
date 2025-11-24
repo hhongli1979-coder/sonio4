@@ -463,6 +463,21 @@ class KernelVerifier:
                         "Worker must be provided by Task or WorkerManager for RemoteWorker."
                     )
                 # 如果没有worker，根据device_id创建LocalWorker（用于测试场景）
+                import warnings
+                warnings.warn(
+                    f"⚠️  [DEPRECATED] KernelVerifier 自动创建 LocalWorker 是旧的兜底逻辑，仅用于测试。\n"
+                    f"推荐的新写法：\n"
+                    f"  1. 在调用前注册 Worker 到 WorkerManager（一行代码）：\n"
+                    f"     from ai_kernel_generator.core.worker.manager import register_local_worker\n"
+                    f"     \n"
+                    f"     await register_local_worker([{device_id}], backend='{self.backend}', arch='{self.arch}')\n"
+                    f"  2. Task 会自动从 WorkerManager 获取 worker\n"
+                    f"参考示例：examples/run_torch_npu_triton_single.py",
+                    DeprecationWarning,
+                    stacklevel=2
+                )
+                logger.warning(f"⚠️  [{self.op_name}] Worker not set, creating temporary LocalWorker (deprecated)")
+                
                 from ai_kernel_generator.core.worker.local_worker import LocalWorker
                 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
                 logger.info(f"[{self.op_name}] Worker not set, creating LocalWorker with device [{device_id}]")
@@ -901,6 +916,21 @@ class KernelVerifier:
                         "Worker must be provided by Task or WorkerManager for RemoteWorker."
                     )
                 # 如果没有worker，根据device_id创建LocalWorker（用于测试场景）
+                import warnings
+                warnings.warn(
+                    f"⚠️  [DEPRECATED] KernelVerifier 自动创建 LocalWorker 是旧的兜底逻辑，仅用于测试。\n"
+                    f"推荐的新写法：\n"
+                    f"  1. 在调用前注册 Worker 到 WorkerManager（一行代码）：\n"
+                    f"     from ai_kernel_generator.core.worker.manager import register_local_worker\n"
+                    f"     \n"
+                    f"     await register_local_worker([{device_id_int}], backend='{self.backend}', arch='{self.arch}')\n"
+                    f"  2. Task 会自动从 WorkerManager 获取 worker\n"
+                    f"参考示例：examples/run_torch_npu_triton_single.py",
+                    DeprecationWarning,
+                    stacklevel=2
+                )
+                logger.warning(f"⚠️  [{self.op_name}] Worker not set, creating temporary LocalWorker (deprecated)")
+                
                 from ai_kernel_generator.core.worker.local_worker import LocalWorker
                 from ai_kernel_generator.core.async_pool.device_pool import DevicePool
                 logger.info(f"[{self.op_name}] Worker not set, creating LocalWorker with device [{device_id_int}]")

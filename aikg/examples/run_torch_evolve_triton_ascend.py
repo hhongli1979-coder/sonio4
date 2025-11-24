@@ -16,14 +16,12 @@ import asyncio
 # 导入evolve函数和必要的模块
 from ai_kernel_generator.core.evolve import evolve
 from ai_kernel_generator.core.async_pool.task_pool import TaskPool
-from ai_kernel_generator.core.async_pool.device_pool import DevicePool
 from ai_kernel_generator.config.config_validator import load_config
 from ai_kernel_generator.utils.environment_check import check_env_for_task
 from ai_kernel_generator.tools.single_evolve_runner import EvolveConfig, print_evolve_config, print_evolution_result
 from ai_kernel_generator import get_project_root
 from pathlib import Path
-from ai_kernel_generator.core.worker.manager import get_worker_manager
-from ai_kernel_generator.core.worker.local_worker import LocalWorker
+from ai_kernel_generator.core.worker.manager import register_local_worker
 
 
 def get_op_name():
@@ -104,21 +102,9 @@ async def run_torch_evolve_triton_ascend():
 
     # 初始化资源池
     task_pool = TaskPool(max_concurrency=config.parallel_num)
-    device_pool = DevicePool(config.device_list)
-
-    # >>>>> 显式注册 Worker (新架构写法) <<<<<
-    manager = get_worker_manager()
-    # 使用 LocalWorker 封装 device_pool
-    worker = LocalWorker(device_pool, backend=config.backend)
     
-    # 注册到全局 Manager
-    await manager.register(
-        worker, 
-        backend=config.backend, 
-        arch=config.arch, 
-        capacity=len(config.device_list)
-    )
-    # >>>>> 结束 <<<<<
+    # 新写法：一行代码注册 LocalWorker
+    await register_local_worker(config.device_list, backend=config.backend, arch=config.arch)
 
     # 加载配置并检查环境
     # 注意：如果是 triton_ascend，需要确保 config/vllm_triton_ascend_evolve_config.yaml 存在
