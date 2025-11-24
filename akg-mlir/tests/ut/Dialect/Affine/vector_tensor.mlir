@@ -6,12 +6,12 @@
 // CHECK-NEXT:     %1 = tensor.empty() : tensor<28x3072xbf16>
 // CHECK-NEXT:     %2:2 = affine.for %arg2 = 0 to 28 iter_args(%arg3 = %0, %arg4 = %1) -> (tensor<28x3072xbf16>, tensor<28x3072xbf16>) {
 // CHECK-NEXT:       %3:2 = affine.for %arg5 = 0 to 3072 step 3072 iter_args(%arg6 = %arg3, %arg7 = %arg4) -> (tensor<28x3072xbf16>, tensor<28x3072xbf16>) {
-// CHECK-NEXT:         %extracted_slice = tensor.extract_slice %arg1[0] [3072] [1] : tensor<3072xbf16> to tensor<3072xbf16>
-// CHECK-NEXT:         %inserted_slice = tensor.insert_slice %extracted_slice into %arg6[%arg2, 0] [1, 3072] [1, 1] : tensor<3072xbf16> into tensor<28x3072xbf16>
-// CHECK-NEXT:         %extracted_slice_0 = tensor.extract_slice %arg0[%arg2, 0] [1, 3072] [1, 1] : tensor<28x3072xbf16> to tensor<3072xbf16>
-// CHECK-NEXT:         %extracted_slice_1 = tensor.extract_slice %0[%arg2, 0] [1, 3072] [1, 1] : tensor<28x3072xbf16> to tensor<3072xbf16>
+// CHECK-NEXT:         %extracted_slice = tensor.extract_slice %arg1[%arg5] [3072] [1] : tensor<3072xbf16> to tensor<3072xbf16>
+// CHECK-NEXT:         %inserted_slice = tensor.insert_slice %extracted_slice into %arg6[%arg2, %arg5] [1, 3072] [1, 1] : tensor<3072xbf16> into tensor<28x3072xbf16>
+// CHECK-NEXT:         %extracted_slice_0 = tensor.extract_slice %arg0[%arg2, %arg5] [1, 3072] [1, 1] : tensor<28x3072xbf16> to tensor<3072xbf16>
+// CHECK-NEXT:         %extracted_slice_1 = tensor.extract_slice %0[%arg2, %arg5] [1, 3072] [1, 1] : tensor<28x3072xbf16> to tensor<3072xbf16>
 // CHECK-NEXT:         %4 = arith.addf %extracted_slice_0, %extracted_slice_1 : tensor<3072xbf16>
-// CHECK-NEXT:         %inserted_slice_2 = tensor.insert_slice %4 into %arg7[%arg2, 0] [1, 3072] [1, 1] : tensor<3072xbf16> into tensor<28x3072xbf16>
+// CHECK-NEXT:         %inserted_slice_2 = tensor.insert_slice %4 into %arg7[%arg2, %arg5] [1, 3072] [1, 1] : tensor<3072xbf16> into tensor<28x3072xbf16>
 // CHECK-NEXT:         affine.yield %inserted_slice, %inserted_slice_2 : tensor<28x3072xbf16>, tensor<28x3072xbf16>
 // CHECK-NEXT:       }
 // CHECK-NEXT:       affine.yield %3#0, %3#1 : tensor<28x3072xbf16>, tensor<28x3072xbf16>
