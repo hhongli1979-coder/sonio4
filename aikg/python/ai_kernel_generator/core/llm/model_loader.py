@@ -25,6 +25,7 @@ from langchain_ollama import ChatOllama
 from langchain_core.embeddings import Embeddings
 from langchain_community.embeddings import OpenAIEmbeddings
 import openai
+from .cli.cli_chat_model import CliChat
 
 
 # 配置文件路径
@@ -228,6 +229,19 @@ def create_model(name: Optional[str] = None, config_path: Optional[str] = None) 
         extra_body = _build_thinking_extra_body(thinking_mode, extra_body)
         model.other_params = model_params
         model.extra_body = extra_body
+
+    elif name.startswith("cli_"):
+        cli_type = name.split("_")[1]
+        model_params = {k: v for k, v in preset_config.items()}
+
+        logger.info(f"创建CLI模型 '{name}': cli_type={cli_type}, model={model_params.get('model', 'N/A')}")
+
+        model = CliChat(
+            cli_type=cli_type,
+            model=model_params.get("model", "default"),
+            temperature=model_params.get("temperature", 0.6),
+            max_tokens=model_params.get("max_tokens", 8192),
+        )
 
     else:
         # 获取API密钥

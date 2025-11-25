@@ -43,6 +43,7 @@ async def test_simple_run_llm():
     model_name = "vllm_deepseek_r1_default"
     # model_name = "vllm_deepseek_v31_thinking_default"
     # model_name = "vllm_deepseek_v31_default"
+    # model_name = "cli_cursor_composer_1"
 
     # 跑run_llm
     content, formatted_prompt, reasoning_content = await agent.run_llm(
