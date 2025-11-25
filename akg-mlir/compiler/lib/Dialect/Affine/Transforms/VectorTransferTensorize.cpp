@@ -427,12 +427,13 @@ struct VectorTransferTensorizePass
     SmallVector<Operation *> workList;
     funcOp.walk([&](Operation *operation) { workList.push_back(operation); });
 
-    for (Operation *operation : workList) {
-      if(!operation || operation->getBlock() == nullptr) continue;
-      if(state.operationsToErase.contains(operation)) continue;
-      if (isa<func::FuncOp>(operation)) continue;
-      state.builder.setInsertionPoint(operation);
-      (void)tensorizeOperation(operation, state);
+    for (size_t idx = 0; idx < workList.size(); ++idx) {
+      Operation *op = workList[idx];
+      if (!op || op->getBlock() == nullptr) continue;
+      if (state.operationsToErase.contains(op)) continue;
+      if (isa<func::FuncOp>(op)) continue;
+      state.builder.setInsertionPoint(op);
+      (void)tensorizeOperation(op, state);
     }
 
     auto eraseDeadMarkedOps = [&]() {
