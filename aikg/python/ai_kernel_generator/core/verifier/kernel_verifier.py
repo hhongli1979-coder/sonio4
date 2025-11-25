@@ -444,11 +444,14 @@ class KernelVerifier:
     async def run_verify(self, verify_dir: str, timeout: int = 300, device_id: int = 0):
         """
         运行验证脚本
+        
+        注意：device 的管理（acquire/release）由调用方（verifier.run()）负责
+        这个方法只负责执行已经生成好的脚本
 
         Args:
             verify_dir: 验证目录
             timeout: 超时时间（秒），默认5分钟（传递给模板用于每次计算）
-            device_id: 设备ID，如果没有worker时用于创建LocalWorker
+            device_id: 设备ID（仅用于日志和兼容性，实际设备已在脚本中设置）
         """
         verify_script = os.path.join(verify_dir, f"verify_{self.op_name}.py")
         logger.info(f"[{self.op_name}] 准备运行验证脚本: {verify_script}, timeout={timeout}秒")
@@ -495,6 +498,8 @@ class KernelVerifier:
             else:
                 package_data = self._pack_directory(verify_dir)
             
+            # worker.verify() 只是执行脚本，不需要管理 device
+            # device 已经在生成脚本时设置好了
             success, log = await self.worker.verify(package_data, self.task_id, self.op_name, timeout)
             
             if success:
@@ -877,8 +882,13 @@ class KernelVerifier:
         except Exception as e:
             logger.warning(f"[{self.task_id}:{self.op_name}] 保存加速比结果失败: {str(e)}")
 
-    async def run_profile(self, task_info: Dict[str, Any], current_step: int = 0, device_id: str = "0", profile_settings: dict = {}) -> dict:
+    async def run_profile(self, task_info: Dict[str, Any], current_step: int = 0, device_id: int = -1, profile_settings: dict = {}) -> dict:
         """运行profile分析
+        
+        注意：与 run() 方法类似，device 的管理在此方法中统一完成
+        
+        Args:
+            device_id: 设备ID（默认-1表示自动管理，LocalWorker会自动从device_pool获取）
         
         Returns:
             dict: 性能分析结果，包含以下字段：
@@ -887,6 +897,29 @@ class KernelVerifier:
                 - speedup: 加速比
                 - autotune_summary: autotune配置详情（仅triton DSL）
         """
+        # 【关键】对于 LocalWorker 和 RemoteWorker，在方法开始时就 acquire device
+        # 整个 profile 流程（生成脚本 + 执行）都使用这个 device_id
+        # 最后在 finally 中统一释放
+        actual_device_id = device_id
+        acquired_device = None
+        from ai_kernel_generator.core.worker.local_worker import LocalWorker
+        from ai_kernel_generator.core.worker.remote_worker import RemoteWorker
+        
+        if self.worker and isinstance(self.worker, LocalWorker):
+            # LocalWorker: 从本地 device_pool 获取设备
+            acquired_device = await self.worker.device_pool.acquire_device()
+            actual_device_id = acquired_device
+            logger.info(f"[{self.op_name}] Acquired local device {actual_device_id} for entire profile process")
+        elif self.worker and isinstance(self.worker, RemoteWorker):
+            # RemoteWorker: 从远程服务器获取设备
+            acquired_device = await self.worker.acquire_device(task_id=self.task_id)
+            actual_device_id = acquired_device
+            logger.info(f"[{self.op_name}] Acquired remote device {actual_device_id} for entire profile process")
+        else:
+            # 没有 worker（旧流程兼容）
+            actual_device_id = device_id if device_id != -1 else 0
+            logger.info(f"[{self.op_name}] Using device {actual_device_id} (no worker, deprecated flow)")
+        
         try:
             run_times = profile_settings.get("run_times", 50)
             warmup_times = profile_settings.get("warmup_times", 5)
@@ -897,20 +930,16 @@ class KernelVerifier:
             verify_dir = os.path.join(expanded_log_dir, self.op_name, unique_dir_name)
 
             # 生成profile脚本
-            # 对于 RemoteWorker (device_id=-1)，代码生成时使用 0 作为占位符
-            # 因为实际执行在远程服务器，device_id 只用于本地代码生成模板
-            device_id_int = int(device_id) if isinstance(device_id, str) else device_id
-            gen_device_id = 0 if device_id_int == -1 else device_id_int
-            self.gen_profile_project(verify_dir, gen_device_id, warmup_times, run_times)
+            # 对于 RemoteWorker，代码生成时使用 0 作为占位符（实际设备由远程服务器管理）
+            # 对于 LocalWorker，使用已经 acquired 的 actual_device_id
+            self.gen_profile_project(verify_dir, actual_device_id, warmup_times, run_times)
 
             # 打包并发送给Worker执行
             package_data = self._pack_directory(verify_dir)
             
             if not self.worker:
-                # device_id可能是字符串，需要转换为int
-                device_id_int = int(device_id) if isinstance(device_id, str) else device_id
-                # 检查 device_id 是否为 -1（表示 RemoteWorker，设备由远程服务器管理）
-                if device_id_int == -1:
+                # 检查 device_id 是否为 -1（表示自动管理）
+                if device_id == -1:
                     raise RuntimeError(
                         f"[{self.op_name}] Worker not set and device_id=-1 (RemoteWorker mode). "
                         "Worker must be provided by Task or WorkerManager for RemoteWorker."
@@ -981,6 +1010,19 @@ class KernelVerifier:
                 'base_time': 0.0,
                 'speedup': 0.0
             }
+        finally:
+            # 【关键】在方法结束时统一释放设备
+            # 设备的整个生命周期由 run_profile() 方法管理
+            if acquired_device is not None:
+                from ai_kernel_generator.core.worker.local_worker import LocalWorker
+                from ai_kernel_generator.core.worker.remote_worker import RemoteWorker
+                
+                if isinstance(self.worker, LocalWorker):
+                    await self.worker.device_pool.release_device(acquired_device)
+                    logger.info(f"[{self.op_name}] Released local device {acquired_device}")
+                elif isinstance(self.worker, RemoteWorker):
+                    await self.worker.release_device(acquired_device, task_id=self.task_id)
+                    logger.info(f"[{self.op_name}] Released remote device {acquired_device}")
 
     def run_profile_scripts_and_collect_results(self, verify_dir: str) -> Tuple[float, float]:
         """运行性能测试脚本并收集结果
@@ -1466,19 +1508,19 @@ class KernelVerifier:
         
         return verification_passed, "".join(verify_logs), final_code
 
-    async def run(self, task_info: Dict[str, Any], current_step: int = 0, device_id: int = 0):
+    async def run(self, task_info: Dict[str, Any], current_step: int = 0, device_id: int = -1):
         """
         运行内核验证器，验证代码的正确性
 
         Args:
             task_info: 任务信息字典，包含所有代码和状态
             current_step: 当前步骤
-            device_id: 设备ID
+            device_id: 设备ID（默认-1表示自动管理，LocalWorker会自动从device_pool获取）
 
         Returns:
             Tuple[bool, str]: (验证结果, 错误日志)
         """
-        logger.info(f"Verifier Run - Step: {current_step}, Device: {device_id}")
+        logger.info(f"Verifier Run - Step: {current_step}")
 
         # 根据实现类型从task_info获取代码
         target_code = task_info.get('coder_code', '')
@@ -1490,56 +1532,95 @@ class KernelVerifier:
         # 动态创建验证目录
         verify_dir = self._create_verify_dir(current_step)
         
-        # 检测是否是triton autotune代码
-        is_triton_autotune = (self.dsl in ["triton_cuda", "triton_ascend"] and 
-                              self._detect_triton_autotune(target_code))
+        # 【关键】对于 LocalWorker 和 RemoteWorker，在 run() 方法开始时就 acquire device
+        # 整个 verify 流程（生成脚本 + 执行）都使用这个 device_id
+        # 最后在 finally 中统一释放
+        actual_device_id = device_id
+        acquired_device = None
+        from ai_kernel_generator.core.worker.local_worker import LocalWorker
+        from ai_kernel_generator.core.worker.remote_worker import RemoteWorker
         
-        if is_triton_autotune:
-            # 对于autotune的triton代码，单独验证每个config
-            config_verify_result, config_verify_log, final_code = await self._verify_configs_separately(
-                target_code, verify_dir, device_id, self.config.get('verify_timeout', 300), current_step
-            )
-            
-            if config_verify_result is not None:
-                # 如果执行了config单独验证，更新代码并返回
-                if config_verify_result:
-                    # 更新task_info中的代码为只包含正确config的版本
-                    task_info['coder_code'] = final_code
-                
-                return config_verify_result, config_verify_log
-
-        # 在独立目录中生成验证项目
-        project_gen_log = ""  # 用于存储项目生成阶段的日志
+        if self.worker and isinstance(self.worker, LocalWorker):
+            # LocalWorker: 从本地 device_pool 获取设备
+            acquired_device = await self.worker.device_pool.acquire_device()
+            actual_device_id = acquired_device
+            logger.info(f"[{self.op_name}] Acquired local device {actual_device_id} for entire verify process")
+        elif self.worker and isinstance(self.worker, RemoteWorker):
+            # RemoteWorker: 从远程服务器获取设备
+            acquired_device = await self.worker.acquire_device(task_id=self.task_id)
+            actual_device_id = acquired_device
+            logger.info(f"[{self.op_name}] Acquired remote device {actual_device_id} for entire verify process")
+        else:
+            # 没有 worker（旧流程兼容）
+            actual_device_id = device_id if device_id != -1 else 0
+            logger.info(f"[{self.op_name}] Using device {actual_device_id} (no worker, deprecated flow)")
+        
         try:
-            # 对于 RemoteWorker (device_id=-1)，代码生成时使用 0 作为占位符
-            # 因为实际执行在远程服务器，device_id 只用于本地代码生成模板
-            gen_device_id = 0 if device_id == -1 else device_id
-            self.gen_verify_project(target_code, verify_dir, gen_device_id)
-        except Exception as e:
-            # 捕获gen_verify_project中的异常，记录到project_gen_log中
-            error_msg = str(e)
-            logger.error(f"验证项目生成失败: {error_msg}")
-            project_gen_log = f"项目生成失败: {error_msg}\n"
+            # 检测是否是triton autotune代码
+            is_triton_autotune = (self.dsl in ["triton_cuda", "triton_ascend"] and 
+                                  self._detect_triton_autotune(target_code))
+            
+            if is_triton_autotune:
+                # 对于autotune的triton代码，单独验证每个config
+                config_verify_result, config_verify_log, final_code = await self._verify_configs_separately(
+                    target_code, verify_dir, actual_device_id, self.config.get('verify_timeout', 300), current_step
+                )
+                
+                if config_verify_result is not None:
+                    # 如果执行了config单独验证，更新代码并返回
+                    if config_verify_result:
+                        # 更新task_info中的代码为只包含正确config的版本
+                        task_info['coder_code'] = final_code
+                    
+                    return config_verify_result, config_verify_log
 
-        # 从config获取timeout配置，默认5分钟
-        verify_timeout = self.config.get('verify_timeout', 300)
+            # 在独立目录中生成验证项目
+            project_gen_log = ""  # 用于存储项目生成阶段的日志
+            try:
+                # 对于 RemoteWorker，代码生成时使用 0 作为占位符（实际设备由远程服务器管理）
+                # 对于 LocalWorker，使用已经 acquired 的 actual_device_id
+                self.gen_verify_project(target_code, verify_dir, actual_device_id)
+            except Exception as e:
+                # 捕获gen_verify_project中的异常，记录到project_gen_log中
+                error_msg = str(e)
+                logger.error(f"验证项目生成失败: {error_msg}")
+                project_gen_log = f"项目生成失败: {error_msg}\n"
 
-        # 运行验证，传递device_id用于创建worker（如果没有worker）
-        verify_res, verify_log = await self.run_verify(verify_dir, timeout=verify_timeout, device_id=device_id)
+            # 从config获取timeout配置，默认5分钟
+            verify_timeout = self.config.get('verify_timeout', 300)
+
+            # 运行验证
+            # worker.verify() 只是执行脚本，不需要管理 device（device 已经在脚本中设置好了）
+            verify_res, verify_log = await self.run_verify(
+                verify_dir, timeout=verify_timeout, device_id=actual_device_id
+            )
         
-        # 拼接项目生成日志和验证日志
-        verify_log = project_gen_log + verify_log
+            # 拼接项目生成日志和验证日志
+            verify_log = project_gen_log + verify_log
 
-        # 保存验证结果到JSONL文件
-        self._save_verification_result_to_jsonl(verify_dir, current_step, verify_res, verify_log)
+            # 保存验证结果到JSONL文件
+            self._save_verification_result_to_jsonl(verify_dir, current_step, verify_res, verify_log)
 
-        # 保存通过的验证文件
-        if verify_res:
-            foder_name = os.path.basename(verify_dir)
-            dst_dir = Path(self.log_dir) / "passed_cases" / self.op_name / foder_name
-            # 如果目标目录已存在，先删除再复制（避免 FileExistsError）
-            if dst_dir.exists():
-                shutil.rmtree(dst_dir)
-            shutil.copytree(verify_dir, dst_dir)
+            # 保存通过的验证文件
+            if verify_res:
+                foder_name = os.path.basename(verify_dir)
+                dst_dir = Path(self.log_dir) / "passed_cases" / self.op_name / foder_name
+                # 如果目标目录已存在，先删除再复制（避免 FileExistsError）
+                if dst_dir.exists():
+                    shutil.rmtree(dst_dir)
+                shutil.copytree(verify_dir, dst_dir)
 
-        return verify_res, verify_log
+            return verify_res, verify_log
+        finally:
+            # 【关键】在 run() 方法结束时统一释放设备
+            # 设备的整个生命周期由 run() 方法管理
+            if acquired_device is not None:
+                from ai_kernel_generator.core.worker.local_worker import LocalWorker
+                from ai_kernel_generator.core.worker.remote_worker import RemoteWorker
+                
+                if isinstance(self.worker, LocalWorker):
+                    await self.worker.device_pool.release_device(acquired_device)
+                    logger.info(f"[{self.op_name}] Released local device {acquired_device}")
+                elif isinstance(self.worker, RemoteWorker):
+                    await self.worker.release_device(acquired_device, task_id=self.task_id)
+                    logger.info(f"[{self.op_name}] Released remote device {acquired_device}")

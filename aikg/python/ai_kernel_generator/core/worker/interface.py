@@ -10,6 +10,9 @@ class WorkerInterface(ABC):
     async def verify(self, package_data: Union[bytes, str], task_id: str, op_name: str, timeout: int = 300) -> Tuple[bool, str]:
         """
         Execute verification task.
+        
+        注意：device 的管理（acquire/release）由调用方负责
+        worker 只负责执行已经生成好的脚本（脚本中已包含正确的 device_id）
 
         Args:
             package_data: Verification project内容。可为TAR字节流（远程/本地通用）

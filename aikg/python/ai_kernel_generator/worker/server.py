@@ -21,7 +21,7 @@ worker: Optional[LocalWorker] = None
 
 def get_worker_config():
     """Get worker configuration from environment variables."""
-    backend = os.environ.get("WORKER_KEY", "cuda")
+    backend = os.environ.get("WORKER_BACKEND", "cuda")
     arch = os.environ.get("WORKER_ARCH", "a100")
     devices_str = os.environ.get("WORKER_DEVICES", "0")
     
@@ -107,6 +107,45 @@ async def profile(
         return result
     except Exception as e:
         logger.error(f"[{task_id}] Profiling request failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/v1/acquire_device")
+async def acquire_device(
+    task_id: Annotated[str, Form(...)]
+):
+    """
+    Acquire a device from the device pool.
+    Client should call this before generating verification scripts.
+    """
+    if worker is None:
+        raise HTTPException(status_code=503, detail="Worker not initialized")
+    
+    try:
+        device_id = await worker.device_pool.acquire_device()
+        logger.info(f"[{task_id}] Acquired device {device_id}")
+        return {"device_id": device_id}
+    except Exception as e:
+        logger.error(f"[{task_id}] Failed to acquire device: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/v1/release_device")
+async def release_device(
+    task_id: Annotated[str, Form(...)],
+    device_id: Annotated[int, Form(...)]
+):
+    """
+    Release a device back to the device pool.
+    Client should call this after task completion.
+    """
+    if worker is None:
+        raise HTTPException(status_code=503, detail="Worker not initialized")
+    
+    try:
+        await worker.device_pool.release_device(device_id)
+        logger.info(f"[{task_id}] Released device {device_id}")
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error(f"[{task_id}] Failed to release device: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/v1/status")

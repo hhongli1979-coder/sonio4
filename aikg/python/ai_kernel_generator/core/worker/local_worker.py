@@ -35,10 +35,16 @@ class LocalWorker(WorkerInterface):
     async def verify(self, package_data: Union[bytes, str], task_id: str, op_name: str, timeout: int = 300) -> Tuple[bool, str]:
         """
         Execute verification task locally.
-        """
-        # 1. Acquire device
-        device_id = await self.device_pool.acquire_device()
         
+        注意：device 的管理（acquire/release）由调用方负责
+        这个方法只负责执行已经生成好的脚本（脚本中已包含正确的 device_id）
+        
+        Args:
+            package_data: 验证包数据（bytes 或目录路径）
+            task_id: 任务ID
+            op_name: 算子名称
+            timeout: 超时时间
+        """
         try:
             with ExitStack() as stack:
                 if isinstance(package_data, (bytes, bytearray)):
@@ -63,17 +69,14 @@ class LocalWorker(WorkerInterface):
                 if not os.path.exists(script_path):
                     return False, f"Verification script {script_name} not found."
 
+                # 注意：脚本中的 device_id 已在生成时设置正确
+                # worker 只负责执行脚本，不管理设备分配
                 env = os.environ.copy()
                 env['PYTHONUNBUFFERED'] = '1'
-                if self.backend == "cuda":
-                    env['CUDA_VISIBLE_DEVICES'] = str(device_id)
-                elif self.backend == "ascend":
-                    env['ASCEND_VISIBLE_DEVICES'] = str(device_id)
-                    env['DEVICE_ID'] = str(device_id)
 
                 python_exe = sys.executable
                 cmd = [python_exe, script_name]
-                logger.info(f"[{task_id}] Running verification for {op_name} on device {device_id}")
+                logger.info(f"[{task_id}] Running verification for {op_name}")
                 process = await asyncio.create_subprocess_exec(
                     *cmd,
                     cwd=extract_dir,
@@ -106,16 +109,14 @@ class LocalWorker(WorkerInterface):
         except Exception as e:
             logger.error(f"[{task_id}] LocalWorker verification failed: {e}", exc_info=True)
             return False, str(e)
-        finally:
-            await self.device_pool.release_device(device_id)
 
     async def profile(self, package_data: bytes, task_id: str, op_name: str, profile_settings: Dict[str, Any]) -> Dict[str, Any]:
         """
         Execute profiling task locally.
-        """
-        # 1. Acquire device
-        device_id = await self.device_pool.acquire_device()
         
+        注意：device 的管理（acquire/release）由调用方负责
+        这个方法只负责执行已经生成好的 profile 脚本
+        """
         try:
             # 2. Create temp directory and extract
             with tempfile.TemporaryDirectory() as temp_dir:
@@ -133,6 +134,8 @@ class LocalWorker(WorkerInterface):
                 except Exception as e:
                     return {'gen_time': float('inf'), 'base_time': 0.0, 'speedup': 0.0, 'error': str(e)}
                 
+                # 注意：profile 脚本中的 device_id 应该在生成时就已经设置正确
+                # （与 verify 类似，通过预先获取设备ID）
                 # 3. Get settings
                 backend = profile_settings.get('backend', self.backend)
                 dsl = profile_settings.get('dsl', '')
@@ -186,10 +189,6 @@ class LocalWorker(WorkerInterface):
         except Exception as e:
             logger.error(f"[{task_id}] LocalWorker profiling failed: {e}", exc_info=True)
             return {'gen_time': float('inf'), 'base_time': 0.0, 'speedup': 0.0, 'error': str(e)}
-            
-        finally:
-            # 6. Release device
-            await self.device_pool.release_device(device_id)
     
     def _run_msprof_profiling(self, extract_dir: str, op_name: str, task_id: str, warmup_times: int, run_times: int) -> Tuple[float, float]:
         """Run msprof profiling for Ascend backend (synchronous)"""

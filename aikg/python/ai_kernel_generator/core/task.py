@@ -286,32 +286,19 @@ class Task:
                         try:
                             current_step = len(self.conductor.trace.trace_list)
                             
-                            # 根据 Worker 类型确定 device_id
-                            from ai_kernel_generator.core.worker.local_worker import LocalWorker
-                            from ai_kernel_generator.core.worker.remote_worker import RemoteWorker
-                            
-                            if isinstance(worker, LocalWorker):
-                                # LocalWorker: device_id 用于代码生成模板，实际设备由 worker 内部的 device_pool 管理
-                                # 如果 Task 有 device_pool，可以从 pool 中获取一个 device_id 用于代码生成
-                                # 但这里传 0 也可以，因为实际设备分配在 worker.verify() 中完成
-                                device_id = 0  # device_id 只用于代码生成，实际设备由 worker 管理
-                            elif isinstance(worker, RemoteWorker):
-                                # RemoteWorker: 设备由远程服务器管理，传 -1 表示不需要本地设备
-                                device_id = -1
-                            else:
-                                # 未知类型，默认传 0
-                                device_id = 0
-                            
                             # 直接异步调用 verifier.run
+                            # device_id 使用默认值 -1，verifier 内部会自动管理：
+                            # - LocalWorker: 从 device_pool 获取设备
+                            # - RemoteWorker: 使用 0 作为占位符（远程服务器管理设备）
                             verify_res, verify_log = await self.verifier.run(
-                                self.conductor.task_info, current_step, device_id=device_id
+                                self.conductor.task_info, current_step
                             )
                             
                             profile_res = {}
                             if verify_res and self.task_type == "profile" and self.backend in ["ascend", "cuda"]:
                                 profile_settings = self.config.get("profile_settings", {})
                                 profile_res = await self.verifier.run_profile(
-                                    self.conductor.task_info, current_step, device_id=device_id, profile_settings=profile_settings
+                                    self.conductor.task_info, current_step, profile_settings=profile_settings
                                 )
 
                             self.conductor.record_agent_execution(
