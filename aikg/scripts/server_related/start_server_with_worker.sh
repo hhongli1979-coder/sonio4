@@ -20,7 +20,7 @@ echo "Arch: $ARCH"
 echo "Capacity: $CAPACITY"
 echo "=========================================="
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 source env.sh
 
 # 等待一下，确保 Server 启动

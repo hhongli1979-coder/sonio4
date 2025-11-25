@@ -12,7 +12,7 @@ echo "=========================================="
 echo "Port: $PORT"
 echo "=========================================="
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 source env.sh
 
 echo "Starting AIKG Server on port $PORT..."
