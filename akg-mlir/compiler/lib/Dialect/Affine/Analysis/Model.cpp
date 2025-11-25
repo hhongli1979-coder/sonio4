@@ -98,6 +98,7 @@ void InitGraph::setGraphType(const StringAttr &attrs) { graphType = attrs.getVal
 
 void InitGraph::setHardware(const std::string &hw) { hardware = hw; }
 void InitGraph::setFeature(const std::string &fea) { feature = fea; }
+void InitGraph::setArch(const std::string &arch) { arch = arch; }
 void InitGraph::setIsDynamicShape(bool isDyn) { isDynamicShape = isDyn; }
 void InitGraph::setTilingMode(const std::string &tm) { tilingMode = tm; }
 
@@ -138,6 +139,7 @@ ModelGraph::ModelGraph(const InitGraphPtr &initGraph)
   graphType = initGraph->graphType;
   hardware = initGraph->hardware;
   feature = initGraph->feature;
+  arch = initGraph->arch;
   tilingMode = initGraph->tilingMode;
   isDynamicShape = initGraph->isDynamicShape;
 }
@@ -249,6 +251,39 @@ void GpuModelGraph::InitResource() {
 }
 
 CpuModelGraph::CpuModelGraph(const InitGraphPtr &initGraph) : ModelGraph(initGraph) { name = "cpuGraph"; }
+
+NpuModelGraph::NpuModelGraph(const InitGraphPtr &initGraph) : ModelGraph(initGraph) {}
+
+void NpuModelGraph::InitResource() {
+  if (this->funcOp->getAttr("arch")) {
+    auto arch = dyn_cast<StringAttr>(funcOp->getAttr("arch")).getValue().str();
+    if (arch == "Ascend910B1") {
+      hardware = akg::utils::kAscend910B1;
+    } else if (arch == "Ascend910B2") {
+      hardware = akg::utils::kAscend910B2;
+    } else if (arch == "Ascend910B3") {
+      hardware = akg::utils::kAscend910B3;
+    } else if (arch == "Ascend910B4") {
+      hardware = akg::utils::kAscend910B4;
+    }
+  }
+
+  sortedAxes.clear();
+  auto maxRankTensor = getMaxRankTensor();
+  if (!maxRankTensor) {
+    return;
+  }
+
+  for (auto axis : maxRankTensor->loopNest_) {
+    sortedAxes.push_front(axis);
+  }
+  // npuVector.availbleSize = akg::utils::GpuInfo::getInstance(hardware).getMaxGrids();
+  // npuVector.totalAvailableSize = gpuGrid.availbleSize.front();
+  // npuVector.resourceType = kGpuGridCfg;
+  // npuCube.availbleSize = akg::utils::GpuInfo::getInstance(hardware).getMaxBlocks();
+  // npuCube.totalAvailableSize = akg::utils::GpuInfo::getInstance(hardware).getTotalAvailableBlocks();
+  // npuCube.resourceType = kGpuBlockCfg;
+}
 
 int64_t Resource::rest() {
   if (currSize == 0) {

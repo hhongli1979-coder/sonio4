@@ -77,6 +77,11 @@ class AKGLoopTiling : public impl::AKGAffineLoopTilingBase<AKGLoopTiling> {
     this->useAutoTiling = useAutoTiling;
   }
 
+  AKGLoopTiling(const std::string &target, const std::string &arch, bool useAutoTiling = false)
+      : target(target), arch(arch) {
+    this->useAutoTiling = useAutoTiling;
+  }
+
   void runOnOperation() override;
 
  private:
@@ -120,6 +125,7 @@ class AKGLoopTiling : public impl::AKGAffineLoopTilingBase<AKGLoopTiling> {
   // hardware information
   std::string target{mlir::kTargetCpu};
   std::string feature{mlir::kNEONInstructionSet};
+  std::string arch{mlir::utils::kSoc910B2};
   std::string tilingMode{"auto"};
 
   mlir::akg::autotiling::TilingSolverPtr solver{nullptr};
@@ -154,6 +160,11 @@ std::unique_ptr<mlir::OperationPass<mlir::func::FuncOp>> mlir::createAKGLoopTili
 std::unique_ptr<mlir::OperationPass<mlir::func::FuncOp>> mlir::createAKGLoopTilingPass(
   const std::string &target, const std::string &feature, bool useAutoTiling) {
   return std::make_unique<AKGLoopTiling>(target, feature, useAutoTiling);
+}
+
+std::unique_ptr<mlir::OperationPass<mlir::func::FuncOp>> mlir::createAKGLoopTilingPass(
+  const std::string &target, const std::string &arch, bool useAutoTiling) {
+  return std::make_unique<AKGLoopTiling>(target, arch, useAutoTiling);
 }
 
 static void moveLoopBody(mlir::affine::AffineForOp src, mlir::affine::AffineForOp dest) {
@@ -1032,6 +1043,7 @@ bool AKGLoopTiling::isDynamicShape() const {
 }
 
 void AKGLoopTiling::runNpuOperation() {
+  separateNoIf = true;
   if (band.empty()) {
     return;
   }
@@ -1132,6 +1144,7 @@ void AKGLoopTiling::runOnOperation() {
     auto initGraph = mlir::akg::autotiling::parseIr(funcOp, bands);
     initGraph->setHardware(target);
     initGraph->setFeature(feature);
+    initGraph->setArch(arch);
     initGraph->setIsDynamicShape(isDynamicShape());
     initGraph->setTilingMode(tilingMode);
     auto modelGraph = mlir::akg::autotiling::buildModelGraph(initGraph);

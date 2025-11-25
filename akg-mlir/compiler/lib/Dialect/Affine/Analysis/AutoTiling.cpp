@@ -156,6 +156,28 @@ GpuModelGraphPtr buildGpuModelGraph(InitGraphPtr initGraph, const TilingStrategy
   return gpuGraph;
 }
 
+NpuModelGraphPtr buildNpuModelGraph(InitGraphPtr initGraph, const TilingStrategyManagerPtr tilingMgr) {
+  auto npuGraph = std::make_shared<NpuModelGraph>(initGraph);
+  npuGraph->funcOp = initGraph->funcOp;
+
+  npuGraph->AnalyzeGraphTemplate();
+  npuGraph->InitResource();
+  if (npuGraph->graphTemplate == GraphTemplate::REDUCTION) {
+    tilingMgr->addStrategy(std::make_shared<ReduceStrategy>());
+  } else {
+    if (npuGraph->graphTemplate == GraphTemplate::BROADCAST_OP) {
+      tilingMgr->addStrategy(std::make_shared<BroadcastStrategy>());
+    }
+    if (npuGraph->graphTemplate == GraphTemplate::TRANSPOSE_OP) {
+      tilingMgr->addStrategy(std::make_shared<TransposeStrategy>());
+    }
+    tilingMgr->addStrategy(std::make_shared<DynamicShapeStrategy>());
+    tilingMgr->addStrategy(std::make_shared<ParallelStrategy>());
+  }
+  tilingMgr->processOn(npuGraph);
+  return npuGraph;
+}
+
 CpuModelGraphPtr buildCpuModelGraph(InitGraphPtr initGraph, const TilingStrategyManagerPtr tilingMgr) {
   auto cpuGraph = std::make_shared<CpuModelGraph>(initGraph);
   cpuGraph->funcOp = initGraph->funcOp;

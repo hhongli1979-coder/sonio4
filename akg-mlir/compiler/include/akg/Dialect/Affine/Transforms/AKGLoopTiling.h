@@ -33,6 +33,8 @@ std::unique_ptr<OperationPass<func::FuncOp>> createAKGLoopTilingPass(const std::
 std::unique_ptr<OperationPass<func::FuncOp>> createAKGLoopTilingPass(const std::string &target,
                                                                      const std::string &feature, bool useAutoTiling);
 std::unique_ptr<OperationPass<func::FuncOp>> createAKGLoopTilingPass(uint64_t cacheSizeBytes);
+std::unique_ptr<OperationPass<func::FuncOp>> createAKGLoopTilingPass(const std::string &target,
+                                                                     const std::string &arch, bool useAutoTiling);
 
 }  // namespace mlir
 
