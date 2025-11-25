@@ -31,6 +31,7 @@
   - [📐 6. 设计文档](#-6-设计文档)
     - [核心框架](#核心框架)
     - [核心组件](#核心组件)
+    - [服务化架构](#服务化架构)
     - [后端支持](#后端支持)
 
 </details>
@@ -41,6 +42,7 @@ AIKG 利用大语言模型(LLM)的代码生成能力，通过大语言模型规�
 同时 AIKG 提供丰富的算子Agent相关子模块，用户可组合构建自定义算子Agents任务。
 
 ## 🗓️ 2. 更新日志
+- 2025-11-25：支持服务化架构，提供 `register_local_worker` 和 `register_remote_worker` 便捷函数，简化 Worker 注册流程。支持通过 `AIKG_WORKER_URL` 环境变量配置远程 Worker，自动查询 capacity。详见《[服务化架构文档](./docs/CN/ServerArchitecture.md)》。
 - 2025-10-14：支持 TileLang_CUDA后端代码生成能力。KernelBench Level1 的 TileLang_CUDA后端算子生成成功率结果详见《[基准测试结果](./docs/CN/DSLBenchmarkResults202509.md)》。
 - 2025-09-26：支持 CUDA C 与 CPP 后端代码生成能力。KernelBench Level1 的 CUDA C 与 CPP 后端算子生成成功率结果详见《[基准测试结果](./docs/CN/DSLBenchmarkResults202509.md)》。
 - 2025-09-14：KernelBench Level1 算子生成成功率更新，详见《[基准测试结果](./docs/CN/BenchmarkResults202509.md)》。
@@ -89,8 +91,7 @@ export AIKG_XXX_API_KEY=xxx
 # VLLM (https://github.com/vllm-project/vllm)
 export AIKG_VLLM_API_BASE=http://localhost:8000/v1
 
-# Ollama (https://ollama.com/)
-export AIKG_OLLAMA_API_BASE=http://localhost:11434
+...
 ```
 更多配置选项：
 - **任务编排方案配置（Task Orchestration Plan Configuration）**: 声明一次任务的完整运行方案（包含 `agent_model_config`、`workflow_config_path`、`docs_dir` 等）。常见方案文件：`default_triton_cuda_config.yaml`、`default_triton_ascend_config.yaml`、`vllm_triton_cuda_coderonly_config.yaml`、`vllm_triton_ascend_coderonly_config.yaml`。详见《[任务编排方案配置](./docs/CN/TaskOrchestrationPlan.md)》。
@@ -173,6 +174,9 @@ bash download.sh --with_local_model
 - **[Coder](./docs/CN/Coder.md)** - 代码生成器
 - **[Verifier](./docs/CN/Verifier.md)** - 验证器
 - **[Conductor](./docs/CN/Conductor.md)** - 任务编排器
+
+### 服务化架构
+- **[Server Architecture](./docs/CN/ServerArchitecture.md)** - 服务化架构文档，包含 Client-Server-Worker 架构、WorkerManager 负载均衡、便捷函数使用等
 
 ### 后端支持
 - **[SWFT Backend](./docs/CN/SWFT.md)** - 华为Atlas推理系列后端
