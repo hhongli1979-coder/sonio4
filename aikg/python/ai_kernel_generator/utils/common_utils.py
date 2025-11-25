@@ -250,6 +250,29 @@ class ParserFactory:
                 }
             )
         return cls._selector_parser
+    
+    @classmethod
+    def get_algorithm_designer_parser(cls):
+        """获取Algorithm Designer解析器"""
+        if not hasattr(cls, '_algorithm_designer_parser') or cls._algorithm_designer_parser is None:
+            # 定义Solution子模型
+            solution_fields = {
+                'name': (str, ...),  # 方案名称
+                'core_idea': (str, ...),  # 核心思路
+                'algorithm_description': (list[str], ...),  # 算法描述（步骤列表）
+                'pseudocode': (str, ...),  # 算法伪代码
+                'complexity': (str, ...),  # 实现复杂度（简单/中等/复杂）
+            }
+            SolutionModel = create_pydantic_model('Solution', **solution_fields)
+            
+            # 定义主模型
+            cls._algorithm_designer_parser = cls.create_output_parser(
+                "AlgorithmDesignerBlock",
+                {
+                    'solutions': (list[SolutionModel], ...)  # 方案列表
+                }
+            )
+        return cls._algorithm_designer_parser
 
     @classmethod
     def get_conductor_parser(cls):

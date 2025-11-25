@@ -6,6 +6,7 @@ agent_model_config:
   api_generator: vllm_deepseek_v31_default
   sketch: vllm_deepseek_v31_default
   selector: vllm_deepseek_v31_default
+  algorithm_designer: deepseek
 
 # Log configuration
 log_dir: "~/aikg_logs"
