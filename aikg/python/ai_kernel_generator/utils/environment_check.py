@@ -27,7 +27,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 logger = logging.getLogger(__name__)
 
 
-def check_env(framework=None, backend=None, dsl=None, config_path=None, config=None):
+def check_env(framework=None, backend=None, dsl=None, config_path=None, config=None, skip_hardware_check=False):
     """
     检查环境是否满足要求
 
@@ -37,11 +37,14 @@ def check_env(framework=None, backend=None, dsl=None, config_path=None, config=N
         dsl: DSL类型 (triton_cuda/triton_ascend/swft)
         config_path: 任务配置文件路径，用于检查具体使用的模型API
         config: 已加载的配置字典，优先于config_path使用
+        skip_hardware_check: 是否跳过硬件和DSL软件检查（用于RemoteWorker场景）
 
     Returns:
         bool: 环境检查是否通过
     """
     print("🔍 正在检查环境...")
+    if skip_hardware_check:
+        print("ℹ️  跳过硬件和DSL软件检查（使用RemoteWorker）")
     issues = []
 
     # 1. 检查基础包
@@ -64,44 +67,46 @@ def check_env(framework=None, backend=None, dsl=None, config_path=None, config=N
         except ImportError:
             issues.append("❌ 缺少 torch")
 
-    # 3. 检查DSL
-    if dsl in ['triton_cuda', 'triton_ascend']:
-        try:
-            importlib.import_module('triton')
-        except ImportError:
-            issues.append(f"❌ 缺少 triton (required for {dsl})")
-    elif dsl == 'triton':
-        # 自动转换逻辑：根据backend推断
-        if backend:
-            if backend == 'cuda':
-                dsl = 'triton_cuda'
-            elif backend == 'ascend':
-                dsl = 'triton_ascend'
-            # 递归检查转换后的DSL
-            return check_env(framework, backend, dsl, config_path, config)
-        else:
-            issues.append("❌ dsl='triton' is no longer supported. Please use 'triton_cuda' or 'triton_ascend' explicitly, or provide backend parameter for automatic conversion.")
-    elif dsl == 'swft':
-        try:
-            importlib.import_module('swft')
-        except ImportError:
-            issues.append("❌ 缺少 swft")
+    # 3. 检查DSL（如果使用RemoteWorker则跳过）
+    if not skip_hardware_check:
+        if dsl in ['triton_cuda', 'triton_ascend']:
+            try:
+                importlib.import_module('triton')
+            except ImportError:
+                issues.append(f"❌ 缺少 triton (required for {dsl})")
+        elif dsl == 'triton':
+            # 自动转换逻辑：根据backend推断
+            if backend:
+                if backend == 'cuda':
+                    dsl = 'triton_cuda'
+                elif backend == 'ascend':
+                    dsl = 'triton_ascend'
+                # 递归检查转换后的DSL
+                return check_env(framework, backend, dsl, config_path, config, skip_hardware_check)
+            else:
+                issues.append("❌ dsl='triton' is no longer supported. Please use 'triton_cuda' or 'triton_ascend' explicitly, or provide backend parameter for automatic conversion.")
+        elif dsl == 'swft':
+            try:
+                importlib.import_module('swft')
+            except ImportError:
+                issues.append("❌ 缺少 swft")
 
-    # 4. 检查硬件
-    if backend == 'cuda':
-        try:
-            result = subprocess.run(['nvidia-smi'], capture_output=True, timeout=5)
-            if result.returncode != 0:
-                issues.append("⚠️ CUDA设备可能不可用")
-        except:
-            issues.append("⚠️ 未找到 nvidia-smi")
-    elif backend == 'ascend':
-        try:
-            result = subprocess.run(['npu-smi', 'info'], capture_output=True, timeout=5)
-            if result.returncode != 0:
-                issues.append("⚠️ 昇腾设备可能不可用")
-        except:
-            issues.append("⚠️ 未找到 npu-smi")
+    # 4. 检查硬件（如果使用RemoteWorker则跳过）
+    if not skip_hardware_check:
+        if backend == 'cuda':
+            try:
+                result = subprocess.run(['nvidia-smi'], capture_output=True, timeout=5)
+                if result.returncode != 0:
+                    issues.append("⚠️ CUDA设备可能不可用")
+            except:
+                issues.append("⚠️ 未找到 nvidia-smi")
+        elif backend == 'ascend':
+            try:
+                result = subprocess.run(['npu-smi', 'info'], capture_output=True, timeout=5)
+                if result.returncode != 0:
+                    issues.append("⚠️ 昇腾设备可能不可用")
+            except:
+                issues.append("⚠️ 未找到 npu-smi")
 
     # 5. 检查API配置
     api_ok = _check_llm_api(config_path, config)
@@ -388,7 +393,7 @@ def _test_api_connection(api_base, api_key_env=None):
         return False
 
 
-def check_env_for_task(framework, backend, dsl, config):
+def check_env_for_task(framework, backend, dsl, config, skip_hardware_check=False):
     """
     为tests目录提供的便捷环境检查函数
     失败时直接抛出异常
@@ -398,6 +403,7 @@ def check_env_for_task(framework, backend, dsl, config):
         backend: 后端类型
         dsl: DSL类型
         config: 通过load_config()加载的配置字典
+        skip_hardware_check: 是否跳过硬件和DSL软件检查（用于RemoteWorker场景）
 
     Raises:
         RuntimeError: 环境检查失败时抛出异常
@@ -406,7 +412,8 @@ def check_env_for_task(framework, backend, dsl, config):
         framework=framework,
         backend=backend,
         dsl=dsl,
-        config=config
+        config=config,
+        skip_hardware_check=skip_hardware_check
     )
     if not success:
         raise RuntimeError("环境检查失败，请解决上述问题后重试")
