@@ -1,0 +1,23 @@
+# GraphPlan 工作流配置
+# 功能：通过 GraphPlanAgent 分析 framework code 并生成优化建议，然后使用 KernelVerifier 验证
+
+start_agent: graph_plan
+
+agent_info:
+  graph_plan:
+    possible_next_agent: [verifier]
+    output_format:
+      parser_name: graph_plan_parser
+      parser_definition:
+        output_fields:
+          code:
+            field_type: str
+            mandatory: true
+            field_description: "带优化建议注释的代码"
+  verifier:
+    possible_next_agent: [finish]
+
+limitation_info:
+  required:
+    max_step: 5
+

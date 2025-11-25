@@ -1,0 +1,34 @@
+# GraphPlan Ascend 配置
+# 用于在 Ascend NPU 上测试 GraphPlan 流程（真实 LLM 模式）
+
+# 模型配置
+agent_model_config:
+  graph_plan: sflow_kimi_k2_instruct_default
+  conductor: sflow_kimi_k2_instruct_default
+
+# 日志配置
+log_dir: "~/aikg_logs"
+
+# 工作流配置
+workflow_config_path: "experimental/graph_plan/graph_plan_workflow.yaml"
+
+# 文档目录配置
+docs_dir:
+  graphplanagent: "experimental/graph_plan/strategies"
+
+# 验证配置
+verify_timeout: 300  # Ascend验证超时时间（秒）
+
+# GraphPlan 特殊配置
+graph_plan:
+  # 启用的策略（按需增减）
+  enabled_strategies: [
+    "elemwise_fusion",
+    # "reduction_fusion",
+    # "matmul_epilogue",      # 禁用：不需要 matmul 后融合
+    # "horizontal_batch_fusion",
+    # "permute_optimization",
+    # "loop_fusion"
+  ]
+
+

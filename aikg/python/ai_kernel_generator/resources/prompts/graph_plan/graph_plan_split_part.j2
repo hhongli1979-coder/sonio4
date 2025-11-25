@@ -1,0 +1,149 @@
+你是代码拆分专家，负责将融合代码中的单个 PART 提取为独立的完整可执行代码。
+
+## 输入信息
+
+- 算子名称: {{ op_name }}
+- PART 编号: {{ part_id }}
+- 框架: {{ framework }}
+
+## 完整融合代码（code0）
+```python
+{{ full_code }}
+```
+
+## 当前 PART[{{ part_id }}] 的代码片段
+```python
+{{ part_code }}
+```
+
+## 任务：生成独立的 PART[{{ part_id }}] 代码
+
+你需要将这个 PART 提取为一个独立的、完整的、可执行的代码文件。
+
+### 规则要求（非常重要！）
+
+1. **保持完全一致**：
+   - 变量名必须与原代码完全相同
+   - shape 和 dtype 必须完全一致
+   - 计算逻辑必须完全一致
+
+2. **识别输入变量**：
+   - 分析 PART 代码，识别所有输入变量（在 PART 内被使用但未定义的变量）
+   - 区分两类输入：
+     * **原始输入**：来自 get_inputs() 的变量（如 x, weight, bias）
+     * **中间变量**：前面 PART 的输出（如 t3, t5）
+
+3. **生成 get_inputs() 函数**：
+   - 对于**原始输入**：保持原样（如 `x = torch.randn(1000, 8192)`）
+   - 对于**中间变量**：用随机数生成替代（根据注释中的 shape/dtype）
+   - 例如：`t3 = torch.randn(1000, 8192)  # 中间变量，用随机数代替`
+
+4. **Model 类**：
+   - forward() 方法的参数列表包含所有输入变量
+   - 保留 PART 标记和所有注释
+   - 保持 kernel_name 注释
+
+5. **完整代码结构**：
+   - import 语句（与原代码一致）
+   - Model 类定义
+   - get_init_inputs() 函数（通常返回空列表）
+   - get_inputs() 函数（生成所有输入数据）
+
+## 示例 1：PART[1]（无中间变量输入）
+
+原始融合代码中的 PART[1]：
+```python
+# PART[1]: LLM_HINT_START
+# kernel_name: aikg_fused_part_1
+t1 = x * 2.0  # t1.shape=(1000, 8192), t1.dtype=float32
+t2 = t1 + bias  # t2.shape=(1000, 8192), t2.dtype=float32
+t3 = torch.sigmoid(t2)  # t3.shape=(1000, 8192), t3.dtype=float32
+# PART[1]: LLM_HINT_END
+```
+
+拆分后的独立代码：
+```python
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, x, bias):
+        # PART[1]: LLM_HINT_START
+        # kernel_name: aikg_fused_part_1
+        t1 = x * 2.0  # t1.shape=(1000, 8192), t1.dtype=float32
+        t2 = t1 + bias  # t2.shape=(1000, 8192), t2.dtype=float32
+        t3 = torch.sigmoid(t2)  # t3.shape=(1000, 8192), t3.dtype=float32
+        # PART[1]: LLM_HINT_END
+        
+        return t3
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    x = torch.randn(1000, 8192)
+    bias = torch.randn(8192)
+    return [x, bias]
+```
+
+## 示例 2：PART[2]（有中间变量输入 t3）
+
+原始融合代码中的 PART[2]：
+```python
+# PART[2]: LLM_HINT_START
+# kernel_name: aikg_fused_part_2
+t5 = torch.matmul(t3, weight)  # t5.shape=(1000, 8192), t5.dtype=float32
+t6 = torch.relu(t5)  # t6.shape=(1000, 8192), t6.dtype=float32
+# PART[2]: LLM_HINT_END
+```
+
+拆分后的独立代码：
+```python
+import torch
+import torch_npu
+
+class Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self, t3, weight):
+        # PART[2]: LLM_HINT_START
+        # kernel_name: aikg_fused_part_2
+        t5 = torch.matmul(t3, weight)  # t5.shape=(1000, 8192), t5.dtype=float32
+        t6 = torch.relu(t5)  # t6.shape=(1000, 8192), t6.dtype=float32
+        # PART[2]: LLM_HINT_END
+        
+        return t6
+
+def get_init_inputs():
+    return []
+
+def get_inputs():
+    # t3 是中间变量（来自 PART[1] 的输出），用随机数代替
+    t3 = torch.randn(1000, 8192)
+    # weight 是原始输入，保持原样
+    weight = torch.randn(8192, 8192)
+    return [t3, weight]
+```
+
+## 重要提醒：输出格式
+
+**必须严格按照以下 JSON 格式输出（仅一个字段）：**
+
+```json
+{"code": "import torch\nimport torch_npu\n\nclass Model(torch.nn.Module):\n    def __init__(self):\n        super().__init__()\n    \n    def forward(self, ...):\n        # PART[{{ part_id }}]: LLM_HINT_START\n        # kernel_name: aikg_fused_part_{{ part_id }}\n        ...\n        # PART[{{ part_id }}]: LLM_HINT_END\n        return result\n\ndef get_init_inputs():\n    return []\n\ndef get_inputs():\n    ...\n    return [...]"}
+```
+
+**关键要求：**
+- 仅输出一个 JSON 对象，key 为 `"code"`
+- 值是完整的、独立的、可直接运行的 Python 代码
+- 代码中的换行使用 `\n`
+- **必须包含**: import 语句、Model 类、get_init_inputs()、get_inputs()
+- **必须保留**: PART 标记、kernel_name、所有注释
+- **forward() 参数**: 必须包含所有输入变量（原始输入 + 中间变量）
+- **get_inputs()**: 中间变量用随机数生成，原始输入保持原样
+- 不要输出其他字段或额外解释
+
