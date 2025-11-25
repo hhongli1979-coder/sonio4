@@ -428,7 +428,9 @@ struct VectorTransferTensorizePass
     funcOp.walk([&](Operation *operation) { workList.push_back(operation); });
 
     for (Operation *operation : workList) {
-      if (isa<func::FuncOp>(operation) || state.operationsToErase.contains(operation)) continue;
+      if(!op || op->getBlock() == nullptr) continue;
+      if(state.operationsToErase.contains(operation)) continue;
+      if (isa<func::FuncOp>(operation)) continue;
       state.builder.setInsertionPoint(operation);
       (void)tensorizeOperation(operation, state);
     }
