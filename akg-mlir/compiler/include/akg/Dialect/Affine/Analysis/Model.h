@@ -89,6 +89,7 @@ class InitGraph {
   void setGraphType(const StringAttr &attrs);
   void setHardware(const std::string &hw);
   void setFeature(const std::string &fea);
+  void setArch(const std::string &arch);
   void setIsDynamicShape(bool isDyn);
   void setTilingMode(const std::string &tm);
 
@@ -107,6 +108,7 @@ class InitGraph {
   std::string graphType;
   std::string hardware;
   std::string feature;
+  std::string arch;
   std::string tilingMode{"auto"};
   Operation *funcOp{nullptr};
   bool isDynamicShape{false};
@@ -144,7 +146,7 @@ struct Resource {
   std::map<AxisPtr, int64_t> allocSize;
   std::string resourceType;
   int64_t currSize{1};
-  int64_t totalAvailableSize;  // only for gpu block
+  int64_t totalAvailableSize;  // only for gpu block and npu ub
   int64_t rest();
   bool canApply(int64_t size);
   ConfigPtr alloc(const AxisPtr axis, int64_t size);
@@ -181,6 +183,17 @@ class CpuModelGraph : public ModelGraph {
   int tileNum = 0;
 };
 using CpuModelGraphPtr = std::shared_ptr<CpuModelGraph>;
+
+class NpuModelGraph : public ModelGraph {
+ public:
+  explicit NpuModelGraph(const InitGraphPtr &initGraph);
+  virtual ~NpuModelGraph() = default;
+
+  void InitResource();
+  Resource npuVector;
+  Resource npuCube;
+};
+using NpuModelGraphPtr = std::shared_ptr<NpuModelGraph>;
 }  // namespace autotiling
 }  // namespace akg
 }  // namespace mlir
