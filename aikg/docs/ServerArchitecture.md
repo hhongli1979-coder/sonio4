@@ -73,10 +73,12 @@ graph TB
   - Manage job lifecycle
 
 ### 2. Worker Service
-- **Responsibilities**: Execute verification and performance analysis
+- **Responsibilities**: Device management, execute verification and performance analysis
 - **Port**: 9001
 - **Features**:
-  - Receive verification tasks (TAR packages) from Server
+  - Manage local NPU/GPU device pool (DevicePool)
+  - Provide device acquisition/release API (`acquire_device`/`release_device`)
+  - Receive verification tasks (TAR packages) from Server or RemoteWorker
   - Execute verification on local NPU/GPU
   - Return execution results
 
@@ -228,7 +230,12 @@ Suitable for existing code generation environments that only need remote executi
 
 #### Architecture
 ```
-Local Code Generation → RemoteWorker → Worker Service (NPU/GPU Server:9001) → NPU/GPU
+Local Code Generation 
+  └─> RemoteWorker
+      ├─> 1. acquire_device (HTTP) → Worker Service → DevicePool → returns device_id
+      ├─> 2. Generate verification script with device_id
+      ├─> 3. verify/profile (HTTP) → Worker Service → Execute script → NPU/GPU
+      └─> 4. release_device (HTTP) → Worker Service → DevicePool
 ```
 
 #### Usage Examples
@@ -473,9 +480,18 @@ python examples/run_torch_evolve_triton.py --worker remote
 
 ### Worker Service API
 
+**Device Management API**:
+- `POST /api/v1/acquire_device` - Acquire available device (returns device_id)
+- `POST /api/v1/release_device` - Release device
+
+**Task Execution API**:
 - `POST /api/v1/verify` - Execute verification task
 - `POST /api/v1/profile` - Execute performance analysis
-- `GET /api/v1/status` - Query Worker status
+
+**Status Query API**:
+- `GET /api/v1/status` - Query Worker status (includes backend, arch, devices info)
+
+**Note**: RemoteWorker first calls `acquire_device` to get a device_id, uses that ID to generate verification scripts, then calls `verify`/`profile` to execute tasks, and finally calls `release_device` to release the device. This ensures that `CUDA_VISIBLE_DEVICES`/`DEVICE_ID` in the script matches the actual device being used.
 
 ## Configuration
 
@@ -512,7 +528,12 @@ Server runs on `0.0.0.0:8000` by default, can be adjusted via `uvicorn` paramete
 
 1. **Network Connection**: Remote mode requires stable network connection
 2. **SSH Tunnel**: When accessing via jump server, SSH tunnel needs to be established
-3. **Resource Management**: WorkerManager handles load balancing, DevicePool handles device mutex
+3. **Resource Management**: 
+   - **WorkerManager**: Manages Worker instances, load balancing (based on load/capacity)
+   - **DevicePool**: Manages device mutex (one DevicePool per Worker)
+   - **Device Acquisition Flow**: 
+     - LocalWorker: Directly acquires from local DevicePool
+     - RemoteWorker: Acquires via HTTP from remote Worker Service's DevicePool
 4. **Environment Check**: Remote mode automatically skips hardware checks (triton, nvidia-smi, npu-smi)
 5. **Backend Support**: Supports Ascend (triton_ascend) and CUDA (triton_cuda) backends
 6. **Automatic Capacity Query**: `register_remote_worker` automatically queries actual device count from remote worker's `/api/v1/status` interface, no manual specification needed. If query fails, defaults to 1

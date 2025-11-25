@@ -73,10 +73,12 @@ graph TB
   - 管理 job 生命周期
 
 ### 2. Worker Service
-- **职责**: 执行验证和性能分析
+- **职责**: 设备管理、执行验证和性能分析
 - **端口**: 9001
 - **功能**:
-  - 接收 Server 发送的验证任务（TAR 包）
+  - 管理本地 NPU/GPU 设备池（DevicePool）
+  - 提供设备获取/释放 API（`acquire_device`/`release_device`）
+  - 接收 Server 或 RemoteWorker 发送的验证任务（TAR 包）
   - 在本地 NPU/GPU 上执行验证
   - 返回执行结果
 
@@ -228,7 +230,12 @@ status = client.wait_for_completion(job_id, timeout=3600)
 
 #### 架构
 ```
-本地代码生成 → RemoteWorker → Worker Service (NPU/GPU服务器:9001) → NPU/GPU
+本地代码生成 
+  └─> RemoteWorker
+      ├─> 1. acquire_device (HTTP) → Worker Service → DevicePool → 返回 device_id
+      ├─> 2. 使用 device_id 生成验证脚本
+      ├─> 3. verify/profile (HTTP) → Worker Service → 执行脚本 → NPU/GPU
+      └─> 4. release_device (HTTP) → Worker Service → DevicePool
 ```
 
 #### 使用示例
@@ -473,9 +480,18 @@ python examples/run_torch_evolve_triton.py --worker remote
 
 ### Worker Service API
 
+**设备管理 API**:
+- `POST /api/v1/acquire_device` - 获取可用设备（返回 device_id）
+- `POST /api/v1/release_device` - 释放设备
+
+**任务执行 API**:
 - `POST /api/v1/verify` - 执行验证任务
 - `POST /api/v1/profile` - 执行性能分析
-- `GET /api/v1/status` - 查询 Worker 状态
+
+**状态查询 API**:
+- `GET /api/v1/status` - 查询 Worker 状态（包含 backend、arch、devices 信息）
+
+**注意**: RemoteWorker 会先调用 `acquire_device` 获取设备 ID，使用该 ID 生成验证脚本，然后调用 `verify`/`profile` 执行任务，最后调用 `release_device` 释放设备。这确保了脚本中的 `CUDA_VISIBLE_DEVICES`/`DEVICE_ID` 与实际使用的设备一致。
 
 ## 配置说明
 
@@ -512,7 +528,12 @@ Server 默认运行在 `0.0.0.0:8000`，可通过 `uvicorn` 参数调整。
 
 1. **网络连接**: Remote 模式需要稳定的网络连接
 2. **SSH 隧道**: 通过跳板机访问时，需要建立 SSH 隧道
-3. **资源管理**: WorkerManager 负责负载均衡，DevicePool 负责设备互斥
+3. **资源管理**: 
+   - **WorkerManager**: 管理 Worker 实例，负载均衡（基于 load/capacity）
+   - **DevicePool**: 管理设备互斥（每个 Worker 内部一个 DevicePool）
+   - **设备获取流程**: 
+     - LocalWorker: 直接从本地 DevicePool 获取
+     - RemoteWorker: 通过 HTTP 从远程 Worker Service 的 DevicePool 获取
 4. **环境检查**: Remote 模式自动跳过硬件检查（triton、nvidia-smi、npu-smi）
 5. **后端支持**: 支持 Ascend (triton_ascend) 和 CUDA (triton_cuda) 两种后端
 6. **Capacity 自动查询**: `register_remote_worker` 会自动从 remote worker 的 `/api/v1/status` 接口查询实际设备数量，无需手动指定。如果查询失败，会使用默认值 1
