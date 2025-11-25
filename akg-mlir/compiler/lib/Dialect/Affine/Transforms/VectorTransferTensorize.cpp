@@ -259,6 +259,8 @@ static FailureOr<Operation *> convertTransferWriteOp(vector::TransferWriteOp wri
   while (currentLoop) {
     IRRewriter rewriter(currentLoop.getContext());
 
+    state.markForErasure(currentLoop.getOperation());
+
     auto newLoop = cast<affine::AffineForOp>(*currentLoop.replaceWithAdditionalYields(
         rewriter, /*initOperand=*/originalInitTensor, /*replaceInitOperandUsesInLoop=*/false,
         [&](OpBuilder &b, Location, ArrayRef<BlockArgument>) { return SmallVector<Value>{currentInsideValue}; }));
@@ -411,8 +413,10 @@ struct VectorTransferTensorizePass
 
     for (size_t idx = 0; idx < workList.size(); ++idx) {
       Operation *op = workList[idx];
-      if (!op || op->getBlock() == nullptr) continue;
+      if (!op) continue;
       if (state.operationsToErase.contains(op)) continue;
+      if (op == funcOp.getOperation()) continue;
+      if (!op->getBlock()) continue;
       if (isa<func::FuncOp>(op)) continue;
       state.builder.setInsertionPoint(op);
       (void)tensorizeOperation(op, state);
@@ -447,4 +451,3 @@ std::unique_ptr<mlir::OperationPass<mlir::func::FuncOp>> createVectorTransferTen
   return std::make_unique<VectorTransferTensorizePass>();
 }
 }  // namespace mlir::affine
-
